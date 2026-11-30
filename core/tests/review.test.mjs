@@ -1,0 +1,233 @@
+/** 审计包导入/复核投影（raas 信号②复核面）：纯读包、对账 fail-closed、验签带外三条件。 */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  buildRunRecord,
+  saveRunRecord,
+  loadRunRecord,
+  exportAuditPackage,
+  signAuditPackage,
+  generateTrustKeyPair,
+  importAuditPackageFiles,
+  buildAuditReviewView,
+} from '../dist/index.js'
+import { mkWorkspace, rmWorkspace } from './helpers.mjs'
+
+function fakeResult(overrides = {}) {
+  return {
+    scenarioId: 'SCN-TST-1',
+    runId: 'run-abc12345',
+    startedAt: '2026-11-30T00:00:00.000Z',
+    candidates: [
+      {
+        candidateId: 'CAND-001',
+        objectRef: 'OBJ-TST-A:1',
+        riskScore: 0.5,
+        hitRuleIds: ['RULE-TST-S1'],
+        evidenceChains: [{ ruleId: 'RULE-TST-S1', score: 0.5, evidence: '特征 f1 = 1' }],
+        narrative: ['摘要：0.5'],
+        pendingChecks: [],
+        pendingVerification: false,
+      },
+    ],
+    excluded: [],
+    humanReviewRequired: true,
+    reviewGate: { threshold: 0.75, required: true, requireReviewFor: [] },
+    ruleHitLog: [{ ruleId: 'RULE-TST-S1', candidateId: 'CAND-001', score: 0.5, ts: 't' }],
+    audit: { checks: [], forbiddenPhraseHits: [], passed: true },
+    ...overrides,
+  }
+}
+
+function fakeDataset() {
+  return {
+    objects: [{ id: 'OBJ-TST-A:1', type: 'OBJ-TST-A', attrs: {} }],
+    relations: [],
+    candidates: [{ candidateId: 'CAND-001', objectRef: 'OBJ-TST-A:1', features: { f1: 1 }, tags: [] }],
+    provenance: 'file',
+  }
+}
+
+function mkExported(opts = {}) {
+  const ws = mkWorkspace()
+  const rec = buildRunRecord({
+    package: { name: 'test-pkg', version: '1.0.0' },
+    dataset: fakeDataset(),
+    result: fakeResult(),
+    redlines: [],
+    savedAt: '2026-11-30T01:00:00.000Z',
+  })
+  saveRunRecord(ws.root, rec)
+  exportAuditPackage(ws.root, 'run-abc12345', {
+    chain: {
+      decisions: [{
+        decisionId: 'dec-1',
+        runId: 'run-abc12345',
+        decision: 'approved',
+        reviewer: 'host:alice',
+        ruleFingerprint: 'x'.repeat(64),
+        snapshotDigest: 'y'.repeat(64),
+      }],
+      proposals: [],
+      actions: [],
+    },
+  })
+  let keys
+  if (opts.sign === true) {
+    keys = generateTrustKeyPair({ keyId: 'key-test01' })
+    signAuditPackage(join(ws.root, 'runs', 'exports'), 'run-abc12345', {
+      privateKeyPem: keys.privateKeyPem,
+      keyId: keys.keyId,
+    })
+  }
+  return { ws, keys }
+}
+
+function exportFiles(ws) {
+  const dir = join(ws.root, 'runs', 'exports')
+  return readdirSync(dir).map((name) => ({ name, content: readFileSync(join(dir, name), 'utf8') }))
+}
+
+test('导入→复核（P1a 可复核口径）：纯落盘纯读包、对账全绿、验签显式未执行', () => {
+  const { ws } = mkExported()
+  const imp = mkWorkspace()
+  try {
+    const r = importAuditPackageFiles(imp.root, exportFiles(ws))
+    assert.equal(r.runId, 'run-abc12345')
+    assert.equal(r.locator, 'runs/imports/run-abc12345')
+    const view = buildAuditReviewView(imp.root, 'run-abc12345')
+    assert.equal(view.reviewOk, true, JSON.stringify(view.checks))
+    // 条件③：未传信任根 → 验签显式未执行，不冒充通过
+    assert.equal(view.signatureOk, null)
+    assert.equal(view.signed, false)
+    assert.ok(view.notes.some((n) => n.includes('未签包')))
+    assert.ok(view.files.every((f) => f.ok))
+    assert.ok(view.files.some((f) => f.role === 'manifest'))
+    assert.equal(view.run.runId, 'run-abc12345')
+    assert.equal(view.report.candidates.length, 1)
+    assert.equal(view.chain.decisions[0].reviewer, 'host:alice')
+    assert.equal(view.manifest.humanReviewRequired, true)
+  } finally {
+    rmWorkspace(ws.root)
+    rmWorkspace(imp.root)
+  }
+})
+
+test('独立性①：纯读包不回填——工作区有同名 run，包内缺失仍显示缺失', () => {
+  const { ws } = mkExported()
+  const imp = mkWorkspace()
+  try {
+    // 平台工作区里存一份同 runId 的 run（模拟“平台有数据”）
+    saveRunRecord(imp.root, loadRunRecord(ws.root, 'run-abc12345'))
+    const files = exportFiles(ws).filter((f) => f.name !== 'run-abc12345.json')
+    importAuditPackageFiles(imp.root, files)
+    const view = buildAuditReviewView(imp.root, 'run-abc12345')
+    assert.equal(view.run, null, '不得从工作区回填 run')
+    assert.ok(view.notes.some((n) => n.includes('run-abc12345.json')))
+    const row = view.files.find((f) => f.name === 'run-abc12345.json')
+    assert.equal(row.present, false)
+    assert.equal(row.ok, false)
+    assert.equal(view.reviewOk, false)
+  } finally {
+    rmWorkspace(ws.root)
+    rmWorkspace(imp.root)
+  }
+})
+
+test('对账 fail-closed：改成员/改报表/改 ruleHitLog/游离成员逐行归因', () => {
+  const { ws } = mkExported()
+  const imp = mkWorkspace()
+  try {
+    const r = importAuditPackageFiles(imp.root, exportFiles(ws))
+    const dir = join(imp.root, 'runs', 'imports', r.runId)
+    // 改成员字节（尾空格，JSON 仍可解析）+ 游离成员
+    writeFileSync(join(dir, 'run-abc12345.json'), `${readFileSync(join(dir, 'run-abc12345.json'), 'utf8')} `, 'utf8')
+    writeFileSync(join(dir, 'run-abc12345-extra.json'), '{}', 'utf8')
+    const v1 = buildAuditReviewView(imp.root, 'run-abc12345')
+    assert.equal(v1.reviewOk, false)
+    assert.equal(v1.files.find((f) => f.name === 'run-abc12345.json').ok, false)
+    assert.ok(v1.checks.some((c) => c.name === 'members-intact' && !c.ok))
+    assert.ok(v1.checks.some((c) => c.name === 'no-unlisted-members' && !c.ok))
+    assert.ok(v1.files.some((f) => f.role === 'unlisted' && !f.ok))
+    // 改报表数值 → 报表不同源
+    const files2 = exportFiles(ws).map((f) => {
+      if (f.name !== 'run-abc12345-report.json') return f
+      const rp = JSON.parse(f.content)
+      rp.candidates[0].riskScore = 0.99
+      return { name: f.name, content: `${JSON.stringify(rp, null, 2)}\n` }
+    })
+    importAuditPackageFiles(imp.root, files2)
+    const v2 = buildAuditReviewView(imp.root, 'run-abc12345')
+    assert.ok(v2.checks.some((c) => c.name === 'report-same-source' && !c.ok))
+    assert.ok(v2.notes.some((n) => n.includes('报表不同源')))
+    // 改 ruleHitLog → 指纹重算不符
+    const files3 = exportFiles(ws).map((f) => {
+      if (f.name !== 'run-abc12345.json') return f
+      const rec = JSON.parse(f.content)
+      rec.result.ruleHitLog.push({ ruleId: 'RULE-EVIL', candidateId: 'CAND-001', score: 9, ts: 't' })
+      return { name: f.name, content: `${JSON.stringify(rec, null, 2)}\n` }
+    })
+    importAuditPackageFiles(imp.root, files3)
+    const v3 = buildAuditReviewView(imp.root, 'run-abc12345')
+    assert.ok(v3.checks.some((c) => c.name === 'rule-fingerprint-recompute' && !c.ok))
+  } finally {
+    rmWorkspace(ws.root)
+    rmWorkspace(imp.root)
+  }
+})
+
+test('验签（条件③带外）：正确信任根通过；错误信任根 fail-closed；不传显式未执行', () => {
+  const { ws, keys } = mkExported({ sign: true })
+  const imp = mkWorkspace()
+  try {
+    const r = importAuditPackageFiles(imp.root, exportFiles(ws))
+    const v1 = buildAuditReviewView(imp.root, r.runId)
+    assert.equal(v1.signed, true)
+    assert.equal(v1.signatureOk, null)
+    assert.ok(v1.notes.some((n) => n.includes('验签未执行')))
+    const v2 = buildAuditReviewView(imp.root, r.runId, { trustRoot: keys.trustRoot })
+    assert.equal(v2.signatureOk, true, JSON.stringify(v2.signatureChecks))
+    assert.ok(v2.signatureChecks.some((c) => c.name === 'signature-valid' && c.ok))
+    const other = generateTrustKeyPair({ keyId: 'key-elsewhere' })
+    const v3 = buildAuditReviewView(imp.root, r.runId, { trustRoot: other.trustRoot })
+    assert.equal(v3.signatureOk, false)
+    assert.ok(v3.signatureChecks.some((c) => c.name === 'key-trusted' && !c.ok))
+  } finally {
+    rmWorkspace(ws.root)
+    rmWorkspace(imp.root)
+  }
+})
+
+test('导入校验：坏名/前缀不符/推定失败 → INVALID_ARGS；重导入整目录替换', () => {
+  const { ws } = mkExported()
+  const imp = mkWorkspace()
+  try {
+    const files = exportFiles(ws)
+    assert.throws(() => importAuditPackageFiles(imp.root, []), (e) => e.code === 'INVALID_ARGS')
+    assert.throws(
+      () => importAuditPackageFiles(imp.root, [{ name: '../evil.json', content: '{}' }]),
+      (e) => e.code === 'INVALID_ARGS',
+    )
+    assert.throws(
+      () => importAuditPackageFiles(imp.root, [
+        { name: 'random.json', content: '{}' },
+        { name: 'other.json', content: '{}' },
+      ]),
+      (e) => e.code === 'INVALID_ARGS',
+    )
+    assert.throws(
+      () => importAuditPackageFiles(imp.root, files.map((f) => ({ name: `x-${f.name}`, content: f.content }))),
+      (e) => e.code === 'INVALID_ARGS',
+    )
+    // 重导入整目录替换：旧成员不残留
+    const r = importAuditPackageFiles(imp.root, [...files, { name: 'run-abc12345-extra.json', content: '{}' }])
+    assert.ok(existsSync(join(imp.root, 'runs', 'imports', r.runId, 'run-abc12345-extra.json')))
+    importAuditPackageFiles(imp.root, files)
+    assert.ok(!existsSync(join(imp.root, 'runs', 'imports', r.runId, 'run-abc12345-extra.json')))
+  } finally {
+    rmWorkspace(ws.root)
+    rmWorkspace(imp.root)
+  }
+})

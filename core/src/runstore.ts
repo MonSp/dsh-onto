@@ -291,7 +291,7 @@ function isExcludedShaped(x: unknown): boolean {
 }
 
 /** 轻形状校验：加载器验形（损坏记录 fail-loud，不裸抛 TypeError）。 */
-function isRunRecord(value: unknown): value is RunRecord {
+export function isRunRecord(value: unknown): value is RunRecord {
   if (typeof value !== 'object' || value === null) return false
   const v = value as Record<string, unknown>
   const pkg = v.package as Record<string, unknown> | undefined

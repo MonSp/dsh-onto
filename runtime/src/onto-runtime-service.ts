@@ -14,9 +14,11 @@ import {
   buildDiffTable,
   buildRunRecord,
   buildRunReport,
+  buildAuditReviewView,
   compareRunRecords,
   expandEntity,
   experienceFromRun,
+  importAuditPackageFiles,
   isSafeRunId,
   listExperienceNotes,
   listReportPages,
@@ -33,6 +35,8 @@ import {
   trialRuleConfigFromDrafts,
   verifyDerived,
   type A2uiSurfaceMessage,
+  type AuditImportResult,
+  type AuditReviewView,
   type DataBasisInput,
   type ExpandResult,
   type ExperienceNote,
@@ -45,6 +49,7 @@ import {
   type RunReport,
   type RuntimeDataset,
   type ScenarioRunResult,
+  type TrustRoot,
 } from '@dsh-onto/core'
 import { runtimeContextForHost } from './context.js'
 import { AgentToolError, isRecord, validateTrialDraftIds } from './agent-policy.js'
@@ -668,6 +673,42 @@ export class OntoRuntime extends RuntimeRemoteService {
     return guard(() => {
       if (this.strict) this.readRun(request.runId)
       return this.reviewChainOf(request.runId)
+    })
+  }
+
+  /**
+   * 外部审计包导入（raas 信号②复核面）：纯落盘 `runs/imports/<runId>/`——
+   * 逐字节照写导入文件，不补服务端数据、不接工作区 run（独立性条件①）。
+   * 同 runId 重导入 = 整目录替换（确定性覆盖，不留旧成员）。
+   */
+  @Remote('importAuditPackage')
+  async remoteExportImportAuditPackage(request: {
+    files: Array<{ name: string; content: string }>
+  }): Promise<AuditImportResult> {
+    return guard(() => {
+      if (this.strict) requireBusinessIdentity('history')
+      return importAuditPackageFiles(this.ws.root, request.files)
+    })
+  }
+
+  /**
+   * 审计包复核投影（raas 信号②）：纯读包——只读 `runs/imports/<runId>/`，
+   * 工作区同名 run 不回填、缺失即显示缺失（独立性条件①）；检查行全部确定性
+   * 计算、逐行带字段路径依据（条件②）；trustRoot 带外按次传入、服务端不内置
+   * 公钥（条件③）——未传显式「未执行」（signatureOk=null），不冒充通过。
+   */
+  @Remote('reviewAuditPackage')
+  async remoteExportReviewAuditPackage(request: {
+    runId: string
+    trustRoot?: TrustRoot
+  }): Promise<{ view: AuditReviewView }> {
+    return guard(() => {
+      if (this.strict) requireBusinessIdentity('history')
+      return {
+        view: buildAuditReviewView(this.ws.root, request.runId, {
+          ...(request.trustRoot === undefined ? {} : { trustRoot: request.trustRoot }),
+        }),
+      }
     })
   }
 

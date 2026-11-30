@@ -92,8 +92,8 @@ test('真实 wire 实例：保留 Remote 标记，调用绑定到所属宿主', 
         async fetch() { throw new Error(`wire-host-${index}`) },
       }))
       const service = new OntoRuntime(ctx)
-      // 29 = 既有 28 个 @Remote + projectFeatures（issue #33 缺口2 页面投影调试入口）
-      assert.equal(remoteMethods(service).length, 29)
+      // 31 = 既有 29 + importAuditPackage/reviewAuditPackage（raas 信号②审计包导入/复核面）
+      assert.equal(remoteMethods(service).length, 31)
       await assert.rejects(
         () => service.remoteExportRunScenario({
           name: 'aml-analysis', version: '1.0.0',
