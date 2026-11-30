@@ -415,7 +415,7 @@ export interface RunExportManifest {
     packageSourceDigest?: string
   }
   humanReviewRequired: true
-  /** 分层责任 → 可指认技术证据（合同语言同构 docs/raas-responsibility-clause.zh.md）。 */
+  /** 分层责任 → 可指认技术证据（合同语言同构本地 docs/design/raas-responsibility-clause.zh.md，不入库）。 */
   responsibility: {
     process: { owner: 'platform'; evidence: string[] }
     determination: { owner: 'human-reviewer'; evidence: string[] }
