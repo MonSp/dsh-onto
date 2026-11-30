@@ -38,6 +38,7 @@ import type {
   O2ScoreRule,
   O2SkillTemplate,
   OntologyPackage,
+  PackageDataSourceRef,
   PackageMeta,
   PackageStatus,
 } from './types.js'
@@ -231,6 +232,8 @@ export function readPackageMeta(versionDir: string): PackageMeta {
     status: (doc.status as PackageStatus) ?? 'DRAFT',
     issueRecord: Array.isArray(doc.issueRecord) ? doc.issueRecord : [],
     externalRefs: Array.isArray(doc.externalRefs) ? doc.externalRefs : [],
+    ...(doc.tenant ? { tenant: doc.tenant } : {}),
+    ...(Array.isArray(doc.dataSources) ? { dataSources: doc.dataSources } : {}),
   }
 }
 
@@ -576,6 +579,8 @@ export class PackageWorkspace {
     version: string
     domain: string
     metaFrameworkVersion?: string
+    tenant?: string
+    dataSources?: PackageDataSourceRef[]
   }): string {
     const dir = this.versionDir(meta.name, meta.version)
     if (existsSync(join(dir, SOURCE_FILE_LAYOUT.meta))) {
@@ -591,6 +596,8 @@ export class PackageWorkspace {
       status: 'DRAFT',
       issueRecord: [],
       externalRefs: [],
+      ...(meta.tenant ? { tenant: meta.tenant } : {}),
+      ...(meta.dataSources && meta.dataSources.length > 0 ? { dataSources: meta.dataSources } : {}),
     }
     const pkg: OntologyPackage = {
       meta: full,

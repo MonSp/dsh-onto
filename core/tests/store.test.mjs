@@ -318,3 +318,42 @@ test('P-2 backlog.md：包根附属文件可导可读，但不入派生摘要（
     rmWorkspace(root)
   }
 })
+
+test('租户与数据来源标识进包元数据（RaaS §2.4）：缺省不落键、roundtrip、fork 携带', () => {
+  const { ws, dir, root } = mkWorkspaceWithPkg()
+  try {
+    // 缺省：不焊死单租户假设——字段缺省不落键
+    const before = readPackageMeta(dir)
+    assert.equal(before.tenant, undefined)
+    assert.equal(before.dataSources, undefined)
+    // 写入 → roundtrip（savePackage/readPackageMeta 贯通）
+    const pkg = loadPackage(dir)
+    pkg.meta.tenant = 'TNT-ACME'
+    pkg.meta.dataSources = [
+      { id: 'SRC-TST-1', provenance: 'connector', note: 'tax-api 连接器' },
+      { id: 'SRC-TST-2', provenance: 'file' },
+    ]
+    savePackage(dir, pkg)
+    const meta = readPackageMeta(dir)
+    assert.equal(meta.tenant, 'TNT-ACME')
+    assert.deepEqual(meta.dataSources, pkg.meta.dataSources)
+    // fork 携带（后移不返工）
+    const forked = ws.forkVersion('test-pkg', '1.0.0', '1.1.0')
+    const forkMeta = readPackageMeta(forked)
+    assert.equal(forkMeta.tenant, 'TNT-ACME')
+    assert.deepEqual(forkMeta.dataSources, pkg.meta.dataSources)
+    // createPackage 预埋
+    const dir2 = ws.createPackage({
+      name: 'tenant-pkg',
+      version: '1.0.0',
+      domain: 'TST',
+      tenant: 'TNT-B',
+      dataSources: [{ id: 'SRC-TST-3', provenance: 'inline' }],
+    })
+    const meta2 = readPackageMeta(dir2)
+    assert.equal(meta2.tenant, 'TNT-B')
+    assert.equal(meta2.dataSources[0].provenance, 'inline')
+  } finally {
+    rmWorkspace(root)
+  }
+})

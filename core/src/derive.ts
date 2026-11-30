@@ -31,6 +31,8 @@ export const DERIVED_FILES = {
   auditChecks: `${DERIVED_DIR}/audit-checks.yaml`,
   scenarioOrchestration: `${DERIVED_DIR}/scenario-orchestration.yaml`,
   manifest: `${DERIVED_DIR}/manifest.yaml`,
+  /** 派生 manifest 的 Ed25519 随签文件（raas §2.2 他证链；不入 manifest.derived 清单——签名不自列）。 */
+  manifestSig: `${DERIVED_DIR}/manifest.sig.json`,
 } as const
 
 export function sha256Text(text: string): string {
@@ -319,6 +321,8 @@ export function derivePackage(versionDir: string): DerivedManifest {
     package: meta.name,
     version: meta.version,
     domain: meta.domain,
+    ...(meta.tenant ? { tenant: meta.tenant } : {}),
+    ...(meta.dataSources && meta.dataSources.length > 0 ? { dataSources: meta.dataSources } : {}),
     generatedAt: new Date().toISOString(),
     sourceDigest: sourceDigestOf(sources),
     sources,

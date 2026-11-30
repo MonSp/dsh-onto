@@ -6,15 +6,19 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   buildRunRecord,
+  derivePackage,
   exportAuditPackage,
   generateTrustKeyPair,
   isRevoked,
   saveRunRecord,
   signAuditPackage,
   signManifest,
+  signPackageManifest,
   verifyAuditPackage,
+  verifyDerived,
+  verifyPackageManifest,
 } from '../dist/index.js'
-import { mkWorkspace, rmWorkspace } from './helpers.mjs'
+import { mkWorkspace, mkWorkspaceWithPkg, rmWorkspace, writeRaw } from './helpers.mjs'
 
 function fakeResult(overrides = {}) {
   return {
@@ -332,4 +336,118 @@ test('signManifest：签名块字段完整；改 signedFile 参数可控', () =>
   assert.ok(sig.sig.length > 0)
   assert.throws(() => signManifest(bytes, 'not-a-pem', 'key-f0000001'), (e) => e.code === 'INVALID_ARGS')
   assert.throws(() => signManifest(bytes, keys.privateKeyPem, '../evil'), (e) => e.code === 'INVALID_ARGS')
+})
+
+test('包派生链签名/验签（raas §2.2 他证化）：签发包验签通过；三改/删签名/改 manifest/吊销均 fail-closed', () => {
+  const { ws, dir, root } = mkWorkspaceWithPkg()
+  try {
+    ws.transition('test-pkg', '1.0.0', 'IN_REVIEW')
+    ws.transition('test-pkg', '1.0.0', 'ISSUED', '张三')
+    derivePackage(dir)
+    const gen = generateTrustKeyPair({ keyId: 'key-test-pkg' })
+    // 未签 → 他证链缺失（返回检查行，不裸抛）
+    const v0 = verifyPackageManifest(dir, gen.trustRoot)
+    assert.equal(v0.ok, false)
+    assert.ok(v0.checks.some((c) => c.name === 'signature-present' && !c.ok))
+    const sig = signPackageManifest(dir, { privateKeyPem: gen.privateKeyPem, keyId: gen.keyId })
+    assert.equal(sig.signedFile, 'derived/manifest.yaml')
+
+    // 验签通过 + 门禁接入（ISSUED 带有效签名）
+    assert.equal(verifyPackageManifest(dir, gen.trustRoot).ok, true)
+    assert.equal(verifyDerived(dir, { trustRoot: gen.trustRoot }).ok, true)
+
+    // 三改一致攻击：改派生物 + 重派生 + 重锚（攻击者无密钥）→ 签名被清 → ISSUED 缺签即漂移
+    writeRaw(dir, 'derived/agent-duties.yaml', '# tampered\n')
+    derivePackage(dir)
+    assert.equal(verifyPackageManifest(dir, gen.trustRoot).ok, false)
+    const gate1 = verifyDerived(dir, { trustRoot: gen.trustRoot })
+    assert.equal(gate1.ok, false)
+    assert.match(gate1.reason, /manifest signature failed/)
+
+    // 重签后恢复
+    signPackageManifest(dir, { privateKeyPem: gen.privateKeyPem, keyId: gen.keyId })
+    assert.equal(verifyDerived(dir, { trustRoot: gen.trustRoot }).ok, true)
+
+    // 改 manifest 保留旧签名 → signed-sha256 不符 → 拒（锚点失配同拦）
+    const manifestPath = join(dir, 'derived/manifest.yaml')
+    writeFileSync(manifestPath, `${readFileSync(manifestPath, 'utf8')}# evil\n`, 'utf8')
+    const v3 = verifyPackageManifest(dir, gen.trustRoot)
+    assert.equal(v3.ok, false)
+    assert.ok(v3.checks.some((c) => c.name === 'signed-sha256' && !c.ok))
+    assert.equal(verifyDerived(dir, { trustRoot: gen.trustRoot }).ok, false)
+
+    // 重签坏 manifest 后：吊销 fail-closed + 未发布 keyId 拒
+    signPackageManifest(dir, { privateKeyPem: gen.privateKeyPem, keyId: gen.keyId })
+    const revokedRoot = { ...gen.trustRoot, revoked: [gen.keyId] }
+    const v4 = verifyPackageManifest(dir, revokedRoot)
+    assert.equal(v4.ok, false)
+    assert.ok(v4.checks.some((c) => c.name === 'key-trusted' && !c.ok))
+    const other = generateTrustKeyPair({ keyId: 'key-elsewhere' })
+    const v5 = verifyPackageManifest(dir, other.trustRoot)
+    assert.equal(v5.ok, false)
+    assert.ok(v5.checks.some((c) => c.name === 'key-trusted' && !c.ok))
+  } finally {
+    rmWorkspace(root)
+  }
+})
+
+test('门禁信任根策略（raas §2.2）：可改版本未签不拦；ISSUED 删签名拦；元数据不可读 fail-loud', () => {
+  const { dir, root } = mkWorkspaceWithPkg()
+  try {
+    derivePackage(dir)
+    const gen = generateTrustKeyPair({ keyId: 'key-pol' })
+    // DRAFT 未签：信任根在手也不拦（可改版本本就无签，向后兼容）
+    assert.equal(verifyDerived(dir, { trustRoot: gen.trustRoot }).ok, true)
+    // 删签名攻击面已由 ISSUED 用例覆盖；此处验证带坏签名的可改版本也拦（不得蒙混）
+    signPackageManifest(dir, { privateKeyPem: gen.privateKeyPem, keyId: gen.keyId })
+    writeRaw(dir, 'derived/manifest.yaml', `${readFileSync(join(dir, 'derived/manifest.yaml'), 'utf8')}# x\n`)
+    const gateBad = verifyDerived(dir, { trustRoot: gen.trustRoot })
+    assert.equal(gateBad.ok, false)
+    // 元数据不可读 fail-loud（修静默兜底）：不再「由源指纹兜底」放行
+    writeRaw(dir, 'package.yaml', 'name: [\n')
+    const gateMeta = verifyDerived(dir)
+    assert.equal(gateMeta.ok, false)
+    assert.match(gateMeta.reason, /package meta unreadable/)
+  } finally {
+    rmWorkspace(root)
+  }
+})
+
+test('签名块/信任根形守卫（gap-7/4 同口径）：signedFile 失配独立归因；坏形信任根出检查行不裸抛', () => {
+  const { dir, root } = mkWorkspaceWithPkg()
+  try {
+    derivePackage(dir)
+    const gen = generateTrustKeyPair({ keyId: 'key-meta' })
+    signPackageManifest(dir, { privateKeyPem: gen.privateKeyPem, keyId: gen.keyId })
+    // signedFile 失配但字节 sha 相符：归因 sig-meta-consistent，不得失真成 signed-sha256
+    const sigPath = join(dir, 'derived', 'manifest.sig.json')
+    const sig = JSON.parse(readFileSync(sigPath, 'utf8'))
+    sig.signedFile = 'derived/other.yaml'
+    writeFileSync(sigPath, `${JSON.stringify(sig, null, 2)}\n`, 'utf8')
+    const v = verifyPackageManifest(dir, gen.trustRoot)
+    assert.equal(v.ok, false)
+    assert.ok(v.checks.some((c) => c.name === 'sig-meta-consistent' && !c.ok))
+    assert.equal(v.checks.find((c) => c.name === 'signed-sha256')?.ok, true)
+    // 坏形信任根（合法 JSON 坏形）：出 trust-root-shape 检查行 fail-closed，不裸抛 TypeError
+    signPackageManifest(dir, { privateKeyPem: gen.privateKeyPem, keyId: gen.keyId })
+    for (const bad of [{}, { keys: null }, { keys: 'x' }, { keys: [{ keyId: 1 }] }]) {
+      const vb = verifyPackageManifest(dir, bad)
+      assert.equal(vb.ok, false, JSON.stringify(bad))
+      assert.ok(vb.checks.some((c) => c.name === 'trust-root-shape' && !c.ok), JSON.stringify(bad))
+    }
+    const gateBad = verifyDerived(dir, { trustRoot: {} })
+    assert.equal(gateBad.ok, false)
+    assert.match(gateBad.reason, /trust-root-shape/)
+    // 审计包离线验签同口径（既有 runs verify 路径一并守）
+    const { ws, dir: expDir } = mkSignedPackage()
+    try {
+      const va = verifyAuditPackage(expDir, { keys: null })
+      assert.equal(va.ok, false)
+      assert.ok(va.checks.some((c) => c.name === 'trust-root-shape' && !c.ok))
+    } finally {
+      rmWorkspace(ws.root)
+    }
+  } finally {
+    rmWorkspace(root)
+  }
 })

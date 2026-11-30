@@ -29,7 +29,7 @@
   <text x="60" y="148" class="bd" text-anchor="start">场景目标 · 适用边界 · 期望结果 · 反例 —— 先回答“要解决什么问题”</text>
   <line x1="440" y1="160" x2="440" y2="180" stroke="#4A6FA5" stroke-width="1.4" marker-end="url(#a1)"/>
   <rect x="44" y="182" width="792" height="86" rx="8" fill="#FFFFFF" stroke="#8FB4D9" stroke-width="1"/>
-  <text x="60" y="204" class="tt" text-anchor="start">② 按需选取原料（六类来源，非必经步骤）</text>
+  <text x="60" y="204" class="tt" text-anchor="start">② 按需选取原料（七类来源，非必经步骤）</text>
   <rect x="54" y="214" width="120" height="44" rx="6" fill="#B799D4" stroke="#B799D4" stroke-width="1"/>
   <text x="114.0" y="231" class="kw" text-anchor="middle">遗留系统</text>
   <text x="114.0" y="247" class="chip" text-anchor="middle">LEGACY_SYS</text>

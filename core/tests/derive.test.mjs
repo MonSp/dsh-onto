@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { derivePackage, verifyDerived, readManifest, loadPackage, loadYaml } from '../dist/index.js'
-import { mkWorkspaceWithPkg, rmWorkspace, writeRaw, minimalPkg } from './helpers.mjs'
+import { mkWorkspaceWithPkg, rmWorkspace, writeRaw, minimalPkg, savePackage } from './helpers.mjs'
 
 test('派生后门禁通过；manifest 登记源与派生指纹', () => {
   const { dir, root } = mkWorkspaceWithPkg()
@@ -190,6 +190,29 @@ test('D15：fork 携带的旧版本锚点——门禁按版本忽略、锚点只
     )
     const gateB = verifyDerived(dir)
     assert.ok(gateB.ok, '阶段 B 门禁应通过: ' + gateB.reason)
+  } finally {
+    rmWorkspace(root)
+  }
+})
+
+test('派生 manifest 镜像租户/数据来源标识（RaaS §2.4）', () => {
+  const { dir, root } = mkWorkspaceWithPkg()
+  try {
+    // 缺省不落键
+    const m0 = derivePackage(dir)
+    assert.equal(m0.tenant, undefined)
+    assert.equal(m0.dataSources, undefined)
+    // 写入后镜像进 manifest，门禁不受影响
+    const pkg = loadPackage(dir)
+    pkg.meta.tenant = 'TNT-ACME'
+    pkg.meta.dataSources = [{ id: 'SRC-TST-1', provenance: 'connector' }]
+    savePackage(dir, pkg)
+    const manifest = derivePackage(dir)
+    assert.equal(manifest.tenant, 'TNT-ACME')
+    assert.deepEqual(manifest.dataSources, pkg.meta.dataSources)
+    assert.equal(readManifest(dir).tenant, 'TNT-ACME')
+    const gate = verifyDerived(dir)
+    assert.equal(gate.ok, true)
   } finally {
     rmWorkspace(root)
   }
