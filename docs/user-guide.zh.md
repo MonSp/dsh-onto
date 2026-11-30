@@ -59,7 +59,7 @@
 上传原料 → LLM 解析成草案（带置信度）→ 候选队列 → 人工批准/驳回 → 物化进包
 ```
 
-六类原料：`LEGACY_SYS` / `CASE_SAMPLE` / `POLICY` / `SCHEMA_API` / `WORK_ORDER` / `CONVERSATION`。  
+七类原料：`LEGACY_SYS` / `CASE_SAMPLE` / `POLICY` / `SCHEMA_API` / `WORK_ORDER` / `CONVERSATION` / `DOCUMENT`（文档类：PDF 提取文本/表格文本）。  
 原料**永不直写包**；置信度 &lt; 0.75 强制人审；LLM 不打分、不改已签发内容。
 
 **③ 直接编辑 `packages/<name>/<version>/`**
