@@ -17,3 +17,17 @@ scripts/*.log.err
 scripts/*.err
 scripts/start-dsh.bat
 scripts/restart-dsh.ps1
+# 本地临时/日志/PR 草稿/冒烟脚本——不入库
+.tmp-*
+*.log
+*.err
+pr-body*
+pr28*
+scripts/*.js
+scripts/demo/
+scripts/patch-*
+scripts/spawn-*
+scripts/push-*
+scripts/gh-push-*
+scripts/_push_*
+scripts/start-dsh-*.ps1

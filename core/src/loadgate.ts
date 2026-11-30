@@ -7,7 +7,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readManifest, sha256Text, sourceDigestOf, sourceFileSha256 } from './derive.js'
 import { isSafeRelPath, listSourceFiles, readPackageMeta, readSourceFile } from './store.js'
-import type { LoadGateResult } from './types.js'
+import { verifyPackageManifest, type TrustRoot } from './trust.js'
+import type { LoadGateResult, PackageMeta } from './types.js'
 
 /** manifest 条目路径必须是安全 rel（tool-face-policy P2.1 读写成对）；恶意清单直接漂移拒绝。 */
 function safeEntryPath(rel: string): boolean {
@@ -16,11 +17,20 @@ function safeEntryPath(rel: string): boolean {
 
 /**
  * 校验派生链指纹。任何不一致都拒绝加载，错误码 `DERIVED_DRIFT`。
+ * opts.trustRoot 在手时另验 `derived/manifest` 签名（raas §2.2 他证链，fail-closed）。
  */
-export function verifyDerived(versionDir: string): LoadGateResult {
+export function verifyDerived(versionDir: string, opts?: { trustRoot?: TrustRoot }): LoadGateResult {
   const manifest = readManifest(versionDir)
   if (manifest === null) {
     return { ok: false, code: 'DERIVED_DRIFT', reason: 'missing manifest (never derived)' }
+  }
+
+  // 元数据 fail-loud（raas §2.2）：元数据不可读不再静默兜底——锚点与签名校验必须能执行。
+  let meta: PackageMeta
+  try {
+    meta = readPackageMeta(versionDir)
+  } catch (e) {
+    return { ok: false, code: 'DERIVED_DRIFT', reason: `package meta unreadable: ${(e as Error).message}` }
   }
 
   // 源指纹：逐一比对 + 聚合摘要 + 清单完整性（磁盘上多出的源文件也算漂移）
@@ -67,21 +77,27 @@ export function verifyDerived(versionDir: string): LoadGateResult {
   // 库外锚点：仅当最后一条签发记录属于**当前版本**时才校验——
   // fork 会原样携带上一版本的 issueRecord（含其 manifestDigest），
   // 旧版本锚点对新 manifest 必然失配，不得阻断新版本门禁（D15）。
-  try {
-    const meta = readPackageMeta(versionDir)
-    const last = meta.issueRecord[meta.issueRecord.length - 1]
-    if (last && last.version === meta.version && last.manifestDigest) {
-      const manifestSha = sha256Text(readFileSync(join(versionDir, 'derived/manifest.yaml'), 'utf8'))
-      if (manifestSha !== last.manifestDigest) {
-        return {
-          ok: false,
-          code: 'DERIVED_DRIFT',
-          reason: 'manifest anchor mismatch (manifest itself was altered)',
-        }
+  const last = meta.issueRecord[meta.issueRecord.length - 1]
+  if (last && last.version === meta.version && last.manifestDigest) {
+    const manifestSha = sha256Text(readFileSync(join(versionDir, 'derived/manifest.yaml'), 'utf8'))
+    if (manifestSha !== last.manifestDigest) {
+      return {
+        ok: false,
+        code: 'DERIVED_DRIFT',
+        reason: 'manifest anchor mismatch (manifest itself was altered)',
       }
     }
-  } catch {
-    /* 元数据不可读时由源指纹兜底 */
+  }
+
+  // 他证链（raas §2.2）：信任根在手时验 derived/manifest 签名，fail-closed——
+  // ISSUED 包必须持有效签名（删签名 = 他证链缺失即漂移）；可改版本带签名的也必须有效。
+  if (opts?.trustRoot !== undefined) {
+    const sigResult = verifyPackageManifest(versionDir, opts.trustRoot)
+    const unsigned = sigResult.checks.some((c) => c.name === 'signature-present' && !c.ok)
+    if (!sigResult.ok && (meta.status === 'ISSUED' || !unsigned)) {
+      const failed = sigResult.checks.filter((c) => !c.ok).map((c) => c.name).join(', ')
+      return { ok: false, code: 'DERIVED_DRIFT', reason: `manifest signature failed (${failed})` }
+    }
   }
 
   return { ok: true, manifest }

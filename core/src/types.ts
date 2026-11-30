@@ -497,6 +497,13 @@ export interface IssueRecordEntry {
   manifestDigest?: string
 }
 
+/** 数据来源标识（RaaS §2.4 多租户条件化）：包元数据声明所依赖数据源的 provenance（dataTrust 轴）。 */
+export interface PackageDataSourceRef {
+  id: string
+  provenance: 'connector' | 'inline' | 'file' | 'unspecified'
+  note?: string
+}
+
 export interface PackageMeta {
   kind: 'BusinessOntologyPackage'
   name: string
@@ -507,6 +514,10 @@ export interface PackageMeta {
   issueRecord: IssueRecordEntry[]
   /** 跨包引用必须在此声明；未声明的外部 ID 视为未闭合。 */
   externalRefs?: string[]
+  /** 业务租户 ID（RaaS §2.4）：可缺省（单租户专部署由部署侧绑定）；格式预埋，后移不返工。 */
+  tenant?: string
+  /** 数据来源标识（RaaS §2.4）：connector/inline/file/unspecified（dataTrust 轴）。 */
+  dataSources?: PackageDataSourceRef[]
 }
 
 /** 一个业务本体包版本的完整内存模型。 */
@@ -572,6 +583,9 @@ export interface DerivedManifest {
   package: string
   version: string
   domain: string
+  /** 租户/来源标识镜像（RaaS §2.4，信息性字段；防漂移由 package.yaml 源指纹覆盖）。 */
+  tenant?: string
+  dataSources?: PackageDataSourceRef[]
   generatedAt: string
   /** 所有源文件指纹的聚合摘要。 */
   sourceDigest: string

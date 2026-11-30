@@ -1,5 +1,6 @@
 /**
- * 信任根与离线验签（signed-delivery P1b）：平台 Ed25519 签名密钥、审计包签名/验签。
+ * 信任根与离线验签（signed-delivery P1b）：平台 Ed25519 签名密钥、审计包签名/验签、
+ * 包派生链 manifest 签名/验签（raas §2.2 自证链他证化）。
  *
  * - 签名对象 = `<runId>-manifest.json` 的字节（签 manifest 即签整包成员清单——
  *   run/report/chain 三件随签；人审决定（chain 成员）不可事后抵赖）；
@@ -18,6 +19,7 @@ import {
 } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { DERIVED_FILES } from './derive.js'
 import { isSafeRelPath, PackageStoreError } from './store.js'
 import {
   isSafeRunId,
@@ -101,6 +103,15 @@ export function generateTrustKeyPair(opts?: {
   return { keyId, privateKeyPem, publicKeyPem, trustRoot }
 }
 
+/** 信任根形守卫（gap-4 同口径）：坏形输入出检查行 fail-closed，不裸抛 TypeError。 */
+function trustRootShapeOk(trustRoot: TrustRoot): boolean {
+  return typeof trustRoot === 'object' && trustRoot !== null
+    && Array.isArray(trustRoot.keys)
+    && trustRoot.keys.every((k) => k !== null && typeof k === 'object'
+      && typeof k.keyId === 'string' && typeof k.publicKeyPem === 'string')
+    && (trustRoot.revoked === undefined || Array.isArray(trustRoot.revoked))
+}
+
 /** 吊销判定（fail-closed）：status='revoked' 或 revoked 列表任一命中即吊销。 */
 export function isRevoked(trustRoot: TrustRoot, keyId: string): boolean {
   const entry = trustRoot.keys.find((k) => k.keyId === keyId)
@@ -177,6 +188,89 @@ export function signAuditPackage(
 }
 
 /**
+ * 包派生链签名（raas §2.2 自证链他证化）：对 `derived/manifest.yaml` 字节签名
+ * → `derived/manifest.sig.json`（随签文件，不入 manifest.derived 清单——签名不自列）。
+ * 私钥 PEM 只经内存，不落盘不进包；重新 derive 会清掉签名——manifest 变更须重签。
+ */
+export function signPackageManifest(
+  versionDir: string,
+  sign: { privateKeyPem: string; keyId: string },
+): ManifestSignature {
+  const manifestPath = join(versionDir, DERIVED_FILES.manifest)
+  if (!existsSync(manifestPath)) {
+    throw new PackageStoreError('NOT_FOUND', 'derived/manifest.yaml 不存在（先 derive 再签名）')
+  }
+  const bytes = readFileSync(manifestPath)
+  const signature = signManifest(bytes, sign.privateKeyPem, sign.keyId, {
+    signedFile: DERIVED_FILES.manifest,
+  })
+  writeFileSync(
+    join(versionDir, DERIVED_FILES.manifestSig),
+    `${JSON.stringify(signature, null, 2)}\n`,
+    'utf8',
+  )
+  return signature
+}
+
+/**
+ * 包派生链离线验签（他证）：`derived/manifest.yaml` + `manifest.sig.json` + 信任根（公钥带外）。
+ * 吊销 fail-closed；缺签名块 = 他证链缺失（可复核口径不变，验签属他证交付）。
+ */
+export function verifyPackageManifest(
+  versionDir: string,
+  trustRoot: TrustRoot,
+): VerifyResult {
+  const checks: VerifyCheck[] = []
+  const push = (name: string, ok: boolean, detail: string): void => {
+    checks.push({ name, ok, detail })
+  }
+  if (!trustRootShapeOk(trustRoot)) {
+    push('trust-root-shape', false, 'trustRoot 坏形（缺 keys 数组或条目缺 keyId/publicKeyPem）')
+    return { ok: false, checks }
+  }
+  const manifestPath = join(versionDir, DERIVED_FILES.manifest)
+  if (!existsSync(manifestPath)) {
+    push('manifest-present', false, `缺 ${DERIVED_FILES.manifest}`)
+    return { ok: false, checks }
+  }
+  push('manifest-present', true, DERIVED_FILES.manifest)
+  const manifestBytes = readFileSync(manifestPath)
+  const sig = readSignature(versionDir, DERIVED_FILES.manifestSig)
+  if (sig === null) {
+    push('signature-present', false, `缺 ${DERIVED_FILES.manifestSig}（未签或签名被删——他证链缺失）`)
+    return { ok: false, checks }
+  }
+  push('signature-present', true, `${sig.keyId} (${sig.alg})`)
+  // sig 元数据对账（gap-7 同口径）：signedFile 失配与字节失配分行，审计归因不失真
+  const metaOk = sig.signedFile === DERIVED_FILES.manifest
+  push('sig-meta-consistent', metaOk,
+    metaOk ? 'signedFile 对齐 manifest' : `signedFile 不符: ${sig.signedFile}`)
+  const actualSha = createHash('sha256').update(manifestBytes).digest('hex')
+  const shaOk = actualSha === sig.signedSha256
+  push('signed-sha256', shaOk, 'manifest 字节 sha256 对照签名块')
+  if (!metaOk || !shaOk) return { ok: false, keyId: sig.keyId, checks }
+  const keyId = sig.keyId
+  if (isRevoked(trustRoot, keyId)) {
+    push('key-trusted', false, `keyId ${keyId} 已吊销（fail-closed）`)
+    return { ok: false, keyId, checks }
+  }
+  const entry = trustRoot.keys.find((k) => k.keyId === keyId && k.alg === 'ed25519')
+  if (entry === undefined) {
+    push('key-trusted', false, `keyId ${keyId} 不在信任根（未发布/未登记）`)
+    return { ok: false, keyId, checks }
+  }
+  push('key-trusted', true, `keyId ${keyId} (${entry.status})`)
+  let sigOk = false
+  try {
+    sigOk = edVerify(null, manifestBytes, entry.publicKeyPem, Buffer.from(sig.sig, 'base64'))
+  } catch {
+    sigOk = false
+  }
+  push('signature-valid', sigOk, 'Ed25519 验签')
+  return { ok: checks.every((c) => c.ok), keyId, checks }
+}
+
+/**
  * 离线验签（P1b 验收锚点）：导出目录 + 信任根 → 逐步检查行。
  * 不依赖平台 UI / workspace——第三方只拿包目录与信任根文件即可。
  *
@@ -193,6 +287,10 @@ export function verifyAuditPackage(
   const checks: VerifyCheck[] = []
   const push = (name: string, ok: boolean, detail: string): void => {
     checks.push({ name, ok, detail })
+  }
+  if (!trustRootShapeOk(trustRoot)) {
+    push('trust-root-shape', false, 'trustRoot 坏形（缺 keys 数组或条目缺 keyId/publicKeyPem）')
+    return { ok: false, checks }
   }
 
   // manifest 文件定位：opts.runId 精确指定（多包导出目录）；否则要求目录内恰一份
