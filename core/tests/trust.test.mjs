@@ -412,3 +412,42 @@ test('门禁信任根策略（raas §2.2）：可改版本未签不拦；ISSUED 
     rmWorkspace(root)
   }
 })
+
+test('签名块/信任根形守卫（gap-7/4 同口径）：signedFile 失配独立归因；坏形信任根出检查行不裸抛', () => {
+  const { dir, root } = mkWorkspaceWithPkg()
+  try {
+    derivePackage(dir)
+    const gen = generateTrustKeyPair({ keyId: 'key-meta' })
+    signPackageManifest(dir, { privateKeyPem: gen.privateKeyPem, keyId: gen.keyId })
+    // signedFile 失配但字节 sha 相符：归因 sig-meta-consistent，不得失真成 signed-sha256
+    const sigPath = join(dir, 'derived', 'manifest.sig.json')
+    const sig = JSON.parse(readFileSync(sigPath, 'utf8'))
+    sig.signedFile = 'derived/other.yaml'
+    writeFileSync(sigPath, `${JSON.stringify(sig, null, 2)}\n`, 'utf8')
+    const v = verifyPackageManifest(dir, gen.trustRoot)
+    assert.equal(v.ok, false)
+    assert.ok(v.checks.some((c) => c.name === 'sig-meta-consistent' && !c.ok))
+    assert.equal(v.checks.find((c) => c.name === 'signed-sha256')?.ok, true)
+    // 坏形信任根（合法 JSON 坏形）：出 trust-root-shape 检查行 fail-closed，不裸抛 TypeError
+    signPackageManifest(dir, { privateKeyPem: gen.privateKeyPem, keyId: gen.keyId })
+    for (const bad of [{}, { keys: null }, { keys: 'x' }, { keys: [{ keyId: 1 }] }]) {
+      const vb = verifyPackageManifest(dir, bad)
+      assert.equal(vb.ok, false, JSON.stringify(bad))
+      assert.ok(vb.checks.some((c) => c.name === 'trust-root-shape' && !c.ok), JSON.stringify(bad))
+    }
+    const gateBad = verifyDerived(dir, { trustRoot: {} })
+    assert.equal(gateBad.ok, false)
+    assert.match(gateBad.reason, /trust-root-shape/)
+    // 审计包离线验签同口径（既有 runs verify 路径一并守）
+    const { ws, dir: expDir } = mkSignedPackage()
+    try {
+      const va = verifyAuditPackage(expDir, { keys: null })
+      assert.equal(va.ok, false)
+      assert.ok(va.checks.some((c) => c.name === 'trust-root-shape' && !c.ok))
+    } finally {
+      rmWorkspace(ws.root)
+    }
+  } finally {
+    rmWorkspace(root)
+  }
+})

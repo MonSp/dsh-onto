@@ -103,6 +103,15 @@ export function generateTrustKeyPair(opts?: {
   return { keyId, privateKeyPem, publicKeyPem, trustRoot }
 }
 
+/** 信任根形守卫（gap-4 同口径）：坏形输入出检查行 fail-closed，不裸抛 TypeError。 */
+function trustRootShapeOk(trustRoot: TrustRoot): boolean {
+  return typeof trustRoot === 'object' && trustRoot !== null
+    && Array.isArray(trustRoot.keys)
+    && trustRoot.keys.every((k) => k !== null && typeof k === 'object'
+      && typeof k.keyId === 'string' && typeof k.publicKeyPem === 'string')
+    && (trustRoot.revoked === undefined || Array.isArray(trustRoot.revoked))
+}
+
 /** 吊销判定（fail-closed）：status='revoked' 或 revoked 列表任一命中即吊销。 */
 export function isRevoked(trustRoot: TrustRoot, keyId: string): boolean {
   const entry = trustRoot.keys.find((k) => k.keyId === keyId)
@@ -215,6 +224,10 @@ export function verifyPackageManifest(
   const push = (name: string, ok: boolean, detail: string): void => {
     checks.push({ name, ok, detail })
   }
+  if (!trustRootShapeOk(trustRoot)) {
+    push('trust-root-shape', false, 'trustRoot 坏形（缺 keys 数组或条目缺 keyId/publicKeyPem）')
+    return { ok: false, checks }
+  }
   const manifestPath = join(versionDir, DERIVED_FILES.manifest)
   if (!existsSync(manifestPath)) {
     push('manifest-present', false, `缺 ${DERIVED_FILES.manifest}`)
@@ -228,10 +241,14 @@ export function verifyPackageManifest(
     return { ok: false, checks }
   }
   push('signature-present', true, `${sig.keyId} (${sig.alg})`)
+  // sig 元数据对账（gap-7 同口径）：signedFile 失配与字节失配分行，审计归因不失真
+  const metaOk = sig.signedFile === DERIVED_FILES.manifest
+  push('sig-meta-consistent', metaOk,
+    metaOk ? 'signedFile 对齐 manifest' : `signedFile 不符: ${sig.signedFile}`)
   const actualSha = createHash('sha256').update(manifestBytes).digest('hex')
-  const shaOk = actualSha === sig.signedSha256 && sig.signedFile === DERIVED_FILES.manifest
+  const shaOk = actualSha === sig.signedSha256
   push('signed-sha256', shaOk, 'manifest 字节 sha256 对照签名块')
-  if (!shaOk) return { ok: false, keyId: sig.keyId, checks }
+  if (!metaOk || !shaOk) return { ok: false, keyId: sig.keyId, checks }
   const keyId = sig.keyId
   if (isRevoked(trustRoot, keyId)) {
     push('key-trusted', false, `keyId ${keyId} 已吊销（fail-closed）`)
@@ -270,6 +287,10 @@ export function verifyAuditPackage(
   const checks: VerifyCheck[] = []
   const push = (name: string, ok: boolean, detail: string): void => {
     checks.push({ name, ok, detail })
+  }
+  if (!trustRootShapeOk(trustRoot)) {
+    push('trust-root-shape', false, 'trustRoot 坏形（缺 keys 数组或条目缺 keyId/publicKeyPem）')
+    return { ok: false, checks }
   }
 
   // manifest 文件定位：opts.runId 精确指定（多包导出目录）；否则要求目录内恰一份

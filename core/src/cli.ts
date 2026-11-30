@@ -30,7 +30,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { derivePackage } from './derive.js'
+import { DERIVED_FILES, derivePackage } from './derive.js'
 import {
   abstractCounterexampleDrafts,
   abstractSkillDrafts,
@@ -304,7 +304,7 @@ function cmdDerive(args: Args): void {
     if (signKey === '' || signKeyId === '') fail('derive --sign-key 与 --sign-key-id 须同传')
     const pem = readFileSync(resolve(signKey), 'utf8')
     const sig = signPackageManifest(versionDir, { privateKeyPem: pem, keyId: signKeyId })
-    out.signature = { keyId: sig.keyId, file: 'derived/manifest.sig.json' }
+    out.signature = { keyId: sig.keyId, file: DERIVED_FILES.manifestSig }
   }
   print(out)
 }
