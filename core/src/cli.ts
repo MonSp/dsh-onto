@@ -56,7 +56,7 @@ import {
   loadRunRecord,
   saveRunRecord,
 } from './runstore.js'
-import { generateTrustKeyPair, signAuditPackage, verifyAuditPackage, type TrustRoot } from './trust.js'
+import { generateTrustKeyPair, signAuditPackage, signPackageManifest, verifyAuditPackage, type TrustRoot } from './trust.js'
 import { runScenario } from './scenario.js'
 import {
   extractPageItems,
@@ -181,8 +181,8 @@ function help(): void {
 const USAGE = `dsh-onto — 业务本体建模平台 CLI
   package create|list|fork|review|issue|export|import
   validate <versionDir>
-  derive <versionDir>
-  gate <versionDir>
+  derive <versionDir> [--sign-key F --sign-key-id K]
+  gate <versionDir> [--trust <trust-root.json>]
   run <versionDir> <scenarioId> --data run.json [--out result.json]
   runs list|show <runId>|compare <runIdA> <runIdB>|export <runId> [--sign-key F --sign-key-id K]|verify [<runId>] [--dir <exportDir>] --trust <trust-root.json>
   trust keygen --out <dir> [--key-id K] [--published-by X]
@@ -289,14 +289,40 @@ function cmdValidate(args: Args): void {
 function cmdDerive(args: Args): void {
   const dir = args._[1]
   if (!dir) fail('derive requires <versionDir>')
-  const manifest = derivePackage(resolve(dir))
-  print({ ok: true, sources: manifest.sources.length, derived: manifest.derived.length, sourceDigest: manifest.sourceDigest })
+  const versionDir = resolve(dir)
+  const manifest = derivePackage(versionDir)
+  const out: Record<string, unknown> = {
+    ok: true,
+    sources: manifest.sources.length,
+    derived: manifest.derived.length,
+    sourceDigest: manifest.sourceDigest,
+  }
+  // §2.2 他证链：--sign-key 私钥 PEM + --sign-key-id 同传 → 签 derived/manifest.yaml
+  const signKey = flagStr(args, 'sign-key', '')
+  const signKeyId = flagStr(args, 'sign-key-id', '')
+  if (signKey !== '' || signKeyId !== '') {
+    if (signKey === '' || signKeyId === '') fail('derive --sign-key 与 --sign-key-id 须同传')
+    const pem = readFileSync(resolve(signKey), 'utf8')
+    const sig = signPackageManifest(versionDir, { privateKeyPem: pem, keyId: signKeyId })
+    out.signature = { keyId: sig.keyId, file: 'derived/manifest.sig.json' }
+  }
+  print(out)
 }
 
 function cmdGate(args: Args): void {
   const dir = args._[1]
   if (!dir) fail('gate requires <versionDir>')
-  const result = verifyDerived(resolve(dir))
+  // §2.2 他证链：--trust <trust-root.json> → 门禁另验 derived/manifest 签名（fail-closed）
+  const trustFile = flagStr(args, 'trust', '')
+  let trustRoot: TrustRoot | undefined
+  if (trustFile !== '') {
+    try {
+      trustRoot = JSON.parse(readFileSync(resolve(trustFile), 'utf8')) as TrustRoot
+    } catch {
+      fail('trust-root.json 不可读/非合法 JSON')
+    }
+  }
+  const result = verifyDerived(resolve(dir), trustRoot === undefined ? undefined : { trustRoot })
   print(result)
   if (!result.ok) process.exit(2)
 }
