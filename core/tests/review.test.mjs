@@ -68,7 +68,7 @@ function mkExported(opts = {}) {
   const rec = buildRunRecord({
     package: { name: 'test-pkg', version: '1.0.0' },
     dataset: fakeDataset(),
-    result: fakeResult(),
+    result: opts.result ?? fakeResult(),
     redlines: [],
     savedAt: '2026-11-30T01:00:00.000Z',
   })
@@ -529,5 +529,82 @@ test('自列判缺陷（signed 包）+ 归属 sidecar 读写（平台侧元数�
   } finally {
     rmWorkspace(ws.root)
     rmWorkspace(imp.root)
+  }
+})
+
+test('score-recompute（drill-F1）：降权随包可复算；缺因子「不可复算」、错因子「复算不一致」如实归因', () => {
+  const downResult = (extra = {}) => fakeResult({
+    candidates: [{
+      candidateId: 'CAND-001',
+      objectRef: 'OBJ-TST-A:1',
+      riskScore: 0.021945,
+      hitRuleIds: [],
+      evidenceChains: [{ ruleId: 'RULE-TST-S1', score: 0.07315, evidence: '特征 f1 = 1' }],
+      narrative: ['摘要：0.02'],
+      pendingChecks: [],
+      pendingVerification: false,
+      ...extra,
+    }],
+    ruleHitLog: [{ ruleId: 'RULE-TST-S1', candidateId: 'CAND-001', score: 0.07315, ts: 't' }],
+  })
+
+  // ① 新版记录：weightFactor/exclusionHits 随包 → clamp(Σ×factor)=riskScore 复算过
+  {
+    const { ws } = mkExported({
+      result: downResult({
+        weightFactor: 0.3,
+        exclusionHits: [{ ruleId: 'RULE-TST-E1', factor: 0.3 }],
+      }),
+    })
+    const imp = mkWorkspace()
+    try {
+      importAuditPackageFiles(imp.root, exportFiles(ws))
+      const v = buildAuditReviewView(imp.root, 'run-abc12345')
+      const row = v.checks.find((c) => c.name === 'score-recompute')
+      assert.ok(row && row.ok, JSON.stringify(v.checks))
+      assert.ok(row.detail.includes('降权 1'))
+      assert.equal(v.reviewOk, true, JSON.stringify(v.checks))
+    } finally {
+      rmWorkspace(ws.root)
+      rmWorkspace(imp.root)
+    }
+  }
+  // ② 旧版记录（降权但因子未随包）→ 不可复算如实归因，不冒充一致
+  {
+    const { ws } = mkExported({ result: downResult() })
+    const imp = mkWorkspace()
+    try {
+      importAuditPackageFiles(imp.root, exportFiles(ws))
+      const v = buildAuditReviewView(imp.root, 'run-abc12345')
+      const row = v.checks.find((c) => c.name === 'score-recompute')
+      assert.ok(row && !row.ok)
+      assert.ok(row.detail.includes('不可复算'), row.detail)
+      assert.ok(row.detail.includes('CAND-001'), row.detail)
+      assert.equal(v.reviewOk, false)
+    } finally {
+      rmWorkspace(ws.root)
+      rmWorkspace(imp.root)
+    }
+  }
+  // ③ 因子随包但乘积对不上 → 复算不一致（与「不可复算」区分归因）
+  {
+    const { ws } = mkExported({
+      result: downResult({
+        weightFactor: 0.5,
+        exclusionHits: [{ ruleId: 'RULE-TST-E1', factor: 0.5 }],
+      }),
+    })
+    const imp = mkWorkspace()
+    try {
+      importAuditPackageFiles(imp.root, exportFiles(ws))
+      const v = buildAuditReviewView(imp.root, 'run-abc12345')
+      const row = v.checks.find((c) => c.name === 'score-recompute')
+      assert.ok(row && !row.ok)
+      assert.ok(row.detail.includes('复算不一致'), row.detail)
+      assert.ok(!row.detail.includes('不可复算'), row.detail)
+    } finally {
+      rmWorkspace(ws.root)
+      rmWorkspace(imp.root)
+    }
   }
 })

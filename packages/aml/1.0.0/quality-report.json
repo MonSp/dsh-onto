@@ -1,146 +1,110 @@
 {
   "package": "aml-analysis",
   "version": "1.0.0",
-  "generatedAt": "2026-11-02T10:11:25.720Z",
+  "generatedAt": "2026-12-01T07:04:47.572Z",
   "errors": [],
   "warnings": [
     {
       "level": "warn",
       "code": "ID_UNREFERENCED",
-      "where": "o1-objects/object-types.yaml",
-      "message": "ID 未被引用: OBJ-AML-MERCHANT"
-    },
-    {
-      "level": "warn",
-      "code": "ID_UNREFERENCED",
-      "where": "o1-objects/object-types.yaml",
-      "message": "ID 未被引用: OBJ-AML-LIST-HIT"
-    },
-    {
-      "level": "warn",
-      "code": "ID_UNREFERENCED",
-      "where": "o1-objects/relation-types.yaml",
+      "where": "REL-AML-CONTROLS",
       "message": "ID 未被引用: REL-AML-CONTROLS"
     },
     {
       "level": "warn",
       "code": "ID_UNREFERENCED",
-      "where": "o1-objects/relation-types.yaml",
+      "where": "REL-AML-BENEFITS",
       "message": "ID 未被引用: REL-AML-BENEFITS"
     },
     {
       "level": "warn",
       "code": "ID_UNREFERENCED",
-      "where": "o1-objects/relation-types.yaml",
+      "where": "REL-AML-SAME-DEVICE",
       "message": "ID 未被引用: REL-AML-SAME-DEVICE"
     },
     {
       "level": "warn",
       "code": "ID_UNREFERENCED",
-      "where": "o1-objects/relation-types.yaml",
+      "where": "REL-AML-SAME-ADDR",
       "message": "ID 未被引用: REL-AML-SAME-ADDR"
     },
     {
       "level": "warn",
       "code": "ID_UNREFERENCED",
-      "where": "o2-behavior-rules/behavior-types.yaml",
+      "where": "REL-AML-PAID-TO",
+      "message": "ID 未被引用: REL-AML-PAID-TO"
+    },
+    {
+      "level": "warn",
+      "code": "ID_UNREFERENCED",
+      "where": "REL-AML-HIT",
+      "message": "ID 未被引用: REL-AML-HIT"
+    },
+    {
+      "level": "warn",
+      "code": "ID_UNREFERENCED",
+      "where": "BHV-AML-TRANSFER",
       "message": "ID 未被引用: BHV-AML-TRANSFER"
     },
     {
       "level": "warn",
       "code": "ID_UNREFERENCED",
-      "where": "o2-behavior-rules/behavior-types.yaml",
+      "where": "BHV-AML-WITHDRAW",
       "message": "ID 未被引用: BHV-AML-WITHDRAW"
     },
     {
       "level": "warn",
       "code": "ID_UNREFERENCED",
-      "where": "o2-behavior-rules/behavior-types.yaml",
+      "where": "BHV-AML-OPEN-ACCT",
       "message": "ID 未被引用: BHV-AML-OPEN-ACCT"
     },
     {
       "level": "warn",
       "code": "ID_UNREFERENCED",
-      "where": "o2-behavior-rules/behavior-types.yaml",
+      "where": "BHV-AML-CARD-SWAP",
       "message": "ID 未被引用: BHV-AML-CARD-SWAP"
     },
     {
       "level": "warn",
       "code": "ID_UNREFERENCED",
-      "where": "o2-behavior-rules/behavior-types.yaml",
+      "where": "BHV-AML-CLOSE-ACCT",
       "message": "ID 未被引用: BHV-AML-CLOSE-ACCT"
     },
     {
       "level": "warn",
       "code": "ID_UNREFERENCED",
-      "where": "o2-behavior-rules/behavior-types.yaml",
+      "where": "BHV-AML-XBORDER",
       "message": "ID 未被引用: BHV-AML-XBORDER"
     },
     {
       "level": "warn",
       "code": "ID_UNREFERENCED",
-      "where": "o2-behavior-rules/rules/exclusion-rules.yaml",
-      "message": "ID 未被引用: RULE-AML-EXCL-SALARY"
-    },
-    {
-      "level": "warn",
-      "code": "ID_UNREFERENCED",
-      "where": "o2-behavior-rules/rules/exclusion-rules.yaml",
-      "message": "ID 未被引用: RULE-AML-EXCL-FISCAL"
-    },
-    {
-      "level": "warn",
-      "code": "ID_UNREFERENCED",
-      "where": "o2-behavior-rules/rules/exclusion-rules.yaml",
-      "message": "ID 未被引用: RULE-AML-EXCL-WHITELIST"
-    },
-    {
-      "level": "warn",
-      "code": "ID_UNREFERENCED",
-      "where": "o3-scenarios/SCN-AML-FIND-CLUES.yaml",
-      "message": "ID 未被引用: SCN-AML-FIND-CLUES"
-    },
-    {
-      "level": "warn",
-      "code": "ID_UNREFERENCED",
-      "where": "bindings/field-maps.yaml",
+      "where": "FM-AML-ACCT-NO",
       "message": "ID 未被引用: FM-AML-ACCT-NO"
     },
     {
       "level": "warn",
       "code": "ID_UNREFERENCED",
-      "where": "bindings/field-maps.yaml",
+      "where": "FM-AML-ACCT-TYPE",
       "message": "ID 未被引用: FM-AML-ACCT-TYPE"
     },
     {
       "level": "warn",
       "code": "ID_UNREFERENCED",
-      "where": "bindings/field-maps.yaml",
+      "where": "FM-AML-TXN-AMT",
       "message": "ID 未被引用: FM-AML-TXN-AMT"
     },
     {
       "level": "warn",
       "code": "ID_UNREFERENCED",
-      "where": "bindings/field-maps.yaml",
+      "where": "FM-AML-TXN-TYPE",
       "message": "ID 未被引用: FM-AML-TXN-TYPE"
     },
     {
       "level": "warn",
       "code": "ID_UNREFERENCED",
-      "where": "bindings/field-maps.yaml",
+      "where": "FM-AML-CUST-NO",
       "message": "ID 未被引用: FM-AML-CUST-NO"
-    },
-    {
-      "level": "warn",
-      "code": "ID_UNREFERENCED",
-      "where": "bindings/api-sources.yaml",
-      "message": "ID 未被引用: SRC-AML-CORE"
-    },
-    {
-      "level": "warn",
-      "code": "ID_UNREFERENCED",
-      "where": "bindings/api-sources.yaml",
-      "message": "ID 未被引用: SRC-AML-RISKLIST"
     }
   ],
   "info": [
@@ -148,9 +112,9 @@
       "level": "info",
       "code": "COVERAGE",
       "where": "package",
-      "message": "对象 6 / 关系 7 / 字典 4 / 行为 6 / 打分规则 4 / 排除规则 3 / 方法论模板 1 / 场景 1 / 字段映射 5 / 数据源 2"
+      "message": "对象 6 / 关系 9 / 字典 4 / 行为 6 / 打分规则 4 / 排除规则 3 / 方法论模板 1 / 场景 1 / 字段映射 5 / 数据源 2 / 源映射 0"
     }
   ],
-  "score": 54,
+  "score": 66,
   "passed": true
 }

@@ -36,6 +36,9 @@ scenarios:
         stepType: AUDIT_CHECK
       - stepId: s7
         stepType: HUMAN_REVIEW
+    exclusionRefs:
+      - RULE-MED-EXCL-PATH-WL
+      - RULE-MED-EXCL-TEACHING
     outputContract:
       mustInclude:
         - candidateList

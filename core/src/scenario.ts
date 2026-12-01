@@ -392,6 +392,9 @@ export function runScenario(
       narrative,
       pendingChecks: c.pendingChecks,
       pendingVerification: c.pendingVerification,
+      // 降权随包可复算（drill-F1）：因子与命中排除规则进 RunRecord，审计员可复算 riskScore
+      weightFactor: c.weightFactor,
+      exclusionHits: c.exclusionHits,
     }
   })
 

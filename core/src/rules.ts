@@ -426,6 +426,10 @@ export interface RuleEvalCandidateResult {
   evidenceChains: Array<{ ruleId: string; score: number; evidence: string }>
   pendingChecks: Array<{ ruleId?: string; missing?: string[]; note: string }>
   pendingVerification: boolean
+  /** 降权因子（排除段 downweight 连乘；1=未降权）。审计复算：clamp(ΣruleHitLog.score × weightFactor) = riskScore。 */
+  weightFactor: number
+  /** 命中的降权排除规则（factor=各自生效系数；空数组=未降权）——随包可复算（drill-F1）。 */
+  exclusionHits: Array<{ ruleId: string; factor: number }>
 }
 
 export interface RuleEvalResult {
@@ -469,18 +473,19 @@ export function evaluateRules(
   return { candidates: scored.candidates, excluded, ruleHitLog: scored.ruleHitLog, exclusionFeatureGaps }
 }
 
-/** 排除段（before-scoring）：drop 剔除 / downweight 降权。 */
+/** 排除段（before-scoring）：drop 剔除 / downweight 降权（命中与系数随候选透出，供审计复算）。 */
 export function applyExclusions(
   exclusion: RuleEngineConfig['exclusion'],
   candidates: RuleCandidateInput[],
   excludedOut: RuleEvalResult['excluded'] = [],
   featureGapsOut: RuleEvalResult['exclusionFeatureGaps'] = [],
-): Array<RuleCandidateInput & { weightFactor: number }> {
-  const out: Array<RuleCandidateInput & { weightFactor: number }> = []
+): Array<RuleCandidateInput & { weightFactor: number; exclusionHits: Array<{ ruleId: string; factor: number }> }> {
+  const out: Array<RuleCandidateInput & { weightFactor: number; exclusionHits: Array<{ ruleId: string; factor: number }> }> = []
   for (const cand of candidates) {
     const env: EvalEnv = { features: cand.features, tags: cand.tags, strictMissing: false }
     let dropped = false
     let weightFactor = 1
+    const exclusionHits: Array<{ ruleId: string; factor: number }> = []
     for (const rule of exclusion) {
       // P0-3：条件特征不在 features → 不再静默「不匹配」，记 gap（接入层未投影）
       try {
@@ -505,9 +510,11 @@ export function applyExclusions(
         dropped = true
         break
       }
-      weightFactor *= typeof rule.factor === 'number' && Number.isFinite(rule.factor) ? rule.factor : 1
+      const factor = typeof rule.factor === 'number' && Number.isFinite(rule.factor) ? rule.factor : 1
+      weightFactor *= factor
+      exclusionHits.push({ ruleId: rule.id, factor })
     }
-    if (!dropped) out.push({ ...cand, weightFactor })
+    if (!dropped) out.push({ ...cand, weightFactor, exclusionHits })
   }
   return out
 }
@@ -515,7 +522,7 @@ export function applyExclusions(
 /** 打分段：每条映射到 [0,1]，按 weight 加权；缺失特征 → 待核实不硬判。 */
 export function scoreCandidates(
   scoring: RuleEngineConfig['scoring'],
-  candidates: Array<RuleCandidateInput & { weightFactor?: number }>,
+  candidates: Array<RuleCandidateInput & { weightFactor?: number; exclusionHits?: Array<{ ruleId: string; factor: number }> }>,
   now: () => Date = () => new Date(),
 ): { candidates: RuleEvalCandidateResult[]; ruleHitLog: RuleEvalResult['ruleHitLog'] } {
   const results: RuleEvalCandidateResult[] = []
@@ -583,6 +590,8 @@ export function scoreCandidates(
       evidenceChains,
       pendingChecks,
       pendingVerification: pendingChecks.length > 0,
+      weightFactor,
+      exclusionHits: cand.exclusionHits ?? [],
     })
   }
 
