@@ -271,6 +271,51 @@ test('三审整改：内形元素守卫命中、验签残余不裸抛、保留�
   }
 })
 
+test('四审残余收口：大小写同族判重、设备名拒、读侧拒点开头 runId、不可复算归因反例', () => {
+  const { ws } = mkExported()
+  const imp = mkWorkspace()
+  try {
+    const files = exportFiles(ws)
+    // 大小写同族重复名拒（Win32 归一后同文件，后写覆盖虚列回执同族）
+    assert.throws(
+      () => importAuditPackageFiles(imp.root, [...files, { name: 'run-abc12345-REPORT.json', content: '{}' }]),
+      (e) => e.code === 'INVALID_ARGS',
+    )
+    // 保留设备名（含 CONIN$/CLOCK$）拒
+    for (const dev of ['conin$.json', 'clock$.json', 'CON.json']) {
+      assert.throws(
+        () => importAuditPackageFiles(imp.root, [{ name: dev, content: '{}' }]),
+        (e) => e.code === 'INVALID_ARGS',
+        dev,
+      )
+    }
+    // 读侧拒点开头 runId（.meta 不可被当包目录枚举）
+    assert.throws(() => buildAuditReviewView(imp.root, '.meta'), (e) => e.code === 'INVALID_ARGS')
+    // forbiddenPhraseHits 元素形守卫专属反例（四审补缺）
+    importAuditPackageFiles(imp.root, files.map((f) => {
+      if (f.name !== 'run-abc12345.json') return f
+      const rec = JSON.parse(f.content)
+      rec.result.audit.forbiddenPhraseHits = [null]
+      return { name: f.name, content: JSON.stringify(rec) }
+    }))
+    const vF = buildAuditReviewView(imp.root, 'run-abc12345')
+    assert.ok(vF.notes.some((n) => n.includes('内形坏')))
+    // 「不可复算」归因反例：内形过守卫但 buildRunReport 抛错（pendingChecks.missing 非数组）
+    importAuditPackageFiles(imp.root, files.map((f) => {
+      if (f.name !== 'run-abc12345.json') return f
+      const rec = JSON.parse(f.content)
+      rec.result.candidates[0].pendingChecks = [{ note: 'x', missing: 5 }]
+      return { name: f.name, content: JSON.stringify(rec) }
+    }))
+    const v = buildAuditReviewView(imp.root, 'run-abc12345')
+    assert.ok(v.notes.some((n) => n.includes('不可复算')), '重投影抛错归因「不可复算」')
+    assert.ok(!v.notes.some((n) => n.startsWith('报表不同源')), '不得误归因「报表不同源」')
+  } finally {
+    rmWorkspace(ws.root)
+    rmWorkspace(imp.root)
+  }
+})
+
 test('独立性①：纯读包不回填——工作区有同名 run，包内缺失仍显示缺失', () => {
   const { ws } = mkExported()
   const imp = mkWorkspace()
