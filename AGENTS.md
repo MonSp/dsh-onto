@@ -80,6 +80,7 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 | `replay.ts` | 发布前回放（api-to-plugin）：随包夹具→映射→场景→基线对照/缺数/越权/版本切换 |
 | `scaffold.ts` | 插件脚手架（api-to-plugin）：已签发包→最小 DSH 插件（模板树 `core/templates/plugin/`） |
 | `report.ts` | RunReport 投影（chat-run-report）：runRef+稳定字段引用，固定页/对话报表共用同一投影 |
+| `review.ts` | 审计包导入/复核投影（raas 信号②）：`runs/imports/<runId>/` 纯落盘纯读包 + 对账/验签检查行（独立性三条件） |
 | `diffview.ts` | RunDiffView 跨 run 对比投影（report-export-compare）：缺席侧 null 不补 0，buildRunDiffView 下沉 runstore 保客户端纯度 |
 | `surface.ts` | A2UI 1.0 子集 surface 契约（chat-run-report）：白名单组件、数值槽位只准绑定、配额、默认模板 |
 | `reportpage.ts` | 报表页存储（chat-run-report）：`reports/` 工作区工件、surface 过闸、单段 pageId 围栏 |

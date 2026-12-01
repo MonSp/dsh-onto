@@ -86,7 +86,7 @@ function requireSafeRunId(runId: unknown): string {
 }
 
 /** 键序稳定的规范 JSON（对象键递归排序；数组保序）。 */
-function canonicalJson(value: unknown): string {
+export function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== 'object') {
     const s = JSON.stringify(value)
     return s === undefined ? 'null' : s
@@ -291,7 +291,7 @@ function isExcludedShaped(x: unknown): boolean {
 }
 
 /** 轻形状校验：加载器验形（损坏记录 fail-loud，不裸抛 TypeError）。 */
-function isRunRecord(value: unknown): value is RunRecord {
+export function isRunRecord(value: unknown): value is RunRecord {
   if (typeof value !== 'object' || value === null) return false
   const v = value as Record<string, unknown>
   const pkg = v.package as Record<string, unknown> | undefined
