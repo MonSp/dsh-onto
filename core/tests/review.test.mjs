@@ -1,6 +1,7 @@
 /** 审计包导入/复核投影（raas 信号②复核面）：纯读包、对账 fail-closed、验签带外三条件。 */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -12,6 +13,8 @@ import {
   generateTrustKeyPair,
   importAuditPackageFiles,
   buildAuditReviewView,
+  readAuditImportBinding,
+  writeAuditImportBinding,
 } from '../dist/index.js'
 import { mkWorkspace, rmWorkspace } from './helpers.mjs'
 
@@ -239,6 +242,105 @@ test('导入校验：坏名/前缀不符/推定失败 → INVALID_ARGS；重导�
     assert.ok(existsSync(join(imp.root, 'runs', 'imports', r.runId, 'run-abc12345-extra.json')))
     importAuditPackageFiles(imp.root, files)
     assert.ok(!existsSync(join(imp.root, 'runs', 'imports', r.runId, 'run-abc12345-extra.json')))
+  } finally {
+    rmWorkspace(ws.root)
+    rmWorkspace(imp.root)
+  }
+})
+
+test('导入围栏与形守卫（评审整改）：ADS/非法符拒、坏 JSON 包错、坏形不裸抛、自列判缺陷、键序无关', () => {
+  const { ws } = mkExported()
+  const imp = mkWorkspace()
+  const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex')
+  try {
+    const files = exportFiles(ws)
+    // ① NTFS ADS 旁路流 / Windows 非法符 → INVALID_ARGS（逐字节对账不得被隐藏流绕过）
+    for (const bad of ['run-abc12345-a:b.json', 'run-abc12345-a?.json', 'run-abc12345-a|b.json']) {
+      assert.throws(
+        () => importAuditPackageFiles(imp.root, [...files, { name: bad, content: '{}' }]),
+        (e) => e.code === 'INVALID_ARGS',
+        bad,
+      )
+    }
+    // ⑦ 坏 manifest JSON → PACKAGE_MALFORMED（不裸抛 SyntaxError）
+    assert.throws(
+      () => importAuditPackageFiles(imp.root, files.map((f) =>
+        f.name === 'run-abc12345-manifest.json' ? { name: f.name, content: '{bad' } : f)),
+      (e) => e.code === 'PACKAGE_MALFORMED',
+    )
+    // ② files:[null] 坏形 manifest → manifest-shape fail，不裸抛 TypeError
+    importAuditPackageFiles(imp.root, files.map((f) => {
+      if (f.name !== 'run-abc12345-manifest.json') return f
+      const m = JSON.parse(f.content)
+      m.files = [null]
+      return { name: f.name, content: JSON.stringify(m) }
+    }))
+    const v1 = buildAuditReviewView(imp.root, 'run-abc12345')
+    assert.equal(v1.manifest, null)
+    assert.ok(v1.checks.some((c) => c.name === 'manifest-shape' && !c.ok))
+    // ② decisions:[null] 不裸抛，绑定检查如实 fail
+    importAuditPackageFiles(imp.root, files.map((f) => {
+      if (f.name !== 'run-abc12345-chain.json') return f
+      return {
+        name: f.name,
+        content: JSON.stringify({ runId: 'run-abc12345', decisions: [null], proposals: [], actions: [] }),
+      }
+    }))
+    const v2 = buildAuditReviewView(imp.root, 'run-abc12345')
+    assert.ok(v2.checks.some((c) => c.name === 'human-decision-covered' && !c.ok))
+    // ⑥ 报表键序无关：重排键序 + 同步 manifest 登记 sha 后仍判同源
+    const revKeys = (o) => Array.isArray(o)
+      ? o.map(revKeys)
+      : (o !== null && typeof o === 'object'
+          ? Object.fromEntries(Object.keys(o).reverse().map((k) => [k, revKeys(o[k])]))
+          : o)
+    const rebuilt = files.map((f) => {
+      if (f.name !== 'run-abc12345-report.json') return f
+      return { name: f.name, content: `${JSON.stringify(revKeys(JSON.parse(f.content)), null, 2)}\n` }
+    })
+    const reportSha = sha256(rebuilt.find((f) => f.name === 'run-abc12345-report.json').content)
+    const withManifest = rebuilt.map((f) => {
+      if (f.name !== 'run-abc12345-manifest.json') return f
+      const m = JSON.parse(f.content)
+      m.files = m.files.map((e) => (e.name === 'run-abc12345-report.json'
+        ? { ...e, sha256: reportSha, bytes: Buffer.byteLength(rebuilt.find((x) => x.name === e.name).content, 'utf8') }
+        : e))
+      return { name: f.name, content: JSON.stringify(m) }
+    })
+    importAuditPackageFiles(imp.root, withManifest)
+    const v3 = buildAuditReviewView(imp.root, 'run-abc12345')
+    assert.ok(v3.checks.some((c) => c.name === 'report-same-source' && c.ok), '键序重排不得误判不同源')
+    assert.equal(v3.reviewOk, true, JSON.stringify(v3.checks))
+  } finally {
+    rmWorkspace(ws.root)
+    rmWorkspace(imp.root)
+  }
+})
+
+test('自列判缺陷（signed 包）+ 归属 sidecar 读写（平台侧元数据不入包）', () => {
+  const { ws } = mkExported({ sign: true })
+  const imp = mkWorkspace()
+  try {
+    const files = exportFiles(ws)
+    // ⑤ manifest.files 自列 sig → 对账判缺陷（导出口径「manifest/sig 不自列」）
+    importAuditPackageFiles(imp.root, files.map((f) => {
+      if (f.name !== 'run-abc12345-manifest.json') return f
+      const m = JSON.parse(f.content)
+      m.files.push({ name: 'run-abc12345-manifest.sig.json', sha256: '0'.repeat(64), bytes: 2 })
+      return { name: f.name, content: JSON.stringify(m) }
+    }))
+    const v = buildAuditReviewView(imp.root, 'run-abc12345')
+    assert.equal(v.reviewOk, false)
+    assert.ok(v.notes.some((n) => n.includes('不得自列')))
+    const row = v.files.find((f) => f.name === 'run-abc12345-manifest.sig.json')
+    assert.equal(row.role, 'signature')
+    assert.equal(row.ok, false, '自列签名块行必须判缺陷')
+    assert.ok(v.checks.some((c) => c.name === 'members-intact' && !c.ok))
+    // sidecar：读写 roundtrip + 缺失 null + 不入包目录（不进复核对账面）
+    writeAuditImportBinding(imp.root, 'run-abc12345', 'bind-x')
+    assert.equal(readAuditImportBinding(imp.root, 'run-abc12345'), 'bind-x')
+    assert.equal(readAuditImportBinding(imp.root, 'run-zzzzzzzz'), null)
+    assert.ok(!existsSync(join(imp.root, 'runs', 'imports', 'run-abc12345', 'run-abc12345.binding.json')))
   } finally {
     rmWorkspace(ws.root)
     rmWorkspace(imp.root)

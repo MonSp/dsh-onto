@@ -4,7 +4,7 @@
  * 派生门禁、skills 去重确定性。末节按 tool-face-policy 不变量（I1–I5）穷举
  * 路径/禁语同族等价类——发现一类问题即整族补测，不再逐旁路点名。
  */
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,6 +13,8 @@ import { test } from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import {
   OntoRuntime,
+  enableStrictReleaseMode,
+  runAccessBinding,
   runtimeContextForHost,
 } from '@dsh-onto/runtime'
 import { minimalPkg } from '../../core/tests/helpers.mjs'
@@ -74,6 +76,7 @@ import {
   deriveFeatures,
   derivePackage,
   expandEntity,
+  exportAuditPackage,
   loadPackage,
   loadRunRecord,
   projectFeatures,
@@ -1601,10 +1604,12 @@ test('INV-5/6 连接器性质按 kind 标注 + businessWindow 按记录时间（
   }
 })
 
-/* ── G8 wire 端点不变量表（PR#32 复审）：人审写操作同族 6 端点（全表重放） ────
+/* ── G8 wire 端点不变量表（PR#32 复审）：人审写操作同族 6 端点 + 审计包导入/复核面 2 端点（全表重放） ────
  * 口径参照 reviewExperience/recordReviewDecision 人审写操作条目：
  * 无身份 → REVIEWER_UNCONFIRMED（fail-closed 先行，防探测）；写操作 humanReviewRequired 恒 true；
- * 输出过禁语断言（N10a）。listReleases 为只读台账面，仅身份不变量。 */
+ * 输出过禁语断言（N10a）。listReleases 为只读台账面，仅身份不变量。
+ * importAuditPackage/reviewAuditPackage（raas 信号②复核面）：strict 归属隔离——
+ * 无身份 OBJECT_NOT_GRANTED、跨 accessBinding 覆盖/复核拒、同绑定放行。 */
 
 const WIRE_PHRASES = ['认定违规'] // minimalPkg 场景红线
 
@@ -1616,7 +1621,7 @@ async function expectWireCode(fn, origCode) {
   })
 }
 
-function wireFixture() {
+function wireFixture(opts = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-onto-g8-'))
   const wsRoot = join(dir, 'dsh-onto', 'workspace')
   mkdirSync(wsRoot, { recursive: true })
@@ -1644,8 +1649,10 @@ function wireFixture() {
   const dir100 = issuePkg('test-pkg', '1.0.0')
   const ctx = new Context()
   ctx.reflect.provide('profileContext', { dir })
-  const service = new OntoRuntime(ctx)
   const runtime = runtimeContextForHost(ctx.root)
+  // strict 形态可选：服务构造时读 strict 旗（须先 enable 再 new）
+  if (opts.strict === true) runtime.run(() => enableStrictReleaseMode())
+  const service = new OntoRuntime(ctx)
   const setIdentity = (provider) => {
     runtime.run(() => businessPolicy.setIdentityProvider(provider))
   }
@@ -1689,6 +1696,43 @@ function seedWireRun(wsRoot, dir, runId) {
   saveRunRecord(wsRoot, rec)
   return rec
 }
+
+test('G8-IAP/RAV 审计包导入/复核：strict 归属隔离（无身份拒、跨绑定拒、同绑定放行）+ 禁语零命中', async () => {
+  const f = wireFixture({ strict: true })
+  try {
+    const rec = seedWireRun(f.wsRoot, f.dir100, 'run-g8iap0001')
+    exportAuditPackage(f.wsRoot, rec.runId, { chain: { decisions: [], proposals: [], actions: [] } })
+    const expDir = join(f.wsRoot, 'runs', 'exports')
+    const pkgFiles = readdirSync(expDir).map((name) => ({ name, content: readFileSync(join(expDir, name), 'utf8') }))
+    const identityA = () => ({ userId: 'u-g8', tenant: 't1', roles: ['analyst'], dataScope: { objectTypes: [] } })
+    const identityB = () => ({ userId: 'u-g8b', tenant: 't1', roles: ['analyst'], dataScope: { objectTypes: [] } })
+    assert.notEqual(runAccessBinding(identityA()), runAccessBinding(identityB()), 'A/B 绑定须不同（隔离前提）')
+
+    // 无身份 → OBJECT_NOT_GRANTED（fail-closed 先行，防探测）
+    f.setIdentity(null)
+    await expectWireCode(() => f.service.remoteExportImportAuditPackage({ files: pkgFiles }), 'OBJECT_NOT_GRANTED')
+    await expectWireCode(() => f.service.remoteExportReviewAuditPackage({ runId: rec.runId }), 'OBJECT_NOT_GRANTED')
+
+    // 归属方 A：导入 + 复核放行；输出过禁语
+    f.setIdentity(identityA)
+    const out = await f.service.remoteExportImportAuditPackage({ files: pkgFiles })
+    assert.equal(out.runId, rec.runId)
+    const { view } = await f.service.remoteExportReviewAuditPackage({ runId: rec.runId })
+    assert.equal(view.runId, rec.runId)
+    assertNoForbiddenPhrases(view, WIRE_PHRASES)
+
+    // 跨绑定 B：不得覆盖他人导入的证据、不得复核他人导入（不泄内容）
+    f.setIdentity(identityB)
+    await expectWireCode(() => f.service.remoteExportImportAuditPackage({ files: pkgFiles }), 'OBJECT_NOT_GRANTED')
+    await expectWireCode(() => f.service.remoteExportReviewAuditPackage({ runId: rec.runId }), 'OBJECT_NOT_GRANTED')
+
+    // A 回归：同绑定覆盖放行
+    f.setIdentity(identityA)
+    await f.service.remoteExportImportAuditPackage({ files: pkgFiles })
+  } finally {
+    f.dispose()
+  }
+})
 
 test('G8-EXA annotateExperience：无身份 REVIEWER_UNCONFIRMED；humanReviewRequired 恒 true + 禁语零命中', async () => {
   const f = wireFixture()
