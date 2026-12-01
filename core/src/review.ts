@@ -112,7 +112,7 @@ export function auditImportsDir(root: string, runId: string): { dir: string; loc
  */
 function isFlatName(name: string): boolean {
   return name !== ''
-    && !/[\\/\0]/.test(name)
+    && !/[\\/\x00-\x1f]/.test(name)
     && !/[?*<>|"]/.test(name)
     && isSafeRelPath(name)
 }
@@ -148,6 +148,10 @@ export function detectAuditPackageRunId(files: AuditPackageFileInput[]): string 
     } catch {
       throw new PackageStoreError('PACKAGE_MALFORMED', `manifest 不是合法 JSON: ${manifestNames[0]}`)
     }
+    // JSON 字面量 null/数组等非对象形同 PACKAGE_MALFORMED（不得裸抛属性访问）
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+      throw new PackageStoreError('PACKAGE_MALFORMED', `manifest 非对象形: ${manifestNames[0]}`)
+    }
     runId = typeof body.runId === 'string' ? body.runId : undefined
     if (runId === undefined) {
       throw new PackageStoreError('INVALID_ARGS', 'manifest 缺 runId')
@@ -177,20 +181,32 @@ export function detectAuditPackageRunId(files: AuditPackageFileInput[]): string 
 
 /**
  * 外部审计包导入：纯落盘——逐字节照写 `runs/imports/<runId>/`，不补服务端数据。
- * 同 runId 重导入 = 整目录替换，先写临时目录再换入（写入期失败不毁旧导入、不留半成品）。
+ * 同 runId 重导入 = 整目录替换：临时目录写全后旧目录改名让位再换入——
+ * 写入期失败不毁旧导入；换入失败回滚旧导入（`.tmp-`/`.old-` 残骸不留）。
  */
 export function importAuditPackageFiles(root: string, files: AuditPackageFileInput[]): AuditImportResult {
   const id = detectAuditPackageRunId(files)
   const { dir, locator } = auditImportsDir(root, id)
   const importsRoot = join(root, RUNS_DIR, RUNS_IMPORTS_DIR)
   const tmp = join(importsRoot, `.tmp-${id}`)
+  const old = join(importsRoot, `.old-${id}`)
   rmSync(tmp, { recursive: true, force: true })
+  rmSync(old, { recursive: true, force: true })
   mkdirSync(tmp, { recursive: true })
   for (const f of files) {
     writeFileSync(join(tmp, f.name), f.content, 'utf8')
   }
-  rmSync(dir, { recursive: true, force: true })
-  renameSync(tmp, dir)
+  // 旧导入先改名让位（可回滚），换入成功后再删旧
+  const hadOld = existsSync(dir)
+  if (hadOld) renameSync(dir, old)
+  try {
+    renameSync(tmp, dir)
+  } catch (e) {
+    if (hadOld && existsSync(old)) renameSync(old, dir)
+    rmSync(tmp, { recursive: true, force: true })
+    throw e
+  }
+  rmSync(old, { recursive: true, force: true })
   return { runId: id, locator, files: [...files.map((f) => f.name)].sort() }
 }
 
@@ -226,6 +242,30 @@ function readJson(path: string): unknown | null {
   } catch {
     return null
   }
+}
+
+/** run 内形守卫（元素级，gap-4 同口径延伸到内形）：外部包 run 只过 isRunRecord 浅形，
+ *  坏内形不得让 ruleBasisDigest/buildRunReport 重算裸抛——按「不可复算」口径落检查行。 */
+function runInnerShapeOk(run: RunRecord): boolean {
+  const res = run.result as unknown
+  if (res === null || typeof res !== 'object') return false
+  const r = res as Record<string, unknown>
+  if (!Array.isArray(r.ruleHitLog) || !Array.isArray(r.candidates)) return false
+  if (!r.ruleHitLog.every((l) => l !== null && typeof l === 'object')) return false
+  if (r.audit === null || typeof r.audit !== 'object') return false
+  const audit = r.audit as Record<string, unknown>
+  if (!Array.isArray(audit.checks) || !Array.isArray(audit.forbiddenPhraseHits)) return false
+  if (run.datasetSummary === null || typeof run.datasetSummary !== 'object') return false
+  return r.candidates.every((c) => {
+    if (c === null || typeof c !== 'object') return false
+    const cand = c as Record<string, unknown>
+    return Array.isArray(cand.hitRuleIds)
+      && Array.isArray(cand.evidenceChains)
+      && Array.isArray(cand.narrative)
+      && Array.isArray(cand.pendingChecks)
+      && cand.evidenceChains.every((e) => e !== null && typeof e === 'object')
+      && cand.pendingChecks.every((p) => p !== null && typeof p === 'object')
+  })
 }
 
 function isManifestShape(v: unknown, runId: string): v is RunExportManifest {
@@ -340,15 +380,31 @@ export function buildAuditReviewView(
 
   const membersOk = files.filter((f) => f.role !== 'unlisted').every((f) => f.ok)
   const unlisted = files.filter((f) => f.role === 'unlisted')
-  const ruleFpOk =
-    run !== null && manifest !== null && ruleBasisDigest(run) === manifest.fingerprints.ruleFingerprint
-  // 键序无关比较：canonicalJson（对象键递归排序）；先 JSON 往返归一——
-  // 显式 undefined 值键在序列化中不存在，不得被 canonicalJson 编为 null 误判不同源。
-  const reportSame =
-    run !== null && report !== null
-      && canonicalJson(JSON.parse(JSON.stringify(buildRunReport(run)))) === canonicalJson(report)
-  if (!reportSame && run !== null && report !== null) {
-    notes.push(`报表不同源：${id}-report.json 与 run.json 重投影不一致（数值以 run.json 为准）`)
+  let ruleFpOk = false
+  let reportSame = false
+  if (run !== null && runInnerShapeOk(run)) {
+    if (manifest !== null) {
+      try {
+        ruleFpOk = ruleBasisDigest(run) === manifest.fingerprints.ruleFingerprint
+      } catch {
+        ruleFpOk = false
+      }
+    }
+    if (report !== null) {
+      // 键序无关比较：canonicalJson（对象键递归排序）；先 JSON 往返归一——
+      // 显式 undefined 值键在序列化中不存在，不得被 canonicalJson 编为 null 误判不同源。
+      try {
+        reportSame =
+          canonicalJson(JSON.parse(JSON.stringify(buildRunReport(run)))) === canonicalJson(report)
+      } catch {
+        reportSame = false
+      }
+      if (!reportSame) {
+        notes.push(`报表不同源：${id}-report.json 与 run.json 重投影不一致（数值以 run.json 为准）`)
+      }
+    }
+  } else if (run !== null) {
+    notes.push('run.json 内形坏（candidates/ruleHitLog/audit 等元素形不符）——计算过程不可复算')
   }
   const decisions = chain?.decisions ?? []
   const decisionsBound =

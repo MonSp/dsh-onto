@@ -67,6 +67,10 @@ type ReviewView = {
 
 export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
   const { t, apis } = props
+  // 坏形包渲染兜底：复核对象即不可信外部包，一个坏字段不得崩掉整个面板
+  const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+  const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object'
+  const str = (v: unknown): string => (typeof v === 'string' ? v : v === undefined || v === null ? '—' : String(v))
   const [pkgFiles, setPkgFiles] = useState<File[]>([])
   const [trustFile, setTrustFile] = useState<File | null>(null)
   const [trustRoot, setTrustRoot] = useState<Record<string, unknown> | null>(null)
@@ -289,22 +293,22 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
                   h(
                     'tbody',
                     null,
-                    ...(res.candidates ?? []).map((c) =>
+                    ...arr(res.candidates).filter(isObj).map((c, i) =>
                       h(
                         'tr',
-                        { key: c.candidateId },
-                        h('td', null, c.candidateId),
-                        h('td', null, h(Tag, { text: fmt(c.riskScore), tone: c.riskScore >= 0.75 ? 'err' : undefined })),
-                        h('td', { className: 'ow-mono' }, (c.hitRuleIds ?? []).join('\n') || '—'),
-                        h('td', { className: 'ow-mono' }, (c.evidenceChains ?? []).map((e) => `${e.ruleId}: ${e.evidence}`).join('\n') || '—'),
-                        h('td', { className: 'ow-mono' }, (c.pendingChecks ?? []).map((p) => p.note).join('\n') || '—'),
-                        h('td', { className: 'ow-mono' }, (c.narrative ?? []).join('\n')),
+                        { key: str(c['candidateId'] ?? i) },
+                        h('td', null, str(c['candidateId'])),
+                        h('td', null, h(Tag, { text: fmt(c['riskScore'] as number), tone: (c['riskScore'] as number) >= 0.75 ? 'err' : undefined })),
+                        h('td', { className: 'ow-mono' }, arr(c['hitRuleIds']).map(str).join('\n') || '—'),
+                        h('td', { className: 'ow-mono' }, arr(c['evidenceChains']).filter(isObj).map((e) => `${str(e['ruleId'])}: ${str(e['evidence'])}`).join('\n') || '—'),
+                        h('td', { className: 'ow-mono' }, arr(c['pendingChecks']).filter(isObj).map((p) => str(p['note'])).join('\n') || '—'),
+                        h('td', { className: 'ow-mono' }, arr(c['narrative']).map(str).join('\n')),
                       ),
                     ),
                   ),
                 ),
-                (res.excluded ?? []).length > 0
-                  ? h('p', { className: 'ow-note' }, `${t('excluded')}: ${(res.excluded ?? []).map((x) => `${x.candidateId}←${x.ruleId}`).join(', ')}`)
+                arr(res.excluded).length > 0
+                  ? h('p', { className: 'ow-note' }, `${t('excluded')}: ${arr(res.excluded).filter(isObj).map((x) => `${str(x['candidateId'])}←${str(x['ruleId'])}`).join(', ')}`)
                   : null,
                 h(
                   'table',
@@ -313,13 +317,13 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
                   h(
                     'tbody',
                     null,
-                    ...(res.audit?.checks ?? []).map((a) =>
+                    ...arr(res.audit?.checks).filter(isObj).map((a, i) =>
                       h(
                         'tr',
-                        { key: a.check },
-                        h('td', null, a.check),
-                        h('td', null, h(Tag, { text: a.closed ? t('passed') : t('failed'), tone: a.closed ? 'ok' : 'err' })),
-                        h('td', { className: 'ow-mono' }, a.detail),
+                        { key: str(a['check'] ?? i) },
+                        h('td', null, str(a['check'])),
+                        h('td', null, h(Tag, { text: a['closed'] === true ? t('passed') : t('failed'), tone: a['closed'] === true ? 'ok' : 'err' })),
+                        h('td', { className: 'ow-mono' }, str(a['detail'])),
                       ),
                     ),
                   ),
@@ -359,12 +363,12 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
             ? h(
                 Card,
                 { title: t('auditManifestTitle') },
-                h('p', { className: 'ow-mono ow-note' }, Object.entries(view.manifest.fingerprints ?? {}).map(([k, v]) => `${k}=${String(v).slice(0, 12)}`).join('  ')),
-                ...Object.entries(view.manifest.responsibility ?? {}).map(([layer, r]) =>
-                  h('p', { key: layer, className: 'ow-note' }, `${layer} → ${r.owner}: ${r.evidence.join('；')}`),
+                h('p', { className: 'ow-mono ow-note' }, (isObj(view.manifest.fingerprints) ? Object.entries(view.manifest.fingerprints) : []).map(([k, v]) => `${k}=${String(v).slice(0, 12)}`).join('  ')),
+                ...(isObj(view.manifest.responsibility) ? Object.entries(view.manifest.responsibility) : []).map(([layer, r]) =>
+                  h('p', { key: layer, className: 'ow-note' }, `${layer} → ${str(isObj(r) ? r['owner'] : '—')}: ${arr(isObj(r) ? r['evidence'] : []).map(str).join('；') || '—'}`),
                 ),
-                ...(view.manifest.verifiability?.cannotVerify ?? []).map((c, i) =>
-                  h('p', { key: `cv${i}`, className: 'ow-note' }, `${t('auditCannotVerify')}: ${c}`),
+                ...arr(isObj(view.manifest.verifiability) ? view.manifest.verifiability['cannotVerify'] : []).map((c, i) =>
+                  h('p', { key: `cv${i}`, className: 'ow-note' }, `${t('auditCannotVerify')}: ${str(c)}`),
                 ),
               )
             : null,
