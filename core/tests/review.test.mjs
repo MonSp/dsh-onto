@@ -658,4 +658,71 @@ test('score-recompute（drill-F1）：降权随包可复算；缺因子「不可
       rmWorkspace(imp.root)
     }
   }
+  // 对账分支全表（二轮审查#2）：(a) 元素形坏 / (c) 命中在场缺因子 / (d) 因子≠1 缺命中
+  const contradictionCases = [
+    {
+      desc: '(a) exclusionHits 元素形坏',
+      extra: { weightFactor: 0.3, exclusionHits: [{ ruleId: 'RULE-TST-E1' }] },
+      want: '元素形坏',
+    },
+    {
+      desc: '(c) exclusionHits 在场但 weightFactor 缺失',
+      extra: { exclusionHits: [{ ruleId: 'RULE-TST-E1', factor: 0.3 }] },
+      want: '在场但 weightFactor 缺失',
+    },
+    {
+      desc: '(d) weightFactor≠1 但 exclusionHits 缺失',
+      extra: { weightFactor: 0.3 },
+      want: 'exclusionHits 缺失',
+    },
+  ]
+  for (const tc of contradictionCases) {
+    const { ws } = mkExported({ result: downResult(tc.extra) })
+    const imp = mkWorkspace()
+    try {
+      importAuditPackageFiles(imp.root, exportFiles(ws))
+      const v = buildAuditReviewView(imp.root, 'run-abc12345')
+      const row = v.checks.find((c) => c.name === 'score-recompute')
+      assert.ok(row && !row.ok, tc.desc)
+      assert.ok(row.detail.includes('自相矛盾') && row.detail.includes(tc.want), `${tc.desc}: ${row.detail}`)
+      assert.equal(v.reviewOk, false, tc.desc)
+    } finally {
+      rmWorkspace(ws.root)
+      rmWorkspace(imp.root)
+    }
+  }
+  // ⑨ ruleHitLog 字符串 score：不得假报一致、不得裸抛（二轮审查#1：+ 串接/toFixed TypeError）
+  {
+    const { ws } = mkExported({
+      result: fakeResult({
+        candidates: [{
+          candidateId: 'CAND-001',
+          objectRef: 'OBJ-TST-A:1',
+          riskScore: 0.5,
+          hitRuleIds: [],
+          evidenceChains: [],
+          narrative: ['摘要'],
+          pendingChecks: [],
+          pendingVerification: false,
+        }],
+        // 两条字符串 score：旧实现串接 "0.50.3" → NaN → sum.toFixed 裸抛
+        ruleHitLog: [
+          { ruleId: 'RULE-TST-S1', candidateId: 'CAND-001', score: '0.5', ts: 't' },
+          { ruleId: 'RULE-TST-S2', candidateId: 'CAND-001', score: '0.3', ts: 't' },
+        ],
+      }),
+    })
+    const imp = mkWorkspace()
+    try {
+      importAuditPackageFiles(imp.root, exportFiles(ws))
+      const v = buildAuditReviewView(imp.root, 'run-abc12345')
+      const row = v.checks.find((c) => c.name === 'score-recompute')
+      assert.ok(row && !row.ok)
+      assert.ok(row.detail.includes('ruleHitLog 元素形坏'), row.detail)
+      assert.ok(!row.detail.includes('逐候选一致'), row.detail)
+    } finally {
+      rmWorkspace(ws.root)
+      rmWorkspace(imp.root)
+    }
+  }
 })

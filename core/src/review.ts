@@ -480,12 +480,22 @@ export function buildAuditReviewView(
   let scoreRecomputeDetail = 'run.json 缺失或内形坏——分数不可复算（见 notes）'
   if (runInnerOk && run !== null) {
     const sumBy = new Map<string, number>()
+    // 形守卫（二轮审查#1）：h.score 非有限数会被 + 串接/Number 强转——单条假报一致、
+    // 多条串接后 toFixed 裸抛。坏形出检查行，不裸抛、不冒充一致。
+    let logShapeOk = true
     for (const h of run.result.ruleHitLog) {
+      if (typeof h.candidateId !== 'string' || typeof h.score !== 'number' || !Number.isFinite(h.score)) {
+        logShapeOk = false
+        break
+      }
       sumBy.set(h.candidateId, (sumBy.get(h.candidateId) ?? 0) + h.score)
     }
     const bad: string[] = []
     let downweighted = 0
-    for (const c of run.result.candidates) {
+    if (!logShapeOk) {
+      bad.push('ruleHitLog 元素形坏，不可复算（candidateId 须为字符串、score 须为有限数）')
+    }
+    for (const c of logShapeOk ? run.result.candidates : []) {
       // 形守卫（本地审查#2）：riskScore 非有限数不得冒充复算一致——null 会被减法强转 0
       if (typeof c.riskScore !== 'number' || !Number.isFinite(c.riskScore)) {
         bad.push(`${c.candidateId} riskScore 形坏，不可复算`)
