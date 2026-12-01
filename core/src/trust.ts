@@ -321,8 +321,9 @@ export function verifyAuditPackage(
     push('manifest-parse', false, 'manifest 不是合法 JSON')
     return { ok: false, checks }
   }
-  // 形守卫（评审 gap-4）：坏形 manifest 出检查行，不裸抛 TypeError（含 files 元素形）
-  if (!Array.isArray(manifest.files)
+  // 形守卫（评审 gap-4）：坏形 manifest 出检查行，不裸抛 TypeError（对象形 + files 元素形）
+  if (!manifest || typeof manifest !== 'object'
+    || !Array.isArray(manifest.files)
     || !manifest.files.every((f) => f !== null && typeof f === 'object'
       && typeof (f as { name?: unknown }).name === 'string'
       && typeof (f as { sha256?: unknown }).sha256 === 'string')
@@ -404,9 +405,11 @@ export function verifyAuditPackage(
     const chain = safeReadJson(join(dir, chainName)) as {
       decisions?: Array<{ reviewer?: unknown; ruleFingerprint?: unknown }>
     } | null
-    const decisions = chain?.decisions ?? []
+    // 元素形守卫（gap-4 同口径）：坏形决定/坏元素出检查行，不裸抛
+    const decisions = Array.isArray(chain?.decisions) ? chain!.decisions : []
     const bound = decisions.length > 0
-      && decisions.every((d) => typeof d.reviewer === 'string' && d.reviewer !== ''
+      && decisions.every((d) => d !== null && typeof d === 'object'
+        && typeof d.reviewer === 'string' && d.reviewer !== ''
         && typeof d.ruleFingerprint === 'string' && d.ruleFingerprint !== '')
     push(
       'human-decision-covered',
@@ -417,16 +420,22 @@ export function verifyAuditPackage(
     )
   }
 
-  // ruleFingerprint 重算一致（换规则后旧决定不得套用的包内自查）
+  // ruleFingerprint 重算一致（换规则后旧决定不得套用的包内自查）；坏内形不裸抛
   const runName = `${manifest.runId}.json`
   const runRec = safeReadJson(join(dir, runName)) as RunRecord | null
-  if (runRec === null || typeof runRec.result?.ruleHitLog === 'undefined') {
-    push('rule-fingerprint-recompute', false, 'run 归档不可读')
+  if (runRec === null || !Array.isArray(runRec.result?.ruleHitLog)) {
+    push('rule-fingerprint-recompute', false, 'run 归档不可读或 ruleHitLog 内形坏')
   } else {
+    let ok = false
+    try {
+      ok = ruleBasisDigest(runRec) === manifest.fingerprints.ruleFingerprint
+    } catch {
+      ok = false
+    }
     push(
       'rule-fingerprint-recompute',
-      ruleBasisDigest(runRec) === manifest.fingerprints.ruleFingerprint,
-      'manifest.fingerprints.ruleFingerprint 对 ruleHitLog 重算',
+      ok,
+      'manifest.json#/fingerprints.ruleFingerprint 对 ruleHitLog 重算',
     )
   }
 
