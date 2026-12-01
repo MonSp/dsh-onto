@@ -6,16 +6,19 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { RemoteErrorDetailsMap } from '@deepseek-ai/dsh-typert-protocol'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   KnowledgeStore,
   PackageStoreError,
   PackageWorkspace,
+  auditImportsDir,
   buildDiffTable,
   buildRunRecord,
   buildRunReport,
   buildAuditReviewView,
   compareRunRecords,
+  detectAuditPackageRunId,
   expandEntity,
   experienceFromRun,
   importAuditPackageFiles,
@@ -27,6 +30,7 @@ import {
   loadReportPage,
   loadRunRecord,
   listRunRecords,
+  readAuditImportBinding,
   readPackageMeta,
   reviewExperienceNote,
   runScenario,
@@ -34,6 +38,7 @@ import {
   saveRunRecord,
   trialRuleConfigFromDrafts,
   verifyDerived,
+  writeAuditImportBinding,
   type A2uiSurfaceMessage,
   type AuditImportResult,
   type AuditReviewView,
@@ -680,14 +685,32 @@ export class OntoRuntime extends RuntimeRemoteService {
    * 外部审计包导入（raas 信号②复核面）：纯落盘 `runs/imports/<runId>/`——
    * 逐字节照写导入文件，不补服务端数据、不接工作区 run（独立性条件①）。
    * 同 runId 重导入 = 整目录替换（确定性覆盖，不留旧成员）。
+   * strict 归属隔离（accessBinding 同族）：导入归调用方绑定，他人导入不得覆盖。
    */
   @Remote('importAuditPackage')
   async remoteExportImportAuditPackage(request: {
     files: Array<{ name: string; content: string }>
   }): Promise<AuditImportResult> {
     return guard(() => {
-      if (this.strict) requireBusinessIdentity('history')
-      return importAuditPackageFiles(this.ws.root, request.files)
+      const identity = this.strict ? requireBusinessIdentity('history') : undefined
+      const id = detectAuditPackageRunId(request.files)
+      if (identity !== undefined) {
+        // 归属预检先行（fail-closed）：既有导入归属不符即拒——不得覆盖他人导入的证据
+        const binding = runAccessBinding(identity)
+        const prev = readAuditImportBinding(this.ws.root, id)
+        if (existsSync(auditImportsDir(this.ws.root, id).dir) && prev !== binding) {
+          throw new AgentToolError(
+            'OBJECT_NOT_GRANTED',
+            'Import is not accessible to the current business identity and scope',
+          )
+        }
+      }
+      const out = importAuditPackageFiles(this.ws.root, request.files)
+      // 归属 sidecar 为平台侧元数据（不入包目录、不进复核对账面）
+      if (identity !== undefined) {
+        writeAuditImportBinding(this.ws.root, out.runId, runAccessBinding(identity))
+      }
+      return out
     })
   }
 
@@ -696,6 +719,7 @@ export class OntoRuntime extends RuntimeRemoteService {
    * 工作区同名 run 不回填、缺失即显示缺失（独立性条件①）；检查行全部确定性
    * 计算、逐行带字段路径依据（条件②）；trustRoot 带外按次传入、服务端不内置
    * 公钥（条件③）——未传显式「未执行」（signatureOk=null），不冒充通过。
+   * strict 归属隔离：复核前先判导入归属（不泄内容），缺失/不符 fail-closed。
    */
   @Remote('reviewAuditPackage')
   async remoteExportReviewAuditPackage(request: {
@@ -703,7 +727,16 @@ export class OntoRuntime extends RuntimeRemoteService {
     trustRoot?: TrustRoot
   }): Promise<{ view: AuditReviewView }> {
     return guard(() => {
-      if (this.strict) requireBusinessIdentity('history')
+      const identity = this.strict ? requireBusinessIdentity('history') : undefined
+      if (identity !== undefined) {
+        const binding = readAuditImportBinding(this.ws.root, request.runId)
+        if (binding === null || binding !== runAccessBinding(identity)) {
+          throw new AgentToolError(
+            'OBJECT_NOT_GRANTED',
+            'Import is not accessible to the current business identity and scope',
+          )
+        }
+      }
       return {
         view: buildAuditReviewView(this.ws.root, request.runId, {
           ...(request.trustRoot === undefined ? {} : { trustRoot: request.trustRoot }),

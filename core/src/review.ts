@@ -11,10 +11,11 @@
  *    未提供时验签显式「未执行」（signatureOk=null），不冒充通过。
  */
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { buildRunReport, type RunReport } from './report.js'
 import {
+  canonicalJson,
   isRunRecord,
   isSafeRunId,
   ruleBasisDigest,
@@ -22,7 +23,7 @@ import {
   type RunExportManifest,
   type RunRecord,
 } from './runstore.js'
-import { PackageStoreError } from './store.js'
+import { isSafeRelPath, PackageStoreError } from './store.js'
 import { verifyAuditPackage, type TrustRoot, type VerifyCheck } from './trust.js'
 
 /** 导入包落点（workspace 相对）：`runs/imports/<runId>/`（不与 runs/*.json 混放，不入运行历史）。 */
@@ -105,18 +106,23 @@ export function auditImportsDir(root: string, runId: string): { dir: string; loc
   }
 }
 
-/** 包内文件名必须平面、无分隔符（清单成员名直拼 runId，防路径段注入）。 */
+/**
+ * 包内文件名围栏：平面文件名 + isSafeRelPath（拒 `:`——封死 NTFS ADS 旁路流，
+ * 同 store.ts ADS 威胁模型）+ Windows 非法符与控制符（写入期才失败会毁导入）。
+ */
 function isFlatName(name: string): boolean {
-  return name !== '' && !/[\\/]/.test(name) && name !== '.' && name !== '..' && !name.includes('\0')
+  return name !== ''
+    && !/[\\/\0]/.test(name)
+    && !/[?*<>|"]/.test(name)
+    && isSafeRelPath(name)
 }
 
 /**
- * 外部审计包导入：纯落盘——逐字节照写 `runs/imports/<runId>/`，不补服务端数据。
+ * 导入输入校验 + runId 推定（纯校验不落盘；wire 层 strict 归属预检复用）。
  * runId 从 `<runId>-manifest.json`（权威）或唯一 `<runId>.json` 文件名推定；
- * 全部文件名须带该 runId 前缀，否则 INVALID_ARGS。同 runId 重导入 = 整目录替换
- * （确定性覆盖，不留旧成员）。
+ * 全部文件名须带该 runId 前缀。manifest 坏 JSON → PACKAGE_MALFORMED。
  */
-export function importAuditPackageFiles(root: string, files: AuditPackageFileInput[]): AuditImportResult {
+export function detectAuditPackageRunId(files: AuditPackageFileInput[]): string {
   if (!Array.isArray(files) || files.length === 0) {
     throw new PackageStoreError('INVALID_ARGS', '导入文件为空')
   }
@@ -125,7 +131,7 @@ export function importAuditPackageFiles(root: string, files: AuditPackageFileInp
       throw new PackageStoreError('INVALID_ARGS', '导入文件须为 { name, content } 文本项')
     }
     if (!isFlatName(f.name)) {
-      throw new PackageStoreError('INVALID_ARGS', `包内文件名非法（须为平面文件名）: ${f.name}`)
+      throw new PackageStoreError('INVALID_ARGS', `包内文件名非法（平面文件名，拒 ADS 流/Windows 非法符）: ${f.name}`)
     }
   }
   // runId 推定：manifest 权威；否则唯一 <runId>.json
@@ -136,7 +142,12 @@ export function importAuditPackageFiles(root: string, files: AuditPackageFileInp
     throw new PackageStoreError('INVALID_ARGS', `多份 manifest：${manifestNames.join(', ')}`)
   }
   if (manifestNames.length === 1) {
-    const body = JSON.parse(files.find((f) => f.name === manifestNames[0])!.content) as { runId?: unknown }
+    let body: { runId?: unknown }
+    try {
+      body = JSON.parse(files.find((f) => f.name === manifestNames[0])!.content) as { runId?: unknown }
+    } catch {
+      throw new PackageStoreError('PACKAGE_MALFORMED', `manifest 不是合法 JSON: ${manifestNames[0]}`)
+    }
     runId = typeof body.runId === 'string' ? body.runId : undefined
     if (runId === undefined) {
       throw new PackageStoreError('INVALID_ARGS', 'manifest 缺 runId')
@@ -161,15 +172,48 @@ export function importAuditPackageFiles(root: string, files: AuditPackageFileInp
       throw new PackageStoreError('INVALID_ARGS', `文件名不属该 runId（${id}）: ${n}`)
     }
   }
+  return id
+}
+
+/**
+ * 外部审计包导入：纯落盘——逐字节照写 `runs/imports/<runId>/`，不补服务端数据。
+ * 同 runId 重导入 = 整目录替换，先写临时目录再换入（写入期失败不毁旧导入、不留半成品）。
+ */
+export function importAuditPackageFiles(root: string, files: AuditPackageFileInput[]): AuditImportResult {
+  const id = detectAuditPackageRunId(files)
   const { dir, locator } = auditImportsDir(root, id)
-  // 确定性重导入：整目录替换（旧成员不残留——游离成员检查不被历史污染）
-  rmSync(dir, { recursive: true, force: true })
-  mkdirSync(dir, { recursive: true })
-  const written = [...names].sort()
+  const importsRoot = join(root, RUNS_DIR, RUNS_IMPORTS_DIR)
+  const tmp = join(importsRoot, `.tmp-${id}`)
+  rmSync(tmp, { recursive: true, force: true })
+  mkdirSync(tmp, { recursive: true })
   for (const f of files) {
-    writeFileSync(join(dir, f.name), f.content, 'utf8')
+    writeFileSync(join(tmp, f.name), f.content, 'utf8')
   }
-  return { runId: id, locator, files: written }
+  rmSync(dir, { recursive: true, force: true })
+  renameSync(tmp, dir)
+  return { runId: id, locator, files: [...files.map((f) => f.name)].sort() }
+}
+
+/** 导入归属 sidecar（平台侧元数据，不入包目录、不进复核对账面）：strict 隔离用。 */
+export function auditImportBindingPath(root: string, runId: string): string {
+  const id = requireSafeRunId(runId)
+  return join(root, RUNS_DIR, RUNS_IMPORTS_DIR, `${id}.binding.json`)
+}
+
+export function writeAuditImportBinding(root: string, runId: string, binding: string): void {
+  writeFileSync(auditImportBindingPath(root, runId), `${JSON.stringify({ accessBinding: binding }, null, 2)}\n`, 'utf8')
+}
+
+/** 读导入归属；缺失/坏形 → null（strict 判归属时 fail-closed）。 */
+export function readAuditImportBinding(root: string, runId: string): string | null {
+  const file = auditImportBindingPath(root, runId)
+  if (!existsSync(file)) return null
+  try {
+    const doc = JSON.parse(readFileSync(file, 'utf8')) as { accessBinding?: unknown }
+    return typeof doc.accessBinding === 'string' ? doc.accessBinding : null
+  } catch {
+    return null
+  }
 }
 
 function sha256Of(buf: Buffer): string {
@@ -190,6 +234,10 @@ function isManifestShape(v: unknown, runId: string): v is RunExportManifest {
   return m.kind === 'RunExportManifest'
     && m.runId === runId
     && Array.isArray(m.files)
+    // 元素形守卫（gap-4 同口径）：坏元素不得在对账循环裸抛
+    && m.files.every((e) => e !== null && typeof e === 'object'
+      && typeof (e as { name?: unknown }).name === 'string'
+      && typeof (e as { sha256?: unknown }).sha256 === 'string')
     && typeof m.fingerprints?.ruleFingerprint === 'string'
 }
 
@@ -223,13 +271,30 @@ export function buildAuditReviewView(
   const files: AuditReviewFileRow[] = []
   const listed = new Map<string, string>()
   for (const e of manifest?.files ?? []) listed.set(e.name, e.sha256)
+  // manifest/sig 自列于 files = 清单格式缺陷（导出口径「签名/manifest 不自列」）
+  const selfListed = [manifestName, `${id}-manifest.sig.json`].filter((n) => listed.has(n))
+  if (selfListed.length > 0) {
+    notes.push(`manifest.json#/files 不得自列 ${selfListed.join('、')}（manifest/sig 不自列）`)
+  }
   for (const name of onDisk) {
     if (name === manifestName) {
-      files.push({ name, role: 'manifest', present: true, sha256: sha256Of(readFileSync(join(dir, name))), ok: true })
+      files.push({
+        name,
+        role: 'manifest',
+        present: true,
+        sha256: sha256Of(readFileSync(join(dir, name))),
+        ok: !listed.has(name),
+      })
       continue
     }
     if (name === `${id}-manifest.sig.json`) {
-      files.push({ name, role: 'signature', present: true, sha256: sha256Of(readFileSync(join(dir, name))), ok: true })
+      files.push({
+        name,
+        role: 'signature',
+        present: true,
+        sha256: sha256Of(readFileSync(join(dir, name))),
+        ok: !listed.has(name),
+      })
       continue
     }
     const listedSha = listed.get(name)
@@ -259,7 +324,9 @@ export function buildAuditReviewView(
     chainRaw !== null && typeof chainRaw === 'object'
       ? {
           decisions: Array.isArray((chainRaw as { decisions?: unknown }).decisions)
-            ? ((chainRaw as { decisions: AuditReviewChain['decisions'] }).decisions)
+            // 元素形守卫（gap-4 同口径）：坏元素兜成空对象进视图，绑定检查如实 fail，不裸抛
+            ? (chainRaw as { decisions: unknown[] }).decisions.map((d) =>
+                (d !== null && typeof d === 'object' ? d : {}) as AuditReviewChain['decisions'][number])
             : [],
           proposals: Array.isArray((chainRaw as { proposals?: unknown }).proposals)
             ? (chainRaw as { proposals: unknown[] }).proposals
@@ -271,12 +338,15 @@ export function buildAuditReviewView(
       : null
   if (chain === null) notes.push(`缺 ${id}-chain.json（治理链）——无人审决定可复核（可选成员）`)
 
-  const membersOk = files.filter((f) => f.role === 'member').every((f) => f.ok)
+  const membersOk = files.filter((f) => f.role !== 'unlisted').every((f) => f.ok)
   const unlisted = files.filter((f) => f.role === 'unlisted')
   const ruleFpOk =
     run !== null && manifest !== null && ruleBasisDigest(run) === manifest.fingerprints.ruleFingerprint
+  // 键序无关比较：canonicalJson（对象键递归排序）；先 JSON 往返归一——
+  // 显式 undefined 值键在序列化中不存在，不得被 canonicalJson 编为 null 误判不同源。
   const reportSame =
-    run !== null && report !== null && JSON.stringify(buildRunReport(run)) === JSON.stringify(report)
+    run !== null && report !== null
+      && canonicalJson(JSON.parse(JSON.stringify(buildRunReport(run)))) === canonicalJson(report)
   if (!reportSame && run !== null && report !== null) {
     notes.push(`报表不同源：${id}-report.json 与 run.json 重投影不一致（数值以 run.json 为准）`)
   }
@@ -338,7 +408,9 @@ export function buildAuditReviewView(
     {
       name: 'mapping-receipt',
       ok: mapping,
-      detail: 'run.json#/mappingReceipt（provenance/sourceAnchor/诊断计数）',
+      detail: mapping
+        ? 'run.json#/mappingReceipt（provenance/sourceAnchor/诊断计数）'
+        : '缺 run.json#/mappingReceipt——数据来源不可指认（数据层证据缺，复核指南 §4⑤ 不满足；未声明来源的诚实不落键态亦然）',
     },
   ]
 

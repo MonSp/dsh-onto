@@ -86,7 +86,7 @@ function requireSafeRunId(runId: unknown): string {
 }
 
 /** 键序稳定的规范 JSON（对象键递归排序；数组保序）。 */
-function canonicalJson(value: unknown): string {
+export function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== 'object') {
     const s = JSON.stringify(value)
     return s === undefined ? 'null' : s
