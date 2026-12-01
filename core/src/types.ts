@@ -683,6 +683,14 @@ export interface CandidateResult {
   narrative: string[]
   pendingChecks: PendingCheck[]
   pendingVerification: boolean
+  /**
+   * 降权因子（排除段 downweight 连乘；1=未降权）。审计复算：
+   * clamp(ΣruleHitLog.score × weightFactor) = riskScore。旧记录缺此键——
+   * 复核面对降权候选按「不可复算」如实归因，不冒充一致。
+   */
+  weightFactor?: number
+  /** 命中的降权排除规则（ruleId + 各自生效 factor；空数组/缺省=未降权）。 */
+  exclusionHits?: Array<{ ruleId: string; factor: number }>
 }
 
 export interface RuleHitLogEntry {

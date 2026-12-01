@@ -36,6 +36,10 @@ scenarios:
         stepType: AUDIT_CHECK
       - stepId: s7
         stepType: HUMAN_REVIEW
+    exclusionRefs:
+      - RULE-AML-EXCL-SALARY
+      - RULE-AML-EXCL-FISCAL
+      - RULE-AML-EXCL-WHITELIST
     outputContract:
       mustInclude:
         - candidateList

@@ -474,6 +474,35 @@ export function buildAuditReviewView(
     closureRows.every((c) => c.closed === true) &&
     (audit?.forbiddenPhraseHits ?? []).length === 0
 
+  // score-recompute（drill-F1 降权可复算）：clamp(ΣruleHitLog.score × weightFactor) = riskScore。
+  // 旧记录缺 weightFactor 且求和不符 → 「不可复算」如实归因，不冒充一致。
+  let scoreRecomputeOk = false
+  let scoreRecomputeDetail = 'run.json 缺失或内形坏——分数不可复算（见 notes）'
+  if (runInnerOk && run !== null) {
+    const sumBy = new Map<string, number>()
+    for (const h of run.result.ruleHitLog) {
+      sumBy.set(h.candidateId, (sumBy.get(h.candidateId) ?? 0) + h.score)
+    }
+    const bad: string[] = []
+    let downweighted = 0
+    for (const c of run.result.candidates) {
+      const sum = sumBy.get(c.candidateId) ?? 0
+      const hasFactor = typeof c.weightFactor === 'number' && Number.isFinite(c.weightFactor)
+      if (hasFactor && (c.weightFactor as number) !== 1) downweighted += 1
+      const expected = Math.min(1, Math.max(0, sum * (hasFactor ? (c.weightFactor as number) : 1)))
+      if (Math.abs(expected - c.riskScore) <= 1e-9) continue
+      if (!hasFactor) {
+        bad.push(`${c.candidateId} 降权因子未随包，不可复算（ΣruleHitLog=${sum.toFixed(4)}≠riskScore=${c.riskScore}）`)
+      } else {
+        bad.push(`${c.candidateId} 复算不一致（Σ×weightFactor=${expected.toFixed(4)}≠riskScore=${c.riskScore}）`)
+      }
+    }
+    scoreRecomputeOk = bad.length === 0
+    scoreRecomputeDetail = scoreRecomputeOk
+      ? `clamp(ΣruleHitLog.score × weightFactor) = riskScore 逐候选一致（${run.result.candidates.length} 候选，降权 ${downweighted}）`
+      : bad.join('；')
+  }
+
   const checks: VerifyCheck[] = [
     {
       name: 'manifest-shape',
@@ -496,6 +525,11 @@ export function buildAuditReviewView(
       detail: runInnerOk
         ? 'manifest.json#/fingerprints/ruleFingerprint 对 run.json#/result/ruleHitLog 重算'
         : 'run.json 缺失或内形坏——指纹不可复算（见 notes）',
+    },
+    {
+      name: 'score-recompute',
+      ok: scoreRecomputeOk,
+      detail: scoreRecomputeDetail,
     },
     {
       name: 'report-same-source',
