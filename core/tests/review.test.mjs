@@ -36,7 +36,17 @@ function fakeResult(overrides = {}) {
     humanReviewRequired: true,
     reviewGate: { threshold: 0.75, required: true, requireReviewFor: [] },
     ruleHitLog: [{ ruleId: 'RULE-TST-S1', candidateId: 'CAND-001', score: 0.5, ts: 't' }],
-    audit: { checks: [], forbiddenPhraseHits: [], passed: true },
+    audit: {
+      checks: [
+        { check: 'O1_CLOSED', closed: true, detail: '引用的对象/关系真实存在' },
+        { check: 'O2_CLOSED', closed: true, detail: '行为实例与规则命中可回指' },
+        { check: 'O3_CLOSED', closed: true, detail: '输出契约必含项齐全' },
+        // 附加项未闭合是诚实数据态（真实运行常态）——不得拖累可复核判定
+        { check: 'DATA_TRUST', closed: false, detail: '内联数据未经可信取数核验' },
+      ],
+      forbiddenPhraseHits: [],
+      passed: true,
+    },
     ...overrides,
   }
 }
@@ -99,6 +109,9 @@ test('导入→复核（P1a 可复核口径）：纯落盘纯读包、对账全�
     assert.equal(r.locator, 'runs/imports/run-abc12345')
     const view = buildAuditReviewView(imp.root, 'run-abc12345')
     assert.equal(view.reviewOk, true, JSON.stringify(view.checks))
+    // audit-closure 只锚三层闭合 + 禁语零命中：fixture 带未闭合 DATA_TRUST 附加项仍可复核
+    assert.ok(view.run.result.audit.checks.some((c) => c.closed === false))
+    assert.ok(view.checks.some((c) => c.name === 'audit-closure' && c.ok))
     // 条件③：未传信任根 → 验签显式未执行，不冒充通过
     assert.equal(view.signatureOk, null)
     assert.equal(view.signed, false)
