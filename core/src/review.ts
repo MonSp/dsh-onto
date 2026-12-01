@@ -287,9 +287,14 @@ export function buildAuditReviewView(
       && typeof d.ruleFingerprint === 'string' && d.ruleFingerprint !== '')
   const mapping = (run?.mappingReceipt ?? null) !== null
   const audit = run?.result?.audit
+  // 三层闭合锚定 O1/O2/O3_CLOSED + 禁语零命中（与引擎 audit.passed 同口径）；
+  // DATA_TRUST/FEATURE_RECOMPUTED 等附加项「未闭合」是诚实数据态，在人审面如实展示，不作包缺陷。
+  const CLOSURE_CHECKS = ['O1_CLOSED', 'O2_CLOSED', 'O3_CLOSED']
+  const closureRows = (audit?.checks ?? []).filter((c) => CLOSURE_CHECKS.includes(c.check))
   const auditClosed =
     audit !== undefined &&
-    (audit.checks ?? []).every((c) => c.closed === true) &&
+    closureRows.length === CLOSURE_CHECKS.length &&
+    closureRows.every((c) => c.closed === true) &&
     (audit.forbiddenPhraseHits ?? []).length === 0
 
   const checks: VerifyCheck[] = [
@@ -321,7 +326,7 @@ export function buildAuditReviewView(
     {
       name: 'audit-closure',
       ok: auditClosed,
-      detail: 'run.json#/result/audit 三层闭合全 closed 且禁语扫描零命中',
+      detail: 'run.json#/result/audit：O1/O2/O3_CLOSED 全闭合且禁语扫描零命中（附加审计项状态见人审面，不作包缺陷）',
     },
     {
       name: 'human-decision-covered',
