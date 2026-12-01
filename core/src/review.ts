@@ -486,9 +486,37 @@ export function buildAuditReviewView(
     const bad: string[] = []
     let downweighted = 0
     for (const c of run.result.candidates) {
+      // 形守卫（本地审查#2）：riskScore 非有限数不得冒充复算一致——null 会被减法强转 0
+      if (typeof c.riskScore !== 'number' || !Number.isFinite(c.riskScore)) {
+        bad.push(`${c.candidateId} riskScore 形坏，不可复算`)
+        continue
+      }
       const sum = sumBy.get(c.candidateId) ?? 0
       const hasFactor = typeof c.weightFactor === 'number' && Number.isFinite(c.weightFactor)
       if (hasFactor && (c.weightFactor as number) !== 1) downweighted += 1
+      // 降权记录对账（本地审查#1）：exclusionHits 因子连乘须等于 weightFactor，矛盾即缺陷
+      const hits = Array.isArray(c.exclusionHits) ? c.exclusionHits : null
+      if (hits !== null) {
+        const hitsOk = hits.every(
+          (h) => h != null && typeof h.ruleId === 'string' && typeof h.factor === 'number' && Number.isFinite(h.factor),
+        )
+        if (!hitsOk) {
+          bad.push(`${c.candidateId} 降权记录自相矛盾（exclusionHits 元素形坏）`)
+          continue
+        }
+        const product = hits.reduce((f, h) => f * h.factor, 1)
+        if (hasFactor && Math.abs(product - (c.weightFactor as number)) > 1e-12) {
+          bad.push(`${c.candidateId} 降权记录自相矛盾（ΠexclusionHits.factor=${product.toFixed(4)}≠weightFactor=${c.weightFactor}）`)
+          continue
+        }
+        if (!hasFactor && hits.length > 0) {
+          bad.push(`${c.candidateId} 降权记录自相矛盾（exclusionHits 在场但 weightFactor 缺失）`)
+          continue
+        }
+      } else if (hasFactor && (c.weightFactor as number) !== 1) {
+        bad.push(`${c.candidateId} 降权记录自相矛盾（weightFactor≠1 但 exclusionHits 缺失）`)
+        continue
+      }
       const expected = Math.min(1, Math.max(0, sum * (hasFactor ? (c.weightFactor as number) : 1)))
       if (Math.abs(expected - c.riskScore) <= 1e-9) continue
       if (!hasFactor) {
