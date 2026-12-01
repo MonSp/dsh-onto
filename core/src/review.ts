@@ -108,12 +108,17 @@ export function auditImportsDir(root: string, runId: string): { dir: string; loc
 
 /**
  * 包内文件名围栏：平面文件名 + isSafeRelPath（拒 `:`——封死 NTFS ADS 旁路流，
- * 同 store.ts ADS 威胁模型）+ Windows 非法符与控制符（写入期才失败会毁导入）。
+ * 同 store.ts ADS 威胁模型）+ Windows 非法符/控制符 + 点开头保留前缀（`.tmp-`/
+ * `.old-`/`.meta` 为换入命名空间，不得与 runId 撞名）+ 尾点尾空格（Win32 归一化
+ * 同族覆盖）+ 保留设备名（写入期才失败会毁导入）。
  */
 function isFlatName(name: string): boolean {
   return name !== ''
     && !/[\\/\x00-\x1f]/.test(name)
     && !/[?*<>|"]/.test(name)
+    && !name.startsWith('.')
+    && !/[. ]$/.test(name)
+    && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name)
     && isSafeRelPath(name)
 }
 
@@ -126,6 +131,7 @@ export function detectAuditPackageRunId(files: AuditPackageFileInput[]): string 
   if (!Array.isArray(files) || files.length === 0) {
     throw new PackageStoreError('INVALID_ARGS', '导入文件为空')
   }
+  const seen = new Set<string>()
   for (const f of files) {
     if (f === null || typeof f !== 'object' || typeof f.name !== 'string' || typeof f.content !== 'string') {
       throw new PackageStoreError('INVALID_ARGS', '导入文件须为 { name, content } 文本项')
@@ -133,6 +139,11 @@ export function detectAuditPackageRunId(files: AuditPackageFileInput[]): string 
     if (!isFlatName(f.name)) {
       throw new PackageStoreError('INVALID_ARGS', `包内文件名非法（平面文件名，拒 ADS 流/Windows 非法符）: ${f.name}`)
     }
+    // 重复名后写覆盖会虚列回执（Win32 归一同族：尾点/尾空格已在围栏拒）
+    if (seen.has(f.name)) {
+      throw new PackageStoreError('INVALID_ARGS', `重复的包内文件名: ${f.name}`)
+    }
+    seen.add(f.name)
   }
   // runId 推定：manifest 权威；否则唯一 <runId>.json
   const names = files.map((f) => f.name)
@@ -179,30 +190,44 @@ export function detectAuditPackageRunId(files: AuditPackageFileInput[]): string 
   return id
 }
 
+/** 换入/归属元数据命名空间（runs/imports/.meta/）：点开头为围栏保留前缀（runId 拒点开头），
+ *  与包目录/成员名永不撞名——tmp/old/sidecar 均落此，杜绝「换入清理递归删他人活导入」。 */
+const IMPORT_META_DIR = '.meta'
+
+function auditImportMetaRoot(root: string): string {
+  return join(root, RUNS_DIR, RUNS_IMPORTS_DIR, IMPORT_META_DIR)
+}
+
 /**
  * 外部审计包导入：纯落盘——逐字节照写 `runs/imports/<runId>/`，不补服务端数据。
  * 同 runId 重导入 = 整目录替换：临时目录写全后旧目录改名让位再换入——
- * 写入期失败不毁旧导入；换入失败回滚旧导入（`.tmp-`/`.old-` 残骸不留）。
+ * 写入期失败不毁旧导入；让位/换入失败回滚旧导入；tmp/old 残骸尽力清（.meta 命名空间内）。
  */
 export function importAuditPackageFiles(root: string, files: AuditPackageFileInput[]): AuditImportResult {
   const id = detectAuditPackageRunId(files)
   const { dir, locator } = auditImportsDir(root, id)
-  const importsRoot = join(root, RUNS_DIR, RUNS_IMPORTS_DIR)
-  const tmp = join(importsRoot, `.tmp-${id}`)
-  const old = join(importsRoot, `.old-${id}`)
+  const metaRoot = auditImportMetaRoot(root)
+  const tmp = join(metaRoot, `.tmp-${id}`)
+  const old = join(metaRoot, `.old-${id}`)
   rmSync(tmp, { recursive: true, force: true })
   rmSync(old, { recursive: true, force: true })
-  mkdirSync(tmp, { recursive: true })
-  for (const f of files) {
-    writeFileSync(join(tmp, f.name), f.content, 'utf8')
+  mkdirSync(metaRoot, { recursive: true })
+  try {
+    mkdirSync(tmp, { recursive: true })
+    for (const f of files) {
+      writeFileSync(join(tmp, f.name), f.content, 'utf8')
+    }
+  } catch (e) {
+    rmSync(tmp, { recursive: true, force: true })
+    throw e
   }
   // 旧导入先改名让位（可回滚），换入成功后再删旧
   const hadOld = existsSync(dir)
-  if (hadOld) renameSync(dir, old)
   try {
+    if (hadOld) renameSync(dir, old)
     renameSync(tmp, dir)
   } catch (e) {
-    if (hadOld && existsSync(old)) renameSync(old, dir)
+    if (hadOld && existsSync(old) && !existsSync(dir)) renameSync(old, dir)
     rmSync(tmp, { recursive: true, force: true })
     throw e
   }
@@ -213,10 +238,11 @@ export function importAuditPackageFiles(root: string, files: AuditPackageFileInp
 /** 导入归属 sidecar（平台侧元数据，不入包目录、不进复核对账面）：strict 隔离用。 */
 export function auditImportBindingPath(root: string, runId: string): string {
   const id = requireSafeRunId(runId)
-  return join(root, RUNS_DIR, RUNS_IMPORTS_DIR, `${id}.binding.json`)
+  return join(auditImportMetaRoot(root), `${id}.binding.json`)
 }
 
 export function writeAuditImportBinding(root: string, runId: string, binding: string): void {
+  mkdirSync(auditImportMetaRoot(root), { recursive: true })
   writeFileSync(auditImportBindingPath(root, runId), `${JSON.stringify({ accessBinding: binding }, null, 2)}\n`, 'utf8')
 }
 
@@ -255,6 +281,8 @@ function runInnerShapeOk(run: RunRecord): boolean {
   if (r.audit === null || typeof r.audit !== 'object') return false
   const audit = r.audit as Record<string, unknown>
   if (!Array.isArray(audit.checks) || !Array.isArray(audit.forbiddenPhraseHits)) return false
+  if (!audit.checks.every((c) => c !== null && typeof c === 'object')) return false
+  if (!audit.forbiddenPhraseHits.every((h) => h !== null && typeof h === 'object')) return false
   if (run.datasetSummary === null || typeof run.datasetSummary !== 'object') return false
   return r.candidates.every((c) => {
     if (c === null || typeof c !== 'object') return false
@@ -296,7 +324,14 @@ export function buildAuditReviewView(
     throw new PackageStoreError('NOT_FOUND', `未导入的审计包: ${id}`)
   }
   const notes: string[] = []
-  const onDisk = readdirSync(dir).filter((n) => statSync(join(dir, n)).isFile()).sort()
+  const files: AuditReviewFileRow[] = []
+  // 枚举含非普通文件条目（子目录/链接）：一并计入游离件，不得逃过 no-unlisted-members
+  const onDisk: string[] = []
+  for (const n of readdirSync(dir)) {
+    if (statSync(join(dir, n)).isFile()) onDisk.push(n)
+    else files.push({ name: n, role: 'unlisted', present: true, ok: false })
+  }
+  onDisk.sort()
 
   // manifest（自述件，不自列于 files）
   const manifestName = `${id}-manifest.json`
@@ -308,7 +343,6 @@ export function buildAuditReviewView(
   }
 
   // 对账表：登记成员 + 自述件 + 游离件
-  const files: AuditReviewFileRow[] = []
   const listed = new Map<string, string>()
   for (const e of manifest?.files ?? []) listed.set(e.name, e.sha256)
   // manifest/sig 自列于 files = 清单格式缺陷（导出口径「签名/manifest 不自列」）
@@ -356,6 +390,7 @@ export function buildAuditReviewView(
   const runRaw = existsSync(join(dir, `${id}.json`)) ? readJson(join(dir, `${id}.json`)) : null
   const run = runRaw !== null && isRunRecord(runRaw) ? runRaw : null
   if (run === null) notes.push(`缺 ${id}.json（RunRecord）或其坏形——计算过程无法复核`)
+  const runInnerOk = run !== null && runInnerShapeOk(run)
   const reportRaw = existsSync(join(dir, `${id}-report.json`)) ? readJson(join(dir, `${id}-report.json`)) : null
   const report = reportRaw !== null && typeof reportRaw === 'object' ? (reportRaw as RunReport) : null
   if (report === null) notes.push(`缺 ${id}-report.json（RunReport）或其坏形`)
@@ -382,10 +417,10 @@ export function buildAuditReviewView(
   const unlisted = files.filter((f) => f.role === 'unlisted')
   let ruleFpOk = false
   let reportSame = false
-  if (run !== null && runInnerShapeOk(run)) {
+  if (runInnerOk) {
     if (manifest !== null) {
       try {
-        ruleFpOk = ruleBasisDigest(run) === manifest.fingerprints.ruleFingerprint
+        ruleFpOk = ruleBasisDigest(run!) === manifest.fingerprints.ruleFingerprint
       } catch {
         ruleFpOk = false
       }
@@ -393,14 +428,20 @@ export function buildAuditReviewView(
     if (report !== null) {
       // 键序无关比较：canonicalJson（对象键递归排序）；先 JSON 往返归一——
       // 显式 undefined 值键在序列化中不存在，不得被 canonicalJson 编为 null 误判不同源。
+      let compared = false
       try {
         reportSame =
-          canonicalJson(JSON.parse(JSON.stringify(buildRunReport(run)))) === canonicalJson(report)
+          canonicalJson(JSON.parse(JSON.stringify(buildRunReport(run!)))) === canonicalJson(report)
+        compared = true
       } catch {
         reportSame = false
       }
-      if (!reportSame) {
+      // 归因区分：重投影抛错是「不可复算」，不是「不同源」
+      if (compared && !reportSame) {
         notes.push(`报表不同源：${id}-report.json 与 run.json 重投影不一致（数值以 run.json 为准）`)
+      }
+      if (!compared) {
+        notes.push('report 重投影抛错——不可复算（与「不同源」区分归因）')
       }
     }
   } else if (run !== null) {
@@ -416,12 +457,15 @@ export function buildAuditReviewView(
   // 三层闭合锚定 O1/O2/O3_CLOSED + 禁语零命中（与引擎 audit.passed 同口径）；
   // DATA_TRUST/FEATURE_RECOMPUTED 等附加项「未闭合」是诚实数据态，在人审面如实展示，不作包缺陷。
   const CLOSURE_CHECKS = ['O1_CLOSED', 'O2_CLOSED', 'O3_CLOSED']
-  const closureRows = (audit?.checks ?? []).filter((c) => CLOSURE_CHECKS.includes(c.check))
+  // 并入内形降级路径：坏内形不得让 filter 裸抛（gap-4 同口径）
+  const closureRows = runInnerOk
+    ? (audit?.checks ?? []).filter((c) => CLOSURE_CHECKS.includes(c.check))
+    : []
   const auditClosed =
-    audit !== undefined &&
+    runInnerOk &&
     closureRows.length === CLOSURE_CHECKS.length &&
     closureRows.every((c) => c.closed === true) &&
-    (audit.forbiddenPhraseHits ?? []).length === 0
+    (audit?.forbiddenPhraseHits ?? []).length === 0
 
   const checks: VerifyCheck[] = [
     {
@@ -442,17 +486,23 @@ export function buildAuditReviewView(
     {
       name: 'rule-fingerprint-recompute',
       ok: ruleFpOk,
-      detail: 'manifest.json#/fingerprints/ruleFingerprint 对 run.json#/result/ruleHitLog 重算',
+      detail: runInnerOk
+        ? 'manifest.json#/fingerprints/ruleFingerprint 对 run.json#/result/ruleHitLog 重算'
+        : 'run.json 缺失或内形坏——指纹不可复算（见 notes）',
     },
     {
       name: 'report-same-source',
       ok: reportSame,
-      detail: `${id}-report.json 对 run.json 纯投影重算逐字段一致`,
+      detail: runInnerOk && report !== null
+        ? `${id}-report.json 对 run.json 纯投影重算逐字段一致`
+        : 'run/report 缺失或内形坏——同源性不可核（见 notes）',
     },
     {
       name: 'audit-closure',
       ok: auditClosed,
-      detail: 'run.json#/result/audit：O1/O2/O3_CLOSED 全闭合且禁语扫描零命中（附加审计项状态见人审面，不作包缺陷）',
+      detail: runInnerOk
+        ? 'run.json#/result/audit：O1/O2/O3_CLOSED 全闭合且禁语扫描零命中（附加审计项状态见人审面，不作包缺陷）'
+        : 'run.json 缺失或内形坏——三层闭合不可核（见 notes）',
     },
     {
       name: 'human-decision-covered',

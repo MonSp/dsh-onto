@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   buildRunRecord,
@@ -147,13 +147,17 @@ test('复审整改：run 内形不裸抛、manifest null 包错、验签形守�
         f.name === 'run-abc12345-manifest.json' ? { name: f.name, content: 'null' } : f)),
       (e) => e.code === 'PACKAGE_MALFORMED',
     )
-    // ④ 重导入换入无 .tmp-/.old- 残骸
+    // ④ 重导入换入无 .tmp-/.old- 残骸（含 .meta 命名空间）
     importAuditPackageFiles(imp.root, files)
     importAuditPackageFiles(imp.root, files)
-    assert.deepEqual(
-      readdirSync(join(imp.root, 'runs', 'imports')).filter((n) => n.startsWith('.tmp-') || n.startsWith('.old-')),
-      [],
-    )
+    const importsRoot = join(imp.root, 'runs', 'imports')
+    const leftovers = [
+      ...readdirSync(importsRoot).filter((n) => n.startsWith('.tmp-') || n.startsWith('.old-')),
+      ...(existsSync(join(importsRoot, '.meta'))
+        ? readdirSync(join(importsRoot, '.meta')).filter((n) => n.startsWith('.tmp-') || n.startsWith('.old-'))
+        : []),
+    ]
+    assert.deepEqual(leftovers, [])
     // ① run 内形坏：重算不裸抛，按「不可复算」口径落检查行
     importAuditPackageFiles(imp.root, files.map((f) => {
       if (f.name !== 'run-abc12345.json') return f
@@ -185,6 +189,82 @@ test('复审整改：run 内形不裸抛、manifest null 包错、验签形守�
     const v3 = buildAuditReviewView(imp.root, 'run-abc12345', { trustRoot: keys.trustRoot })
     assert.equal(v3.signatureOk, false)
     assert.ok(v3.signatureChecks.some((c) => c.name === 'signature-present' && !c.ok))
+  } finally {
+    rmWorkspace(ws.root)
+    rmWorkspace(imp.root)
+  }
+})
+
+test('三审整改：内形元素守卫命中、验签残余不裸抛、保留前缀/重复名拒、子目录游离、.meta 无撞名', () => {
+  const { ws, keys } = mkExported({ sign: true })
+  const imp = mkWorkspace()
+  try {
+    const files = exportFiles(ws)
+    // runId 保留前缀/尾点/重复名拒（.tmp-/.old-/.meta 为换入命名空间，不得撞名）
+    assert.throws(
+      () => importAuditPackageFiles(imp.root, [{ name: '.tmp-foo.json', content: '{}' }]),
+      (e) => e.code === 'INVALID_ARGS',
+    )
+    assert.throws(
+      () => importAuditPackageFiles(imp.root, [{ name: 'run-abc12345-a.', content: '{}' }]),
+      (e) => e.code === 'INVALID_ARGS',
+    )
+    assert.throws(
+      () => importAuditPackageFiles(imp.root, [
+        { name: 'run-abc12345.json', content: '{}' },
+        { name: 'run-abc12345.json', content: '{"x":1}' },
+      ]),
+      (e) => e.code === 'INVALID_ARGS',
+    )
+    // 内形元素坏（过 isRunRecord 浅形）：须命中 runInnerShapeOk 分支（note 含「内形坏」）不裸抛
+    importAuditPackageFiles(imp.root, files.map((f) => {
+      if (f.name !== 'run-abc12345.json') return f
+      const rec = JSON.parse(f.content)
+      rec.result.ruleHitLog = [null]
+      rec.result.audit.checks = [null]
+      return { name: f.name, content: JSON.stringify(rec) }
+    }))
+    const v1 = buildAuditReviewView(imp.root, 'run-abc12345')
+    assert.equal(v1.reviewOk, false)
+    assert.ok(v1.notes.some((n) => n.includes('内形坏')), '须命中 runInnerShapeOk 分支（非 run=null 路径）')
+    assert.ok(v1.checks.some((c) => c.name === 'audit-closure' && !c.ok))
+    // 验签残余不裸抛：manifest='null' 落盘 → 形守卫检查行
+    importAuditPackageFiles(imp.root, files)
+    writeFileSync(join(imp.root, 'runs', 'imports', 'run-abc12345', 'run-abc12345-manifest.json'), 'null', 'utf8')
+    const v2 = buildAuditReviewView(imp.root, 'run-abc12345', { trustRoot: keys.trustRoot })
+    assert.equal(v2.signatureOk, false)
+    assert.ok(v2.signatureChecks.some((c) => c.name === 'manifest-shape' && !c.ok))
+    // 验签残余不裸抛：decisions 元素坏形 + ruleHitLog 坏内形（均带 trustRoot 走 verifyAuditPackage）
+    importAuditPackageFiles(imp.root, files.map((f) => {
+      if (f.name === 'run-abc12345-chain.json') {
+        return {
+          name: f.name,
+          content: JSON.stringify({ runId: 'run-abc12345', decisions: [null], proposals: [], actions: [] }),
+        }
+      }
+      if (f.name === 'run-abc12345.json') {
+        const rec = JSON.parse(f.content)
+        rec.result.ruleHitLog = 'garbage'
+        return { name: f.name, content: JSON.stringify(rec) }
+      }
+      return f
+    }))
+    const v3 = buildAuditReviewView(imp.root, 'run-abc12345', { trustRoot: keys.trustRoot })
+    assert.equal(v3.signatureOk, false)
+    assert.ok(v3.signatureChecks.some((c) => c.name === 'human-decision-covered' && !c.ok))
+    assert.ok(v3.signatureChecks.some((c) => c.name === 'rule-fingerprint-recompute' && !c.ok))
+    // 子目录游离件不得逃过 no-unlisted-members
+    importAuditPackageFiles(imp.root, files)
+    mkdirSync(join(imp.root, 'runs', 'imports', 'run-abc12345', 'run-abc12345-sub'))
+    const v4 = buildAuditReviewView(imp.root, 'run-abc12345')
+    assert.equal(v4.reviewOk, false)
+    assert.ok(v4.checks.some((c) => c.name === 'no-unlisted-members' && !c.ok))
+    assert.ok(v4.files.some((f) => f.role === 'unlisted' && f.name === 'run-abc12345-sub'))
+    // sidecar 落 .meta 命名空间（与包目录/成员名永不撞名），.meta 无换入残骸
+    writeAuditImportBinding(imp.root, 'run-abc12345', 'bind-x')
+    const metaDir = join(imp.root, 'runs', 'imports', '.meta')
+    assert.ok(existsSync(join(metaDir, 'run-abc12345.binding.json')))
+    assert.deepEqual(readdirSync(metaDir).filter((n) => n.startsWith('.tmp-') || n.startsWith('.old-')), [])
   } finally {
     rmWorkspace(ws.root)
     rmWorkspace(imp.root)
