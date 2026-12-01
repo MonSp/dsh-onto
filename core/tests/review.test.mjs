@@ -607,4 +607,55 @@ test('score-recompute（drill-F1）：降权随包可复算；缺因子「不可
       rmWorkspace(imp.root)
     }
   }
+  // ④ 降权记录自相矛盾（exclusionHits 连乘 ≠ weightFactor）→ 检查行拦（本地审查#1）
+  {
+    const { ws } = mkExported({
+      result: downResult({
+        weightFactor: 0.3,
+        exclusionHits: [{ ruleId: 'RULE-TST-E1', factor: 0.5 }],
+      }),
+    })
+    const imp = mkWorkspace()
+    try {
+      importAuditPackageFiles(imp.root, exportFiles(ws))
+      const v = buildAuditReviewView(imp.root, 'run-abc12345')
+      const row = v.checks.find((c) => c.name === 'score-recompute')
+      assert.ok(row && !row.ok)
+      assert.ok(row.detail.includes('自相矛盾'), row.detail)
+      assert.equal(v.reviewOk, false)
+    } finally {
+      rmWorkspace(ws.root)
+      rmWorkspace(imp.root)
+    }
+  }
+  // ⑤ riskScore=null 形坏不得冒充复算一致（本地审查#2：null 被减法强转 0 的假通过）
+  {
+    const { ws } = mkExported({
+      result: fakeResult({
+        candidates: [{
+          candidateId: 'CAND-001',
+          objectRef: 'OBJ-TST-A:1',
+          riskScore: null,
+          hitRuleIds: [],
+          evidenceChains: [],
+          narrative: ['摘要'],
+          pendingChecks: [],
+          pendingVerification: false,
+        }],
+        ruleHitLog: [],
+      }),
+    })
+    const imp = mkWorkspace()
+    try {
+      importAuditPackageFiles(imp.root, exportFiles(ws))
+      const v = buildAuditReviewView(imp.root, 'run-abc12345')
+      const row = v.checks.find((c) => c.name === 'score-recompute')
+      assert.ok(row && !row.ok)
+      assert.ok(row.detail.includes('形坏'), row.detail)
+      assert.ok(!row.detail.includes('逐候选一致'), row.detail)
+    } finally {
+      rmWorkspace(ws.root)
+      rmWorkspace(imp.root)
+    }
+  }
 })

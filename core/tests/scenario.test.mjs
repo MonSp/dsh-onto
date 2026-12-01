@@ -741,17 +741,17 @@ test('drill-F1 降权随包可复算：weightFactor/exclusionHits 进结果，cl
     for (const c of result.candidates) {
       assert.equal(typeof c.weightFactor, 'number', `${c.candidateId} 缺 weightFactor`)
       assert.ok(Array.isArray(c.exclusionHits), `${c.candidateId} 缺 exclusionHits`)
+      // 不变式（本地审查#3）：exclusionHits 因子连乘 = weightFactor——与复核面 score-recompute 对账口径同构；
+      // 不锁「未降权必无命中」（引擎对 factor=1 的降权命中如实记账）
+      const product = c.exclusionHits.reduce((f, h) => f * h.factor, 1)
+      assert.ok(Math.abs(product - c.weightFactor) < 1e-12, `${c.candidateId}: ΠexclusionHits=${product}≠weightFactor=${c.weightFactor}`)
       const sum = sumBy.get(c.candidateId) ?? 0
       const expected = Math.min(1, Math.max(0, sum * c.weightFactor))
       assert.ok(Math.abs(expected - c.riskScore) < 1e-9, `${c.candidateId}: clamp(Σ=${sum}×${c.weightFactor})=${expected}≠${c.riskScore}`)
       if (c.weightFactor !== 1) {
         downweighted += 1
         assert.ok(c.exclusionHits.length > 0, '降权候选须带命中排除规则')
-        const product = c.exclusionHits.reduce((f, h) => f * h.factor, 1)
-        assert.ok(Math.abs(product - c.weightFactor) < 1e-12, 'exclusionHits 因子连乘须等于 weightFactor')
         for (const h of c.exclusionHits) assert.ok(h.ruleId.startsWith('RULE-AML-EXCL-'), h.ruleId)
-      } else {
-        assert.equal(c.exclusionHits.length, 0, '未降权候选不得挂排除命中')
       }
     }
     // examples/aml-run.json 的 CAND-002 带 salary 标签 → RULE-AML-EXCL-SALARY 降权 0.3
