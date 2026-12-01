@@ -131,6 +131,66 @@ test('导入→复核（P1a 可复核口径）：纯落盘纯读包、对账全�
   }
 })
 
+test('复审整改：run 内形不裸抛、manifest null 包错、验签形守卫、换入无残骸', () => {
+  const { ws, keys } = mkExported({ sign: true })
+  const imp = mkWorkspace()
+  try {
+    const files = exportFiles(ws)
+    // ⑤ 控制符（运行时构造，源文件保 ASCII）拒；② manifest 字面量 null 包错
+    const ctrlName = 'run-abc12345-a' + String.fromCharCode(1) + '.json'
+    assert.throws(
+      () => importAuditPackageFiles(imp.root, [...files, { name: ctrlName, content: '{}' }]),
+      (e) => e.code === 'INVALID_ARGS',
+    )
+    assert.throws(
+      () => importAuditPackageFiles(imp.root, files.map((f) =>
+        f.name === 'run-abc12345-manifest.json' ? { name: f.name, content: 'null' } : f)),
+      (e) => e.code === 'PACKAGE_MALFORMED',
+    )
+    // ④ 重导入换入无 .tmp-/.old- 残骸
+    importAuditPackageFiles(imp.root, files)
+    importAuditPackageFiles(imp.root, files)
+    assert.deepEqual(
+      readdirSync(join(imp.root, 'runs', 'imports')).filter((n) => n.startsWith('.tmp-') || n.startsWith('.old-')),
+      [],
+    )
+    // ① run 内形坏：重算不裸抛，按「不可复算」口径落检查行
+    importAuditPackageFiles(imp.root, files.map((f) => {
+      if (f.name !== 'run-abc12345.json') return f
+      const rec = JSON.parse(f.content)
+      rec.result.ruleHitLog = 'garbage'
+      rec.result.candidates = [null]
+      return { name: f.name, content: JSON.stringify(rec) }
+    }))
+    const v1 = buildAuditReviewView(imp.root, 'run-abc12345')
+    assert.equal(v1.reviewOk, false)
+    assert.ok(v1.checks.some((c) => c.name === 'rule-fingerprint-recompute' && !c.ok))
+    assert.ok(v1.notes.some((n) => n.includes('内形') || n.includes('坏形')))
+    // ③ 验签路径形守卫：files:[null] / manifest.signature 非对象不裸抛
+    importAuditPackageFiles(imp.root, files.map((f) => {
+      if (f.name !== 'run-abc12345-manifest.json') return f
+      const m = JSON.parse(f.content)
+      m.files = [null]
+      return { name: f.name, content: JSON.stringify(m) }
+    }))
+    const v2 = buildAuditReviewView(imp.root, 'run-abc12345', { trustRoot: keys.trustRoot })
+    assert.equal(v2.signatureOk, false)
+    assert.ok(v2.signatureChecks.some((c) => c.name === 'manifest-shape' && !c.ok))
+    importAuditPackageFiles(imp.root, files.map((f) => {
+      if (f.name !== 'run-abc12345-manifest.json') return f
+      const m = JSON.parse(f.content)
+      m.signature = 5
+      return { name: f.name, content: JSON.stringify(m) }
+    }))
+    const v3 = buildAuditReviewView(imp.root, 'run-abc12345', { trustRoot: keys.trustRoot })
+    assert.equal(v3.signatureOk, false)
+    assert.ok(v3.signatureChecks.some((c) => c.name === 'signature-present' && !c.ok))
+  } finally {
+    rmWorkspace(ws.root)
+    rmWorkspace(imp.root)
+  }
+})
+
 test('独立性①：纯读包不回填——工作区有同名 run，包内缺失仍显示缺失', () => {
   const { ws } = mkExported()
   const imp = mkWorkspace()
