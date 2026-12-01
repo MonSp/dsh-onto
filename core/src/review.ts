@@ -11,7 +11,7 @@
  *    未提供时验签显式「未执行」（signatureOk=null），不冒充通过。
  */
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { buildRunReport, type RunReport } from './report.js'
 import {
@@ -91,8 +91,9 @@ export interface AuditReviewView {
 }
 
 function requireSafeRunId(runId: unknown): string {
-  if (!isSafeRunId(runId)) {
-    throw new PackageStoreError('INVALID_ARGS', `runId 非法（须为单段安全路径）: ${String(runId)}`)
+  // 拒点开头（`.meta`/`.tmp-`/`.old-` 为换入命名空间保留前缀）：读写两侧同口径
+  if (!isSafeRunId(runId) || String(runId).startsWith('.')) {
+    throw new PackageStoreError('INVALID_ARGS', `runId 非法（单段安全路径、拒点开头保留前缀）: ${String(runId)}`)
   }
   return runId
 }
@@ -118,7 +119,7 @@ function isFlatName(name: string): boolean {
     && !/[?*<>|"]/.test(name)
     && !name.startsWith('.')
     && !/[. ]$/.test(name)
-    && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name)
+    && !/^(con|prn|aux|nul|clock\$|conin\$|conout\$|com[1-9]|lpt[1-9])(\.|$)/i.test(name)
     && isSafeRelPath(name)
 }
 
@@ -139,11 +140,12 @@ export function detectAuditPackageRunId(files: AuditPackageFileInput[]): string 
     if (!isFlatName(f.name)) {
       throw new PackageStoreError('INVALID_ARGS', `包内文件名非法（平面文件名，拒 ADS 流/Windows 非法符）: ${f.name}`)
     }
-    // 重复名后写覆盖会虚列回执（Win32 归一同族：尾点/尾空格已在围栏拒）
-    if (seen.has(f.name)) {
-      throw new PackageStoreError('INVALID_ARGS', `重复的包内文件名: ${f.name}`)
+    // 重复名后写覆盖会虚列回执（Win32 大小写归一 + 尾点/尾空格归一同族，统一按小写判重）
+    const key = f.name.toLowerCase()
+    if (seen.has(key)) {
+      throw new PackageStoreError('INVALID_ARGS', `重复的包内文件名（含大小写/归一同族）: ${f.name}`)
     }
-    seen.add(f.name)
+    seen.add(key)
   }
   // runId 推定：manifest 权威；否则唯一 <runId>.json
   const names = files.map((f) => f.name)
@@ -325,11 +327,16 @@ export function buildAuditReviewView(
   }
   const notes: string[] = []
   const files: AuditReviewFileRow[] = []
-  // 枚举含非普通文件条目（子目录/链接）：一并计入游离件，不得逃过 no-unlisted-members
+  // 枚举含非普通文件条目（子目录/链接）：lstat 不跟随链接（断链不抛、链接计入游离件），
+  // 枚举期 fs 竞态兜底不裸抛——一并计入游离件，不得逃过 no-unlisted-members
   const onDisk: string[] = []
   for (const n of readdirSync(dir)) {
-    if (statSync(join(dir, n)).isFile()) onDisk.push(n)
-    else files.push({ name: n, role: 'unlisted', present: true, ok: false })
+    try {
+      if (lstatSync(join(dir, n)).isFile()) onDisk.push(n)
+      else files.push({ name: n, role: 'unlisted', present: true, ok: false })
+    } catch {
+      files.push({ name: n, role: 'unlisted', present: true, ok: false })
+    }
   }
   onDisk.sort()
 
