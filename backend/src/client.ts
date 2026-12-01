@@ -152,6 +152,8 @@ window.__ModuleLoader__.load({
       desc('ontoRuntime', 'getReportPage', true, 'RGP', 'Show one saved report page (human-review face).'),
       desc('ontoRuntime', 'compareRuns', true, 'RCP', 'Compare two run records.'),
       desc('ontoRuntime', 'exportAudit', true, 'REX', 'Export run audit package (run + report + chain + manifest).'),
+      desc('ontoRuntime', 'importAuditPackage', true, 'RIA', 'Import an external audit package (pure store into runs/imports).'),
+      desc('ontoRuntime', 'reviewAuditPackage', true, 'RAV', 'Review projection of an imported audit package (pure read; trust root out-of-band).'),
       desc('ontoRuntime', 'reviewChain', true, 'RVC', 'Review decision -> proposal -> action chain for one run.'),
       desc('ontoRuntime', 'recordReviewDecision', true, 'RRD', 'Record business review decision (UI write).'),
       desc('ontoRuntime', 'createActionProposal', true, 'CAP', 'Create an action proposal (governed, single-use).'),

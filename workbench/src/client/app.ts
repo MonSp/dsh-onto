@@ -13,6 +13,7 @@ import { ModelPanel } from './panels/model'
 import { KnowledgePanel } from './panels/knowledge'
 import { ValidatePanel } from './panels/validate'
 import { RunPanel } from './panels/run'
+import { AuditPanel } from './panels/audit'
 import { SourcePanel } from './panels/source'
 import { ExperiencePanel } from './panels/experience'
 import { GraphWorkbench } from './workbench'
@@ -119,6 +120,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
           ['knowledge', t('tabKnowledge'), '▤'],
           ['validate', t('tabValidate'), '✓'],
           ['run', t('tabRun'), '▶'],
+          ['audit', t('tabAudit'), '◈'],
           ['source', t('tabSource'), '⇄'],
           ['experience', t('tabExperience'), '◎'],
         ]
@@ -189,7 +191,9 @@ export function createPlugin(React: typeof import('react')): PluginModule {
                         })
                       : tab === 'validate'
                         ? h(ValidatePanel, { t, apis, selected })
-                        : tab === 'source'
+                        : tab === 'audit'
+                          ? h(AuditPanel, { t, apis })
+                          : tab === 'source'
                           ? h(SourcePanel, { t, apis, selected })
                           : tab === 'experience'
                             ? h(ExperiencePanel, { t, apis })
