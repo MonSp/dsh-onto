@@ -502,10 +502,24 @@ export function buildAuditReviewView(
         continue
       }
       const sum = sumBy.get(c.candidateId) ?? 0
-      const hasFactor = typeof c.weightFactor === 'number' && Number.isFinite(c.weightFactor)
+      // 三分态（三轮审查#1）：缺省 / 完好 / 形坏——形坏一律判缺陷（不得当缺省静默容忍），
+      // 归因如实区分「形坏」与「缺失/未随包」（同块 riskScore/元素形坏口径）
+      const factorOk = typeof c.weightFactor === 'number' && Number.isFinite(c.weightFactor)
+      const factorMalformed = c.weightFactor !== undefined && !factorOk
+      const hitsArr = Array.isArray(c.exclusionHits) ? c.exclusionHits : null
+      const hitsMalformed = c.exclusionHits !== undefined && hitsArr === null
+      if (factorMalformed) {
+        bad.push(`${c.candidateId} weightFactor 形坏，不可复算（须为有限数）`)
+        continue
+      }
+      if (hitsMalformed) {
+        bad.push(`${c.candidateId} exclusionHits 形坏，不可复算（须为数组）`)
+        continue
+      }
+      const hasFactor = factorOk
       if (hasFactor && (c.weightFactor as number) !== 1) downweighted += 1
       // 降权记录对账（本地审查#1）：exclusionHits 因子连乘须等于 weightFactor，矛盾即缺陷
-      const hits = Array.isArray(c.exclusionHits) ? c.exclusionHits : null
+      const hits = hitsArr
       if (hits !== null) {
         const hitsOk = hits.every(
           (h) => h != null && typeof h.ruleId === 'string' && typeof h.factor === 'number' && Number.isFinite(h.factor),

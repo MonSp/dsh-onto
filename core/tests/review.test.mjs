@@ -725,4 +725,41 @@ test('score-recompute（drill-F1）：降权随包可复算；缺因子「不可
       rmWorkspace(imp.root)
     }
   }
+  // ⑩⑪ 形坏×求和自洽：不得当缺省静默容忍报「一致」（三轮审查#1——坏形在通过方向同样判缺陷）
+  const malformedCases = [
+    { desc: '⑩ weightFactor 形坏（字符串）', extra: { weightFactor: '1' }, want: 'weightFactor 形坏' },
+    { desc: '⑪ exclusionHits 形坏（非数组）', extra: { weightFactor: 1, exclusionHits: 'junk' }, want: 'exclusionHits 形坏' },
+  ]
+  for (const tc of malformedCases) {
+    // riskScore=0.5 与 ΣruleHitLog=0.5 自洽（无降权）——旧实现在此形状下静默放行
+    const { ws } = mkExported({
+      result: fakeResult({
+        candidates: [{
+          candidateId: 'CAND-001',
+          objectRef: 'OBJ-TST-A:1',
+          riskScore: 0.5,
+          hitRuleIds: [],
+          evidenceChains: [],
+          narrative: ['摘要'],
+          pendingChecks: [],
+          pendingVerification: false,
+          ...tc.extra,
+        }],
+        ruleHitLog: [{ ruleId: 'RULE-TST-S1', candidateId: 'CAND-001', score: 0.5, ts: 't' }],
+      }),
+    })
+    const imp = mkWorkspace()
+    try {
+      importAuditPackageFiles(imp.root, exportFiles(ws))
+      const v = buildAuditReviewView(imp.root, 'run-abc12345')
+      const row = v.checks.find((c) => c.name === 'score-recompute')
+      assert.ok(row && !row.ok, tc.desc)
+      assert.ok(row.detail.includes(tc.want), `${tc.desc}: ${row.detail}`)
+      assert.ok(!row.detail.includes('逐候选一致'), `${tc.desc}: ${row.detail}`)
+      assert.equal(v.reviewOk, false, tc.desc)
+    } finally {
+      rmWorkspace(ws.root)
+      rmWorkspace(imp.root)
+    }
+  }
 })
