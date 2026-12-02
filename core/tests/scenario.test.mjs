@@ -730,3 +730,37 @@ test('T1.5 待补数备注进禁语扫描面（备注先上墙再扫描，不留
     rmWorkspace(root)
   }
 })
+
+test('drill-F1 降权随包可复算：weightFactor/exclusionHits 进结果，clamp(ΣruleHitLog×factor)=riskScore', () => {
+  const { dir, root } = copyExamplePackage('aml')
+  try {
+    const result = runScenario(dir, 'SCN-AML-FIND-CLUES', exampleData('aml-run.json'))
+    const sumBy = new Map()
+    for (const h of result.ruleHitLog) sumBy.set(h.candidateId, (sumBy.get(h.candidateId) ?? 0) + h.score)
+    let downweighted = 0
+    for (const c of result.candidates) {
+      assert.equal(typeof c.weightFactor, 'number', `${c.candidateId} 缺 weightFactor`)
+      assert.ok(Array.isArray(c.exclusionHits), `${c.candidateId} 缺 exclusionHits`)
+      // 不变式（本地审查#3）：exclusionHits 因子连乘 = weightFactor——与复核面 score-recompute 对账口径同构；
+      // 不锁「未降权必无命中」（引擎对 factor=1 的降权命中如实记账）
+      const product = c.exclusionHits.reduce((f, h) => f * h.factor, 1)
+      assert.ok(Math.abs(product - c.weightFactor) < 1e-12, `${c.candidateId}: ΠexclusionHits=${product}≠weightFactor=${c.weightFactor}`)
+      const sum = sumBy.get(c.candidateId) ?? 0
+      const expected = Math.min(1, Math.max(0, sum * c.weightFactor))
+      assert.ok(Math.abs(expected - c.riskScore) < 1e-9, `${c.candidateId}: clamp(Σ=${sum}×${c.weightFactor})=${expected}≠${c.riskScore}`)
+      if (c.weightFactor !== 1) {
+        downweighted += 1
+        assert.ok(c.exclusionHits.length > 0, '降权候选须带命中排除规则')
+        for (const h of c.exclusionHits) assert.ok(h.ruleId.startsWith('RULE-AML-EXCL-'), h.ruleId)
+      }
+    }
+    // examples/aml-run.json 的 CAND-002 带 salary 标签 → RULE-AML-EXCL-SALARY 降权 0.3
+    assert.ok(downweighted >= 1, '样例数据应至少命中一个降权候选')
+    const c2 = result.candidates.find((c) => c.candidateId === 'CAND-002')
+    if (c2 !== undefined) {
+      assert.ok(Math.abs(c2.weightFactor - 0.3) < 1e-12, `CAND-002 weightFactor=${c2.weightFactor}`)
+    }
+  } finally {
+    rmWorkspace(root)
+  }
+})

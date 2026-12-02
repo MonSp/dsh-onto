@@ -17,6 +17,10 @@ scenario:
     - { stepId: s5, stepType: SKILL_RUN, skillRefs: [SKL-AML-NARRATIVE] }
     - { stepId: s6, stepType: AUDIT_CHECK }
     - { stepId: s7, stepType: HUMAN_REVIEW }
+  exclusionRefs:
+    - RULE-AML-EXCL-SALARY
+    - RULE-AML-EXCL-FISCAL
+    - RULE-AML-EXCL-WHITELIST
   output_contract:
     mustInclude: [candidateList, riskScore, evidenceChains, pendingChecks]
     forbiddenPhrases: [认定洗钱, 确定为地下钱庄, 已构成犯罪, 该客户系诈骗分子]

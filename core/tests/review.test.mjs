@@ -68,7 +68,7 @@ function mkExported(opts = {}) {
   const rec = buildRunRecord({
     package: { name: 'test-pkg', version: '1.0.0' },
     dataset: fakeDataset(),
-    result: fakeResult(),
+    result: opts.result ?? fakeResult(),
     redlines: [],
     savedAt: '2026-11-30T01:00:00.000Z',
   })
@@ -529,5 +529,272 @@ test('自列判缺陷（signed 包）+ 归属 sidecar 读写（平台侧元数�
   } finally {
     rmWorkspace(ws.root)
     rmWorkspace(imp.root)
+  }
+})
+
+test('score-recompute（drill-F1）：降权随包可复算；缺因子「不可复算」、错因子「复算不一致」如实归因', () => {
+  const downResult = (extra = {}) => fakeResult({
+    candidates: [{
+      candidateId: 'CAND-001',
+      objectRef: 'OBJ-TST-A:1',
+      riskScore: 0.021945,
+      hitRuleIds: [],
+      evidenceChains: [{ ruleId: 'RULE-TST-S1', score: 0.07315, evidence: '特征 f1 = 1' }],
+      narrative: ['摘要：0.02'],
+      pendingChecks: [],
+      pendingVerification: false,
+      ...extra,
+    }],
+    ruleHitLog: [{ ruleId: 'RULE-TST-S1', candidateId: 'CAND-001', score: 0.07315, ts: 't' }],
+  })
+
+  // ① 新版记录：weightFactor/exclusionHits 随包 → clamp(Σ×factor)=riskScore 复算过
+  {
+    const { ws } = mkExported({
+      result: downResult({
+        weightFactor: 0.3,
+        exclusionHits: [{ ruleId: 'RULE-TST-E1', factor: 0.3 }],
+      }),
+    })
+    const imp = mkWorkspace()
+    try {
+      importAuditPackageFiles(imp.root, exportFiles(ws))
+      const v = buildAuditReviewView(imp.root, 'run-abc12345')
+      const row = v.checks.find((c) => c.name === 'score-recompute')
+      assert.ok(row && row.ok, JSON.stringify(v.checks))
+      assert.ok(row.detail.includes('降权 1'))
+      assert.equal(v.reviewOk, true, JSON.stringify(v.checks))
+    } finally {
+      rmWorkspace(ws.root)
+      rmWorkspace(imp.root)
+    }
+  }
+  // ② 旧版记录（降权但因子未随包）→ 不可复算如实归因，不冒充一致
+  {
+    const { ws } = mkExported({ result: downResult() })
+    const imp = mkWorkspace()
+    try {
+      importAuditPackageFiles(imp.root, exportFiles(ws))
+      const v = buildAuditReviewView(imp.root, 'run-abc12345')
+      const row = v.checks.find((c) => c.name === 'score-recompute')
+      assert.ok(row && !row.ok)
+      assert.ok(row.detail.includes('不可复算'), row.detail)
+      assert.ok(row.detail.includes('CAND-001'), row.detail)
+      assert.equal(v.reviewOk, false)
+    } finally {
+      rmWorkspace(ws.root)
+      rmWorkspace(imp.root)
+    }
+  }
+  // ③ 因子随包但乘积对不上 → 复算不一致（与「不可复算」区分归因）
+  {
+    const { ws } = mkExported({
+      result: downResult({
+        weightFactor: 0.5,
+        exclusionHits: [{ ruleId: 'RULE-TST-E1', factor: 0.5 }],
+      }),
+    })
+    const imp = mkWorkspace()
+    try {
+      importAuditPackageFiles(imp.root, exportFiles(ws))
+      const v = buildAuditReviewView(imp.root, 'run-abc12345')
+      const row = v.checks.find((c) => c.name === 'score-recompute')
+      assert.ok(row && !row.ok)
+      assert.ok(row.detail.includes('复算不一致'), row.detail)
+      assert.ok(!row.detail.includes('不可复算'), row.detail)
+    } finally {
+      rmWorkspace(ws.root)
+      rmWorkspace(imp.root)
+    }
+  }
+  // ④ 降权记录自相矛盾（exclusionHits 连乘 ≠ weightFactor）→ 检查行拦（本地审查#1）
+  {
+    const { ws } = mkExported({
+      result: downResult({
+        weightFactor: 0.3,
+        exclusionHits: [{ ruleId: 'RULE-TST-E1', factor: 0.5 }],
+      }),
+    })
+    const imp = mkWorkspace()
+    try {
+      importAuditPackageFiles(imp.root, exportFiles(ws))
+      const v = buildAuditReviewView(imp.root, 'run-abc12345')
+      const row = v.checks.find((c) => c.name === 'score-recompute')
+      assert.ok(row && !row.ok)
+      assert.ok(row.detail.includes('自相矛盾'), row.detail)
+      assert.equal(v.reviewOk, false)
+    } finally {
+      rmWorkspace(ws.root)
+      rmWorkspace(imp.root)
+    }
+  }
+  // ⑤ riskScore=null 形坏不得冒充复算一致（本地审查#2：null 被减法强转 0 的假通过）
+  {
+    const { ws } = mkExported({
+      result: fakeResult({
+        candidates: [{
+          candidateId: 'CAND-001',
+          objectRef: 'OBJ-TST-A:1',
+          riskScore: null,
+          hitRuleIds: [],
+          evidenceChains: [],
+          narrative: ['摘要'],
+          pendingChecks: [],
+          pendingVerification: false,
+        }],
+        ruleHitLog: [],
+      }),
+    })
+    const imp = mkWorkspace()
+    try {
+      importAuditPackageFiles(imp.root, exportFiles(ws))
+      const v = buildAuditReviewView(imp.root, 'run-abc12345')
+      const row = v.checks.find((c) => c.name === 'score-recompute')
+      assert.ok(row && !row.ok)
+      assert.ok(row.detail.includes('形坏'), row.detail)
+      assert.ok(!row.detail.includes('逐候选一致'), row.detail)
+    } finally {
+      rmWorkspace(ws.root)
+      rmWorkspace(imp.root)
+    }
+  }
+  // 对账分支全表（二轮审查#2）：(a) 元素形坏 / (c) 命中在场缺因子 / (d) 因子≠1 缺命中
+  const contradictionCases = [
+    {
+      desc: '(a) exclusionHits 元素形坏',
+      extra: { weightFactor: 0.3, exclusionHits: [{ ruleId: 'RULE-TST-E1' }] },
+      want: '元素形坏',
+    },
+    {
+      desc: '(c) exclusionHits 在场但 weightFactor 缺失',
+      extra: { exclusionHits: [{ ruleId: 'RULE-TST-E1', factor: 0.3 }] },
+      want: '在场但 weightFactor 缺失',
+    },
+    {
+      desc: '(d) weightFactor≠1 但 exclusionHits 缺失',
+      extra: { weightFactor: 0.3 },
+      want: 'exclusionHits 缺失',
+    },
+  ]
+  for (const tc of contradictionCases) {
+    const { ws } = mkExported({ result: downResult(tc.extra) })
+    const imp = mkWorkspace()
+    try {
+      importAuditPackageFiles(imp.root, exportFiles(ws))
+      const v = buildAuditReviewView(imp.root, 'run-abc12345')
+      const row = v.checks.find((c) => c.name === 'score-recompute')
+      assert.ok(row && !row.ok, tc.desc)
+      assert.ok(row.detail.includes('自相矛盾') && row.detail.includes(tc.want), `${tc.desc}: ${row.detail}`)
+      assert.equal(v.reviewOk, false, tc.desc)
+    } finally {
+      rmWorkspace(ws.root)
+      rmWorkspace(imp.root)
+    }
+  }
+  // ⑨ ruleHitLog 字符串 score：不得假报一致、不得裸抛（二轮审查#1：+ 串接/toFixed TypeError）
+  {
+    const { ws } = mkExported({
+      result: fakeResult({
+        candidates: [{
+          candidateId: 'CAND-001',
+          objectRef: 'OBJ-TST-A:1',
+          riskScore: 0.5,
+          hitRuleIds: [],
+          evidenceChains: [],
+          narrative: ['摘要'],
+          pendingChecks: [],
+          pendingVerification: false,
+        }],
+        // 两条字符串 score：旧实现串接 "0.50.3" → NaN → sum.toFixed 裸抛
+        ruleHitLog: [
+          { ruleId: 'RULE-TST-S1', candidateId: 'CAND-001', score: '0.5', ts: 't' },
+          { ruleId: 'RULE-TST-S2', candidateId: 'CAND-001', score: '0.3', ts: 't' },
+        ],
+      }),
+    })
+    const imp = mkWorkspace()
+    try {
+      importAuditPackageFiles(imp.root, exportFiles(ws))
+      const v = buildAuditReviewView(imp.root, 'run-abc12345')
+      const row = v.checks.find((c) => c.name === 'score-recompute')
+      assert.ok(row && !row.ok)
+      assert.ok(row.detail.includes('ruleHitLog 元素形坏'), row.detail)
+      assert.ok(!row.detail.includes('逐候选一致'), row.detail)
+    } finally {
+      rmWorkspace(ws.root)
+      rmWorkspace(imp.root)
+    }
+  }
+  // ⑩⑪ 形坏×求和自洽：不得当缺省静默容忍报「一致」（三轮审查#1——坏形在通过方向同样判缺陷）
+  const malformedCases = [
+    { desc: '⑩ weightFactor 形坏（字符串）', extra: { weightFactor: '1' }, want: 'weightFactor 形坏' },
+    { desc: '⑪ exclusionHits 形坏（非数组）', extra: { weightFactor: 1, exclusionHits: 'junk' }, want: 'exclusionHits 形坏' },
+  ]
+  for (const tc of malformedCases) {
+    // riskScore=0.5 与 ΣruleHitLog=0.5 自洽（无降权）——旧实现在此形状下静默放行
+    const { ws } = mkExported({
+      result: fakeResult({
+        candidates: [{
+          candidateId: 'CAND-001',
+          objectRef: 'OBJ-TST-A:1',
+          riskScore: 0.5,
+          hitRuleIds: [],
+          evidenceChains: [],
+          narrative: ['摘要'],
+          pendingChecks: [],
+          pendingVerification: false,
+          ...tc.extra,
+        }],
+        ruleHitLog: [{ ruleId: 'RULE-TST-S1', candidateId: 'CAND-001', score: 0.5, ts: 't' }],
+      }),
+    })
+    const imp = mkWorkspace()
+    try {
+      importAuditPackageFiles(imp.root, exportFiles(ws))
+      const v = buildAuditReviewView(imp.root, 'run-abc12345')
+      const row = v.checks.find((c) => c.name === 'score-recompute')
+      assert.ok(row && !row.ok, tc.desc)
+      assert.ok(row.detail.includes(tc.want), `${tc.desc}: ${row.detail}`)
+      assert.ok(!row.detail.includes('逐候选一致'), `${tc.desc}: ${row.detail}`)
+      assert.equal(v.reviewOk, false, tc.desc)
+    } finally {
+      rmWorkspace(ws.root)
+      rmWorkspace(imp.root)
+    }
+  }
+  // ⑫ 反向归属闭合（四轮审查#1）：删候选留流水 → 游离计分流水判缺陷，不得报「逐候选一致」
+  {
+    const { ws } = mkExported({
+      result: fakeResult({
+        // CAND-001 自洽（Σ=0.5=riskScore）；CAND-002 已从候选集删除但流水仍在——旧实现全行绿
+        candidates: [{
+          candidateId: 'CAND-001',
+          objectRef: 'OBJ-TST-A:1',
+          riskScore: 0.5,
+          hitRuleIds: ['RULE-TST-S1'],
+          evidenceChains: [{ ruleId: 'RULE-TST-S1', score: 0.5, evidence: '特征 f1 = 1' }],
+          narrative: ['摘要：0.5'],
+          pendingChecks: [],
+          pendingVerification: false,
+        }],
+        ruleHitLog: [
+          { ruleId: 'RULE-TST-S1', candidateId: 'CAND-001', score: 0.5, ts: 't' },
+          { ruleId: 'RULE-TST-S2', candidateId: 'CAND-002', score: 0.3, ts: 't' },
+        ],
+      }),
+    })
+    const imp = mkWorkspace()
+    try {
+      importAuditPackageFiles(imp.root, exportFiles(ws))
+      const v = buildAuditReviewView(imp.root, 'run-abc12345')
+      const row = v.checks.find((c) => c.name === 'score-recompute')
+      assert.ok(row && !row.ok)
+      assert.ok(row.detail.includes('游离计分流水') && row.detail.includes('CAND-002'), row.detail)
+      assert.ok(!row.detail.includes('逐候选一致'), row.detail)
+      assert.equal(v.reviewOk, false)
+    } finally {
+      rmWorkspace(ws.root)
+      rmWorkspace(imp.root)
+    }
   }
 })
