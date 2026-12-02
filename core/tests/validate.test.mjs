@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildQualityReport, validatePackage, validatePackageDir, savePackage } from '../dist/index.js'
-import { minimalPkg, mkWorkspaceWithPkg, writeRaw, rmWorkspace } from './helpers.mjs'
+import { minimalPkg, mkWorkspaceWithPkg, copyExamplePackage, writeRaw, rmWorkspace } from './helpers.mjs'
 
 test('合法包：0 error', () => {
   const { dir, root } = mkWorkspaceWithPkg()
@@ -372,6 +372,18 @@ test('assertIssueReady：有排除规则但场景缺 exclusionRefs → ISSUE_GAT
     }
   } finally {
     rmWorkspace(root)
+  }
+})
+
+test('样例包过签发门禁（drill #1）：aml/med 场景显式 exclusionRefs，不得被 ISSUE_GATE_EXCL_REFS 拦', async () => {
+  const { assertIssueReady } = await import('../dist/index.js')
+  for (const domain of ['aml', 'med']) {
+    const { dir, root } = copyExamplePackage(domain)
+    try {
+      assert.doesNotThrow(() => assertIssueReady(dir), `${domain} 样例包应过签发门禁`)
+    } finally {
+      rmWorkspace(root)
+    }
   }
 })
 

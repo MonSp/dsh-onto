@@ -474,6 +474,97 @@ export function buildAuditReviewView(
     closureRows.every((c) => c.closed === true) &&
     (audit?.forbiddenPhraseHits ?? []).length === 0
 
+  // score-recompute（drill-F1 降权可复算）：clamp(ΣruleHitLog.score × weightFactor) = riskScore。
+  // 旧记录缺 weightFactor 且求和不符 → 「不可复算」如实归因，不冒充一致。
+  let scoreRecomputeOk = false
+  let scoreRecomputeDetail = 'run.json 缺失或内形坏——分数不可复算（见 notes）'
+  if (runInnerOk && run !== null) {
+    const sumBy = new Map<string, number>()
+    // 形守卫（二轮审查#1）：h.score 非有限数会被 + 串接/Number 强转——单条假报一致、
+    // 多条串接后 toFixed 裸抛。坏形出检查行，不裸抛、不冒充一致。
+    let logShapeOk = true
+    for (const h of run.result.ruleHitLog) {
+      if (typeof h.candidateId !== 'string' || typeof h.score !== 'number' || !Number.isFinite(h.score)) {
+        logShapeOk = false
+        break
+      }
+      sumBy.set(h.candidateId, (sumBy.get(h.candidateId) ?? 0) + h.score)
+    }
+    const bad: string[] = []
+    let downweighted = 0
+    if (!logShapeOk) {
+      bad.push('ruleHitLog 元素形坏，不可复算（candidateId 须为字符串、score 须为有限数）')
+    }
+    // 反向归属闭合（四轮审查#1）：诚实运行中每条 ruleHitLog 必归属某输出候选（引擎 1:1 产出），
+    // 游离流水（含 candidateId 键型错配）= 删候选/篡改的确定性痕迹——同构文件面 no-unlisted-members。
+    if (logShapeOk) {
+      const candIdSet = new Set(run.result.candidates.map((c) => c.candidateId))
+      const orphans = run.result.ruleHitLog.filter((h) => !candIdSet.has(h.candidateId))
+      if (orphans.length > 0) {
+        const keys = [...new Set(orphans.map((h) => h.candidateId))].join('、')
+        bad.push(`游离计分流水 ${orphans.length} 条（candidateId 不属任何候选：${keys}）`)
+      }
+    }
+    for (const c of logShapeOk ? run.result.candidates : []) {
+      // 形守卫（本地审查#2）：riskScore 非有限数不得冒充复算一致——null 会被减法强转 0
+      if (typeof c.riskScore !== 'number' || !Number.isFinite(c.riskScore)) {
+        bad.push(`${c.candidateId} riskScore 形坏，不可复算`)
+        continue
+      }
+      const sum = sumBy.get(c.candidateId) ?? 0
+      // 三分态（三轮审查#1）：缺省 / 完好 / 形坏——形坏一律判缺陷（不得当缺省静默容忍），
+      // 归因如实区分「形坏」与「缺失/未随包」（同块 riskScore/元素形坏口径）
+      const factorOk = typeof c.weightFactor === 'number' && Number.isFinite(c.weightFactor)
+      const factorMalformed = c.weightFactor !== undefined && !factorOk
+      const hitsArr = Array.isArray(c.exclusionHits) ? c.exclusionHits : null
+      const hitsMalformed = c.exclusionHits !== undefined && hitsArr === null
+      if (factorMalformed) {
+        bad.push(`${c.candidateId} weightFactor 形坏，不可复算（须为有限数）`)
+        continue
+      }
+      if (hitsMalformed) {
+        bad.push(`${c.candidateId} exclusionHits 形坏，不可复算（须为数组）`)
+        continue
+      }
+      const hasFactor = factorOk
+      if (hasFactor && (c.weightFactor as number) !== 1) downweighted += 1
+      // 降权记录对账（本地审查#1）：exclusionHits 因子连乘须等于 weightFactor，矛盾即缺陷
+      const hits = hitsArr
+      if (hits !== null) {
+        const hitsOk = hits.every(
+          (h) => h != null && typeof h.ruleId === 'string' && typeof h.factor === 'number' && Number.isFinite(h.factor),
+        )
+        if (!hitsOk) {
+          bad.push(`${c.candidateId} 降权记录自相矛盾（exclusionHits 元素形坏）`)
+          continue
+        }
+        const product = hits.reduce((f, h) => f * h.factor, 1)
+        if (hasFactor && Math.abs(product - (c.weightFactor as number)) > 1e-12) {
+          bad.push(`${c.candidateId} 降权记录自相矛盾（ΠexclusionHits.factor=${product.toFixed(4)}≠weightFactor=${c.weightFactor}）`)
+          continue
+        }
+        if (!hasFactor && hits.length > 0) {
+          bad.push(`${c.candidateId} 降权记录自相矛盾（exclusionHits 在场但 weightFactor 缺失）`)
+          continue
+        }
+      } else if (hasFactor && (c.weightFactor as number) !== 1) {
+        bad.push(`${c.candidateId} 降权记录自相矛盾（weightFactor≠1 但 exclusionHits 缺失）`)
+        continue
+      }
+      const expected = Math.min(1, Math.max(0, sum * (hasFactor ? (c.weightFactor as number) : 1)))
+      if (Math.abs(expected - c.riskScore) <= 1e-9) continue
+      if (!hasFactor) {
+        bad.push(`${c.candidateId} 降权因子未随包，不可复算（ΣruleHitLog=${sum.toFixed(4)}≠riskScore=${c.riskScore}）`)
+      } else {
+        bad.push(`${c.candidateId} 复算不一致（Σ×weightFactor=${expected.toFixed(4)}≠riskScore=${c.riskScore}）`)
+      }
+    }
+    scoreRecomputeOk = bad.length === 0
+    scoreRecomputeDetail = scoreRecomputeOk
+      ? `clamp(ΣruleHitLog.score × weightFactor) = riskScore 逐候选一致（${run.result.candidates.length} 候选 / ${run.result.ruleHitLog.length} 条流水全归属，降权 ${downweighted}）`
+      : bad.join('；')
+  }
+
   const checks: VerifyCheck[] = [
     {
       name: 'manifest-shape',
@@ -496,6 +587,11 @@ export function buildAuditReviewView(
       detail: runInnerOk
         ? 'manifest.json#/fingerprints/ruleFingerprint 对 run.json#/result/ruleHitLog 重算'
         : 'run.json 缺失或内形坏——指纹不可复算（见 notes）',
+    },
+    {
+      name: 'score-recompute',
+      ok: scoreRecomputeOk,
+      detail: scoreRecomputeDetail,
     },
     {
       name: 'report-same-source',
