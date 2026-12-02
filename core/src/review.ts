@@ -495,6 +495,16 @@ export function buildAuditReviewView(
     if (!logShapeOk) {
       bad.push('ruleHitLog 元素形坏，不可复算（candidateId 须为字符串、score 须为有限数）')
     }
+    // 反向归属闭合（四轮审查#1）：诚实运行中每条 ruleHitLog 必归属某输出候选（引擎 1:1 产出），
+    // 游离流水（含 candidateId 键型错配）= 删候选/篡改的确定性痕迹——同构文件面 no-unlisted-members。
+    if (logShapeOk) {
+      const candIdSet = new Set(run.result.candidates.map((c) => c.candidateId))
+      const orphans = run.result.ruleHitLog.filter((h) => !candIdSet.has(h.candidateId))
+      if (orphans.length > 0) {
+        const keys = [...new Set(orphans.map((h) => h.candidateId))].join('、')
+        bad.push(`游离计分流水 ${orphans.length} 条（candidateId 不属任何候选：${keys}）`)
+      }
+    }
     for (const c of logShapeOk ? run.result.candidates : []) {
       // 形守卫（本地审查#2）：riskScore 非有限数不得冒充复算一致——null 会被减法强转 0
       if (typeof c.riskScore !== 'number' || !Number.isFinite(c.riskScore)) {
@@ -551,7 +561,7 @@ export function buildAuditReviewView(
     }
     scoreRecomputeOk = bad.length === 0
     scoreRecomputeDetail = scoreRecomputeOk
-      ? `clamp(ΣruleHitLog.score × weightFactor) = riskScore 逐候选一致（${run.result.candidates.length} 候选，降权 ${downweighted}）`
+      ? `clamp(ΣruleHitLog.score × weightFactor) = riskScore 逐候选一致（${run.result.candidates.length} 候选 / ${run.result.ruleHitLog.length} 条流水全归属，降权 ${downweighted}）`
       : bad.join('；')
   }
 

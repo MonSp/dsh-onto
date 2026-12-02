@@ -762,4 +762,39 @@ test('score-recompute（drill-F1）：降权随包可复算；缺因子「不可
       rmWorkspace(imp.root)
     }
   }
+  // ⑫ 反向归属闭合（四轮审查#1）：删候选留流水 → 游离计分流水判缺陷，不得报「逐候选一致」
+  {
+    const { ws } = mkExported({
+      result: fakeResult({
+        // CAND-001 自洽（Σ=0.5=riskScore）；CAND-002 已从候选集删除但流水仍在——旧实现全行绿
+        candidates: [{
+          candidateId: 'CAND-001',
+          objectRef: 'OBJ-TST-A:1',
+          riskScore: 0.5,
+          hitRuleIds: ['RULE-TST-S1'],
+          evidenceChains: [{ ruleId: 'RULE-TST-S1', score: 0.5, evidence: '特征 f1 = 1' }],
+          narrative: ['摘要：0.5'],
+          pendingChecks: [],
+          pendingVerification: false,
+        }],
+        ruleHitLog: [
+          { ruleId: 'RULE-TST-S1', candidateId: 'CAND-001', score: 0.5, ts: 't' },
+          { ruleId: 'RULE-TST-S2', candidateId: 'CAND-002', score: 0.3, ts: 't' },
+        ],
+      }),
+    })
+    const imp = mkWorkspace()
+    try {
+      importAuditPackageFiles(imp.root, exportFiles(ws))
+      const v = buildAuditReviewView(imp.root, 'run-abc12345')
+      const row = v.checks.find((c) => c.name === 'score-recompute')
+      assert.ok(row && !row.ok)
+      assert.ok(row.detail.includes('游离计分流水') && row.detail.includes('CAND-002'), row.detail)
+      assert.ok(!row.detail.includes('逐候选一致'), row.detail)
+      assert.equal(v.reviewOk, false)
+    } finally {
+      rmWorkspace(ws.root)
+      rmWorkspace(imp.root)
+    }
+  }
 })
