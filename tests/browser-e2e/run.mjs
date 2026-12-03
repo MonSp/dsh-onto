@@ -24,7 +24,7 @@ import {
 import { tabbitAvailable, createJourneyContext, finishTask, diagnose } from './lib/tabbit.mjs'
 import { writeReport } from './lib/report.mjs'
 
-const PLUGIN_DIR = join(REPO_ROOT, 'wst-app')
+const PLUGIN_DIR = join(REPO_ROOT, 'apps', 'wst')
 const MOCK_URL = 'http://127.0.0.1:3912'
 const HOST_PORT = 3081
 const HOST_ENV = {
