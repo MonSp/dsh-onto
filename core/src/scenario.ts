@@ -241,7 +241,8 @@ export function runScenario(
         if (recipes !== undefined && recipes.length > 0 && Array.isArray(recipes)) {
           // A-10/缺陷4：包级配方禁 now；执行层注入本轮 sinceBasis（与 startedAt 同源，可回放）。
           const ready = recipes.map((r) =>
-            r.kind === 'since' && (r.now === undefined || r.now === null)
+            (r.kind === 'since' || (r.kind === 'sum' && r.windowHours !== undefined))
+              && (r.now === undefined || r.now === null)
               ? { ...r, now: sinceBasis }
               : r,
           )

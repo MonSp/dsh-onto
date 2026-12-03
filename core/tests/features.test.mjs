@@ -1,4 +1,4 @@
-/** 特征投影与派生验收（subgraph-expansion S4.1/S4.2 / S5 A-7 + 可信取数 T1.1）：类型匹配、事实优先覆盖、now 注入、三类配方。 */
+/** 特征投影与派生验收（subgraph-expansion S4.1/S4.2 / S5 A-7 + 可信取数 T1.1）：类型匹配、事实优先覆盖、now 注入、四类配方。 */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { projectFeatures, deriveFeatures, runScenario } from '../dist/index.js'
@@ -139,10 +139,10 @@ test('deriveFeatures count：按 candidate objectRef 关联实例 + type 过滤'
   // 无 filter：i1 关联 bh1+bh3 = 2
   const all = deriveFeatures(ds.candidates, ds, [{ name: 'n', kind: 'count', source: 'behaviors' }])
   assert.equal(all.candidates.find((c) => c.candidateId === 'c1').features.n, 2)
-  // relations 源：from/to 关联
+  // relations 源拒收：统计只挂行为事件（关系是稳定结构，不背流水账）→ 跳过不写
   const rel = deriveFeatures(ds.candidates, ds, [{ name: 'deg', kind: 'count', source: 'relations' }])
-  assert.equal(rel.candidates.find((c) => c.candidateId === 'c1').features.deg, 1)
-  assert.equal(rel.candidates.find((c) => c.candidateId === 'c2').features.deg, 1)
+  assert.ok(!('deg' in rel.candidates[0].features))
+  assert.deepEqual(rel.derived, [])
   // 无关联 → 写 0（0 是合法特征值）
   const zero = deriveFeatures(ds.candidates, ds, [
     { name: 'z', kind: 'count', source: 'behaviors', filter: { type: 'BHV-TST-NOPE' } },
@@ -152,6 +152,47 @@ test('deriveFeatures count：按 candidate objectRef 关联实例 + type 过滤'
   const badSrc = deriveFeatures(ds.candidates, ds, [{ name: 'z', kind: 'count' }])
   assert.ok(!('z' in badSrc.candidates[0].features))
   assert.deepEqual(badSrc.derived, [])
+})
+
+test('deriveFeatures sum：事件数值求和 + 时间窗（now 注入）；缺输入/未来时刻跳过', () => {
+  const ds = dataset()
+  ds.behaviors[0].attrs = { amount: 5 }
+  ds.behaviors[1].attrs = { amount: 3 }
+  ds.behaviors[2].attrs = { amount: 7 }
+  // i1：bh1+bh3 = 12；i2：bh2 = 3（统计挂行为事件）
+  const all = deriveFeatures(ds.candidates, ds, [{ name: 'total', kind: 'sum', source: 'behaviors', attr: 'amount' }])
+  assert.equal(all.candidates.find((c) => c.candidateId === 'c1').features.total, 12)
+  assert.equal(all.candidates.find((c) => c.candidateId === 'c2').features.total, 3)
+  // type 过滤：i1 只圈 bh1 = 5
+  const typed = deriveFeatures(ds.candidates, ds, [
+    { name: 'xSum', kind: 'sum', source: 'behaviors', attr: 'amount', filter: { type: 'BHV-TST-X' } },
+  ])
+  assert.equal(typed.candidates.find((c) => c.candidateId === 'c1').features.xSum, 5)
+  // 时间窗 48h（now=2026-01-03T12:00Z）：i1 只剩 bh3=7，i2 bh2=3
+  const win = deriveFeatures(ds.candidates, ds, [
+    { name: 'recent', kind: 'sum', source: 'behaviors', attr: 'amount', windowHours: 48, now: '2026-01-03T12:00:00Z' },
+  ])
+  assert.equal(win.candidates.find((c) => c.candidateId === 'c1').features.recent, 7)
+  assert.equal(win.candidates.find((c) => c.candidateId === 'c2').features.recent, 3)
+  // 缺 now（窗口不可复算）→ 跳过不写
+  const noNow = deriveFeatures(ds.candidates, ds, [
+    { name: 'recent', kind: 'sum', source: 'behaviors', attr: 'amount', windowHours: 48 },
+  ])
+  assert.ok(!('recent' in noNow.candidates[0].features))
+  // 未来时刻事件（t > now）→ 缺输入跳过
+  const future = deriveFeatures(ds.candidates, ds, [
+    { name: 'f', kind: 'sum', source: 'behaviors', attr: 'amount', windowHours: 48, now: '2026-01-01T00:00:00Z' },
+  ])
+  assert.ok(!('f' in future.candidates[0].features))
+  // 匹配事件缺数值属性 → 跳过不静默当 0
+  const ds2 = dataset()
+  const miss = deriveFeatures(ds2.candidates, ds2, [
+    { name: 'total', kind: 'sum', source: 'behaviors', attr: 'amount' },
+  ])
+  assert.ok(!('total' in miss.candidates[0].features))
+  // relations 源拒收（同 count 口径）
+  const rel = deriveFeatures(ds.candidates, ds, [{ name: 'rs', kind: 'sum', source: 'relations', attr: 'amount' }])
+  assert.ok(!('rs' in rel.candidates[0].features))
 })
 
 test('deriveFeatures ratio：num/den；minDen 不足或 0 分母跳过；可消费先前派生值', () => {
