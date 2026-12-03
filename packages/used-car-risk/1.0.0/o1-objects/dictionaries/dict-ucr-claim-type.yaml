@@ -1,0 +1,9 @@
+kind: O1Dictionary
+id: dict-ucr-claim-type
+name: 出险类型
+values:
+  - collision
+  - flood
+  - fire
+  - theft
+  - other

@@ -1,0 +1,58 @@
+kind: O2ScoreRules
+rules:
+  - id: RULE-UCR-SCORE-STRUCTURAL
+    name: 结构件损伤与泡水火烧
+    description: 检测报告结构件损伤、泡水、火烧标记累加。
+    weight: 0.18
+    expression: min(1, structuralDamageFlag + floodFlag + fireFlag)
+    threshold: 0.5
+    evidenceTemplate: 结构件损伤 {structuralDamageFlag}、泡水 {floodFlag}、火烧 {fireFlag}
+  - id: RULE-UCR-SCORE-ODOMETER
+    name: 里程异常
+    description: 维保/年检记录里程高于表显里程时按偏差比计分，可回算。
+    weight: 0.15
+    expression: min(1, mileageGapRatio)
+    threshold: 0.5
+    evidenceTemplate: 表显里程 {odometerRead} km，维保最高里程 {maxServiceMileage} km，偏差比 {mileageGapRatio}
+  - id: RULE-UCR-SCORE-LIEN
+    name: 权属限制未解除
+    description: 抵押、质押、查封未解除时计分。
+    weight: 0.2
+    expression: min(1, lienFlag + seizureFlag)
+    threshold: 0.5
+    evidenceTemplate: 权属限制 {lienStatus}、查封 {seizureFlag}
+  - id: RULE-UCR-SCORE-OWNER-AUTH
+    name: 卖方授权不足
+    description: 卖方非登记车主且未提供授权委托材料时计分。
+    weight: 0.1
+    expression: min(1, nonOwnerSellerFlag + authMissingFlag)
+    threshold: 0.5
+    evidenceTemplate: 卖方是否登记车主 {isRegisteredOwner}、授权材料 {authDocProvided}
+  - id: RULE-UCR-SCORE-PRICE
+    name: 价格偏离行情
+    description: 报价相对市场估值偏离度，30% 以上按满分计。
+    weight: 0.12
+    expression: min(1, priceDeviationRatio / 0.3)
+    threshold: 0.5
+    evidenceTemplate: 报价相对行情偏离 {priceDeviationRatio}
+  - id: RULE-UCR-SCORE-TRANSFER
+    name: 过户频繁
+    description: 观察期内过户次数累加，4 次及以上按满分计。
+    weight: 0.08
+    expression: min(1, transferCount / 4)
+    threshold: 0.5
+    evidenceTemplate: 近 {windowDays} 日过户 {transferCount} 次
+  - id: RULE-UCR-SCORE-CLAIM
+    name: 出险频繁
+    description: 观察期内出险次数累加，3 次及以上按满分计。
+    weight: 0.09
+    expression: min(1, claimCount / 3)
+    threshold: 0.5
+    evidenceTemplate: 观察期出险 {claimCount} 次，累计理赔 {claimAmount} 元
+  - id: RULE-UCR-SCORE-USAGE
+    name: 营运属性伪装
+    description: 使用性质为网约车/出租/租赁但以非营运身份挂牌时计分。
+    weight: 0.08
+    expression: min(1, commercialUsageFlag)
+    threshold: 0.5
+    evidenceTemplate: 使用性质 {usageNature}

@@ -1,0 +1,20 @@
+kind: O2ExclusionRules
+rules:
+  - id: RULE-UCR-EXCL-ILLEGAL
+    name: 非法车辆排除
+    action: drop
+    condition: tag == 'illegal-vehicle'
+  - id: RULE-UCR-EXCL-EMISSION
+    name: 迁入排放不达标排除
+    action: drop
+    condition: tag == 'emission-blocked'
+  - id: RULE-UCR-EXCL-VERIFIED
+    name: 已第三方核验降权
+    action: downweight
+    factor: 0.5
+    condition: tag == 'verified-clean'
+  - id: RULE-UCR-EXCL-FAMILY
+    name: 亲属间过户降权
+    action: downweight
+    factor: 0.5
+    condition: tag == 'family-transfer'

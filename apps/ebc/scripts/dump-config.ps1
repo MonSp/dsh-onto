@@ -1,6 +1,6 @@
 ﻿# Composition assertion: profile has @dsh-ebc/app, no backend/workbench (api-to-plugin S2.8).
 param(
-    [string]$HarnessDir = 'D:/trunk/Inv/deepseek-harness',
+    [string]$HarnessDir = (Join-Path $PSScriptRoot '..\../../../deepseek-harness'),
     [string]$ProfileName = 'dsh-ebc'
 )
 

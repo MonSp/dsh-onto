@@ -57,11 +57,6 @@ function toLinkPath(fromDir: string, toDir: string): string {
   return (rel === '' ? '.' : rel).split(sep).join('/')
 }
 
-/** 路径 token 统一正斜杠：模板里既进 PowerShell 也进 JS 单引号串（`\1` 等会被当八进制转义）。 */
-function toPosixPath(p: string): string {
-  return resolve(p).split(sep).join('/')
-}
-
 function replaceTokens(text: string, tokens: Record<string, string>): string {
   let out = text
   for (const [k, v] of Object.entries(tokens)) out = out.split(k).join(v)
@@ -166,10 +161,11 @@ export function generatePlugin(input: GeneratePluginInput): GeneratePluginResult
     __LINK_SKILL__: toLinkPath(outDir, join(harnessDir, 'packages', 'skill', 'skill')),
     __LINK_TOOLS__: toLinkPath(outDir, join(harnessDir, 'packages', 'core', 'tools')),
     __LINK_TYPERT__: toLinkPath(outDir, join(harnessDir, 'packages', 'typert', 'protocol')),
-    __CORE_DIR__: toPosixPath(coreDir),
-    __RUNTIME_DIR__: toPosixPath(runtimeDir),
-    __HARNESS_DIR__: toPosixPath(harnessDir),
-    __SRC_PKG_DIR__: toPosixPath(versionDir),
+    // 路径一律「相对插件根 + 正斜杠」（toLinkPath）：生成物跨机器/跨检出可移植，加载方自行解析为绝对路径。
+    __CORE_DIR__: toLinkPath(outDir, coreDir),
+    __RUNTIME_DIR__: toLinkPath(outDir, runtimeDir),
+    __HARNESS_DIR__: toLinkPath(outDir, harnessDir),
+    __SRC_PKG_DIR__: toLinkPath(outDir, versionDir),
   }
 
   mkdirSync(outDir, { recursive: true })
@@ -221,16 +217,17 @@ export const BINDINGS = {
   writeFileSync(join(outDir, 'src', 'bindings.ts'), bindingsTs, 'utf8')
   files.push('src/bindings.ts')
 
+  // 路径字段与 token 同口径：相对插件根（plugin.config.json 所在目录）的正斜杠路径，跨机器可移植。
   const config: Record<string, unknown> = {
     packageName: meta.name,
     packageVersion: meta.version,
-    packageDir: versionDir,
+    packageDir: toLinkPath(outDir, versionDir),
     scenarioId: input.scenarioId,
     dataMode: datasetMode ? 'dataset' : 'connector',
     sourceId: sourceId ?? null,
-    coreDir,
-    runtimeDir,
-    harnessDir,
+    coreDir: toLinkPath(outDir, coreDir),
+    runtimeDir: toLinkPath(outDir, runtimeDir),
+    harnessDir: toLinkPath(outDir, harnessDir),
     profileName: tokens.__PROFILE_NAME__,
     env: {
       apiUrl: tokens.__ENV_API_URL__,

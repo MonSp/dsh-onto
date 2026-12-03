@@ -1,0 +1,8 @@
+kind: O1Dictionary
+id: dict-ucr-usage-nature
+name: 使用性质
+values:
+  - non-commercial
+  - ride-hailing
+  - taxi
+  - rental

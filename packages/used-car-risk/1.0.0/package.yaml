@@ -1,0 +1,13 @@
+kind: BusinessOntologyPackage
+name: used-car-risk
+version: 1.0.0
+domain: UCR
+metaFrameworkVersion: "1.0"
+status: ISSUED
+issueRecord:
+  - version: 1.0.0
+    issuedAt: 2026-11-24T03:11:23.691Z
+    issuedBy: 人工签发·验收测试（操作者）
+    note: PR#29 自然语言验收：创建业务本体→签发→生成插件全链
+    manifestDigest: ed40d0c05ea639f6f77f232ea7e7968585273d24d9ba0e25bea38312f9092cd9
+externalRefs: []
