@@ -21,9 +21,15 @@ $Root = Split-Path -Parent $PSScriptRoot
 $Config = Get-Content (Join-Path $Root 'plugin.config.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 
 if ($HarnessDir -eq '') { $HarnessDir = $Config.harnessDir }
-$CoreDir    = $Config.coreDir
-$RuntimeDir = $Config.runtimeDir
-$PackageDir = $Config.packageDir
+# plugin.config.json 路径相对插件根（生成时写入，正斜杠）；绝对路径兼容直用
+function Resolve-ConfigPath([string]$p) {
+    if ($p -eq '' -or [System.IO.Path]::IsPathRooted($p)) { return $p }
+    return (Join-Path $Root $p)
+}
+$HarnessDir = Resolve-ConfigPath $HarnessDir
+$CoreDir    = Resolve-ConfigPath $Config.coreDir
+$RuntimeDir = Resolve-ConfigPath $Config.runtimeDir
+$PackageDir = Resolve-ConfigPath $Config.packageDir
 $ScenarioId = $Config.scenarioId
 $SourceId   = $Config.sourceId
 $isDataset  = ($Config.dataMode -eq 'dataset')

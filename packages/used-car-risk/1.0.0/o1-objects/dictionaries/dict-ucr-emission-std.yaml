@@ -1,0 +1,8 @@
+kind: O1Dictionary
+id: dict-ucr-emission-std
+name: 排放标准
+values:
+  - china3
+  - china4
+  - china5
+  - china6

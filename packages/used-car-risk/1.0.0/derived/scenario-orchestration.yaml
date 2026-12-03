@@ -1,0 +1,165 @@
+kind: DerivedScenarioOrchestration
+scenarios:
+  - id: SCN-UCR-LIEN-DOC-CHECK
+    name: 权属与单证核验
+    goal: 从车辆权属登记、卖方授权链与交易单证出发，识别权属限制未解除、授权链缺口与单证缺失等候选线索，输出风险分与待核实点；不作定性。
+    boundary: 仅覆盖权属与单证视角的候选线索输出；不替代人工复核与交易决定。
+    inputs:
+      - description: 交易订单号
+        name: dealId
+        required: true
+        type: string
+      - description: 登记机关（可选，缩小核验范围）
+        name: regAuthority
+        required: false
+        type: string
+    outputs:
+      fields:
+        - candidateList
+        - riskScore
+        - hitRuleIds
+        - evidenceChains
+        - pendingChecks
+        - excluded
+    pipeline:
+      - label: 归一权属登记、卖方、交易单证与订单记录
+        stepId: s1
+        stepType: DATA_INGEST
+      - label: 装载权属核验、签约、交付、暂缓与复核行为
+        stepId: s2
+        stepType: BEHAVIOR_CALL
+      - label: 排除段：非法车辆剔除、已核验降权
+        order: before-scoring
+        stepId: s3
+        stepType: RULE_EVALUATE
+      - label: 打分段：权属限制、卖方授权、过户频次
+        stepId: s4
+        stepType: RULE_EVALUATE
+      - label: 权属单证核验叙述
+        skillRefs:
+          - SKL-UCR-LIEN-DOC-NARRATIVE
+        stepId: s5
+        stepType: SKILL_RUN
+      - label: 三层闭合审计
+        stepId: s6
+        stepType: AUDIT_CHECK
+      - label: 人工复核（含排除件）
+        stepId: s7
+        stepType: HUMAN_REVIEW
+    behaviorRefs:
+      - BHV-UCR-VERIFY-OWNERSHIP
+      - BHV-UCR-SIGN-CONTRACT
+      - BHV-UCR-TRANSFER
+      - BHV-UCR-HOLD
+      - BHV-UCR-ESCALATE
+    exclusionRefs:
+      - RULE-UCR-EXCL-ILLEGAL
+      - RULE-UCR-EXCL-VERIFIED
+    scoreRefs:
+      - RULE-UCR-SCORE-LIEN
+      - RULE-UCR-SCORE-OWNER-AUTH
+      - RULE-UCR-SCORE-TRANSFER
+    outputContract:
+      mustInclude:
+        - candidateList
+        - riskScore
+        - hitRuleIds
+        - evidenceChains
+        - pendingChecks
+      forbiddenPhrases:
+        - 认定权属存在瑕疵
+        - 确定为抵押未解除车辆
+        - 该卖方系无权处分
+        - 已构成一车多卖
+    reviewGate:
+      required: true
+      threshold: 0.2
+  - id: SCN-UCR-PRE-DEAL-SCREEN
+    name: 交易前车源风险筛查
+    goal: 从交易订单、车辆、卖方与检测/权属/出险/维保记录出发，识别结构损伤、里程异常、权属限制、授权不足与价格偏离等候选风险线索，输出风险分、证据链与待核实点；不作定性。
+    boundary: 仅输出候选线索、风险分与待核实点；不替代人工复核与交易决定，不自动触发业务动作。
+    inputs:
+      - description: 交易订单号
+        name: dealId
+        required: true
+        type: string
+      - description: 特征观察窗口（天），缺省 180
+        name: windowDays
+        required: false
+        type: int
+      - description: 迁入地行政区划码（排放口径）
+        name: cityCode
+        required: false
+        type: string
+    outputs:
+      fields:
+        - candidateList
+        - riskScore
+        - hitRuleIds
+        - evidenceChains
+        - pendingChecks
+        - excluded
+    pipeline:
+      - label: 归一交易订单、车辆、卖方、检测/权属/出险/维保/单证与估值记录
+        stepId: s1
+        stepType: DATA_INGEST
+      - label: 装载挂牌、检测、权属核验、出险、维保、签约、交付、暂缓与复核行为
+        stepId: s2
+        stepType: BEHAVIOR_CALL
+      - label: 排除段：非法车辆/排放阻断剔除，已核验与亲属过户降权
+        order: before-scoring
+        stepId: s3
+        stepType: RULE_EVALUATE
+      - label: 打分段：结构、里程、权属、授权、价格、过户、出险、营运
+        stepId: s4
+        stepType: RULE_EVALUATE
+      - label: 交易前风险筛查叙述
+        skillRefs:
+          - SKL-UCR-PRE-DEAL-NARRATIVE
+        stepId: s5
+        stepType: SKILL_RUN
+      - label: 三层闭合审计
+        stepId: s6
+        stepType: AUDIT_CHECK
+      - label: 人工复核（含排除件）
+        stepId: s7
+        stepType: HUMAN_REVIEW
+    behaviorRefs:
+      - BHV-UCR-LIST
+      - BHV-UCR-INSPECT
+      - BHV-UCR-VERIFY-OWNERSHIP
+      - BHV-UCR-REPORT-CLAIM
+      - BHV-UCR-MAINTAIN
+      - BHV-UCR-SIGN-CONTRACT
+      - BHV-UCR-TRANSFER
+      - BHV-UCR-HOLD
+      - BHV-UCR-ESCALATE
+    exclusionRefs:
+      - RULE-UCR-EXCL-ILLEGAL
+      - RULE-UCR-EXCL-EMISSION
+      - RULE-UCR-EXCL-VERIFIED
+      - RULE-UCR-EXCL-FAMILY
+    scoreRefs:
+      - RULE-UCR-SCORE-STRUCTURAL
+      - RULE-UCR-SCORE-ODOMETER
+      - RULE-UCR-SCORE-LIEN
+      - RULE-UCR-SCORE-OWNER-AUTH
+      - RULE-UCR-SCORE-PRICE
+      - RULE-UCR-SCORE-TRANSFER
+      - RULE-UCR-SCORE-CLAIM
+      - RULE-UCR-SCORE-USAGE
+    outputContract:
+      mustInclude:
+        - candidateList
+        - riskScore
+        - hitRuleIds
+        - evidenceChains
+        - pendingChecks
+      forbiddenPhrases:
+        - 认定该车为事故车
+        - 确定为泡水车或火烧车
+        - 已构成交易欺诈
+        - 该车辆系调表车
+    reviewGate:
+      required: true
+      threshold: 0.55

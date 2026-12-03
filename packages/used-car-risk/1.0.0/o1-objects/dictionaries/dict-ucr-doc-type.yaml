@@ -1,0 +1,10 @@
+kind: O1Dictionary
+id: dict-ucr-doc-type
+name: 单证类型
+values:
+  - registration
+  - plate
+  - id-card
+  - authorization
+  - invoice
+  - inspection

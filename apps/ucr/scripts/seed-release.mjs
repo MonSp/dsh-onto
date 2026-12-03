@@ -7,12 +7,15 @@
  *
  * 导入不改写签发记录或目标版本，激活/回滚需要独立的人工授权。
  */
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { homedir } from 'node:os'
 import { PackageWorkspace } from '@dsh-onto/core'
 import { ReleaseStore, buildReleaseManifest, buildReleaseBundle } from '@dsh-onto/runtime'
 
-const SRC_PKG_DIR = 'C:/Users/qgh13/.dsh/profiles/dsh-onto/dsh-onto/workspace/packages/used-car-risk/1.0.0'
+const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+// 生成时写入相对插件根的路径（正斜杠）；此处解析为绝对路径（跨机器可移植）
+const SRC_PKG_DIR = resolve(PLUGIN_ROOT, '../../packages/used-car-risk/1.0.0')
 const profileDir = process.env.DSH_UCR_PROFILE_DIR ?? join(homedir(), '.dsh', 'profiles', 'dsh-ucr')
 const wsRoot = join(profileDir, 'dsh-onto', 'workspace')
 const releasesRoot = join(profileDir, 'dsh-onto', 'releases')

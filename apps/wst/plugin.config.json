@@ -1,13 +1,13 @@
 {
   "packageName": "wst-ops",
   "packageVersion": "1.0.0",
-  "packageDir": "D:\\trunk\\Inv\\dsh-onto\\packages\\wst\\1.0.0",
+  "packageDir": "../../packages/wst/1.0.0",
   "scenarioId": "SCN-WST-HAZARD-MIX",
   "dataMode": "connector",
   "sourceId": "SRC-WST-CORE",
-  "coreDir": "D:\\trunk\\Inv\\dsh-onto\\core",
-  "runtimeDir": "D:\\trunk\\Inv\\dsh-onto\\runtime",
-  "harnessDir": "D:\\trunk\\Inv\\deepseek-harness",
+  "coreDir": "../../core",
+  "runtimeDir": "../../runtime",
+  "harnessDir": "../../../deepseek-harness",
   "profileName": "dsh-wst",
   "env": {
     "apiUrl": "DSH_WST_API_URL",

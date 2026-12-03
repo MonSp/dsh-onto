@@ -1,18 +1,18 @@
 /**
  * 生成插件 e2e 冒烟（api-to-plugin S2.4）：回放夹具 → 配置映射 → 场景 → 候选/规则/证据/人审断言。
- * 路径来自 plugin.config.json（生成时写入）；DSH_ONTO_PACKAGE_DIR 可覆盖包目录。
+ * 路径来自 plugin.config.json（生成时写入，相对插件根解析）；DSH_ONTO_PACKAGE_DIR 可覆盖包目录。
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
-import { join, dirname } from 'node:path'
+import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { extractSnapshotRows, transformSourceRows, runScenario, loadPackage, buildRunRecord, buildRunReport } from '@dsh-onto/core'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..')
 const config = JSON.parse(readFileSync(join(ROOT, 'plugin.config.json'), 'utf8'))
-const packageDir = process.env.DSH_ONTO_PACKAGE_DIR ?? config.packageDir
+const packageDir = process.env.DSH_ONTO_PACKAGE_DIR ?? resolve(ROOT, config.packageDir)
 const DATA_MODE = config.dataMode === 'dataset' ? 'dataset' : 'connector'
 
 function fixtureBody() {
