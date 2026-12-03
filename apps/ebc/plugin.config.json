@@ -1,0 +1,20 @@
+{
+  "packageName": "ebike-charging",
+  "packageVersion": "1.0.0",
+  "packageDir": "D:\\trunk\\Inv\\dsh-onto\\packages\\ebike-charging\\1.0.0",
+  "scenarioId": "SCN-EBC-CHARGE-RISK",
+  "dataMode": "dataset",
+  "sourceId": null,
+  "coreDir": "D:\\trunk\\Inv\\dsh-onto\\core",
+  "runtimeDir": "D:\\trunk\\Inv\\dsh-onto\\runtime",
+  "harnessDir": "D:\\trunk\\Inv\\deepseek-harness",
+  "profileName": "dsh-ebc",
+  "env": {
+    "apiUrl": "DSH_EBC_API_URL",
+    "apiKind": "DSH_EBC_API_KIND",
+    "apiToken": "DSH_EBC_API_TOKEN",
+    "profileDir": "DSH_EBC_PROFILE_DIR"
+  },
+  "shape": null,
+  "maps": []
+}

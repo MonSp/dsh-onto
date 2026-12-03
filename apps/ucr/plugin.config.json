@@ -1,0 +1,20 @@
+{
+  "packageName": "used-car-risk",
+  "packageVersion": "1.0.0",
+  "packageDir": "C:\\Users\\qgh13\\.dsh\\profiles\\dsh-onto\\dsh-onto\\workspace\\packages\\used-car-risk\\1.0.0",
+  "scenarioId": "SCN-UCR-PRE-DEAL-SCREEN",
+  "dataMode": "dataset",
+  "sourceId": null,
+  "coreDir": "D:\\trunk\\Inv\\dsh-onto\\core",
+  "runtimeDir": "D:\\trunk\\Inv\\dsh-onto\\runtime",
+  "harnessDir": "D:\\trunk\\Inv\\deepseek-harness",
+  "profileName": "dsh-ucr",
+  "env": {
+    "apiUrl": "DSH_UCR_API_URL",
+    "apiKind": "DSH_UCR_API_KIND",
+    "apiToken": "DSH_UCR_API_TOKEN",
+    "profileDir": "DSH_UCR_PROFILE_DIR"
+  },
+  "shape": null,
+  "maps": []
+}
