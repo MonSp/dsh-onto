@@ -56,8 +56,8 @@
   <text x="66" y="338" class="bd" text-anchor="start">O1 对象层</text>
   <text x="66" y="356" class="sm" text-anchor="start">对象 · 关系 · 字典</text>
   <rect x="318" y="320" width="244" height="44" rx="6" fill="#E4EDF6" stroke="#8FB4D9" stroke-width="1"/>
-  <text x="328" y="338" class="bd" text-anchor="start">O2 规则层</text>
-  <text x="328" y="356" class="sm" text-anchor="start">行为（Action）· 打分 · 排除 · 技能</text>
+  <text x="328" y="338" class="bd" text-anchor="start">O2 行为规则层</text>
+  <text x="328" y="356" class="sm" text-anchor="start">行为（Action）→ 事件 · 打分 · 排除 · 技能</text>
   <rect x="580" y="320" width="244" height="44" rx="6" fill="#E4EDF6" stroke="#8FB4D9" stroke-width="1"/>
   <text x="590" y="338" class="bd" text-anchor="start">O3 场景层</text>
   <text x="590" y="356" class="sm" text-anchor="start">场景卡 · 输出契约 · 复核阈值</text>
@@ -104,7 +104,7 @@
   <rect x="200" y="894" width="440" height="40" rx="8" fill="#FFFFFF" stroke="#5DCAA5" stroke-width="1"/>
   <text x="420" y="918" class="bd" text-anchor="middle">查询 · 分析（挖线索：query · compute · links）</text>
   <rect x="200" y="958" width="440" height="40" rx="8" fill="#FFFFFF" stroke="#5DCAA5" stroke-width="1"/>
-  <text x="420" y="982" class="bd" text-anchor="middle">规则引擎判定：红线 · 阈值 · 证据链（AI 不打分）</text>
+  <text x="420" y="982" class="bd" text-anchor="middle">规则引擎判定：事件聚合 · 红线 · 阈值 · 证据链（AI 不打分）</text>
   <rect x="200" y="1018" width="440" height="40" rx="8" fill="#FFFFFF" stroke="#5DCAA5" stroke-width="1"/>
   <text x="420" y="1042" class="bd" text-anchor="middle">运行结果（须人审 humanReviewRequired=true）</text>
   <rect x="200" y="1076" width="440" height="40" rx="8" fill="#FFFFFF" stroke="#5DCAA5" stroke-width="1"/>
@@ -127,7 +127,7 @@
   <text x="234" y="1216" class="bd" text-anchor="middle">① 证据不足 → 待核实（pendingChecks）</text>
   <text x="234" y="1238" class="sm" text-anchor="middle">随 run 留存 · 回查询/分析补数</text>
   <rect x="456" y="1194" width="380" height="56" rx="8" fill="#FFFFFF" stroke="#5DCAA5" stroke-width="1" stroke-dasharray="5 4"/>
-  <text x="646" y="1216" class="bd" text-anchor="middle">② 人审修正 → 经验回填 →</text>
+  <text x="646" y="1216" class="bd" text-anchor="middle">② 人审认定 → 标注写回 O1（带出处）· 经验回填 →</text>
   <text x="646" y="1238" class="sm" text-anchor="middle">必要时候选草案 → 人审批准 → 新版本（回建模线）</text>
   <path d="M200,1038 L120,1038 L120,1194" fill="none" stroke="#2E8B74" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#a3)"/>
   <path d="M44,1216 C 26,1150 26,980 200,916" fill="none" stroke="#2E8B74" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#a3)"/>

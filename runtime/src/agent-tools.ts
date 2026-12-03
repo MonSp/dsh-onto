@@ -1258,9 +1258,28 @@ export function validateRecipes(raw: unknown): FeatureRecipe[] {
       }
       return r as unknown as FeatureRecipe
     }
-    if (kind === 'count') {
-      if (r['source'] !== 'behaviors' && r['source'] !== 'relations') {
-        throw new AgentToolError('INVALID_ARGS', `recipes[${i}]（count）source 须为 behaviors | relations`)
+    if (kind === 'count' || kind === 'sum') {
+      if (r['source'] !== 'behaviors') {
+        throw new AgentToolError(
+          'INVALID_ARGS',
+          `recipes[${i}]（${kind}）source 须为 behaviors（统计挂行为事件；relation 是稳定结构，不作流水账统计）`,
+        )
+      }
+      if (kind === 'sum') {
+        if (typeof r['attr'] !== 'string' || r['attr'] === '') {
+          throw new AgentToolError('INVALID_ARGS', `recipes[${i}]（sum）需要非空字符串 attr`)
+        }
+        const wh = r['windowHours']
+        if (wh !== undefined && wh !== null && (typeof wh !== 'number' || !Number.isFinite(wh) || wh <= 0)) {
+          throw new AgentToolError('INVALID_ARGS', `recipes[${i}]（sum）windowHours 须为正数`)
+        }
+        const tf = r['timeField']
+        if (tf !== undefined && tf !== null && (typeof tf !== 'string' || tf === '')) {
+          throw new AgentToolError('INVALID_ARGS', `recipes[${i}]（sum）timeField 须为非空字符串`)
+        }
+        if (r['now'] !== undefined && r['now'] !== null && typeof r['now'] !== 'string') {
+          throw new AgentToolError('INVALID_ARGS', `recipes[${i}]（sum）now 须为 ISO 字符串`)
+        }
       }
       return r as unknown as FeatureRecipe
     }
@@ -1273,7 +1292,7 @@ export function validateRecipes(raw: unknown): FeatureRecipe[] {
       }
       return r as unknown as FeatureRecipe
     }
-    throw new AgentToolError('INVALID_ARGS', `recipes[${i}].kind 须为 since | count | ratio（收到 ${String(kind)}）`)
+    throw new AgentToolError('INVALID_ARGS', `recipes[${i}].kind 须为 since | count | sum | ratio（收到 ${String(kind)}）`)
   })
 }
 
@@ -1294,7 +1313,9 @@ export function applyProjectFeatures(
   }
   const nowIso = new Date().toISOString()
   const ready = recipes.map((r) =>
-    r.kind === 'since' && (r.now === undefined || r.now === null) ? { ...r, now: nowIso } : r,
+    (r.kind === 'since' || (r.kind === 'sum' && r.windowHours !== undefined)) && (r.now === undefined || r.now === null)
+      ? { ...r, now: nowIso }
+      : r,
   )
   const proj = projectFeatures(pkg, dataset, dataset.candidates)
   const der = deriveFeatures(proj.candidates, dataset, ready)

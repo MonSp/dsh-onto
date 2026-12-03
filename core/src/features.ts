@@ -148,42 +148,81 @@ function computeSince(
   return Math.round((ms / 36e5) * 10) / 10
 }
 
-/** count 配方：候选 objectRef 关联（behavior: anchorRef/objectRef；relation: from/to）的匹配实例计数。 */
+/** 实例字段读取：直键优先，退回 attrs 袋（事件属性经 attrMap 落 attrs）。 */
+function readInstanceField(
+  inst: RuntimeBehaviorInstance | RuntimeRelationInstance,
+  key: string,
+): unknown {
+  const holder = inst as unknown as Record<string, unknown>
+  const direct = holder[key]
+  if (direct !== undefined) return direct
+  const attrs = holder['attrs']
+  return attrs !== null && typeof attrs === 'object' ? (attrs as Record<string, unknown>)[key] : undefined
+}
+
+/** count 配方：候选 objectRef 关联行为事件（anchorRef/objectRef）的匹配实例计数——
+ * 统计只挂行为事件（O2 发生记录）；关系是稳定结构（O1），不作流水账统计。 */
 function computeCount(
   recipe: FeatureRecipe,
   cand: RuntimeCandidate,
   dataset: RuntimeDataset,
 ): number | typeof SKIP {
-  if (recipe.source !== 'behaviors' && recipe.source !== 'relations') return SKIP
+  if (recipe.source !== 'behaviors') return SKIP
   const filter = recipe.filter
-  const match = (linked: boolean, inst: RuntimeBehaviorInstance | RuntimeRelationInstance): boolean => {
+  const match = (linked: boolean, inst: RuntimeBehaviorInstance): boolean => {
     if (!linked) return false
     if (filter?.type !== undefined && inst.type !== filter.type) return false
     if (filter?.attr !== undefined && filter.equals !== undefined) {
-      const holder = inst as unknown as Record<string, unknown>
-      const direct = holder[filter.attr]
-      const attrs = holder['attrs']
-      const bag =
-        direct !== undefined
-          ? direct
-          : attrs !== null && typeof attrs === 'object'
-            ? (attrs as Record<string, unknown>)[filter.attr]
-            : undefined
-      if (bag !== filter.equals) return false
+      if (readInstanceField(inst, filter.attr) !== filter.equals) return false
     }
     return true
   }
   let n = 0
-  if (recipe.source === 'behaviors') {
-    for (const b of dataset.behaviors ?? []) {
-      if (match(b.anchorRef === cand.objectRef || b.objectRef === cand.objectRef, b)) n++
-    }
-  } else {
-    for (const r of dataset.relations) {
-      if (match(r.from === cand.objectRef || r.to === cand.objectRef, r)) n++
-    }
+  for (const b of dataset.behaviors ?? []) {
+    if (match(b.anchorRef === cand.objectRef || b.objectRef === cand.objectRef, b)) n++
   }
   return n
+}
+
+/**
+ * sum 配方：行为事件（O2 发生记录）数值属性求和——统计挂事件，不挂稳定关系。
+ * 可选时间窗（windowHours，相对注入 now 的闭窗 [now−w, now]，事件时刻读 timeField 缺省 occurredAt）。
+ * 缺 now / 坏时刻 / 未来时刻 / 匹配事件缺数值 → SKIP（fail-closed，不静默落 0）。
+ */
+function computeSum(
+  recipe: FeatureRecipe,
+  cand: RuntimeCandidate,
+  dataset: RuntimeDataset,
+): number | typeof SKIP {
+  if (recipe.source !== 'behaviors' || typeof recipe.attr !== 'string' || recipe.attr === '') return SKIP
+  const windowed = recipe.windowHours !== undefined
+  let fromMs = 0
+  let nowMs = 0
+  if (windowed) {
+    if (typeof recipe.windowHours !== 'number' || !Number.isFinite(recipe.windowHours) || recipe.windowHours <= 0) return SKIP
+    if (typeof recipe.now !== 'string') return SKIP
+    nowMs = new Date(recipe.now).getTime()
+    if (!Number.isFinite(nowMs)) return SKIP
+    fromMs = nowMs - recipe.windowHours * 36e5
+  }
+  const filter = recipe.filter
+  let total = 0
+  for (const b of dataset.behaviors ?? []) {
+    if (!(b.anchorRef === cand.objectRef || b.objectRef === cand.objectRef)) continue
+    if (filter?.type !== undefined && b.type !== filter.type) continue
+    if (filter?.attr !== undefined && filter.equals !== undefined && readInstanceField(b, filter.attr) !== filter.equals) continue
+    if (windowed) {
+      const raw = readInstanceField(b, recipe.timeField ?? 'occurredAt')
+      if (typeof raw !== 'string' && typeof raw !== 'number') return SKIP
+      const t = new Date(raw).getTime()
+      if (!Number.isFinite(t) || t > nowMs) return SKIP
+      if (t < fromMs) continue
+    }
+    const raw = readInstanceField(b, recipe.attr)
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) return SKIP
+    total += raw
+  }
+  return Math.round(total * 100) / 100
 }
 
 /** ratio 配方：num/den；非有限数、0 分母、den < minDen → SKIP。 */
@@ -229,6 +268,7 @@ export function deriveFeatures(
       let value: number | typeof SKIP
       if (recipe.kind === 'since') value = computeSince(recipe, cand, objectsById)
       else if (recipe.kind === 'count') value = computeCount(recipe, cand, dataset)
+      else if (recipe.kind === 'sum') value = computeSum(recipe, cand, dataset)
       else if (recipe.kind === 'ratio') value = computeRatio(recipe, cand)
       else value = SKIP
       if (value === SKIP) {
@@ -251,7 +291,7 @@ export function deriveFeatures(
       if (priorVal !== undefined && priorVal !== value) {
         overrides.push({ candidateId: cand.candidateId, key: recipe.name, caller: priorVal, fact: value })
       }
-      // 来源状态：ratio 沿依赖链传播；since/count 看数据供数身份
+      // 来源状态：ratio 沿依赖链传播；since/count/sum 看数据供数身份
       let rec: FeatureSourceRecord
       if (recipe.kind === 'ratio') {
         const numRec = status.get(`${cand.candidateId}|${String(recipe.num)}`)
@@ -280,7 +320,11 @@ export function deriveFeatures(
           detail:
             recipe.kind === 'since'
               ? `since(attr=${String(recipe.attr)},now=${String(recipe.now)})`
-              : `count(source=${String(recipe.source)}${recipe.filter?.type !== undefined ? `,type=${recipe.filter.type}` : ''})`,
+              : recipe.kind === 'sum'
+                ? `sum(attr=${String(recipe.attr)},source=${String(recipe.source)}`
+                  + `${recipe.filter?.type !== undefined ? `,type=${recipe.filter.type}` : ''}`
+                  + `${recipe.windowHours !== undefined ? `,windowHours=${recipe.windowHours},timeField=${String(recipe.timeField ?? 'occurredAt')},now=${String(recipe.now)}` : ''})`
+                : `count(source=${String(recipe.source)}${recipe.filter?.type !== undefined ? `,type=${recipe.filter.type}` : ''})`,
         }
       }
       sourceRecords.push(rec)

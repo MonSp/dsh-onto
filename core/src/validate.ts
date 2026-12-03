@@ -297,8 +297,8 @@ export function validatePackage(
           err('FEATURE_RECIPE_INVALID', where, `${recipe.name}: 包级配方禁写 now（运行时由执行层注入，写死破坏回放确定性）`)
         }
         const kind = recipe.kind
-        if (kind !== 'since' && kind !== 'count' && kind !== 'ratio') {
-          err('FEATURE_RECIPE_INVALID', where, `${recipe.name}: kind 须为 since | count | ratio`)
+        if (kind !== 'since' && kind !== 'count' && kind !== 'sum' && kind !== 'ratio') {
+          err('FEATURE_RECIPE_INVALID', where, `${recipe.name}: kind 须为 since | count | sum | ratio`)
           continue
         }
         if (kind === 'since') {
@@ -314,9 +314,27 @@ export function validatePackage(
               )
             }
           }
-        } else if (kind === 'count') {
-          if (recipe.source !== 'behaviors' && recipe.source !== 'relations') {
-            err('FEATURE_RECIPE_INVALID', where, `${recipe.name}: count 须有 source ∈ behaviors | relations`)
+        } else if (kind === 'count' || kind === 'sum') {
+          if (recipe.source !== 'behaviors') {
+            err(
+              'FEATURE_RECIPE_INVALID',
+              where,
+              `${recipe.name}: ${kind} 须有 source = behaviors（统计挂行为事件；relation 是稳定结构，不作流水账统计）`,
+            )
+          }
+          if (kind === 'sum') {
+            if (typeof recipe.attr !== 'string' || recipe.attr === '') {
+              err('FEATURE_RECIPE_INVALID', where, `${recipe.name}: sum 须有 attr`)
+            }
+            if (
+              recipe.windowHours !== undefined
+              && (typeof recipe.windowHours !== 'number' || !Number.isFinite(recipe.windowHours) || recipe.windowHours <= 0)
+            ) {
+              err('FEATURE_RECIPE_INVALID', where, `${recipe.name}: windowHours 须为正数`)
+            }
+            if (recipe.timeField !== undefined && (typeof recipe.timeField !== 'string' || recipe.timeField === '')) {
+              err('FEATURE_RECIPE_INVALID', where, `${recipe.name}: timeField 须为非空字符串`)
+            }
           }
         } else {
           if (typeof recipe.num !== 'string' || recipe.num === '' || typeof recipe.den !== 'string' || recipe.den === '') {

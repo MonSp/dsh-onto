@@ -216,7 +216,7 @@ test('S2.2 包级 featureRecipes：结构校验 + 包级禁 now + 宽松 attr �
     assert.equal(verifyDerived(dir).ok, true)
     const yamlBefore = readFileSync(join(dir, 'package.yaml'), 'utf8')
     assert.ok(yamlBefore.includes('featureRecipes'), 'featureRecipes 须落 package.yaml')
-    pkg.featureRecipes = [{ name: 'n2', kind: 'count', source: 'relations' }]
+    pkg.featureRecipes = [{ name: 'n2', kind: 'count', source: 'behaviors', filter: { type: 'BHV-TST-X' } }]
     savePackage(dir, pkg)
     const yamlAfter = readFileSync(join(dir, 'package.yaml'), 'utf8')
     assert.notEqual(yamlBefore, yamlAfter, 'package.yaml 应随配方变化')

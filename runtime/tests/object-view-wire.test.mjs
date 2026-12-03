@@ -119,7 +119,7 @@ test('projectFeatures（缺口2）：页面投影调试与工具面同源（data
     const withRecipes = await f.service.remoteExportProjectFeatures({
       ...ARGS,
       dataset,
-      recipes: [{ name: 'relCount', kind: 'count', source: 'relations' }],
+      recipes: [{ name: 'relCount', kind: 'count', source: 'behaviors' }],
     })
     assert.equal(withRecipes.stats.derivedRecipes, 1)
     // 通道互斥与 browseObjects 同口径
