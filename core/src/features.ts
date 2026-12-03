@@ -1,6 +1,6 @@
 /**
  * 特征投影与派生（subgraph-expansion S4）：把「对象 attrs → 候选 features」的投影
- * 与确定性派生特征（since/count/ratio）从接入示例脚本升格为 core 纯函数。
+ * 与确定性派生特征（since/count/sum/ratio）从接入示例脚本升格为 core 纯函数。
  *
  * 纯函数、无 IO；A-7：`now` 由调用方经配方注入，本模块禁止 `new Date()` 无参调用。
  * 派生值写入 features 后即参与打分/排除（与 PR#17「可回算特征写入 features」口径一致）。
@@ -292,6 +292,10 @@ export function deriveFeatures(
         overrides.push({ candidateId: cand.candidateId, key: recipe.name, caller: priorVal, fact: value })
       }
       // 来源状态：ratio 沿依赖链传播；since/count/sum 看数据供数身份
+      const filterEq =
+        recipe.filter?.attr !== undefined && recipe.filter?.equals !== undefined
+          ? `,filter=${recipe.filter.attr}=${String(recipe.filter.equals)}`
+          : ''
       let rec: FeatureSourceRecord
       if (recipe.kind === 'ratio') {
         const numRec = status.get(`${cand.candidateId}|${String(recipe.num)}`)
@@ -323,8 +327,9 @@ export function deriveFeatures(
               : recipe.kind === 'sum'
                 ? `sum(attr=${String(recipe.attr)},source=${String(recipe.source)}`
                   + `${recipe.filter?.type !== undefined ? `,type=${recipe.filter.type}` : ''}`
+                  + filterEq
                   + `${recipe.windowHours !== undefined ? `,windowHours=${recipe.windowHours},timeField=${String(recipe.timeField ?? 'occurredAt')},now=${String(recipe.now)}` : ''})`
-                : `count(source=${String(recipe.source)}${recipe.filter?.type !== undefined ? `,type=${recipe.filter.type}` : ''})`,
+                : `count(source=${String(recipe.source)}${recipe.filter?.type !== undefined ? `,type=${recipe.filter.type}` : ''}${filterEq})`,
         }
       }
       sourceRecords.push(rec)

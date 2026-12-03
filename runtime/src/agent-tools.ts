@@ -1270,12 +1270,15 @@ export function validateRecipes(raw: unknown): FeatureRecipe[] {
           throw new AgentToolError('INVALID_ARGS', `recipes[${i}]（sum）需要非空字符串 attr`)
         }
         const wh = r['windowHours']
-        if (wh !== undefined && wh !== null && (typeof wh !== 'number' || !Number.isFinite(wh) || wh <= 0)) {
-          throw new AgentToolError('INVALID_ARGS', `recipes[${i}]（sum）windowHours 须为正数`)
+        if (wh !== undefined && (typeof wh !== 'number' || !Number.isFinite(wh) || wh <= 0)) {
+          throw new AgentToolError('INVALID_ARGS', `recipes[${i}]（sum）windowHours 须为正数（null 同拒——与包级校验同口径）`)
         }
         const tf = r['timeField']
-        if (tf !== undefined && tf !== null && (typeof tf !== 'string' || tf === '')) {
-          throw new AgentToolError('INVALID_ARGS', `recipes[${i}]（sum）timeField 须为非空字符串`)
+        if (tf !== undefined && (typeof tf !== 'string' || tf === '')) {
+          throw new AgentToolError('INVALID_ARGS', `recipes[${i}]（sum）timeField 须为非空字符串（null 同拒——与包级校验同口径）`)
+        }
+        if (tf !== undefined && wh === undefined) {
+          throw new AgentToolError('INVALID_ARGS', `recipes[${i}]（sum）timeField 仅在带窗（windowHours）时生效——请给出 windowHours 或移除 timeField`)
         }
         if (r['now'] !== undefined && r['now'] !== null && typeof r['now'] !== 'string') {
           throw new AgentToolError('INVALID_ARGS', `recipes[${i}]（sum）now 须为 ISO 字符串`)
@@ -1298,7 +1301,7 @@ export function validateRecipes(raw: unknown): FeatureRecipe[] {
 
 /**
  * 投影 + 派生共用执行面（工具面 project_features 与 wire projectFeatures 同源）：
- * since 缺 now 在边界注入当前时刻（A-7 只约束 core 纯函数不得 new Date()）；
+ * since / 带窗 sum 缺 now 在边界注入当前时刻（A-7 只约束 core 纯函数不得 new Date()）；
  * 事实优先（可信取数 T1.1）：对象 attrs/配方派生值覆盖调用方预置特征，冲突留痕。
  */
 export function applyProjectFeatures(
@@ -1337,7 +1340,7 @@ export function applyProjectFeatures(
 /**
  * `project_features` 执行体（导出供 attack-surface 表直测 A-1/A-2/A-4）：
  * 参数校验 → 加载（派生门禁）→ 收权（A-1）→ projectFeatures → deriveFeatures。
- * since 配方缺 now 时在工具边界注入当前时刻（A-7 只约束 core 纯函数不得 new Date()）。
+ * since / 带窗 sum 配方缺 now 时在工具边界注入当前时刻（A-7 只约束 core 纯函数不得 new Date()）。
  */
 export function executeProjectFeatures(
   args: ProjectFeaturesArgs,
@@ -3574,12 +3577,12 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
   reg('run', () => defineTool({
       name: 'project_features',
       description:
-        '按包 featureSources 把对象 attrs 投影进候选 features，并按 recipes 派生 since/count/ratio 特征'
+        '按包 featureSources 把对象 attrs 投影进候选 features，并按 recipes 派生 since/count/sum/ratio 特征'
         + '（数据准备，不打分；ad-hoc 探索用此链路——正式开展场景请用 run_scenario(seedIds) 单次调用，'
         + '由场景 prep 声明驱动）。'
         + '事实优先：对象 attrs/派生配方值覆盖调用方同名预置特征（冲突记入 overrides 留痕）；'
         + '派生配方以计算值写入（配方即显式意图）。'
-        + 'since 的 now 缺省取当前时刻，显式传 now 可保证回放逐字节一致。'
+        + 'since 与带窗 sum 的 now 缺省取当前时刻，显式传 now 可保证回放逐字节一致。'
         + '投影后 COND_FEATURE_UNDECLARED 与排除特征缺口自然收敛。',
       parameters: {
         name: { type: 'string', required: true, description: '包名（featureSources 来源 + 收权清单）' },
@@ -3587,8 +3590,10 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
         recipes: {
           type: 'array',
           description:
-            '派生配方列表（≤32）：{name, kind: since|count|ratio, …}；since 带 attr+now，'
-            + 'count 带 source: behaviors|relations 与可选 filter，ratio 带 num/den/minDen。缺省不派生',
+            '派生配方列表（≤32）：{name, kind: since|count|sum|ratio, …}；since 带 attr+now，'
+            + 'count/sum 只准 source: behaviors（统计挂行为事件，relation 不作流水账统计）与可选 filter；'
+            + 'sum 另带 attr（事件数值属性）与可选 windowHours/timeField（timeField 仅带窗时生效，缺省 occurredAt），'
+            + 'ratio 带 num/den/minDen。缺省不派生',
         },
         datasetPath: {
           type: 'string',
