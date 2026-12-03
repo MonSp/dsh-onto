@@ -205,6 +205,25 @@ test('S2.2 包级 featureRecipes：结构校验 + 包级禁 now + 宽松 attr �
     assert.ok(msgs.some((m) => /ratio 须有 num/.test(m)))
     assert.ok(msgs.some((m) => /kind 须为/.test(m)))
 
+    // 2b) relations 源拒收（统计挂行为事件红线）+ sum 参数校验分支
+    pkg.featureRecipes = [
+      { name: 'r1', kind: 'count', source: 'relations' },
+      { name: 'r2', kind: 'sum', source: 'relations', attr: 'amount' },
+      { name: 's1', kind: 'sum', source: 'behaviors' },
+      { name: 's2', kind: 'sum', source: 'behaviors', attr: 'amount', windowHours: 0 },
+      { name: 's3', kind: 'sum', source: 'behaviors', attr: 'amount', timeField: 'at' },
+      { name: 's4', kind: 'sum', source: 'behaviors', attr: 'amount', windowHours: 48, timeField: '' },
+    ]
+    savePackage(dir, pkg)
+    rep = validatePackageDir(dir)
+    const msgs2 = rep.errors.filter((e) => e.code === 'FEATURE_RECIPE_INVALID').map((e) => e.message)
+    assert.ok(msgs2.some((m) => /count 须有 source = behaviors/.test(m)), 'count 源 relations 应拒收')
+    assert.ok(msgs2.some((m) => /sum 须有 source = behaviors/.test(m)), 'sum 源 relations 应拒收')
+    assert.ok(msgs2.some((m) => /sum 须有 attr/.test(m)), 'sum 缺 attr 应报错')
+    assert.ok(msgs2.some((m) => /windowHours 须为正数/.test(m)), 'sum 坏 windowHours 应报错')
+    assert.ok(msgs2.some((m) => /timeField 须为非空字符串/.test(m)), 'sum 坏 timeField 应报错')
+    assert.ok(msgs2.some((m) => /timeField 仅在带窗/.test(m)), 'timeField 无窗应报错')
+
     // 3) 合法配方（attr 不在 featureSources 目标 → 宽松闭合失败报错；若规则无 featureSources 则跳过闭合）
     pkg.featureRecipes = [{ name: 'n', kind: 'count', source: 'behaviors' }]
     savePackage(dir, pkg)

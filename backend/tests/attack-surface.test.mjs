@@ -1064,6 +1064,45 @@ test('A-4 recipes 是数据不是代码：kind/source 白名单外一律拒绝�
     () => executeProjectFeatures({ ...base, recipes: [{ name: 'x', kind: 'ratio', num: 'a' }] }, { ws }),
     'INVALID_ARGS',
   )
+  // relations 源拒收（统计挂行为事件红线）：count/sum 传 relations 一律拒
+  expectCode(
+    () => executeProjectFeatures({ ...base, recipes: [{ name: 'x', kind: 'count', source: 'relations' }] }, { ws }),
+    'INVALID_ARGS',
+  )
+  expectCode(
+    () => executeProjectFeatures({ ...base, recipes: [{ name: 'x', kind: 'sum', source: 'relations', attr: 'amount' }] }, { ws }),
+    'INVALID_ARGS',
+  )
+  // sum 参数结构校验：缺 attr / 坏 windowHours（null 同拒）/ 坏 timeField / timeField 无窗
+  expectCode(
+    () => executeProjectFeatures({ ...base, recipes: [{ name: 'x', kind: 'sum', source: 'behaviors' }] }, { ws }),
+    'INVALID_ARGS',
+  )
+  expectCode(
+    () => executeProjectFeatures({ ...base, recipes: [{ name: 'x', kind: 'sum', source: 'behaviors', attr: 'a', windowHours: 0 }] }, { ws }),
+    'INVALID_ARGS',
+  )
+  expectCode(
+    () => executeProjectFeatures({ ...base, recipes: [{ name: 'x', kind: 'sum', source: 'behaviors', attr: 'a', windowHours: null }] }, { ws }),
+    'INVALID_ARGS',
+  )
+  expectCode(
+    () => executeProjectFeatures({ ...base, recipes: [{ name: 'x', kind: 'sum', source: 'behaviors', attr: 'a', timeField: 'at' }] }, { ws }),
+    'INVALID_ARGS',
+  )
+  expectCode(
+    () => executeProjectFeatures({ ...base, recipes: [{ name: 'x', kind: 'sum', source: 'behaviors', attr: 'a', windowHours: 48, timeField: '' }] }, { ws }),
+    'INVALID_ARGS',
+  )
+  // kind:'sum' 在白名单内（正例——收窄不得误伤新枚举）
+  const okSum = executeProjectFeatures(
+    {
+      ...base,
+      recipes: [{ name: 'x', kind: 'sum', source: 'behaviors', attr: 'amount', windowHours: 48, timeField: 'occurredAt' }],
+    },
+    { ws },
+  )
+  assert.ok(Array.isArray(okSum.derived), 'sum 配方应通过 kind/source 白名单')
 })
 
 test('A-5 expand render 摘要级：零 attrs 正文、零绝对路径；ID 撞红线 fail-loud；跨 ID 拼接整段兜底', () => {

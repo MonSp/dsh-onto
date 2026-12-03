@@ -335,6 +335,9 @@ export function validatePackage(
             if (recipe.timeField !== undefined && (typeof recipe.timeField !== 'string' || recipe.timeField === '')) {
               err('FEATURE_RECIPE_INVALID', where, `${recipe.name}: timeField 须为非空字符串`)
             }
+            if (recipe.timeField !== undefined && recipe.windowHours === undefined) {
+              err('FEATURE_RECIPE_INVALID', where, `${recipe.name}: timeField 仅在带窗（windowHours）时生效——请给出 windowHours 或移除 timeField`)
+            }
           }
         } else {
           if (typeof recipe.num !== 'string' || recipe.num === '' || typeof recipe.den !== 'string' || recipe.den === '') {
