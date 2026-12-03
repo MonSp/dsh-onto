@@ -1,6 +1,6 @@
 # Composition assertion: profile has __PKG_ID__, no backend/workbench (api-to-plugin S2.8).
 param(
-    [string]$HarnessDir = '__HARNESS_DIR__',
+    [string]$HarnessDir = (Join-Path $PSScriptRoot '..\__HARNESS_DIR__'),
     [string]$ProfileName = '__PROFILE_NAME__'
 )
 

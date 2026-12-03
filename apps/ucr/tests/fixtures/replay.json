@@ -1,0 +1,68 @@
+{
+  "objects": [
+    { "id": "DEAL-001", "type": "OBJ-UCR-TRANSACTION", "attrs": { "dealId": "D-2026-001", "dealPrice": 86000, "depositAmount": 2000, "paymentMode": "onsite", "status": "待签约" } },
+    { "id": "VEH-001", "type": "OBJ-UCR-VEHICLE", "attrs": { "vin": "LSVAA0000000001", "plateNo": "沪A00001", "brandModel": "B级轿车", "firstRegDate": "2018-05-11", "mileage": 132000, "emissionStd": "china4", "usageNature": "ride-hailing", "transferCount": 4, "listedPrice": 86000, "registeredOwnerName": "王某" } },
+    { "id": "SELL-001", "type": "OBJ-UCR-SELLER", "attrs": { "sellerId": "S-001", "sellerName": "某中介", "sellerType": "broker", "isRegisteredOwner": false, "authDocProvided": false } },
+    { "id": "BUY-001", "type": "OBJ-UCR-BUYER", "attrs": { "buyerId": "B-001", "buyerName": "张某", "buyerType": "individual" } },
+    { "id": "OWN-001", "type": "OBJ-UCR-OWNERSHIP", "attrs": { "regId": "REG-001", "regAuthority": "沪A车管所", "ownerName": "王某", "lienStatus": "mortgaged", "seizureFlag": false, "lastTransferDate": "2026-09-30" } },
+    { "id": "INSP-001", "type": "OBJ-UCR-INSPECTION", "attrs": { "reportId": "INS-001", "inspectorOrg": "第三方检测A", "inspectedAt": "2026-10-20", "structuralDamage": true, "floodFlag": false, "fireFlag": false, "odometerRead": 132000, "verdict": "有条件通过" } },
+    { "id": "CLAIM-001", "type": "OBJ-UCR-CLAIM", "attrs": { "claimId": "CLM-001", "claimType": "collision", "claimAmount": 45000, "claimedAt": "2026-03-02", "repairShop": "某修理厂" } },
+    { "id": "SVC-001", "type": "OBJ-UCR-SERVICE", "attrs": { "recordId": "SRV-001", "servicedAt": "2025-11-02", "mileageAtService": 168000, "partsReplaced": "前纵梁校正", "serviceOrg": "4S店" } },
+    { "id": "DOC-001", "type": "OBJ-UCR-DOCUMENT", "attrs": { "docId": "DOC-001", "docType": "registration", "docNo": "沪A00001-1", "issuedAt": "2026-09-30", "verified": false } },
+    { "id": "VAL-001", "type": "OBJ-UCR-VALUATION", "attrs": { "valuationId": "VAL-001", "marketPrice": 120000, "valuationAt": "2026-11-01", "benchmarkCount": 12, "valuationSource": "行情样本" } },
+    { "id": "DEAL-002", "type": "OBJ-UCR-TRANSACTION", "attrs": { "dealId": "D-2026-002", "dealPrice": 99000, "depositAmount": 5000, "paymentMode": "escrow", "status": "履约中" } },
+    { "id": "VEH-002", "type": "OBJ-UCR-VEHICLE", "attrs": { "vin": "LSVAA0000000002", "plateNo": "沪A00002", "brandModel": "A级轿车", "firstRegDate": "2021-08-01", "mileage": 38000, "emissionStd": "china6", "usageNature": "non-commercial", "transferCount": 1, "listedPrice": 99000, "registeredOwnerName": "李某" } },
+    { "id": "SELL-002", "type": "OBJ-UCR-SELLER", "attrs": { "sellerId": "S-002", "sellerName": "李某", "sellerType": "individual", "isRegisteredOwner": true, "authDocProvided": true } },
+    { "id": "BUY-002", "type": "OBJ-UCR-BUYER", "attrs": { "buyerId": "B-002", "buyerName": "某公司", "buyerType": "enterprise" } },
+    { "id": "OWN-002", "type": "OBJ-UCR-OWNERSHIP", "attrs": { "regId": "REG-002", "regAuthority": "沪A车管所", "ownerName": "李某", "lienStatus": "clean", "seizureFlag": false, "lastTransferDate": "2026-10-01" } },
+    { "id": "INSP-002", "type": "OBJ-UCR-INSPECTION", "attrs": { "reportId": "INS-002", "inspectorOrg": "第三方检测B", "inspectedAt": "2026-11-05", "structuralDamage": false, "floodFlag": false, "fireFlag": false, "odometerRead": 38000, "verdict": "通过" } },
+    { "id": "VAL-002", "type": "OBJ-UCR-VALUATION", "attrs": { "valuationId": "VAL-002", "marketPrice": 101000, "valuationAt": "2026-11-02", "benchmarkCount": 20, "valuationSource": "行情样本" } },
+    { "id": "DOC-002", "type": "OBJ-UCR-DOCUMENT", "attrs": { "docId": "DOC-002", "docType": "registration", "docNo": "沪A00002-1", "issuedAt": "2026-10-01", "verified": true } }
+  ],
+  "relations": [
+    { "id": "R-001", "type": "REL-UCR-DEAL-VEHICLE", "from": "DEAL-001", "to": "VEH-001" },
+    { "id": "R-002", "type": "REL-UCR-DEAL-SELLER", "from": "DEAL-001", "to": "SELL-001" },
+    { "id": "R-003", "type": "REL-UCR-DEAL-BUYER", "from": "DEAL-001", "to": "BUY-001" },
+    { "id": "R-004", "type": "REL-UCR-VEHICLE-OWNERSHIP", "from": "VEH-001", "to": "OWN-001" },
+    { "id": "R-005", "type": "REL-UCR-VEHICLE-INSPECTION", "from": "VEH-001", "to": "INSP-001" },
+    { "id": "R-006", "type": "REL-UCR-VEHICLE-CLAIM", "from": "VEH-001", "to": "CLAIM-001" },
+    { "id": "R-007", "type": "REL-UCR-VEHICLE-SERVICE", "from": "VEH-001", "to": "SVC-001" },
+    { "id": "R-008", "type": "REL-UCR-DEAL-DOC", "from": "DEAL-001", "to": "DOC-001" },
+    { "id": "R-009", "type": "REL-UCR-VEHICLE-VALUATION", "from": "VEH-001", "to": "VAL-001" },
+    { "id": "R-010", "type": "REL-UCR-DEAL-VEHICLE", "from": "DEAL-002", "to": "VEH-002" },
+    { "id": "R-011", "type": "REL-UCR-DEAL-SELLER", "from": "DEAL-002", "to": "SELL-002" },
+    { "id": "R-012", "type": "REL-UCR-DEAL-BUYER", "from": "DEAL-002", "to": "BUY-002" },
+    { "id": "R-013", "type": "REL-UCR-VEHICLE-OWNERSHIP", "from": "VEH-002", "to": "OWN-002" },
+    { "id": "R-014", "type": "REL-UCR-VEHICLE-INSPECTION", "from": "VEH-002", "to": "INSP-002" },
+    { "id": "R-015", "type": "REL-UCR-DEAL-DOC", "from": "DEAL-002", "to": "DOC-002" },
+    { "id": "R-016", "type": "REL-UCR-VEHICLE-VALUATION", "from": "VEH-002", "to": "VAL-002" }
+  ],
+  "candidates": [
+    {
+      "candidateId": "CAND-001",
+      "objectRef": "DEAL-001",
+      "tags": [],
+      "features": {
+        "windowDays": 180, "structuralDamageFlag": 1, "floodFlag": 0, "fireFlag": 0,
+        "mileageGapRatio": 0.27, "odometerRead": 132000, "maxServiceMileage": 168000,
+        "lienFlag": 1, "seizureFlag": 0, "lienStatus": "mortgaged",
+        "nonOwnerSellerFlag": 1, "authMissingFlag": 1, "isRegisteredOwner": false, "authDocProvided": false,
+        "priceDeviationRatio": 0.28, "transferCount": 4, "claimCount": 2, "claimAmount": 45000,
+        "commercialUsageFlag": 1, "usageNature": "ride-hailing"
+      }
+    },
+    {
+      "candidateId": "CAND-002",
+      "objectRef": "DEAL-002",
+      "tags": ["verified-clean"],
+      "features": {
+        "windowDays": 180, "structuralDamageFlag": 0, "floodFlag": 0, "fireFlag": 0,
+        "mileageGapRatio": 0.02, "odometerRead": 38000, "maxServiceMileage": 39000,
+        "lienFlag": 0, "seizureFlag": 0, "lienStatus": "clean",
+        "nonOwnerSellerFlag": 0, "authMissingFlag": 0, "isRegisteredOwner": true, "authDocProvided": true,
+        "priceDeviationRatio": 0.03, "transferCount": 1, "claimCount": 0, "claimAmount": 0,
+        "commercialUsageFlag": 0, "usageNature": "non-commercial"
+      }
+    }
+  ]
+}

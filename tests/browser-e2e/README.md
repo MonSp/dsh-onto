@@ -10,7 +10,7 @@ missingSeedIds/truncated 显式）。
 ## 运行
 
 ```powershell
-node tests/browser-e2e/run.mjs                # 全链：重生成 wst-app → 重启宿主(3081) → 六旅程 → 报告
+node tests/browser-e2e/run.mjs                # 全链：重生成 apps/wst → 重启宿主(3081) → 六旅程 → 报告
 node tests/browser-e2e/run.mjs --list          # 列旅程
 node tests/browser-e2e/run.mjs --journey action-approval
 node tests/browser-e2e/run.mjs --reuse-host    # 复用在跑宿主（死则拉起，不重生成）

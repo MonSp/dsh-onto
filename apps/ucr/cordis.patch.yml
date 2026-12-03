@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-ucr-app
+      name: '@dsh-ucr/app'

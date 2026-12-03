@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-wst-app
+      name: '@dsh-wst/app'
