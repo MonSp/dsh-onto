@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-ebc-app
+      name: '@dsh-ebc/app'
