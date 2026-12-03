@@ -28,15 +28,18 @@ Any domain swaps package content only — the skeleton stays the same.
 > **Delivery** takes an issued version through publish/deploy, the managed gate, go-live
 > acceptance (per rail) and human activation: ISSUED ≠ loadable ≠ active. **Operations** run
 > from the dual entry (expert agent / business page system) through query & analyze into
-> rule-engine judgment, yielding a **run result** (`humanReviewRequired=true` marks “pending
-> review”, not a determination) → review queue → human determination; reports branch straight
+> rule-engine judgment, yielding a **run result** — a pending determination claim (evidence
+> chain · run provenance · time-bounded; `humanReviewRequired=true` marks “pending
+> review”, not a determination — not a fact until determined) → review queue → human determination; reports branch straight
 > from the run result (a projection of run records, no need to wait for review) while actions
 > after determination are limited to **approved candidates only** and keep their own approval
 > gate. Two feedback loops, each with its own start point: insufficient evidence branches from
 > the run result → pending verification (stays with the run, back to query/analyze); human
-> corrections branch from determination → experience backfill → draft a candidate if warranted
-> → approval → a new version — returning to the candidate-draft → human approval → materialize
-> path in the modeling lane (never into ISSUED).
+> determination/corrections branch from determination → confirmed conclusions settle as
+> **annotated relations on the object layer** (with provenance: who determined · which run —
+> annotated facts, distinguishable from natural facts, usable as later run input) → experience
+> backfill → draft a candidate if warranted → approval → a new version — returning to the
+> candidate-draft → human approval → materialize path in the modeling lane (never into ISSUED).
 >
 > Chinese original: [README.zh.md](README.zh.md) · [docs/overview-pipeline.zh.svg](docs/overview-pipeline.zh.svg)
 
@@ -83,7 +86,9 @@ kept on a short leash (drafting only, never scoring, never issuing verdicts).
   `dsh-onto knowledge *` · Web
 - **Validator & deriver** — reference closure, weights, `derived/**` fingerprints, load gate
   (`DERIVED_DRIFT`) · `dsh-onto validate` / `derive` / `gate`
-- **Rule engine** — exclusions then weighted scoring; every score points back to a rule ID · core
+- **Rule engine** — features = object attributes + window aggregations over behavior events
+  (windowed totals, time gaps, ratios); exclusions then weighted scoring; every score points
+  back to a rule ID · core
 - **Scenario runs** — pipeline dispatch, three-layer audit, run history A/B compare, audit
   export · `dsh-onto run` / `runs *` · Web
 - **Conversational run reports** — in-chat interactive report for any run (summary card,

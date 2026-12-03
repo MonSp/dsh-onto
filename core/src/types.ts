@@ -312,7 +312,7 @@ export interface FeatureOverride {
 export type FeatureSourceKind =
   /** 对象投影（featureSources → 对象 attrs，本轮可复算）。 */
   | 'object-fact'
-  /** 合法配方派生（since/count/ratio，记录实际输入与计算条件）。 */
+  /** 合法配方派生（since/count/sum/ratio，记录实际输入与计算条件）。 */
   | 'derived'
   /** 可信连接器供数（provenance=connector 的对象投影/派生）。 */
   | 'connector'
@@ -336,19 +336,26 @@ export interface FeatureSourceRecord {
 export interface FeatureRecipe {
   /** 写入 features 的键。 */
   name: string
-  kind: 'since' | 'count' | 'ratio'
-  /** since：对象上的时间戳属性名。 */
+  kind: 'since' | 'count' | 'sum' | 'ratio'
+  /** since：对象上的时间戳属性名；sum：行为事件上的数值属性名。 */
   attr?: string
-  /** count：计数源。 */
-  source?: 'behaviors' | 'relations'
-  /** count：实例过滤（type 精确匹配；attr+equals 同时给出才过滤字段值）。 */
+  /**
+   * count/sum：统计源——只准 behaviors（O2 行为的发生记录/事件）。
+   * 关系是稳定结构（O1），不作流水账统计；流水型数据请建模为行为事件。
+   */
+  source?: 'behaviors'
+  /** count/sum：实例过滤（type 精确匹配；attr+equals 同时给出才过滤字段值）。 */
   filter?: { type?: string; attr?: string; equals?: string | number }
+  /** sum：事件时间字段（读直键或 attrs 袋），缺省 occurredAt。仅带窗（windowHours）时生效。 */
+  timeField?: string
+  /** sum：时间窗小时数（相对注入 now 的闭窗 [now−w, now]）；给出时窗口才有意义。 */
+  windowHours?: number
   /** ratio：分子/分母特征键。 */
   num?: string
   den?: string
   /** ratio：分母下限，den < minDen → 缺省（待核实）。 */
   minDen?: number
-  /** since：基准时刻 ISO；缺省 = 调用方注入（测试/回放固定 now）。包级配方禁写此字段。 */
+  /** since / sum(带窗)：基准时刻 ISO；缺省 = 调用方注入（测试/回放固定 now）。包级配方禁写此字段。 */
   now?: string
 }
 
