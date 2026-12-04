@@ -4,18 +4,74 @@
  * 质量分 = clamp(0, 100, 100 - 10×errors - 2×warnings)。
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { extractAttrRefs, parseAttrRef, UNREFERENCED_EXEMPT_PREFIXES } from './ids.js'
 import { referencedFeatures, validateExpression } from './rules.js'
+import { canonicalJson } from './runstore.js'
 import { checkSourceMapsStatic } from './sourcemap.js'
 import { listSourceFiles, loadPackage, readPackageMeta, PackageStoreError, QUALITY_REPORT_FILE } from './store.js'
 import { derivePackage } from './derive.js'
 import { verifyDerived } from './loadgate.js'
-import type { OntologyPackage, QualityReport, SkeletonRecord, ValidationIssue } from './types.js'
+import type { ElementCertification, OntologyPackage, QualityReport, SkeletonRecord, ValidationIssue } from './types.js'
 import { validateReportSurface } from './surface.js'
 import { loadYaml } from './yamlio.js'
 
 const WEIGHT_SUM_TOLERANCE = 1e-6
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 元素级认证（吸收清单 P0-3；参考 Auto Ontology Certification）
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+/** 认证人非人工的词面（与 store.ts issuedBy 拒绝口径同源）。 */
+const NON_HUMAN_CERTIFIER = /^(agent|llm|ai|bot|system)$/i
+
+/** 元素内容指纹：元素去掉 certification 后的 sha256（键序稳定，同内容同指纹）。 */
+export function elementDigest(element: unknown): string {
+  const { certification: _ignored, ...rest } = (element ?? {}) as Record<string, unknown>
+  return createHash('sha256').update(canonicalJson(rest)).digest('hex')
+}
+
+/**
+ * 盖章（吸收清单 P0-3）：返回带 certification 的新元素（不改入参）。
+ * `by` 必须是人工身份（agent/llm 拒绝——认定在人工红线同口径）。
+ */
+export function certifyElement<T extends object>(
+  element: T,
+  by: string,
+  opts?: { at?: string; note?: string },
+): T {
+  const who = typeof by === 'string' ? by.trim() : ''
+  if (who === '' || NON_HUMAN_CERTIFIER.test(who)) {
+    throw new PackageStoreError('CERT_BY_AGENT', '认证人缺失或非人工（agent/llm 不得认证——认定在人工）')
+  }
+  const cert: ElementCertification = {
+    by: who,
+    at: opts?.at ?? new Date().toISOString(),
+    digest: elementDigest(element),
+    ...(opts?.note !== undefined ? { note: opts.note } : {}),
+  }
+  return { ...element, certification: cert }
+}
+
+export type CertificationStatus = 'none' | 'certified' | 'stale'
+
+/**
+ * 认证状态：digest 与当前内容一致 = certified；元素被编辑过 = stale（认证自动失效，
+ * 视同草稿）；无认证位 = none。
+ */
+export function certificationStatusOf(element: { certification?: ElementCertification }): CertificationStatus {
+  const cert = element.certification
+  if (cert === undefined) return 'none'
+  return cert.digest === elementDigest(element) ? 'certified' : 'stale'
+}
+
+/** 包级认证制度是否启用（任一对象/规则/模板带认证位即启用；旧包未启用 = 现状口径）。 */
+export function certificationRegimeActive(pkg: OntologyPackage): boolean {
+  return [...pkg.objects, ...pkg.scoreRules, ...pkg.exclusionRules, ...pkg.skillTemplates].some(
+    (el) => (el as { certification?: ElementCertification }).certification !== undefined,
+  )
+}
 
 /** 条件/表达式标识符 → featureSources 键（P0-1 方案A 静态面）。`tag` 是成员判断保留字。 */
 function warnCondFeatures(
@@ -161,6 +217,28 @@ export function validatePackage(
   }
   for (const where of empty) {
     err('ID_EMPTY', where, 'ID 为空')
+  }
+
+  /* ── 元素级认证（吸收清单 P0-3）：认证人须人工；编辑即失效（CERT_STALE） ── */
+
+  for (const el of [...pkg.objects, ...pkg.scoreRules, ...pkg.exclusionRules, ...pkg.skillTemplates]) {
+    const cert = (el as { id: string; certification?: ElementCertification }).certification
+    if (cert === undefined) continue
+    const where = `certification ${el.id}`
+    if (typeof cert.by !== 'string' || cert.by.trim() === '' || NON_HUMAN_CERTIFIER.test(cert.by.trim())) {
+      err('CERT_BY_AGENT', where, '认证人缺失或非人工（agent/llm 不得认证——认定在人工）')
+      continue
+    }
+    if (
+      typeof cert.at !== 'string' || cert.at === ''
+      || typeof cert.digest !== 'string' || cert.digest === ''
+    ) {
+      warn('CERT_INVALID', where, '认证记录不完整（by/at/digest 须齐全）')
+      continue
+    }
+    if (certificationStatusOf(el as { certification?: ElementCertification }) === 'stale') {
+      warn('CERT_STALE', where, '元素内容已修改，认证自动失效（视同草稿）——请重新认证')
+    }
   }
 
   /* ── error: 引用闭合（§7.1） ─────────────────────────────────────────── */
@@ -749,6 +827,18 @@ export function assertIssueReady(versionDir: string): IssueGateResult {
   }
   if (pkg.scoreRules.length === 0) {
     throw new PackageStoreError('ISSUE_GATE_EMPTY', '签发被拒：包内没有任何打分规则（0 规则空壳不得签发）')
+  }
+  // 吸收清单 P0-3：认证制度一旦启用（任一元素盖章），打分规则须全部认证且未失效——
+  // 「部分可信」不进生产线。旧包（无认证位）沿用现状门槛（≥1 条），兼容已签发样例包。
+  if (certificationRegimeActive(pkg)) {
+    const draft = pkg.scoreRules.filter((r) => certificationStatusOf(r) !== 'certified')
+    if (draft.length > 0) {
+      throw new PackageStoreError(
+        'ISSUE_GATE_CERT',
+        `签发被拒：认证制度已启用，但打分规则未全部认证（${draft.map((r) => r.id).join(', ')}）`
+        + '——草稿/失效规则须先认证（或移出包）再签发',
+      )
+    }
   }
   // P0-2：有排除规则则场景必须显式 exclusionRefs（validate 仅 warn，签发升 error）
   if (pkg.exclusionRules.length > 0) {

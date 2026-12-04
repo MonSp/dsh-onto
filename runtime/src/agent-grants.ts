@@ -24,6 +24,8 @@ export const ONTOOL_NAMES: ReadonlySet<string> = new Set([
   'get_rule',
   'list_tool_contracts',
   'list_scenarios',
+  // 答前可答性（吸收清单 P0-1）：只读预检，输入 dataset 同口径收权
+  'check_answerable',
   'run_scenario',
   'run_scenarios',
   'compare_runs',

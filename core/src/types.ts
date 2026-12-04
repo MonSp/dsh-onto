@@ -53,6 +53,8 @@ export interface O1ObjectType {
   attributes: OntoAttribute[]
   lifecycle?: string[]
   description?: string
+  /** 元素级认证（吸收清单 P0-3）；编辑即失效（digest 绑定内容，CERT_STALE）。 */
+  certification?: ElementCertification
 }
 
 export interface O1RelationType {
@@ -151,6 +153,8 @@ export interface O2ScoreRule {
    * 仅图谱/文档语义，不参与打分；值须闭合到 OBJ-* / REL-*。
    */
   featureSources?: Record<string, string>
+  /** 元素级认证（吸收清单 P0-3）；编辑即失效（digest 绑定内容，CERT_STALE）。 */
+  certification?: ElementCertification
 }
 
 export interface O2ExclusionRule {
@@ -164,6 +168,8 @@ export interface O2ExclusionRule {
   description?: string
   /** 特征 → 对象/关系 ID（可选，同 O2ScoreRule.featureSources）。 */
   featureSources?: Record<string, string>
+  /** 元素级认证（吸收清单 P0-3）；编辑即失效（digest 绑定内容，CERT_STALE）。 */
+  certification?: ElementCertification
 }
 
 export interface O2SkillTemplate {
@@ -174,6 +180,23 @@ export interface O2SkillTemplate {
   steps?: string[]
   outputTemplate?: string
   description?: string
+  /** 元素级认证（吸收清单 P0-3）；编辑即失效（digest 绑定内容，CERT_STALE）。 */
+  certification?: ElementCertification
+}
+
+/**
+ * 元素级认证（吸收清单 P0-3，参考 Auto Ontology Certification）：对象/规则/模板各自可
+ * 由专家盖章；`digest` = 元素内容（不含本字段）的 sha256——编辑即认证自动失效
+ * （视同草稿）。认证人不得为 agent/llm（认定在人工红线同口径）。
+ */
+export interface ElementCertification {
+  /** 认证人（人工身份）。 */
+  by: string
+  /** 认证时刻 ISO。 */
+  at: string
+  /** 元素内容指纹：sha256(canonicalJson(元素去掉本字段))。 */
+  digest: string
+  note?: string
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -762,6 +785,11 @@ export interface ScenarioRunResult {
   contractStatus?: ContractStatus
   /** 数据状态（M1-B）：来源/时效/完整性/特征依据。formal 缺依据 → 'insufficient'（不可处置）。 */
   dataStatus?: DataStatus
+  /**
+   * 草稿元素留痕（吸收清单 P0-3）：认证制度启用时，参与本轮的未认证（草稿/失效）
+   * 元素 ID——调用方显式声明（allowDraftElements）后才运行，清单随结果上墙。
+   */
+  draftElements?: string[]
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -893,6 +921,47 @@ export interface DataBasisInput {
   snapshotId?: string
   /** 服务端登记 sourceId。 */
   sourceId?: string
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 答前可答性判定（吸收清单 P0-1；check_answerable）
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+/** 缺口建议动作：clarify=反问澄清；query-objects=回查询补数；switch-scenario=换场景。 */
+export type AnswerabilityAction = 'clarify' | 'query-objects' | 'switch-scenario'
+
+/** 可答性缺口：维度 × 名称 × 建议动作（答前反问/补数的可执行依据）。 */
+export interface AnswerabilityGap {
+  kind: 'scenario' | 'input' | 'feature' | 'object'
+  name: string
+  detail: string
+  suggestedAction: AnswerabilityAction
+}
+
+/** 可答性报告：coverage = satisfied/checked；answerable = coverage >= threshold。 */
+export interface AnswerabilityReport {
+  scenarioId: string
+  /** 原始问题（只回显，不解析）。 */
+  question?: string
+  answerable: boolean
+  threshold: number
+  coverage: number
+  checked: number
+  satisfied: number
+  /** 场景声明的必填输入名（反问预填；未传 inputs 时不计 coverage）。 */
+  requiredInputs: string[]
+  gaps: AnswerabilityGap[]
+}
+
+export interface AnswerabilityOptions {
+  /** 运行数据（可选）：给出时按实例覆盖度判定特征/对象面。 */
+  dataset?: RuntimeDataset
+  /** 问题解析出的场景输入值（可选）：给出时校验必填输入齐备。 */
+  inputs?: Record<string, string | number>
+  /** coverage 阈值（缺省 1 = 全覆盖才可答）。 */
+  threshold?: number
+  /** 原始问题（只回显，不解析）。 */
+  question?: string
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
