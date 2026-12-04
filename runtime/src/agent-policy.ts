@@ -402,7 +402,7 @@ export function renderRunText(
     lines.push(`- ${idFace('candidateId', c.candidateId)}（${idFace('objectRef', c.objectRef)}）riskScore=${c.riskScore.toFixed(3)} riskLevel=${c.riskLevel ?? '—'}`)
     lines.push(`  命中规则: ${c.hitRuleIds.map((id) => idFace('hitRuleIds', id)).join(', ') || '—'}`)
     for (const e of c.evidenceChains) {
-      lines.push(`  证据[${idFace('ruleId', e.ruleId)}] ${face(e.evidence)} (score=${e.score})`)
+      lines.push(`  证据[${idFace('ruleId', e.ruleId)}] ${face(e.evidence)} (score=${e.score.toFixed(3)})`)
     }
     for (const p of c.pendingChecks) {
       const missing =

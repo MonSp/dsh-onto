@@ -122,6 +122,37 @@ test('P0-3 旧包（无认证位）零回归：不设声明闸、不落 draftEle
   }
 })
 
+test('P0-3 草稿闸与装配同口径：人审屏障跳过步的模板不参与运行，不误触 DRAFT_ELEMENTS（审查整改）', () => {
+  // SKILL_RUN 落在 HUMAN_REVIEW 屏障之后 → 不参与叙述装配，也不得圈定进草稿闸
+  const scenarios = [
+    {
+      ...minimalPkg().scenarios[0],
+      pipeline: [
+        { stepId: 's1', stepType: 'DATA_INGEST' },
+        { stepId: 's3', stepType: 'RULE_EVALUATE', order: 'before-scoring' },
+        { stepId: 's4', stepType: 'RULE_EVALUATE' },
+        { stepId: 's7', stepType: 'HUMAN_REVIEW' },
+        { stepId: 's5', stepType: 'SKILL_RUN', skillRefs: ['SKL-TST-N'] },
+        { stepId: 's6', stepType: 'AUDIT_CHECK' },
+      ],
+    },
+  ]
+  const { dir, root } = mkWorkspaceWithPkg({ scenarios })
+  try {
+    // 认证制度启用：两条规则都盖章——只剩屏障后模板 SKL-TST-N 是草稿
+    const pkg = loadPackage(dir)
+    pkg.scoreRules[0] = certifyElement(pkg.scoreRules[0], '张专家')
+    pkg.exclusionRules[0] = certifyElement(pkg.exclusionRules[0], '张专家')
+    savePackage(dir, pkg)
+    derivePackage(dir)
+    const result = runScenario(dir, 'SCN-TST-1', datasetFull())
+    assert.equal(result.draftElements, undefined, '屏障跳过步的草稿模板不参与运行，不列入草稿面')
+    assert.ok(!result.candidates[0].narrative.some((l) => l.includes('摘要：')), '跳过步模板未装配')
+  } finally {
+    rmWorkspace(root)
+  }
+})
+
 /** 用覆盖件组包落盘出质量报告（不碰签发状态机）。 */
 function buildQualityReportFromPkg(overrides) {
   const { dir, root } = mkWorkspaceWithPkg(overrides)

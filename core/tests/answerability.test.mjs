@@ -105,6 +105,40 @@ test('checkAnswerable：featureRecipes 配方——缺 behaviors 数据 → quer
   assert.equal(withBhv.answerable, true)
 })
 
+test('checkAnswerable：ratio 配方递归核验分子/分母可算性（审查整改，不虚高 coverage）', () => {
+  const pkg = minimalPkg({
+    featureRecipes: [
+      { name: 'f1', kind: 'ratio', num: 'f2', den: 'f3' },
+      { name: 'f2', kind: 'count', source: 'behaviors' },
+      { name: 'f3', kind: 'count', source: 'behaviors' },
+    ],
+  })
+  // 缺 behaviors → 分子/分母不可算 → f1 缺口（此前无条件 satisfied 虚高）
+  const noBhv = checkAnswerable(pkg, 'SCN-TST-1', {
+    dataset: datasetWithF1({ candidates: [{ candidateId: 'c1', objectRef: 'a1', features: {}, tags: [] }] }),
+  })
+  assert.equal(noBhv.answerable, false)
+  assert.equal(noBhv.checked, 1, '分子/分母递归核验不另计 checked（不重复扣分）')
+  assert.deepEqual(noBhv.gaps.map((g) => `${g.name}:${g.suggestedAction}`), ['f1:query-objects'])
+  assert.match(noBhv.gaps[0].detail, /ratio/)
+  // 有 behaviors → 分子/分母可算 → 覆盖
+  const withBhv = checkAnswerable(pkg, 'SCN-TST-1', {
+    dataset: datasetWithF1({
+      candidates: [{ candidateId: 'c1', objectRef: 'a1', features: {}, tags: [] }],
+      behaviors: [{ id: 'e1', type: 'BHV-TST-X', anchorRef: 'a1', objectRef: 'a1', occurredAt: '2026-01-01T00:00:00Z' }],
+    }),
+  })
+  assert.equal(withBhv.answerable, true)
+  // num/den 循环依赖 → fail-closed（clarify）
+  const cyclic = minimalPkg({ featureRecipes: [{ name: 'f1', kind: 'ratio', num: 'f1', den: 'f1' }] })
+  const r = checkAnswerable(cyclic, 'SCN-TST-1', {
+    dataset: datasetWithF1({ candidates: [{ candidateId: 'c1', objectRef: 'a1', features: {}, tags: [] }] }),
+  })
+  assert.equal(r.answerable, false)
+  assert.match(r.gaps[0].detail, /循环依赖/)
+  assert.equal(r.gaps[0].suggestedAction, 'clarify')
+})
+
 test('checkAnswerable：scoreRefs 收窄——圈外规则引用的特征不计 coverage', () => {
   const pkg = minimalPkg({
     scoreRules: [
