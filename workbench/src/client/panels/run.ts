@@ -532,7 +532,7 @@ export function RunPanel(props: {
               { key: c.candidateId },
               h('td', null, c.candidateId),
               h('td', { className: 'ow-mono' },
-                `${c.riskScoreA ?? '—'} → ${c.riskScoreB ?? '—'}${c.riskScoreDelta === null ? '' : ` (Δ=${c.riskScoreDelta})`}`),
+                `${c.riskScoreA === null ? '—' : fmt(c.riskScoreA)} → ${c.riskScoreB === null ? '—' : fmt(c.riskScoreB)}${c.riskScoreDelta === null ? '' : ` (Δ=${fmt(c.riskScoreDelta)})`}`),
               h('td', { className: 'ow-mono' },
                 [...c.hitRuleIdsAdded.map((x) => `+${x}`), ...c.hitRuleIdsRemoved.map((x) => `-${x}`)].join('\n') || '—'),
               h('td', { className: 'ow-mono' },
