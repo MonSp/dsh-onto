@@ -129,13 +129,13 @@ backend over remote services only · business plugins (`apps/*`) depend on runti
 
 ```
 dsh-onto/
-  core/       @dsh-onto/core — pure engine library + CLI (zero harness deps; 307 node --test acceptance tests)
+  core/       @dsh-onto/core — pure engine library + CLI (zero harness deps; 389 node --test acceptance tests)
   runtime/    @dsh-onto/runtime — shared run & governance library: data connectors,
               identity/authorization, run records, review/approval, action ledger,
               reconciliation, release ledger & controlled sources (no auto dsh assembly;
               backend and business plugins depend on it — never the reverse)
   backend/    @dsh-onto/backend — dsh bundle: development wires (model/knowledge/issue/release)
-              + assembly shell over @dsh-onto/runtime (onto* landing point; 328 tests)
+              + assembly shell over @dsh-onto/runtime (onto* landing point; 346 tests)
   workbench/  @dsh-onto/workbench — dsh bundle: Web UI (seven tabs + persistent right-rail ontology graph)
   apps/       business plugins as separate dsh bundles:
                 aml/  @dsh-aml/app  — governance workbench (review queue, actions)

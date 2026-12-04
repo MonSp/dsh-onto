@@ -143,6 +143,7 @@ window.__ModuleLoader__.load({
       // ontoRuntime
       desc('ontoRuntime', 'listSourceConfigs', true, 'RSC', 'List managed source configs for a package (summary).'),
       desc('ontoRuntime', 'listScenarios', true, 'RTS', 'List scenario cards.'),
+      desc('ontoRuntime', 'checkAnswerable', true, 'RCA', 'Pre-answer answerability check (coverage over inputs / featureSources / object coverage).'),
       desc('ontoRuntime', 'runScenario', true, 'RTR', 'Run one scenario through the pipeline.'),
       desc('ontoRuntime', 'listRuns', false, 'RLR', 'List persisted run records (summary).'),
       desc('ontoRuntime', 'listReviewQueue', false, 'RLQ', 'Review queue: runs joined with latest ReviewDecision.'),

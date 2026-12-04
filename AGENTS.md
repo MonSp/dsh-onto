@@ -25,10 +25,10 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 
 ## 验证阶梯（改动后必跑）
 
-1. `core`：`pnpm run build` + `node --test tests/*.test.mjs`（303 项验收测试全绿）。
+1. `core`：`pnpm run build` + `node --test tests/*.test.mjs`（389 项验收测试全绿）。
 2. `backend` / `workbench`：`pnpm install`（依赖变化时）+ `pnpm run build` +
    `node --check dist/index.js dist/client.js`；backend 另跑 `pnpm run test`
-   （agent 工具/技能纯函数，318 项全绿，含 attack-surface 不变量表——防线改动必须全表重放）。
+   （agent 工具/技能纯函数，346 项全绿，含 attack-surface 不变量表——防线改动必须全表重放）。
 3. `scripts/dump-config.ps1` — 硬断言 `@dsh-onto/backend`、`@dsh-onto/workbench` 均在组合结果中。
 4. `scripts/dev-web.ps1` 启动 → 浏览器冒烟（可 Tabbit）：侧栏「dsh-onto」→ 五个 tab
    （包管理/建模/知识库/校验派生/场景运行）；选中 aml-analysis@1.0.0 → 场景运行
@@ -66,11 +66,12 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 | `types.ts` | O1/O2/O3 模型类型、运行时、知识库草案 |
 | `ids.ts` | ID 语法 `<TYPE>-<TAG>-<NAME>` / `dict-<slug>` / `OBJ.attr` |
 | `store.ts` | 包存储 + 签发状态机（DRAFT→IN_REVIEW→ISSUED）+ 导入导出 |
-| `validate.ts` | 校验全规则（引用闭合/权重/字典/事件/属性）+ 质量分 |
+| `validate.ts` | 校验全规则（引用闭合/权重/字典/事件/属性）+ 质量分 + 元素级认证（P0-3：certifyElement/CERT_STALE/ISSUE_GATE_CERT） |
 | `derive.ts` / `loadgate.ts` | 派生链 + manifest 指纹 + DERIVED_DRIFT 门禁 |
 | `rules.ts` | 表达式求值（无 eval）+ 排除→打分 |
-| `scenario.ts` / `audit.ts` | 六槽位派发 + 三层闭合审计 + 禁语扫描 |
-| `runstore.ts` | RunRecord 运行留痕（runs/ 落盘 + phrase 持久后端）+ 两轮对比 + 审计归档 |
+| `scenario.ts` / `audit.ts` | 六槽位派发 + 三层闭合审计 + 禁语扫描；答前可答性闸 / 消融轴覆盖 / 草稿元素声明（吸收清单 P0） |
+| `answerability.ts` | 答前可答性判定 `checkAnswerable`（吸收清单 P0-1）：inputs/featureSources/O1 覆盖度 coverage + NEEDS_CLARIFICATION 准入闸 |
+| `runstore.ts` | RunRecord 运行留痕（runs/ 落盘 + phrase 持久后端）+ 两轮对比 + 审计归档 + 消融标记/消融表（P0-2） |
 | `experience.ts` | TaskSignature/ExperienceNote 结构检索 + 差异表 + 人审回填 + 抽象巩固/压缩（经验闭环） |
 | `knowledge.ts` / `llm.ts` | 七类原料解析（含 DOCUMENT 文档类、CONVERSATION 对话轮次）、人审队列、物化（含修改/接线与权重归一）、对话草案与骨架门（I6）；HeuristicLlm / DeepSeekLlm |
 | `graph.ts` | 图谱构建（画布数据源）、issue 节点定位（I3）、场景 refs 全链路边（v0.2.1） |
@@ -89,6 +90,8 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 ## 常见故障
 
 - **wire 调用 404**：backend 同时有 default export + named `apply` → loader 丢弃 apply。
+- **新 agent 工具被 guard 静默跳过**：工具名未登记 `ONTOOL_NAMES`（`runtime/src/agent-grants.ts`）
+  ——新工具必须同步补进此表（与 allDescriptors 同族教训）。
 - **wire 新方法 `api.X is not a function`**：`backend/src/client.ts` 的 `allDescriptors`
   是手工描述符表，新增 `@Remote` 方法必须同步登记（并重启 dsh host），否则客户端命名空间不可见。
 - **`cannot get property without inject`**：client `inject` 缺 `remote.ontoXxx`。

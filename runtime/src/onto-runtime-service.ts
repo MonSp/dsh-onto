@@ -17,6 +17,7 @@ import {
   buildRunRecord,
   buildRunReport,
   buildAuditReviewView,
+  checkAnswerable,
   compareRunRecords,
   detectAuditPackageRunId,
   expandEntity,
@@ -40,6 +41,7 @@ import {
   verifyDerived,
   writeAuditImportBinding,
   type A2uiSurfaceMessage,
+  type AnswerabilityReport,
   type AuditImportResult,
   type AuditReviewView,
   type DataBasisInput,
@@ -310,6 +312,37 @@ export class OntoRuntime extends RuntimeRemoteService {
     }
   }
 
+  @Remote('checkAnswerable')
+  async remoteExportCheckAnswerable(request: {
+    name: string
+    version: string
+    scenarioId: string
+    /** 内联 RuntimeDataset（可选）：给出时按实例覆盖度判定特征/对象面。 */
+    dataset?: RuntimeDataset
+    /** 问题解析出的场景输入值（可选）：给出时校验必填输入齐备。 */
+    inputs?: Record<string, string | number>
+    question?: string
+    threshold?: number
+  }): Promise<AnswerabilityReport> {
+    return guard(() => {
+      const dir = this.ws.versionDir(request.name, request.version)
+      const pkg = loadPackage(dir)
+      let dataset: RuntimeDataset | undefined
+      if (request.dataset !== undefined && request.dataset !== null) {
+        // 与 runScenario 内联通道同口径：wire 入参是外部请求，不得自称 connector
+        dataset = { ...(request.dataset as RuntimeDataset), provenance: 'inline' }
+        const identity = this.strict ? requireBusinessIdentity('read') : undefined
+        if (identity) assertBusinessDataset(identity, pkg, dataset)
+      }
+      return checkAnswerable(pkg, request.scenarioId, {
+        ...(dataset !== undefined ? { dataset } : {}),
+        ...(request.inputs !== undefined ? { inputs: request.inputs } : {}),
+        ...(request.question !== undefined ? { question: request.question } : {}),
+        ...(request.threshold !== undefined ? { threshold: request.threshold } : {}),
+      })
+    })
+  }
+
   @Remote('runScenario')
   async remoteExportRunScenario(request: {
     name: string
@@ -327,6 +360,8 @@ export class OntoRuntime extends RuntimeRemoteService {
     refillsRunId?: string
     /** 试算草案（零概念上手环 P2）：草案临时带入规则面试跑——不写包、不绕签发；RunRecord 落 trial 留痕。 */
     trialDraftIds?: string[]
+    /** 答前可答性准入闸（吸收清单 P0-1）：true 时先过 checkAnswerable——coverage 不足 → 不进 pipeline。 */
+    enforceAnswerability?: boolean
   }): Promise<{
     result: ScenarioRunResult
     /** 运行回写回执（学习层旁路）：缺卡/写回失败显式 skipped——RunRecord 已保存，交付不回滚。 */
@@ -399,6 +434,7 @@ export class OntoRuntime extends RuntimeRemoteService {
         analysisMode,
         ...(dataBasis !== undefined ? { dataBasis } : {}),
         ...(trialPlan !== undefined ? { ruleConfig: trialPlan.ruleConfig } : {}),
+        ...(request.enforceAnswerability === true ? { answerability: {} } : {}),
       })
       // 运行留痕（run-insight S2.1）：人审面完整结果 + 双源红线落盘（wire 不脱敏，落盘面供跨进程遮蔽）。
       const meta = readPackageMeta(dir)

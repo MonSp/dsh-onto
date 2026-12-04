@@ -82,6 +82,7 @@ const NEW_TOOLS = [
   'abstract_experience',
   'list_runs',
   'list_drafts',
+  'check_answerable',
 ]
 
 function mkAmlWorkspace({ derived = false } = {}) {

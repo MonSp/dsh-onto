@@ -7,7 +7,7 @@
  *   零 node 依赖，供客户端渲染器直接内联。
  * @module @dsh-onto/core/diffview
  */
-import type { RunDiff, RunDiffCandidate } from './runstore.js'
+import type { AblationTag, RunDiff, RunDiffCandidate } from './runstore.js'
 
 export interface RunDiffView {
   head: {
@@ -20,6 +20,9 @@ export interface RunDiffView {
     sameDataset: boolean
     auditPassedA: boolean
     auditPassedB: boolean
+    /** 消融标记（吸收清单 P0-2）：缺省 = 基线（不落键）。 */
+    ablationA?: AblationTag
+    ablationB?: AblationTag
   }
   /** 并集候选 delta 行（缺席侧 score 为 null；delta 仅两侧齐时给出）。 */
   deltas: RunDiffCandidate[]
@@ -48,6 +51,10 @@ export const DIFF_FIELD_REFS = [
   'head.sameDataset',
   'head.auditPassedA',
   'head.auditPassedB',
+  'head.ablationA.axis',
+  'head.ablationA.variant',
+  'head.ablationB.axis',
+  'head.ablationB.variant',
   'deltas[].candidateId',
   'deltas[].riskScoreA',
   'deltas[].riskScoreB',
@@ -93,6 +100,8 @@ export function diffViewOf(diff: RunDiff): RunDiffView {
       sameDataset: diff.sameDataset,
       auditPassedA: diff.auditPassedA,
       auditPassedB: diff.auditPassedB,
+      ...(diff.ablationA === undefined ? {} : { ablationA: diff.ablationA }),
+      ...(diff.ablationB === undefined ? {} : { ablationB: diff.ablationB }),
     },
     deltas,
     excludedAdded: diff.excludedAdded.map((x) => ({ ...x })),
