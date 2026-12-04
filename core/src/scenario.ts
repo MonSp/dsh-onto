@@ -203,8 +203,23 @@ export function runScenario(
   /* 元素级认证（吸收清单 P0-3）：认证制度启用时，草稿元素参与运行须显式声明 */
   let draftElements: string[] | undefined
   if (certificationRegimeActive(pkg)) {
+    // 与装配侧 skillRefs 同口径（审查整改）：人审屏障跳过步不参与运行，不圈定其模板——
+    // 屏障 = 首个「后有步骤」的 HUMAN_REVIEW 步；其后非 AUDIT_CHECK 步均被跳过（见下方派发循环）。
+    const barrierIdx = scenario.pipeline.findIndex(
+      (s, i) => s.stepType === 'HUMAN_REVIEW' && i + 1 < scenario.pipeline.length,
+    )
+    const skippedByBarrier = new Set(
+      barrierIdx < 0
+        ? []
+        : scenario.pipeline
+            .slice(barrierIdx + 1)
+            .filter((s) => s.stepType !== 'AUDIT_CHECK')
+            .map((s) => s.stepId),
+    )
     const gateSkillRefs = opts.skillRefs
-      ?? scenario.pipeline.filter((s) => s.stepType === 'SKILL_RUN').flatMap((s) => s.skillRefs ?? [])
+      ?? scenario.pipeline
+        .filter((s) => s.stepType === 'SKILL_RUN' && !skippedByBarrier.has(s.stepId))
+        .flatMap((s) => s.skillRefs ?? [])
     const participating = [
       ...config.scoring.map((r) => pkg.scoreRules.find((x) => x.id === r.id)),
       ...config.exclusion.map((r) => pkg.exclusionRules.find((x) => x.id === r.id)),

@@ -134,74 +134,83 @@ export function checkAnswerable(
     (opts.dataset?.candidates ?? []).flatMap((c) => Object.keys(c.features ?? {})),
   )
 
-  for (const feat of featNames) {
-    checked++
+  /** 单特征可得性（不计 checked）：recipe 可算 / 声明源有实例 / 候选已带值。 */
+  const featureVerdict = (
+    feat: string,
+    visiting: ReadonlySet<string>,
+  ): { ok: true } | { ok: false; detail: string; suggestedAction: AnswerabilityAction } => {
+    if (visiting.has(feat)) {
+      return { ok: false, detail: `特征 ${feat} 配方循环依赖`, suggestedAction: 'clarify' }
+    }
     const targets = declared.get(feat)
     const recipe = recipes.get(feat)
     if (recipe !== undefined) {
-      if (typeCount === undefined) {
-        satisfied++
-        continue
-      }
-      // 配方可算性：count/sum 需行为事件；since 需对象时间属性；ratio 的分子分母各自计数
+      if (typeCount === undefined) return { ok: true }
+      // 配方可算性：count/sum 需行为事件；since 需对象时间属性；ratio 递归核验分子/分母
       if (recipe.kind === 'count' || recipe.kind === 'sum') {
-        if ((opts.dataset?.behaviors ?? []).length > 0) {
-          satisfied++
-        } else {
-          gaps.push({
-            kind: 'feature',
-            name: feat,
-            detail: `配方 ${feat}(${recipe.kind}) 需要行为事件数据，数据中无 behaviors`,
-            suggestedAction: 'query-objects',
-          })
-        }
-      } else if (recipe.kind === 'since') {
+        return (opts.dataset?.behaviors ?? []).length > 0
+          ? { ok: true }
+          : {
+              ok: false,
+              detail: `配方 ${feat}(${recipe.kind}) 需要行为事件数据，数据中无 behaviors`,
+              suggestedAction: 'query-objects',
+            }
+      }
+      if (recipe.kind === 'since') {
         const hasAttr = (opts.dataset?.objects ?? []).some(
           (o) => recipe.attr !== undefined && o.attrs?.[recipe.attr] !== undefined,
         )
-        if (hasAttr) {
-          satisfied++
-        } else {
-          gaps.push({
-            kind: 'feature',
-            name: feat,
-            detail: `配方 ${feat}(since) 需要对象属性 ${recipe.attr}，数据中未见`,
-            suggestedAction: 'query-objects',
-          })
-        }
-      } else {
-        satisfied++ // ratio：分子/分母各自计数，不重复扣分
+        return hasAttr
+          ? { ok: true }
+          : {
+              ok: false,
+              detail: `配方 ${feat}(since) 需要对象属性 ${recipe.attr}，数据中未见`,
+              suggestedAction: 'query-objects',
+            }
       }
-      continue
+      // ratio：分子/分母递归核验可算性（依赖自身不另计 checked——不重复扣分）
+      for (const dep of [recipe.num, recipe.den]) {
+        if (dep === undefined || dep === '') {
+          return { ok: false, detail: `配方 ${feat}(ratio) 未声明分子/分母（num/den）`, suggestedAction: 'clarify' }
+        }
+        const inner = featureVerdict(dep, new Set([...visiting, feat]))
+        if (!inner.ok) {
+          return {
+            ok: false,
+            detail: `配方 ${feat}(ratio) 的分子/分母不可算：${inner.detail}`,
+            suggestedAction: inner.suggestedAction,
+          }
+        }
+      }
+      return { ok: true }
     }
     if (targets !== undefined) {
-      if (typeCount === undefined) {
-        satisfied++
-        continue
-      }
+      if (typeCount === undefined) return { ok: true }
       const hasInst = [...targets].some((t) => (typeCount.get(t) ?? 0) > 0)
-      if (hasInst) {
-        satisfied++
-      } else {
-        gaps.push({
-          kind: 'feature',
-          name: feat,
-          detail: `声明源 ${[...targets].join('/')} 在数据中无实例`,
-          suggestedAction: 'query-objects',
-        })
-      }
-      continue
+      return hasInst
+        ? { ok: true }
+        : {
+            ok: false,
+            detail: `声明源 ${[...targets].join('/')} 在数据中无实例`,
+            suggestedAction: 'query-objects',
+          }
     }
-    if (typeCount !== undefined && candidateKeys.has(feat)) {
-      satisfied++
-      continue
-    }
-    gaps.push({
-      kind: 'feature',
-      name: feat,
+    if (typeCount !== undefined && candidateKeys.has(feat)) return { ok: true }
+    return {
+      ok: false,
       detail: `特征 ${feat} 无声明来源（featureSources/featureRecipes 均未声明），包里没有该数据`,
       suggestedAction: 'clarify',
-    })
+    }
+  }
+
+  for (const feat of featNames) {
+    checked++
+    const v = featureVerdict(feat, new Set())
+    if (v.ok) {
+      satisfied++
+    } else {
+      gaps.push({ kind: 'feature', name: feat, detail: v.detail, suggestedAction: v.suggestedAction })
+    }
   }
 
   const objTypes = new Set<string>()

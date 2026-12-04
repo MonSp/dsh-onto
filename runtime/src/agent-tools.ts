@@ -659,7 +659,10 @@ export function loadToolPackage(
 /* ─────────────────── 答前可答性（吸收清单 P0-1；check_answerable） ─────────────────── */
 
 /**
- * 可答性判定（工具面纯函数）：加载包（过派生门禁）+ 可选数据 → core checkAnswerable。
+ * 可答性判定（工具面执行体）：加载包（过派生门禁）+ 可选数据 → core checkAnswerable。
+ * dataset 同口径收权（审查整改）：M1-C 读面（gateDatasetAccess）+ 身份范围（assertBusinessDataset）
+ * + grantScope（assertDatasetGranted）——与 run_scenario 双通道收口一致，顶层 args 由 guard 收口、
+ * dataset 由本函数收口，两层覆盖全部入参面（deny-by-default，不以放行掩盖越权）。
  * 入参形制错乱（inputs 非标量字典 / threshold 非有限数）→ INVALID_ARGS（fail-loud）。
  */
 export function answerabilityForTool(
@@ -673,7 +676,7 @@ export function answerabilityForTool(
     question?: string
     threshold?: number
   },
-  opts: { ws: PackageWorkspace; baseDir?: string },
+  opts: { ws: PackageWorkspace; baseDir?: string; identity?: BusinessIdentity },
 ): AnswerabilityReport {
   const pkg = loadToolPackage(opts.ws, args.name, args.version)
   const hasPath = typeof args.datasetPath === 'string' && args.datasetPath.length > 0
@@ -682,6 +685,11 @@ export function answerabilityForTool(
     hasPath || hasInline
       ? loadDatasetFromArgs(args as { datasetPath?: string; dataset?: unknown }, opts.baseDir !== undefined ? { baseDir: opts.baseDir } : undefined)
       : undefined
+  if (dataset !== undefined) {
+    gateDatasetAccess(pkg, dataset, 'explore')
+    if (opts.identity !== undefined) assertBusinessDataset(opts.identity, pkg, dataset)
+    assertDatasetGranted(dataset, readToolContracts(opts.ws.versionDir(args.name, args.version)))
+  }
   let inputs: Record<string, string | number> | undefined
   if (args.inputs !== undefined && args.inputs !== null) {
     if (!isRecord(args.inputs)) {
@@ -1013,11 +1021,11 @@ export function renderRunReportText(value: RunReportToolValue): string {
   const s = value.summary
   const lines = [
     `运行报表 ${r.runId} · ${r.package.name}@${r.package.version} · ${r.scenarioId}`,
-    `候选 ${s.candidateCount} · 排除 ${s.excludedCount} · 最高分 ${s.maxRiskScore === null ? '无' : s.maxRiskScore}`
+    `候选 ${s.candidateCount} · 排除 ${s.excludedCount} · 最高分 ${s.maxRiskScore === null ? '无' : s.maxRiskScore.toFixed(3)}`
       + ` · 命中规则 ${s.hitRuleCount} · 审计${s.auditPassed ? '过' : '未过'} · 人审必需`,
     ...value.candidates.map(
       (c) =>
-        `- ${c.candidateId} · ${c.objectRef} · ${c.riskScore}`
+        `- ${c.candidateId} · ${c.objectRef} · ${c.riskScore.toFixed(3)}`
         + ` · 规则 ${c.hitRuleIds.join(',') || '无'}`
         + (c.pendingVerification ? ' · 待核实' : ''),
     ),
@@ -3147,8 +3155,12 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             report: { type: 'json', required: true },
           },
         },
-        render: (_args, value) =>
-          textBlock(renderAnswerabilityText((value as unknown as { report: AnswerabilityReport }).report)),
+        render: (args, value) =>
+          // render 闸（P2.2 同口径）：拼接文本兜底重遮，短语重组不得出模型面
+          textBlock(retreatRenderText(
+            renderAnswerabilityText((value as unknown as { report: AnswerabilityReport }).report),
+            redlines(args),
+          )),
       },
       execute: toolExecute(
         (args: {
@@ -3161,8 +3173,18 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           question?: string
           threshold?: number
         }) => {
-          const report = answerabilityForTool(args, { ws })
-          return toolOut({ scenarioId: report.scenarioId, answerable: report.answerable, report })
+          // strict 态数据通道须带业务身份（与 wire checkAnswerable 同口径：仅 dataset 通道要求）
+          const hasData = (typeof args.datasetPath === 'string' && args.datasetPath.length > 0)
+            || (args.dataset !== undefined && args.dataset !== null)
+          const report = answerabilityForTool(args, {
+            ws,
+            ...(strict && hasData ? { identity: requireBusinessIdentity('read') } : {}),
+          })
+          // value 闸（禁语双面执行）：question/scenarioId 回显不得漏禁语出模型可见面
+          return toolOut(enforceOutputPolicy(
+            { scenarioId: report.scenarioId, answerable: report.answerable, report },
+            redlines(args),
+          ))
         },
         [],
         (args) => redlines(args),

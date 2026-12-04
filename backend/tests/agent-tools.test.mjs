@@ -425,6 +425,34 @@ test('P0-1 check_answerable 工具面：answerabilityForTool 三轴判定 + rend
       () => answerabilityForTool({ name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES', threshold: Number.NaN }, { ws }),
       'INVALID_ARGS',
     )
+    // dataset 同口径收权（审查整改）：M1-C 读面 + grantScope deny-by-default——未收权不得出覆盖度 oracle
+    expectCode(
+      () => answerabilityForTool(
+        {
+          name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES',
+          dataset: {
+            objects: [{ id: 'x1', type: 'OBJ-NOPE', attrs: {} }],
+            relations: [],
+            candidates: [{ candidateId: 'c1', objectRef: 'x1', features: {}, tags: [] }],
+          },
+        },
+        { ws },
+      ),
+      'OBJECT_NOT_GRANTED',
+    )
+    expectCode(
+      () => answerabilityForTool(
+        {
+          name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES',
+          dataset: {
+            objects: [], relations: [],
+            candidates: [{ candidateId: 'c1', objectRef: 'ACCT-999', features: {}, tags: [] }],
+          },
+        },
+        { ws },
+      ),
+      'OBJECT_NOT_GRANTED',
+    )
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -461,6 +489,10 @@ test('P0-1 源断言：check_answerable 注册 + wire checkAnswerable 登记 + �
   const batchIdx = atSrc.indexOf("name: 'run_scenarios'")
   assert.ok(toolIdx > 0, '须注册 check_answerable 工具')
   assert.ok(runIdx > toolIdx && batchIdx > runIdx)
+  // 禁语双面执行（审查整改）：value 闸（enforceOutputPolicy）+ render 闸（retreatRenderText）
+  const toolBlock = atSrc.slice(toolIdx, runIdx)
+  assert.ok(toolBlock.includes('enforceOutputPolicy'), 'check_answerable 出口须过 value 闸（禁语不得漏模型可见面）')
+  assert.ok(toolBlock.includes('retreatRenderText'), 'check_answerable render 须过 render 闸兜底')
   assert.ok(atSrc.slice(runIdx, batchIdx).includes('enforceAnswerability'), 'run_scenario 须带 enforceAnswerability 准入闸')
   assert.ok(atSrc.slice(batchIdx).includes('enforceAnswerability'), 'run_scenarios 须带 enforceAnswerability 准入闸')
   const svcSrc = readFileSync(join(REPO, 'runtime', 'src', 'onto-runtime-service.ts'), 'utf8')
