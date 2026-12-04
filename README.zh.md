@@ -73,6 +73,30 @@
 - **经验循环** —— 运行留痕 → 召回提示 → 人工回填 → 技能模板升级 · `dsh-onto exp *` · Web
 - **专家 preset** —— 对话前选 AML / TAX / MED；`expert_agent` 派专家子 agent · hero 芯片 · 主对话
 - **多域零改引擎** —— AML + MED + TAX + WST + EBC 只换包内容 · `packages/`
+- **答前可答性预检** — `check_answerable` 在回答任何问题前先算 inputs / featureSources / O1
+  覆盖度；缺口带可执行动作（反问澄清 / 回查询补数 / 换场景）；`run_scenario enforceAnswerability=true`
+  即成为准入闸（`NEEDS_CLARIFICATION`，不进 pipeline）· `check_answerable` · Web
+  （场景运行面板与业务页均有预检按钮）
+
+## 评测 lift（有/无本体消融对照）
+
+本体到底带来多少 lift？用 P0-2 消融矩阵度量——同一数据集跑 **基线 / 无规则 / 无模板 / 无特征**
+四变体（内存消融，不写包、不绕签发），标记随 RunRecord 留痕，`dsh-onto runs ablation` 出表：
+
+```powershell
+scripts\ablation-matrix.ps1 -VersionDir packages\aml\1.0.0 -Scenario SCN-AML-FIND-CLUES -Data examples\aml-run.json
+```
+
+| runId | 变体 | 候选 | 命中规则 | 排除 | 待核实 | 审计 | 命中规则准确率（人工金标） | 叙述 token | 步数 |
+|---|---|---|---|---|---|---|---|---|---|
+| （待实跑） | baseline | | | | | | 待人工金标 | 待补 | 待补 |
+| （待实跑） | rules:no-rules | | | | | | 待人工金标 | 待补 | 待补 |
+| （待实跑） | skills:no-skills | | | | | | 待人工金标 | 待补 | 待补 |
+| （待实跑） | features:no-features | | | | | | 待人工金标 | 待补 | 待补 |
+
+3–7 列由跑批脚本按运行记录复算。**命中规则准确率须人工金标**（逐候选标注）；**叙述 token / 步数**
+不在 RunRecord 数据面（skill 模板只动叙述不动 riskScore），评测侧量取。未核验数字如实标注——
+不贴估值。
 
 ## 目录
 
@@ -81,7 +105,7 @@
 
 ```
 dsh-onto/
-  core/       @dsh-onto/core — 纯引擎库 + CLI（零 harness 依赖，389 项 node --test 验收测试）
+  core/       @dsh-onto/core — 纯引擎库 + CLI（零 harness 依赖，391 项 node --test 验收测试）
   runtime/    @dsh-onto/runtime — 公共运行与治理库：数据连接器、身份权限、运行留痕、
               复核/批准、动作台账与对账、发布台账与受控数据源（无 dsh 自动装配；backend 与业务插件
               依赖它，禁止反向依赖）

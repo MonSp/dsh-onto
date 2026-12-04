@@ -108,6 +108,16 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
   const [refillHint, setRefillHint] = useState('')
   // 补数种子暂存（issue #33 修复）：待场景清单就绪后按 hasExpand 门控应用（无 expand 声明不预填 seedIds）
   const [seedPrefill, setSeedPrefill] = useState<{ seedIds?: string; scenarioId?: string } | null>(null)
+  // 答前可答性预检（吸收清单 P0-1 未尽：wire checkAnswerable 已就绪，纯 UI 上墙）
+  const [answerability, setAnswerability] = useState<{
+    answerable: boolean
+    threshold: number
+    coverage: number
+    checked: number
+    satisfied: number
+    requiredInputs: string[]
+    gaps: Array<{ kind: string; name: string; detail: string; suggestedAction: string }>
+  } | null>(null)
 
   // 预填应用（nonce 触发，同载荷重复点击也生效）
   useEffect(() => {
@@ -247,6 +257,45 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
     })()
   }
 
+  // 答前可答性预检（P0-1）：只读预检出缺口与建议动作，可答再进 pipeline（dataset 通道带数判定）
+  const precheck = () => {
+    void (async () => {
+      setError('')
+      setBusy('answerability')
+      try {
+        let dataset: unknown
+        if (channel === 'dataset') {
+          if (datasetText.trim() === '') throw new Error(t('datasetRequired'))
+          try {
+            dataset = JSON.parse(datasetText)
+          } catch {
+            throw new Error(t('datasetInvalid'))
+          }
+        }
+        setAnswerability(unwrap<{
+          answerable: boolean
+          threshold: number
+          coverage: number
+          checked: number
+          satisfied: number
+          requiredInputs: string[]
+          gaps: Array<{ kind: string; name: string; detail: string; suggestedAction: string }>
+        }>(
+          await api.checkAnswerable({
+            name: PKG_NAME,
+            version: PKG_VERSION,
+            scenarioId,
+            ...(channel === 'dataset' ? { dataset } : {}),
+          }),
+        ))
+      } catch (e) {
+        setError(errText(e))
+      } finally {
+        setBusy('')
+      }
+    })()
+  }
+
   const resultView = (): ReactNode[] => {
     if (!report) return [h('p', { key: 'e', className: 'txri-note' }, t('empty'))]
     // surface 同源回退链（issue #33 缺口5）：优先 wire getRunReport 解析结果（随包 reportSurface
@@ -366,6 +415,11 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
         { type: 'button', className: 'txri-primary', disabled: !!busy || !scenarioId, onClick: () => run() },
         busy === 'run' ? t('running') : t('run'),
       ),
+      h(
+        'button',
+        { type: 'button', disabled: !!busy || !scenarioId, onClick: () => precheck() },
+        busy === 'answerability' ? t('running') : t('answerability'),
+      ),
     ),
     channel === 'dataset'
       ? h(
@@ -384,6 +438,30 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
           h('p', { className: 'txri-note' }, t('datasetHint')),
         )
       : h('p', { className: 'txri-note' }, t('sourceHint')),
+    // 可答性预检报告（P0-1）：coverage + 缺口（含可执行建议动作），可答再进 pipeline
+    answerability
+      ? h(
+          'div',
+          { className: 'txri-bar', style: { display: 'block' } },
+          h(
+            'p',
+            null,
+            h('span', { className: `tag ${answerability.answerable ? 'ok' : 'warn'}` },
+              answerability.answerable ? t('answerable') : t('notAnswerable')),
+            ` ${t('coverage')}: ${answerability.coverage}（${answerability.satisfied}/${answerability.checked}）`,
+          ),
+          answerability.requiredInputs.length > 0
+            ? h('p', { className: 'txri-note' }, `${t('requiredInputs')}: ${answerability.requiredInputs.join('、')}`)
+            : null,
+          ...answerability.gaps.map((g, i) => {
+            const action = g.suggestedAction === 'clarify' ? t('actionClarify')
+              : g.suggestedAction === 'query-objects' ? t('actionQuery')
+              : g.suggestedAction === 'switch-scenario' ? t('actionSwitch')
+              : g.suggestedAction
+            return h('p', { key: `ag-${i}`, className: 'txri-note' }, `[${g.kind}] ${g.name}：${g.detail} → ${action}`)
+          }),
+        )
+      : null,
     dataTrust
       ? h(
           'p',
@@ -1124,7 +1202,7 @@ function ReviewPanel(props: {
                 h(
                   'li',
                   { key: `${e.ruleId}-${i}` },
-                  h('span', { className: 'txri-mono' }, `[${e.ruleId} score=${e.score}] `),
+                  h('span', { className: 'txri-mono' }, `[${e.ruleId} score=${e.score.toFixed(3)}] `),
                   e.evidence,
                 ),
               ),
