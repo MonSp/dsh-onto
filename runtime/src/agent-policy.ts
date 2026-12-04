@@ -399,7 +399,7 @@ export function renderRunText(
     lines.push(`分析模式: ${meta.analysisMode === 'formal' ? 'formal（正式可信计算策略）' : 'explore（探索分析）'}`)
   }
   for (const c of result.candidates) {
-    lines.push(`- ${idFace('candidateId', c.candidateId)}（${idFace('objectRef', c.objectRef)}）riskScore=${c.riskScore} riskLevel=${c.riskLevel ?? '—'}`)
+    lines.push(`- ${idFace('candidateId', c.candidateId)}（${idFace('objectRef', c.objectRef)}）riskScore=${c.riskScore.toFixed(3)} riskLevel=${c.riskLevel ?? '—'}`)
     lines.push(`  命中规则: ${c.hitRuleIds.map((id) => idFace('hitRuleIds', id)).join(', ') || '—'}`)
     for (const e of c.evidenceChains) {
       lines.push(`  证据[${idFace('ruleId', e.ruleId)}] ${face(e.evidence)} (score=${e.score})`)
@@ -629,9 +629,11 @@ export function renderRunDiffText(diff: RunDiff, phrases?: readonly string[]): s
   )
   lines.push(`同数据: ${diff.sameDataset ? 'yes' : 'no'}`)
   for (const c of diff.candidates) {
-    const a = c.riskScoreA === null ? '—' : String(c.riskScoreA)
-    const b = c.riskScoreB === null ? '—' : String(c.riskScoreB)
-    const d = c.riskScoreDelta === null ? '' : `（Δ=${c.riskScoreDelta}）`
+    // 分数统一 3 位小数（与候选表 fmt 口径一致）：引擎全精度只留在 RunRecord/result，渲染不裸透浮点
+    const score = (v: number | null): string => (v === null ? '—' : v.toFixed(3))
+    const a = score(c.riskScoreA)
+    const b = score(c.riskScoreB)
+    const d = c.riskScoreDelta === null ? '' : `（Δ=${score(c.riskScoreDelta)}）`
     lines.push(`- ${idFace('candidateId', c.candidateId)} riskScore ${a} → ${b}${d}`)
     if (c.hitRuleIdsAdded.length > 0) {
       lines.push(`  命中+: ${c.hitRuleIdsAdded.map((x) => idFace('hitRuleIds', x)).join(', ')}`)

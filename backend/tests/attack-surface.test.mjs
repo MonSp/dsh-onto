@@ -732,7 +732,8 @@ test('I1 compare 出口：value/render 双闸整值重遮；ID 面撞短语 fail
     assert.ok(!e.message.includes(PHRASE), e.message)
   }
   // 模板拼接碰撞（同族：短语由 render 分隔符拼接成句，单字段均不含）→ 拼接后整段兜底
-  const collide = '0.4 → 0.7'
+  // （渲染口径 = 分数 3 位小数——碰撞样例须跟渲染形态，不变量本身不动）
+  const collide = '0.400 → 0.700'
   const recombined = renderRunDiffText(diff, [collide])
   assert.ok(!recombined.includes(collide), `拼接成句不得泄漏: ${recombined}`)
   assert.match(recombined, /^【.+】$/, '拼接后检出短语 → 整段渲染文本替换为标记')
