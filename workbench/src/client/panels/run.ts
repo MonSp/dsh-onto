@@ -21,6 +21,17 @@ export function RunPanel(props: {
   const [scenarioId, setScenarioId] = useState('')
   const [datasetText, setDatasetText] = useState('{\n  "objects": [],\n  "relations": [],\n  "behaviors": [],\n  "candidates": []\n}')
   const [result, setResult] = useState<Record<string, unknown> | null>(null)
+  // 答前可答性预检（吸收清单 P0-1 未尽：wire checkAnswerable 已就绪，纯 UI 上墙）
+  const [answerability, setAnswerability] = useState<{
+    answerable: boolean
+    threshold: number
+    coverage: number
+    checked: number
+    satisfied: number
+    requiredInputs: string[]
+    gaps: Array<{ kind: string; name: string; detail: string; suggestedAction: string }>
+  } | null>(null)
+  const [enforceAnswerability, setEnforceAnswerability] = useState(false)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
@@ -153,6 +164,8 @@ export function RunPanel(props: {
                     dataset,
                     // 零概念上手环（P2）：试算草案临时带入（不写包、不改正式版）
                     ...(trialDraftIds && trialDraftIds.length > 0 ? { trialDraftIds } : {}),
+                    // 答前可答性准入闸（P0-1）：勾选后缺数不进 pipeline
+                    ...(enforceAnswerability ? { enforceAnswerability: true } : {}),
                   }),
                 )
                 setResult(out.result)
@@ -174,6 +187,45 @@ export function RunPanel(props: {
         },
         busy === 'run' ? t('busy') : t('runBtn'),
       ),
+      // 答前可答性预检（P0-1）：只读预检出缺口与建议动作，可答再进 pipeline
+      h(
+        'button',
+        {
+          className: 'ow-btn ghost',
+          disabled: !!busy || !scenarioId,
+          onClick: () =>
+            void (async () => {
+              setBusy('answerability')
+              setError('')
+              try {
+                const dataset = JSON.parse(datasetText) as unknown
+                setAnswerability(unwrap<NonNullable<typeof answerability>>(
+                  await api!.checkAnswerable({
+                    name: selected.name,
+                    version: selected.version,
+                    scenarioId,
+                    dataset,
+                  }),
+                ))
+              } catch (e) {
+                setError(errText(e))
+              } finally {
+                setBusy('')
+              }
+            })(),
+        },
+        busy === 'answerability' ? t('busy') : t('answerabilityBtn'),
+      ),
+      h(
+        'label',
+        { className: 'ow-note', style: { display: 'inline-flex', gap: 6, alignItems: 'center' } },
+        h('input', {
+          type: 'checkbox',
+          checked: enforceAnswerability,
+          onChange: (e: { target: { checked: boolean } }) => setEnforceAnswerability(e.target.checked),
+        }),
+        t('enforceAnswerability'),
+      ),
     ),
     h('div', { className: 'ow-label' }, t('dataset')),
     h('textarea', {
@@ -182,6 +234,42 @@ export function RunPanel(props: {
       value: datasetText,
       onChange: (e: { target: { value: string } }) => setDatasetText(e.target.value),
     }),
+    // 可答性预检报告（P0-1）：coverage + 缺口表（含可执行建议动作），可答再进 pipeline
+    answerability
+      ? h(
+          'div',
+          { className: 'ow-card' },
+          h('h4', { className: 'ow-h2' }, t('answerabilityTitle')),
+          h(
+            'div',
+            { className: 'ow-row' },
+            h(Tag, {
+              text: answerability.answerable ? t('answerable') : t('notAnswerable'),
+              tone: answerability.answerable ? 'ok' : 'warn',
+            }),
+            h('span', { className: 'ow-stat' },
+              `${t('coverage')}: ${fmt(answerability.coverage)}（${answerability.satisfied}/${answerability.checked}，threshold ${answerability.threshold}）`),
+          ),
+          answerability.requiredInputs.length > 0
+            ? h('p', { className: 'ow-note' }, `${t('requiredInputs')}: ${answerability.requiredInputs.join('、')}`)
+            : null,
+          answerability.gaps.length > 0
+            ? h(
+                'table',
+                { className: 'ow-table' },
+                h('thead', null, h('tr', null,
+                  h('th', null, 'kind'), h('th', null, 'name'), h('th', null, t('gaps')), h('th', null, t('suggestedAction')))),
+                h('tbody', null, ...answerability.gaps.map((g, i) => {
+                  const action = g.suggestedAction === 'clarify' ? t('actionClarify')
+                    : g.suggestedAction === 'query-objects' ? t('actionQuery')
+                    : g.suggestedAction === 'switch-scenario' ? t('actionSwitch')
+                    : g.suggestedAction
+                  return h('tr', { key: `ag-${i}` }, h('td', null, g.kind), h('td', null, g.name), h('td', null, g.detail), h('td', null, action))
+                })),
+              )
+            : null,
+        )
+      : null,
     history.length > 0
       ? h(
           Row,
@@ -532,7 +620,7 @@ export function RunPanel(props: {
               { key: c.candidateId },
               h('td', null, c.candidateId),
               h('td', { className: 'ow-mono' },
-                `${c.riskScoreA ?? '—'} → ${c.riskScoreB ?? '—'}${c.riskScoreDelta === null ? '' : ` (Δ=${c.riskScoreDelta})`}`),
+                `${c.riskScoreA === null ? '—' : fmt(c.riskScoreA)} → ${c.riskScoreB === null ? '—' : fmt(c.riskScoreB)}${c.riskScoreDelta === null ? '' : ` (Δ=${fmt(c.riskScoreDelta)})`}`),
               h('td', { className: 'ow-mono' },
                 [...c.hitRuleIdsAdded.map((x) => `+${x}`), ...c.hitRuleIdsRemoved.map((x) => `-${x}`)].join('\n') || '—'),
               h('td', { className: 'ow-mono' },

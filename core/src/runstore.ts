@@ -65,6 +65,11 @@ export interface RunRecord {
    * 正式运行不落键。
    */
   trial?: { draftIds: string[]; label?: string }
+  /**
+   * 消融标记（吸收清单 P0-2 评测 lift）：本 run 是消融变体（rules/skills/features/package 轴）
+   * 或对照基线（缺省不落键 = baseline）。评测编排自报；compareRuns/buildAblationTable 透出。
+   */
+  ablation?: AblationTag
   /** 掩蔽前完整结果（core/wire/CLI 人审面口径）。 */
   result: ScenarioRunResult
   savedAt: string
@@ -72,6 +77,16 @@ export interface RunRecord {
 
 /** 归档页脚（S2.4）：RunRecord 全量 + 导出时间戳。 */
 export type RunArchive = RunRecord & { archivedAt: string }
+
+/**
+ * 消融标记（吸收清单 P0-2）：axis=消融轴（rules/skills/features/package），
+ * variant=变体名（如 no-rules / no-skills / no-features）；note 供评测口径备注。
+ */
+export interface AblationTag {
+  axis: 'rules' | 'skills' | 'features' | 'package'
+  variant: string
+  note?: string
+}
 
 /** runId 单段校验（同 versionDir 口径）：非空、无分隔符、无 `.`/`..`、无 `:`。 */
 export function isSafeRunId(runId: unknown): runId is string {
@@ -117,6 +132,8 @@ export function buildRunRecord(input: {
   mappingEvidence?: MappingEvidenceInput
   /** 试算标记（zero-concept-loop P2）；正式运行缺省不落键。 */
   trial?: { draftIds: string[]; label?: string }
+  /** 消融标记（吸收清单 P0-2）；基线运行缺省不落键。 */
+  ablation?: AblationTag
   result: ScenarioRunResult
   redlines: readonly string[]
   savedAt?: string
@@ -149,6 +166,7 @@ export function buildRunRecord(input: {
     ...(input.refillsRunId === undefined ? {} : { refillsRunId: input.refillsRunId }),
     ...(mappingReceipt === undefined ? {} : { mappingReceipt }),
     ...(input.trial === undefined ? {} : { trial: input.trial }),
+    ...(input.ablation === undefined ? {} : { ablation: input.ablation }),
     result,
     savedAt,
   }
@@ -615,6 +633,9 @@ export interface RunDiff {
   /** 试算标记（zero-concept-loop P2）：对照双方是否试算运行（试算≠正式的显式信号）。 */
   trialA?: { draftIds: string[] }
   trialB?: { draftIds: string[] }
+  /** 消融标记（吸收清单 P0-2）：对照双方的消融轴/变体（缺省 = 基线）。 */
+  ablationA?: AblationTag
+  ablationB?: AblationTag
   humanReviewRequired: true
 }
 
@@ -680,6 +701,47 @@ export function compareRunRecords(a: RunRecord, b: RunRecord): RunDiff {
     auditPassedB: b.result.audit.passed === true,
     ...(a.trial === undefined ? {} : { trialA: { draftIds: a.trial.draftIds } }),
     ...(b.trial === undefined ? {} : { trialB: { draftIds: b.trial.draftIds } }),
+    ...(a.ablation === undefined ? {} : { ablationA: a.ablation }),
+    ...(b.ablation === undefined ? {} : { ablationB: b.ablation }),
     humanReviewRequired: true,
   }
+}
+
+/** 消融表一行（吸收清单 P0-2 评测 lift）：run 派生指标（人工金标/token 列由评测侧外补）。 */
+export interface AblationTableRow {
+  runId: string
+  axis: string
+  variant: string
+  candidateCount: number
+  /** 全候选命中规则并集数。 */
+  hitRuleCount: number
+  excludedCount: number
+  pendingCheckCount: number
+  auditPassed: boolean
+}
+
+/**
+ * 消融对照表（多 run 投影；纯函数）：按传入顺序出表——首行通常是基线（无 ablation 标记
+ * → axis/variant 记 'baseline'）。三指标中「命中规则准确率（人工金标）/token/步数」
+ * 不在 RunRecord 数据面，由评测侧按 runId 对照外补；本表只出可复算的 run 派生指标。
+ */
+export function buildAblationTable(runs: readonly RunRecord[]): AblationTableRow[] {
+  return runs.map((r) => {
+    const hits = new Set<string>()
+    let pendingCheckCount = 0
+    for (const c of r.result.candidates) {
+      for (const h of c.hitRuleIds ?? []) hits.add(h)
+      pendingCheckCount += (c.pendingChecks ?? []).length
+    }
+    return {
+      runId: r.runId,
+      axis: r.ablation?.axis ?? 'baseline',
+      variant: r.ablation?.variant ?? 'baseline',
+      candidateCount: r.result.candidates.length,
+      hitRuleCount: hits.size,
+      excludedCount: r.result.excluded.length,
+      pendingCheckCount,
+      auditPassed: r.result.audit.passed === true,
+    }
+  })
 }

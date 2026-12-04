@@ -35,6 +35,9 @@ import {
   renderRecallText,
   renderAnnotateText,
   renderAbstractText,
+  answerabilityForTool,
+  renderAnswerabilityText,
+  runScenarioBatch,
   annotateExperienceForTool,
   abstractExperienceForTool,
   skillBodyCurrent,
@@ -371,6 +374,131 @@ test('E1-2：recall execute 投影 reviewFocus，render 上墙复核提示（源
   // 打分语义不碰：rules.ts 不得引用 experience
   const rulesSrc = readFileSync(join(REPO, 'core', 'src', 'rules.ts'), 'utf8')
   assert.ok(!rulesSrc.includes('experience'), 'rules.ts 不得引用 experience（经验只提示不改分）')
+})
+
+/* ── 吸收清单 P0-1：答前可答性（check_answerable / 准入闸） ── */
+
+test('P0-1 check_answerable 工具面：answerabilityForTool 三轴判定 + renderAnswerabilityText', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-onto-ans-'))
+  try {
+    const ws = new PackageWorkspace(root)
+    const dir = ws.versionDir('aml-analysis', '1.0.0')
+    cpSync(AML_DIR, dir, { recursive: true })
+    derivePackage(dir)
+    const ds = JSON.parse(readFileSync(AML_RUN, 'utf8'))
+    // 全量数据 → 报告结构齐全（coverage∈[0,1]、必填输入回显可反问预填）
+    const full = answerabilityForTool(
+      { name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES', dataset: ds },
+      { ws },
+    )
+    assert.equal(full.scenarioId, 'SCN-AML-FIND-CLUES')
+    assert.ok(full.coverage >= 0 && full.coverage <= 1)
+    assert.equal(full.checked, full.satisfied + full.gaps.length)
+    assert.ok(full.requiredInputs.includes('customerId'))
+    // 空数据 + 空输入 → 输入/特征缺口上墙，建议动作可执行
+    const poor = answerabilityForTool(
+      {
+        name: 'aml-analysis',
+        version: '1.0.0',
+        scenarioId: 'SCN-AML-FIND-CLUES',
+        dataset: { objects: [], relations: [], candidates: [] },
+        inputs: {},
+      },
+      { ws },
+    )
+    assert.equal(poor.answerable, false)
+    assert.ok(poor.gaps.some((g) => g.kind === 'input' && g.name === 'customerId' && g.suggestedAction === 'clarify'))
+    assert.ok(poor.gaps.some((g) => g.kind === 'feature'))
+    for (const g of poor.gaps) {
+      assert.ok(['clarify', 'query-objects', 'switch-scenario'].includes(g.suggestedAction), g.suggestedAction)
+    }
+    const text = renderAnswerabilityText(poor)
+    assert.ok(text.includes('需澄清'))
+    assert.ok(text.includes('反问澄清'))
+    assert.ok(text.includes('暂不进 pipeline'))
+    // 入参形制 fail-loud
+    expectCode(
+      () => answerabilityForTool({ name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES', inputs: [] }, { ws }),
+      'INVALID_ARGS',
+    )
+    expectCode(
+      () => answerabilityForTool({ name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES', threshold: Number.NaN }, { ws }),
+      'INVALID_ARGS',
+    )
+    // dataset 同口径收权（审查整改）：M1-C 读面 + grantScope deny-by-default——未收权不得出覆盖度 oracle
+    expectCode(
+      () => answerabilityForTool(
+        {
+          name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES',
+          dataset: {
+            objects: [{ id: 'x1', type: 'OBJ-NOPE', attrs: {} }],
+            relations: [],
+            candidates: [{ candidateId: 'c1', objectRef: 'x1', features: {}, tags: [] }],
+          },
+        },
+        { ws },
+      ),
+      'OBJECT_NOT_GRANTED',
+    )
+    expectCode(
+      () => answerabilityForTool(
+        {
+          name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES',
+          dataset: {
+            objects: [], relations: [],
+            candidates: [{ candidateId: 'c1', objectRef: 'ACCT-999', features: {}, tags: [] }],
+          },
+        },
+        { ws },
+      ),
+      'OBJECT_NOT_GRANTED',
+    )
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('P0-1 准入闸：runScenarioBatch answerability 缺数场景落 NEEDS_CLARIFICATION（单项失败隔离）', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-onto-ansb-'))
+  try {
+    const ws = new PackageWorkspace(root)
+    const dir = ws.versionDir('aml-analysis', '1.0.0')
+    cpSync(AML_DIR, dir, { recursive: true })
+    derivePackage(dir)
+    const pkg = loadPackage(dir)
+    const empty = { objects: [], relations: [], candidates: [] }
+    const gated = runScenarioBatch({
+      ws, pkg, versionDir: dir, dataset: empty, ids: ['SCN-AML-FIND-CLUES'], answerability: {},
+    })
+    assert.equal(gated.results.length, 1)
+    assert.equal(gated.results[0].status, 'error')
+    assert.equal(gated.results[0].error.code, 'NEEDS_CLARIFICATION')
+    // 缺省不判定（现状行为不变）：全量数据照常出 ok
+    const ds = JSON.parse(readFileSync(AML_RUN, 'utf8'))
+    const legacy = runScenarioBatch({ ws, pkg, versionDir: dir, dataset: ds, ids: ['SCN-AML-FIND-CLUES'] })
+    assert.equal(legacy.results[0].status, 'ok')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('P0-1 源断言：check_answerable 注册 + wire checkAnswerable 登记 + 准入闸接线', () => {
+  const atSrc = readFileSync(join(REPO, 'runtime', 'src', 'agent-tools.ts'), 'utf8')
+  const toolIdx = atSrc.indexOf("name: 'check_answerable'")
+  const runIdx = atSrc.indexOf("name: 'run_scenario'")
+  const batchIdx = atSrc.indexOf("name: 'run_scenarios'")
+  assert.ok(toolIdx > 0, '须注册 check_answerable 工具')
+  assert.ok(runIdx > toolIdx && batchIdx > runIdx)
+  // 禁语双面执行（审查整改）：value 闸（enforceOutputPolicy）+ render 闸（retreatRenderText）
+  const toolBlock = atSrc.slice(toolIdx, runIdx)
+  assert.ok(toolBlock.includes('enforceOutputPolicy'), 'check_answerable 出口须过 value 闸（禁语不得漏模型可见面）')
+  assert.ok(toolBlock.includes('retreatRenderText'), 'check_answerable render 须过 render 闸兜底')
+  assert.ok(atSrc.slice(runIdx, batchIdx).includes('enforceAnswerability'), 'run_scenario 须带 enforceAnswerability 准入闸')
+  assert.ok(atSrc.slice(batchIdx).includes('enforceAnswerability'), 'run_scenarios 须带 enforceAnswerability 准入闸')
+  const svcSrc = readFileSync(join(REPO, 'runtime', 'src', 'onto-runtime-service.ts'), 'utf8')
+  assert.ok(svcSrc.includes("@Remote('checkAnswerable')"), 'wire 须登记 checkAnswerable')
+  const clientSrc = readFileSync(join(REPO, 'backend', 'src', 'client.ts'), 'utf8')
+  assert.ok(clientSrc.includes("desc('ontoRuntime', 'checkAnswerable'"), 'allDescriptors 须登记 checkAnswerable（否则 api.X is not a function）')
 })
 
 test('E1-2：projectRecallHits 纯函数——reviewFocus 缺省 []，score 两位小数', () => {
