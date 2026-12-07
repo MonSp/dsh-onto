@@ -327,13 +327,14 @@ export class OntoRuntime extends RuntimeRemoteService {
     return guard(() => {
       // M4 活动版本绑定（审查修复）：与同族包级 remote 同口径——未激活/非活动版本不得被探测可答性
       this.assertActive(request.name, request.version)
-      // 入参形制 fail-loud（与工具面 answerabilityForTool 同口径）：threshold 非有限数 / inputs 非标量
-      // 字典一律拒——直透 core 会隐式强转谎报可答（threshold=false/"0" 等）或崩（inputs=null）。
+      // 入参形制 fail-loud（与工具面 answerabilityForTool 同口径）：threshold 非有限数/越界（负值/超 1）
+      // / inputs 非标量字典一律拒——直透 core 会隐式强转谎报可答（threshold=false/"0"/-1 等）或崩（inputs=null）。
       if (
         request.threshold !== undefined && request.threshold !== null
-        && (typeof request.threshold !== 'number' || !Number.isFinite(request.threshold))
+        && (typeof request.threshold !== 'number' || !Number.isFinite(request.threshold)
+          || request.threshold < 0 || request.threshold > 1)
       ) {
-        throw new AgentToolError('INVALID_ARGS', 'threshold 须为有限数')
+        throw new AgentToolError('INVALID_ARGS', 'threshold 须为 [0,1] 内有限数（coverage 阈值域）')
       }
       if (request.inputs !== undefined && request.inputs !== null) {
         if (!isRecord(request.inputs)) {

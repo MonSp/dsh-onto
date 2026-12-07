@@ -430,6 +430,13 @@ test('P0-1 check_answerable 工具面：answerabilityForTool 三轴判定 + rend
       () => answerabilityForTool({ name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES', threshold: Number.NaN }, { ws, releases }),
       'INVALID_ARGS',
     )
+    // threshold 收 [0,1]（审查整改）：负值/超 1 把可答翻转成恒真/恒假——越界拒收不夹取
+    for (const threshold of [-1, 1.5]) {
+      expectCode(
+        () => answerabilityForTool({ name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES', threshold }, { ws, releases }),
+        'INVALID_ARGS',
+      )
+    }
     // dataset 同口径收权（审查整改）：M1-C 读面 + grantScope deny-by-default——未收权不得出覆盖度 oracle
     expectCode(
       () => answerabilityForTool(

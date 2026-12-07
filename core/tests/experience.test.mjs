@@ -619,8 +619,9 @@ test('abstractCounterexampleDrafts：结论性反例 → RedLine；否则 → Ex
 test('compressExperiences：分层保留 + 陈旧未引用归档 + 压缩比', () => {
   const { root } = mkWorkspaceWithPkg()
   try {
-    const old = '2025-01-01T00:00:00.000Z'
-    const fresh = '2026-11-07T00:00:00.000Z'
+    // 日期相对当前时间取值：固定日期会随运行日期越过 retainDays 边界（30 天前的「新鲜」变陈旧）
+    const old = new Date(Date.now() - 90 * 24 * 36e5).toISOString()
+    const fresh = new Date(Date.now() - 24 * 36e5).toISOString()
     // 陈旧未引用成功 → 归档候选
     saveExperienceNote(root, makeNote({ runId: 'run-stale', savedAt: old }))
     // 反例留警示

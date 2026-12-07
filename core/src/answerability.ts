@@ -8,11 +8,13 @@
  * @module @dsh-onto/core/answerability
  */
 import { referencedFeatures } from './rules.js'
+import { PackageStoreError } from './store.js'
 import type {
   AnswerabilityAction,
   AnswerabilityGap,
   AnswerabilityOptions,
   AnswerabilityReport,
+  FeatureRecipe,
   OntologyPackage,
   RuntimeDataset,
 } from './types.js'
@@ -25,10 +27,16 @@ function ratio(satisfied: number, checked: number): number {
   return Math.round((satisfied / checked) * 1e4) / 1e4
 }
 
-/** 包内全部规则的 featureSources 并集：特征名 → 声明的 OBJ/REL 目标集。 */
-function collectFeatureSources(pkg: OntologyPackage): Map<string, Set<string>> {
+/**
+ * 收窄圈内规则的 featureSources 并集：特征名 → 声明的 OBJ/REL 目标集。
+ * 只取场景收窄后参与运行的规则——圈外规则为同名特征声明的目标不得混入
+ * （否则 feature 轴 some 判定被撑大虚高、object 轴被撑大虚低）。
+ */
+function collectFeatureSources(
+  rules: readonly { featureSources?: Record<string, string> }[],
+): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>()
-  for (const rule of [...pkg.scoreRules, ...pkg.exclusionRules]) {
+  for (const rule of rules) {
     for (const [feat, target] of Object.entries(rule.featureSources ?? {})) {
       const set = out.get(feat)
       if (set === undefined) out.set(feat, new Set([target]))
@@ -37,6 +45,31 @@ function collectFeatureSources(pkg: OntologyPackage): Map<string, Set<string>> {
   }
   return out
 }
+
+/** 实例字段读取（与 features.ts deriveFeatures 同口径）：直键优先，退回 attrs 袋。 */
+function readInstanceField(inst: unknown, key: string): unknown {
+  const holder = inst as Record<string, unknown>
+  const direct = holder[key]
+  if (direct !== undefined) return direct
+  const attrs = holder['attrs']
+  return attrs !== null && typeof attrs === 'object' ? (attrs as Record<string, unknown>)[key] : undefined
+}
+
+/** deriveFeatures 实例过滤同口径（type 精确匹配；attr+equals 同时给出才过滤字段值）。 */
+function recipeMatchesFilter(recipe: FeatureRecipe, inst: { type: string }): boolean {
+  const filter = recipe.filter
+  if (filter?.type !== undefined && inst.type !== filter.type) return false
+  if (filter?.attr !== undefined && filter.equals !== undefined) {
+    if (readInstanceField(inst, filter.attr) !== filter.equals) return false
+  }
+  return true
+}
+
+const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+
+/** 日期可解析（since / 带窗 sum 的数据面核验；now 由运行时注入，不在预检面核）。 */
+const isParseableDate = (v: unknown): boolean =>
+  (typeof v === 'string' || typeof v === 'number') && Number.isFinite(new Date(v).getTime())
 
 /** 数据集内类型实例计数（对象/关系/行为事件三处都算实例）。 */
 function countTypes(dataset: RuntimeDataset): Map<string, number> {
@@ -66,6 +99,11 @@ export function checkAnswerable(
   opts: AnswerabilityOptions = {},
 ): AnswerabilityReport {
   const threshold = opts.threshold ?? 1
+  // 入参形制 fail-loud（与工具面/wire 同口径）：coverage ∈ [0,1]，阈值越界（负值/超 1/非有限）
+  // 会把「可答」翻转成恒真/恒假——拒收，不静默夹取谎报可答。
+  if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1) {
+    throw new PackageStoreError('INVALID_ARGS', `threshold 须为 [0,1] 内有限数，收到: ${String(opts.threshold)}`)
+  }
   const question = opts.question
   const scenario = pkg.scenarios.find((s) => s.id === scenarioId)
   const gaps: AnswerabilityGap[] = []
@@ -125,7 +163,8 @@ export function checkAnswerable(
       /* 表达式语法错误由 validate 上墙；运行侧跳过扫描（与 scenario.ts 同口径） */
     }
   }
-  const declared = collectFeatureSources(pkg)
+  // 声明面与引用面同圈（收窄整改）：圈外规则的 featureSources 不得混入 coverage 判定
+  const declared = collectFeatureSources([...scoring, ...exclusions])
   const recipes = new Map(
     (Array.isArray(pkg.featureRecipes) ? pkg.featureRecipes : []).map((r) => [r.name, r]),
   )
@@ -145,42 +184,90 @@ export function checkAnswerable(
     const targets = declared.get(feat)
     const recipe = recipes.get(feat)
     if (recipe !== undefined) {
-      if (typeCount === undefined) return { ok: true }
-      // 配方可算性：count/sum 需行为事件；since 需对象时间属性；ratio 递归核验分子/分母
+      /* 形制核验（与 deriveFeatures 的 SKIP 同口径，不依赖数据）：形制坏 = 包内配方配置问题 */
       if (recipe.kind === 'count' || recipe.kind === 'sum') {
-        return (opts.dataset?.behaviors ?? []).length > 0
-          ? { ok: true }
-          : {
-              ok: false,
-              detail: `配方 ${feat}(${recipe.kind}) 需要行为事件数据，数据中无 behaviors`,
-              suggestedAction: 'query-objects',
-            }
-      }
-      if (recipe.kind === 'since') {
-        const hasAttr = (opts.dataset?.objects ?? []).some(
-          (o) => recipe.attr !== undefined && o.attrs?.[recipe.attr] !== undefined,
-        )
-        return hasAttr
-          ? { ok: true }
-          : {
-              ok: false,
-              detail: `配方 ${feat}(since) 需要对象属性 ${recipe.attr}，数据中未见`,
-              suggestedAction: 'query-objects',
-            }
-      }
-      // ratio：分子/分母递归核验可算性（依赖自身不另计 checked——不重复扣分）
-      for (const dep of [recipe.num, recipe.den]) {
-        if (dep === undefined || dep === '') {
-          return { ok: false, detail: `配方 ${feat}(ratio) 未声明分子/分母（num/den）`, suggestedAction: 'clarify' }
-        }
-        const inner = featureVerdict(dep, new Set([...visiting, feat]))
-        if (!inner.ok) {
+        if (recipe.source !== 'behaviors') {
           return {
             ok: false,
-            detail: `配方 ${feat}(ratio) 的分子/分母不可算：${inner.detail}`,
-            suggestedAction: inner.suggestedAction,
+            detail: `配方 ${feat}(${recipe.kind}) 形制不合法：source 须为 behaviors（derive 侧直接 SKIP）`,
+            suggestedAction: 'clarify',
           }
         }
+        if (recipe.kind === 'sum' && (typeof recipe.attr !== 'string' || recipe.attr === '')) {
+          return {
+            ok: false,
+            detail: `配方 ${feat}(sum) 形制不合法：未声明数值属性 attr（derive 侧直接 SKIP）`,
+            suggestedAction: 'clarify',
+          }
+        }
+      }
+      if (recipe.kind === 'since' && (typeof recipe.attr !== 'string' || recipe.attr === '')) {
+        return {
+          ok: false,
+          detail: `配方 ${feat}(since) 形制不合法：未声明时间属性 attr（derive 侧直接 SKIP）`,
+          suggestedAction: 'clarify',
+        }
+      }
+      // ratio：分子/分母递归核验可算性（依赖自身不另计 checked——不重复扣分）
+      if (recipe.kind === 'ratio') {
+        for (const dep of [recipe.num, recipe.den]) {
+          if (dep === undefined || dep === '') {
+            return { ok: false, detail: `配方 ${feat}(ratio) 未声明分子/分母（num/den）`, suggestedAction: 'clarify' }
+          }
+          const inner = featureVerdict(dep, new Set([...visiting, feat]))
+          if (!inner.ok) {
+            return {
+              ok: false,
+              detail: `配方 ${feat}(ratio) 的分子/分母不可算：${inner.detail}`,
+              suggestedAction: inner.suggestedAction,
+            }
+          }
+        }
+        return { ok: true }
+      }
+      if (typeCount === undefined) return { ok: true }
+      /* 数据面（与 deriveFeatures 的数据级 SKIP 同口径）：count/sum 需行为事件；sum 匹配事件
+       * 缺数值 attr / 带窗坏时刻 → derive 整候选 SKIP（fail-closed 不落 0），预检不虚高；
+       * since 需可解析日期（坏日期 → SKIP）。 */
+      if (recipe.kind === 'count' || recipe.kind === 'sum') {
+        if ((opts.dataset?.behaviors ?? []).length === 0) {
+          return {
+            ok: false,
+            detail: `配方 ${feat}(${recipe.kind}) 需要行为事件数据，数据中无 behaviors`,
+            suggestedAction: 'query-objects',
+          }
+        }
+        if (recipe.kind === 'sum') {
+          const attr = recipe.attr as string
+          const candRefs = new Set((opts.dataset?.candidates ?? []).map((c) => c.objectRef))
+          const bad = (opts.dataset?.behaviors ?? []).find(
+            (b) =>
+              (candRefs.has(b.anchorRef) || candRefs.has(b.objectRef))
+              && recipeMatchesFilter(recipe, b)
+              && (!isFiniteNumber(readInstanceField(b, attr))
+                || (recipe.windowHours !== undefined
+                  && !isParseableDate(readInstanceField(b, recipe.timeField ?? 'occurredAt')))),
+          )
+          if (bad !== undefined) {
+            return {
+              ok: false,
+              detail: `配方 ${feat}(sum) 的匹配行为事件缺数值属性 ${attr}${recipe.windowHours !== undefined ? '或时刻不可解析' : ''}（derive 侧 SKIP，不落 0）`,
+              suggestedAction: 'query-objects',
+            }
+          }
+        }
+        return { ok: true }
+      }
+      if (recipe.kind === 'since') {
+        const attr = recipe.attr as string
+        const values = (opts.dataset?.objects ?? []).map((o) => o.attrs?.[attr])
+        return values.some((v) => isParseableDate(v))
+          ? { ok: true }
+          : {
+              ok: false,
+              detail: `配方 ${feat}(since) 需要对象属性 ${attr} 为可解析日期，数据中${values.some((v) => v !== undefined) ? '属性值不可解析' : '未见'}（derive 侧 SKIP）`,
+              suggestedAction: 'query-objects',
+            }
       }
       return { ok: true }
     }
