@@ -13,6 +13,7 @@ import { test } from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import {
   OntoRuntime,
+  ReleaseStore,
   enableStrictReleaseMode,
   runAccessBinding,
   runtimeContextForHost,
@@ -43,11 +44,11 @@ import {
 } from '../dist/agent-grants.js'
 import {
   browseDatasetPage,
-  executeExpandEntity,
-  executeProjectFeatures,
+  executeExpandEntity as executeExpandEntityImpl,
+  executeProjectFeatures as executeProjectFeaturesImpl,
   exportSummaryOf,
   loadDatasetFromArgs,
-  loadToolPackage,
+  loadToolPackage as loadToolPackageImpl,
   redlinesForRuns,
   renderBrowseText,
   renderExpandText,
@@ -92,6 +93,12 @@ const AML_DIR = join(REPO, 'packages', 'aml', '1.0.0')
 const AML_RUN = join(REPO, 'examples', 'aml-run.json')
 // datasetPath 工作目录围栏（tool-face-policy P2.1）：测试显式指定围栏根为仓库根。
 const BASE = { baseDir: REPO }
+
+/** 活动版绑定探针（M4 整族统一收口）：测试直调同参补 releases（未受管包放行）——实现面必传，防绕过单点闸。 */
+const releasesFor = (ws) => new ReleaseStore({ root: join(tmpdir(), 'dsh-onto-relprobe-attack'), workspace: ws })
+const executeExpandEntity = (args, deps) => executeExpandEntityImpl(args, { ...deps, releases: releasesFor(deps.ws) })
+const executeProjectFeatures = (args, deps) => executeProjectFeaturesImpl(args, { ...deps, releases: releasesFor(deps.ws) })
+const loadToolPackage = (ws, name, version) => loadToolPackageImpl(ws, name, version, releasesFor(ws))
 
 function expectCode(fn, code) {
   try {
@@ -353,6 +360,28 @@ test('门禁：干净包加载成功；未派生/篡改源/不存在分别受控
     assert.ok(!gateErr.message.includes(baseTamper), '门禁错误不得回显绝对路径')
   } finally {
     rmSync(baseTamper, { recursive: true, force: true })
+  }
+})
+
+test('M4 不变量：活动版绑定单点收口——取包必先认活动版，调用点不得绕过单点闸', () => {
+  const src = readFileSync(join(REPO, 'runtime', 'src', 'agent-tools.ts'), 'utf8')
+  // 单点闸：loadToolPackage 体必须先 assertReleaseActive 再 loadPackage（凡按名@版取包先认活动版）
+  const fnStart = src.indexOf('export function loadToolPackage')
+  assert.ok(fnStart > 0, 'loadToolPackage 须存在')
+  const fnEnd = src.indexOf('\nexport ', fnStart + 1)
+  const fnBody = src.slice(fnStart, fnEnd > 0 ? fnEnd : src.length)
+  const gateIdx = fnBody.indexOf('assertReleaseActive(releases')
+  const loadIdx = fnBody.indexOf('loadPackage(')
+  assert.ok(gateIdx > 0 && loadIdx > gateIdx, 'loadToolPackage 须先 assertReleaseActive 再 loadPackage')
+  // 不载包的执行体（expand）同样按名@版认活动版（contracts 定位同口径）
+  const expandBody = src.slice(
+    src.indexOf('export function executeExpandEntity'),
+    src.indexOf('export function executeProjectFeatures'),
+  )
+  assert.ok(expandBody.includes('assertReleaseActive(deps.releases'), 'executeExpandEntity 须过活动版绑定')
+  // 全部 loadToolPackage 调用点必带 releases（第 4 参）——排开声明行（换行形参），单行调用一个不漏
+  for (const m of src.matchAll(/loadToolPackage\((?!\n)[^)]*\)/g)) {
+    assert.ok(m[0].includes('releases'), `loadToolPackage 调用点必须带 releases: ${m[0]}`)
   }
 })
 
@@ -732,7 +761,8 @@ test('I1 compare 出口：value/render 双闸整值重遮；ID 面撞短语 fail
     assert.ok(!e.message.includes(PHRASE), e.message)
   }
   // 模板拼接碰撞（同族：短语由 render 分隔符拼接成句，单字段均不含）→ 拼接后整段兜底
-  const collide = '0.4 → 0.7'
+  // （渲染口径 = 分数 3 位小数——碰撞样例须跟渲染形态，不变量本身不动）
+  const collide = '0.400 → 0.700'
   const recombined = renderRunDiffText(diff, [collide])
   assert.ok(!recombined.includes(collide), `拼接成句不得泄漏: ${recombined}`)
   assert.match(recombined, /^【.+】$/, '拼接后检出短语 → 整段渲染文本替换为标记')

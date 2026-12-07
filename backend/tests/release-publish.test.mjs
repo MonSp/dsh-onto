@@ -442,6 +442,23 @@ test('发布业务 v1：rollback 成功路径 + 回滚后闸状态（回滚版�
       ),
       (e) => e.code === 'RELEASE_VERSION_NOT_ACTIVE',
     )
+    // M4 整族统一收口（审查修复）：按名@版取包做业务读/执行一律只认活动版——
+    // 元数据读/答前预检/数据面读同闸（loadToolPackage 单点），回滚版全族拒、活动版放行
+    const meta = await chain.tools.get('get_package').execute({ name: 'wst-ops', version: '1.0.0' }, EXEC)
+    assert.ok(JSON.stringify(meta).includes('wst-ops'), '活动版元数据读放行')
+    for (const [tool, probeArgs] of [
+      ['get_package', { name: 'wst-ops', version: '1.0.1' }],
+      ['list_scenarios', { name: 'wst-ops', version: '1.0.1' }],
+      ['check_answerable', { name: 'wst-ops', version: '1.0.1', scenarioId: 'SCN-WST-HAZARD-MIX' }],
+      ['expand_entity', { name: 'wst-ops', version: '1.0.1', seedIds: ['BIN-1'], dataset: DATASET }],
+      ['project_features', { name: 'wst-ops', version: '1.0.1', dataset: DATASET, recipes: [] }],
+    ]) {
+      await assert.rejects(
+        () => chain.tools.get(tool).execute(probeArgs, EXEC),
+        (e) => e.code === 'RELEASE_VERSION_NOT_ACTIVE',
+        `${tool} 非活动版须拒（活动版绑定整族统一）`,
+      )
+    }
   } finally {
     chain.dispose()
   }
