@@ -30,11 +30,12 @@ import {
 } from '../dist/agent-experts.js'
 import {
   loadDatasetFromArgs,
-  loadToolPackage,
+  loadToolPackage as loadToolPackageImpl,
   renderCapabilities,
   renderDraftResult,
   renderGraphSummary,
 } from '../dist/agent-tools.js'
+import { ReleaseStore } from '@dsh-onto/runtime'
 import {
   KnowledgeStore,
   PackageWorkspace,
@@ -48,6 +49,10 @@ import {
 } from '@dsh-onto/core'
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url))
+
+/** 活动版绑定探针（M4 整族统一收口）：测试直调同参补 releases（未受管包放行）。 */
+const loadToolPackage = (ws, name, version) =>
+  loadToolPackageImpl(ws, name, version, new ReleaseStore({ root: join(tmpdir(), 'dsh-onto-relprobe-model-face'), workspace: ws }))
 
 /** workbench 源：PR#10 拆分后入口 + client/**（源断言扫全量）。 */
 function readWorkbenchClientSrc() {
