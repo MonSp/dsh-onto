@@ -710,8 +710,12 @@ export function answerabilityForTool(
     }
   }
   const threshold = args.threshold
-  if (threshold !== undefined && (typeof threshold !== 'number' || !Number.isFinite(threshold))) {
-    throw new AgentToolError('INVALID_ARGS', 'threshold 须为有限数')
+  // threshold 收 [0,1]（审查整改）：coverage ∈ [0,1]，负值/超 1 会把可答翻转成恒真/恒假——拒收不夹取
+  if (
+    threshold !== undefined
+    && (typeof threshold !== 'number' || !Number.isFinite(threshold) || threshold < 0 || threshold > 1)
+  ) {
+    throw new AgentToolError('INVALID_ARGS', 'threshold 须为 [0,1] 内有限数（coverage 阈值域）')
   }
   return checkAnswerable(pkg, args.scenarioId, {
     ...(dataset !== undefined ? { dataset } : {}),

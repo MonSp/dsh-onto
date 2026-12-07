@@ -1,7 +1,7 @@
 /** 答前可答性判定验收（吸收清单 P0-1）：coverage 三轴 + 阈值语义 + runScenario 准入闸。 */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkAnswerable, runScenario, ScenarioRunError, derivePackage } from '../dist/index.js'
+import { checkAnswerable, runScenario, ScenarioRunError, PackageStoreError, derivePackage } from '../dist/index.js'
 import { minimalPkg, mkWorkspaceWithPkg, rmWorkspace } from './helpers.mjs'
 
 function datasetWithF1(extra = {}) {
@@ -155,6 +155,97 @@ test('checkAnswerable：scoreRefs 收窄——圈外规则引用的特征不计 
   // f1 覆盖即可——f2 在收窄圈外，不得拖累 coverage
   assert.equal(r.answerable, true)
   assert.equal(r.checked, 1)
+})
+
+test('checkAnswerable：同名特征跨圈声明——圈外规则声明不混入（收窄整改回归）', () => {
+  // 圈内 S1 声明 f1:OBJ-TST-A，圈外 S2 为同名 f1 再声明 f1:OBJ-TST-B——收窄语义下圈外声明不得参与判定
+  const pkg = minimalPkg({
+    scoreRules: [
+      { id: 'RULE-TST-S1', name: '规则一', weight: 0.5, expression: 'min(1, f1)', featureSources: { f1: 'OBJ-TST-A' } },
+      { id: 'RULE-TST-S2', name: '规则二', weight: 0.5, expression: 'min(1, f1)', featureSources: { f1: 'OBJ-TST-B' } },
+    ],
+    scenarios: [{ ...minimalPkg().scenarios[0], scoreRefs: ['RULE-TST-S1'] }],
+  })
+  const ds = {
+    objects: [{ id: 'b1', type: 'OBJ-TST-B', attrs: {} }],
+    relations: [],
+    behaviors: [],
+    candidates: [{ candidateId: 'c1', objectRef: 'b1', features: {}, tags: [] }],
+  }
+  const r = checkAnswerable(pkg, 'SCN-TST-1', { dataset: ds })
+  // feature 轴不得因圈外 OBJ-TST-B 有实例虚高；object 轴不得混入圈外目标（checked 只计 f1 + OBJ-TST-A）
+  assert.equal(r.answerable, false)
+  assert.equal(r.checked, 2)
+  assert.deepEqual(
+    r.gaps.map((g) => `${g.kind}:${g.name}:${g.suggestedAction}`).sort(),
+    ['feature:f1:query-objects', 'object:OBJ-TST-A:query-objects'],
+  )
+})
+
+test('checkAnswerable：count/sum/since 可算性对齐 deriveFeatures SKIP 条件（审查整改，不虚高）', () => {
+  // 形制面：count 缺 source / sum 缺 attr / since 缺 attr → derive 侧 SKIP，有数据也不得虚高
+  const shape = minimalPkg({
+    scoreRules: [
+      { id: 'RULE-TST-S1', name: '规则一', weight: 0.4, expression: 'min(1, f1)' },
+      { id: 'RULE-TST-S2', name: '规则二', weight: 0.3, expression: 'min(1, f2)' },
+      { id: 'RULE-TST-S3', name: '规则三', weight: 0.3, expression: 'min(1, f3)' },
+    ],
+    featureRecipes: [
+      { name: 'f1', kind: 'count' },
+      { name: 'f2', kind: 'sum', source: 'behaviors' },
+      { name: 'f3', kind: 'since' },
+    ],
+  })
+  const withBhv = datasetWithF1({
+    candidates: [{ candidateId: 'c1', objectRef: 'a1', features: {}, tags: [] }],
+    behaviors: [{ id: 'e1', type: 'BHV-TST-X', anchorRef: 'a1', objectRef: 'a1', occurredAt: '2026-01-01T00:00:00Z' }],
+  })
+  const shapeR = checkAnswerable(shape, 'SCN-TST-1', { dataset: withBhv })
+  assert.equal(shapeR.answerable, false)
+  assert.deepEqual(
+    shapeR.gaps.map((g) => `${g.name}:${g.suggestedAction}`).sort(),
+    ['f1:clarify', 'f2:clarify', 'f3:clarify'],
+  )
+  // 数据面：sum 的 attr 在匹配行为事件上缺失/非数值 → query-objects（derive 侧 fail-closed SKIP）
+  const sumPkg = minimalPkg({
+    scoreRules: [{ id: 'RULE-TST-S1', name: '规则一', weight: 1, expression: 'min(1, f1)' }],
+    featureRecipes: [{ name: 'f1', kind: 'sum', source: 'behaviors', attr: 'amt' }],
+  })
+  const sumDs = (amt) => datasetWithF1({
+    candidates: [{ candidateId: 'c1', objectRef: 'a1', features: {}, tags: [] }],
+    behaviors: [{ id: 'e1', type: 'BHV-TST-X', anchorRef: 'a1', objectRef: 'a1', occurredAt: '2026-01-01T00:00:00Z', attrs: { amt } }],
+  })
+  const badSum = checkAnswerable(sumPkg, 'SCN-TST-1', { dataset: sumDs('x') })
+  assert.equal(badSum.answerable, false)
+  assert.deepEqual(badSum.gaps.map((g) => `${g.name}:${g.suggestedAction}`), ['f1:query-objects'])
+  assert.match(badSum.gaps[0].detail, /amt/)
+  assert.equal(checkAnswerable(sumPkg, 'SCN-TST-1', { dataset: sumDs(3) }).answerable, true)
+  // 数据面：since 的 attr 不可解析日期 → query-objects（derive 侧坏日期 SKIP）
+  const sincePkg = minimalPkg({
+    scoreRules: [{ id: 'RULE-TST-S1', name: '规则一', weight: 1, expression: 'min(1, f1)' }],
+    featureRecipes: [{ name: 'f1', kind: 'since', attr: 'lastAt' }],
+  })
+  const sinceDs = (v) => datasetWithF1({
+    candidates: [{ candidateId: 'c1', objectRef: 'a1', features: {}, tags: [] }],
+    objects: [{ id: 'a1', type: 'OBJ-TST-A', attrs: { a1: 'x', a2: 'x', lastAt: v } }],
+  })
+  const badDate = checkAnswerable(sincePkg, 'SCN-TST-1', { dataset: sinceDs('not-a-date') })
+  assert.deepEqual(badDate.gaps.map((g) => `${g.name}:${g.suggestedAction}`), ['f1:query-objects'])
+  assert.match(badDate.gaps[0].detail, /不可解析/)
+  assert.equal(checkAnswerable(sincePkg, 'SCN-TST-1', { dataset: sinceDs('2026-01-01T00:00:00Z') }).answerable, true)
+})
+
+test('checkAnswerable：threshold 形制收 [0,1]（审查整改）——越界拒收不谎报可答', () => {
+  const pkg = minimalPkg()
+  for (const threshold of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(
+      () => checkAnswerable(pkg, 'SCN-TST-1', { dataset: datasetWithF1(), threshold }),
+      (e) => e instanceof PackageStoreError && e.code === 'INVALID_ARGS',
+    )
+  }
+  // 边界 0/1 合法（阈值语义由调用方自选，不越界）
+  assert.equal(checkAnswerable(pkg, 'SCN-TST-1', { dataset: datasetWithF1(), threshold: 0 }).answerable, true)
+  assert.equal(checkAnswerable(pkg, 'SCN-TST-1', { dataset: datasetWithF1(), threshold: 1 }).answerable, true)
 })
 
 test('runScenario 准入闸：opts.answerability 给出 → 缺数抛 NEEDS_CLARIFICATION，不进 pipeline', () => {
