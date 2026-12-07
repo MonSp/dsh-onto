@@ -456,7 +456,7 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
                 h(
                   'li',
                   { key: `${e.ruleId}-${i}` },
-                  h('span', { className: 'amli-mono' }, `[${e.ruleId} score=${e.score}] `),
+                  h('span', { className: 'amli-mono' }, `[${e.ruleId} score=${e.score.toFixed(3)}] `),
                   e.evidence,
                 ),
               ),

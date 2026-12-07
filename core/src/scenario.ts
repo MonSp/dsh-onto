@@ -13,6 +13,7 @@
  * 输出永远不含「认定」；humanReviewRequired 恒为 true。
  */
 import { randomUUID } from 'node:crypto'
+import { checkAnswerable } from './answerability.js'
 import { collectStrings, runAudit } from './audit.js'
 import { readManifest } from './derive.js'
 import { deriveFeatures, inferFeatureSources, projectFeatures } from './features.js'
@@ -28,11 +29,13 @@ import {
 } from './rules.js'
 import { loadPackage } from './store.js'
 import { expandEntity, MAX_EXPAND_HOPS } from './subgraph.js'
+import { certificationRegimeActive, certificationStatusOf } from './validate.js'
 import type {
   CandidateResult,
   ContractStatus,
   DataBasisInput,
   DataStatus,
+  FeatureRecipe,
   FeatureSourceRecord,
   O3ScenarioCard,
   OntologyPackage,
@@ -76,6 +79,26 @@ export interface ScenarioRunOptions {
    * 不写包、不绕签发（verifyDerived 门禁与 materialize 闸门原样）。
    */
   ruleConfig?: RuleEngineConfig
+  /**
+   * 消融轴（吸收清单 P0-2 评测 lift）：三轴内存覆盖，不写包、不绕签发——
+   * `skillRefs` 覆盖 SKILL_RUN 模板圈定（空数组 = 无模板消融）；`features` 覆盖场景
+   * prep.features（false = 无特征投影/派生）；`featureRecipes` 覆盖包级配方
+   * （空数组 = 无特征窗口聚合）。缺省 = 包内声明（现状行为不变）。
+   */
+  skillRefs?: string[]
+  features?: boolean
+  featureRecipes?: FeatureRecipe[]
+  /**
+   * 元素级认证（吸收清单 P0-3）：认证制度启用时，草稿/失效元素参与运行须显式声明——
+   * 未声明而有草稿元素参与 → DRAFT_ELEMENTS 拒绝；声明后草稿清单随结果（draftElements）上墙。
+   */
+  allowDraftElements?: boolean
+  /**
+   * 答前可答性判定（吸收清单 P0-1）：给出即在入参面执行 checkAnswerable——
+   * coverage < threshold → 抛 NEEDS_CLARIFICATION（不进 pipeline，调用方先反问澄清/补数）。
+   * 缺省 = 不判定（现状行为不变）。
+   */
+  answerability?: { threshold?: number }
 }
 
 /**
@@ -155,12 +178,70 @@ export function runScenario(
     }
   }
 
+  /* 答前可答性判定（吸收清单 P0-1）：coverage 不足 → 不进 pipeline，调用方先反问澄清/补数 */
+  if (opts.answerability !== undefined) {
+    const report = checkAnswerable(pkg, scenarioId, {
+      dataset,
+      ...(opts.answerability.threshold !== undefined ? { threshold: opts.answerability.threshold } : {}),
+    })
+    if (!report.answerable) {
+      const gaps = report.gaps.map((g) => `${g.name}（${g.detail}）`).join('；')
+      throw new ScenarioRunError(
+        'NEEDS_CLARIFICATION',
+        `可答性不足（coverage ${report.coverage} < ${report.threshold}）：${gaps}——请先反问澄清或补数，不进 pipeline`,
+      )
+    }
+  }
+
   const startedAt = now().toISOString()
   // since 派生基准与 startedAt 同源单次捕获（评审缺陷4）：回放可还原计算条件。
   const sinceBasis = startedAt
   const runId = `run-${randomUUID().slice(0, 8)}`
   // 试跑沙箱（P2）：ruleConfig 覆盖只在内存生效；缺省=现盘包配置（现状不变）
   const config = opts.ruleConfig ?? ruleEngineConfigOf(pkg, scenario)
+
+  /* 元素级认证（吸收清单 P0-3）：认证制度启用时，草稿元素参与运行须显式声明 */
+  let draftElements: string[] | undefined
+  if (certificationRegimeActive(pkg)) {
+    // 与装配侧 skillRefs 同口径（审查整改）：人审屏障跳过步不参与运行，不圈定其模板——
+    // 屏障 = 首个「后有步骤」的 HUMAN_REVIEW 步；其后非 AUDIT_CHECK 步均被跳过（见下方派发循环）。
+    const barrierIdx = scenario.pipeline.findIndex(
+      (s, i) => s.stepType === 'HUMAN_REVIEW' && i + 1 < scenario.pipeline.length,
+    )
+    const skippedByBarrier = new Set(
+      barrierIdx < 0
+        ? []
+        : scenario.pipeline
+            .slice(barrierIdx + 1)
+            .filter((s) => s.stepType !== 'AUDIT_CHECK')
+            .map((s) => s.stepId),
+    )
+    const gateSkillRefs = opts.skillRefs
+      ?? scenario.pipeline
+        .filter((s) => s.stepType === 'SKILL_RUN' && !skippedByBarrier.has(s.stepId))
+        .flatMap((s) => s.skillRefs ?? [])
+    // 审查修复：对象参与运行（ingest 类型收口/审计闭合/可答性覆盖度），认证消费与规则/模板同圈——
+    // OBJ-* 草稿/失效元素同样须显式声明，不得只上墙 CERT_STALE warn 就悄然参与
+    const participating = [
+      ...pkg.objects,
+      ...config.scoring.map((r) => pkg.scoreRules.find((x) => x.id === r.id)),
+      ...config.exclusion.map((r) => pkg.exclusionRules.find((x) => x.id === r.id)),
+      ...pkg.skillTemplates.filter((s) => gateSkillRefs.includes(s.id)),
+    ]
+    const drafts = participating
+      .filter((el): el is NonNullable<typeof el> => el !== undefined)
+      .filter((el) => certificationStatusOf(el) !== 'certified')
+      .map((el) => el.id)
+    if (drafts.length > 0) {
+      if (opts.allowDraftElements !== true) {
+        throw new ScenarioRunError(
+          'DRAFT_ELEMENTS',
+          `草稿元素参与运行须显式声明（allowDraftElements=true）：${drafts.join('、')}——请先认证或显式声明草稿参与`,
+        )
+      }
+      draftElements = drafts
+    }
+  }
 
   /* ── prep（S2.3）：expand → project → derive；必须先于排除/评分 ── */
   let effective: RuntimeDataset = dataset
@@ -204,7 +285,8 @@ export function runScenario(
     prepApplied = true
     const prep = scenario.prep
     const wantExpand = seedIds !== undefined && prep?.expand !== undefined
-    const wantFeatures = prep?.features === true
+    // 消融轴（P0-2）：opts.features 显式覆盖场景声明（false = 无特征投影/派生）
+    const wantFeatures = opts.features !== undefined ? opts.features : prep?.features === true
     if (wantExpand || wantFeatures) {
       let next = effective
       const summary: ScenarioPrepSummary = {}
@@ -237,7 +319,8 @@ export function runScenario(
         summary.projectedWrites = proj.projected.reduce((n, p) => n + p.keys.length, 0)
         const overrides = [...proj.overrides]
         prepSourceRecords.push(...proj.sources)
-        const recipes = pkg.featureRecipes
+        // 消融轴（P0-2）：opts.featureRecipes 显式覆盖包级配方（空数组 = 无特征窗口聚合）
+        const recipes = opts.featureRecipes ?? pkg.featureRecipes
         if (recipes !== undefined && recipes.length > 0 && Array.isArray(recipes)) {
           // A-10/缺陷4：包级配方禁 now；执行层注入本轮 sinceBasis（与 startedAt 同源，可回放）。
           const ready = recipes.map((r) =>
@@ -368,9 +451,11 @@ export function runScenario(
 
   /* ── 装配候选结果（含 SKILL_RUN 叙述：只用模板，禁认定） ───────────── */
   const skippedSteps = new Set(reviewBarrier?.skipped ?? [])
-  const skillRefs = scenario.pipeline
-    .filter((s) => s.stepType === 'SKILL_RUN' && !skippedSteps.has(s.stepId))
-    .flatMap((s) => s.skillRefs ?? [])
+  // 消融轴（P0-2）：opts.skillRefs 显式覆盖模板圈定（空数组 = 无模板消融，叙述只剩证据链兜底）
+  const skillRefs = opts.skillRefs
+    ?? scenario.pipeline
+      .filter((s) => s.stepType === 'SKILL_RUN' && !skippedSteps.has(s.stepId))
+      .flatMap((s) => s.skillRefs ?? [])
   const skills = pkg.skillTemplates.filter((s) => skillRefs.includes(s.id))
 
   const candidates: CandidateResult[] = scored.candidates.map((c) => {
@@ -497,6 +582,7 @@ export function runScenario(
     ...(prepSummary !== undefined ? { prep: prepSummary } : {}),
     ...(reviewBarrier !== undefined ? { reviewBarrier } : {}),
     ...(dataTrust !== undefined ? { dataTrust } : {}),
+    ...(draftElements !== undefined ? { draftElements } : {}),
   }
   if (prepSummary !== undefined || effective !== dataset) {
     // 非枚举：不进 JSON/模型面/RunRecord.result，仅 buildRunRecord 读 effective 双 digest。

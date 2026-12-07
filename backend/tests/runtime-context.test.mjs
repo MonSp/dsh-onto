@@ -92,8 +92,16 @@ test('真实 wire 实例：保留 Remote 标记，调用绑定到所属宿主', 
         async fetch() { throw new Error(`wire-host-${index}`) },
       }))
       const service = new OntoRuntime(ctx)
-      // 31 = 既有 29 + importAuditPackage/reviewAuditPackage（raas 信号②审计包导入/复核面）
-      assert.equal(remoteMethods(service).length, 31)
+      // 32 = 既有 29 + importAuditPackage/reviewAuditPackage（raas 信号②审计包导入/复核面）
+      // + checkAnswerable（吸收清单 P0-1 答前可答性）
+      assert.equal(remoteMethods(service).length, 32)
+      // threshold 形制（审查整改）：越界拒收不谎报可答（wire 面与工具面同口径）
+      await assert.rejects(
+        () => service.remoteExportCheckAnswerable({
+          name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES', threshold: -1,
+        }),
+        (e) => /threshold/.test(e.message),
+      )
       await assert.rejects(
         () => service.remoteExportRunScenario({
           name: 'aml-analysis', version: '1.0.0',

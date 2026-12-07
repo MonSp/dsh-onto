@@ -121,6 +121,34 @@ kept on a short leash (drafting only, never scoring, never issuing verdicts).
   sub-agents · hero chip · main chat
 - **Multi-domain** — AML + MED + TAX + WST + EBC ship as package content only, zero engine
   changes · `packages/`
+- **Answerability pre-check** — `check_answerable` scores inputs / featureSources / O1
+  coverage before a run answers anything; gaps carry actionable next steps (clarify /
+  query objects / switch scenario); `run_scenario enforceAnswerability=true` turns it into
+  an admission gate (`NEEDS_CLARIFICATION`, never enters the pipeline) · `check_answerable`
+  · Web (pre-check button on the run panel and business pages)
+
+## Evaluation lift (ablation matrix)
+
+Does the ontology actually lift results? Measure it with the P0-2 ablation matrix — the same
+dataset runs as **baseline / no-rules / no-skills / no-features** (in-memory ablation, the
+package is never written and issuance is never bypassed), tagged into run records and
+tabulated by `dsh-onto runs ablation`:
+
+```powershell
+scripts\ablation-matrix.ps1 -VersionDir packages\aml\1.0.0 -Scenario SCN-AML-FIND-CLUES -Data examples\aml-run.json
+```
+
+| runId | variant | candidates | hit rules | excluded | pending | audit | hit-rule accuracy (human gold) | narrative tokens | steps |
+|---|---|---|---|---|---|---|---|---|---|
+| (pending run) | baseline | | | | | | pending human gold label | pending | pending |
+| (pending run) | rules:no-rules | | | | | | pending human gold label | pending | pending |
+| (pending run) | skills:no-skills | | | | | | pending human gold label | pending | pending |
+| (pending run) | features:no-features | | | | | | pending human gold label | pending | pending |
+
+Columns 3–7 are recomputed from run records by the matrix script. **Hit-rule accuracy needs a
+human gold label** per candidate; **narrative tokens / steps** live outside RunRecord (skill
+templates only shape narration, never riskScore) and are measured by the evaluation side.
+Unverified numbers stay labeled as such — estimates are never pasted in.
 
 ## Repository layout
 
@@ -129,13 +157,13 @@ backend over remote services only · business plugins (`apps/*`) depend on runti
 
 ```
 dsh-onto/
-  core/       @dsh-onto/core — pure engine library + CLI (zero harness deps; 307 node --test acceptance tests)
+  core/       @dsh-onto/core — pure engine library + CLI (zero harness deps; 391 node --test acceptance tests)
   runtime/    @dsh-onto/runtime — shared run & governance library: data connectors,
               identity/authorization, run records, review/approval, action ledger,
               reconciliation, release ledger & controlled sources (no auto dsh assembly;
               backend and business plugins depend on it — never the reverse)
   backend/    @dsh-onto/backend — dsh bundle: development wires (model/knowledge/issue/release)
-              + assembly shell over @dsh-onto/runtime (onto* landing point; 328 tests)
+              + assembly shell over @dsh-onto/runtime (onto* landing point; 346 tests)
   workbench/  @dsh-onto/workbench — dsh bundle: Web UI (seven tabs + persistent right-rail ontology graph)
   apps/       business plugins as separate dsh bundles:
                 aml/  @dsh-aml/app  — governance workbench (review queue, actions)

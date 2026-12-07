@@ -49,12 +49,14 @@ import { KnowledgeStore } from './knowledge.js'
 import { DeepSeekLlm, HeuristicLlm } from './llm.js'
 import { verifyDerived } from './loadgate.js'
 import {
+  buildAblationTable,
   buildRunRecord,
   compareRunRecords,
   exportAuditPackage,
   listRunRecords,
   loadRunRecord,
   saveRunRecord,
+  type AblationTag,
 } from './runstore.js'
 import { generateTrustKeyPair, signAuditPackage, signPackageManifest, verifyAuditPackage, type TrustRoot } from './trust.js'
 import { runScenario } from './scenario.js'
@@ -68,10 +70,10 @@ import {
 } from './sourcemap.js'
 import { runReplay } from './replay.js'
 import { generatePlugin } from './scaffold.js'
-import { loadPackage, PackageWorkspace, readPackageMeta } from './store.js'
+import { loadPackage, PackageWorkspace, readPackageMeta, savePackage } from './store.js'
 import type { ApiShape, RuntimeDataset, SourceType } from './types.js'
 import { SOURCE_TYPES } from './types.js'
-import { buildQualityReport, writeQualityReport, assertIssueReady } from './validate.js'
+import { buildQualityReport, writeQualityReport, assertIssueReady, certifyElement } from './validate.js'
 
 interface Args {
   _: string[]
@@ -112,6 +114,20 @@ function flagFileArg(args: Args, name: string): string | undefined {
   if (v === undefined) return undefined
   if (typeof v !== 'string' || v === '') fail(`--${name} 需要路径值（如 --${name} <file>）`)
   return v
+}
+
+/** 消融标记（吸收清单 P0-2）：--ablation <axis>:<variant>（axis ∈ rules|skills|features|package）。 */
+function parseAblationFlag(args: Args): AblationTag | undefined {
+  const raw = args.flags['ablation']
+  if (raw === undefined) return undefined
+  if (typeof raw !== 'string' || raw === '') fail('--ablation 需要 <axis>:<variant>（如 --ablation skills:no-skills）')
+  const at = raw.indexOf(':')
+  const axis = at > 0 ? raw.slice(0, at) : ''
+  const variant = at > 0 ? raw.slice(at + 1) : ''
+  if (!(['rules', 'skills', 'features', 'package'] as const).includes(axis as AblationTag['axis']) || variant === '') {
+    fail('--ablation 形如 <axis>:<variant>，axis ∈ rules|skills|features|package')
+  }
+  return { axis: axis as AblationTag['axis'], variant }
 }
 
 function fail(message: string, code = 1): never {
@@ -179,12 +195,13 @@ function help(): void {
 }
 
 const USAGE = `dsh-onto — 业务本体建模平台 CLI
-  package create|list|fork|review|issue|export|import
+  package create|list|fork|review|issue|certify|export|import
   validate <versionDir>
   derive <versionDir> [--sign-key F --sign-key-id K]
   gate <versionDir> [--trust <trust-root.json>]
   run <versionDir> <scenarioId> --data run.json [--out result.json]
-  runs list|show <runId>|compare <runIdA> <runIdB>|export <runId> [--sign-key F --sign-key-id K]|verify [<runId>] [--dir <exportDir>] --trust <trust-root.json>
+      [--no-rules] [--no-skills] [--no-features] [--ablation <axis>:<variant>]
+  runs list|show <runId>|compare <runIdA> <runIdB>|ablation <runId...>|export <runId> [--sign-key F --sign-key-id K]|verify [<runId>] [--dir <exportDir>] --trust <trust-root.json>
   trust keygen --out <dir> [--key-id K] [--published-by X]
   source probe --dir <versionDir> [--url U | --data F] [--collections a,b] [--samples N]
   source map init|preview --dir <versionDir> [--url U | --data F] [--json] [--strict] [--force]
@@ -255,6 +272,28 @@ function cmdPackage(sub: string | undefined, args: Args): void {
         )
       }
       print({ ok: true, status: 'ISSUED', gate })
+      return
+    }
+    case 'certify': {
+      // 元素级认证（吸收清单 P0-3）：人工给对象/规则/模板盖章——digest 绑定内容，编辑即失效
+      const dir = ws.versionDir(flagStr(args, 'name'), flagStr(args, 'version'))
+      const elementId = flagStr(args, 'element')
+      const pkg = loadPackage(dir)
+      const el = [...pkg.objects, ...pkg.scoreRules, ...pkg.exclusionRules, ...pkg.skillTemplates]
+        .find((x) => x.id === elementId)
+      if (el === undefined) fail(`元素不存在: ${elementId}（仅支持 OBJ-*/RULE-*/SKL-*）`)
+      // savePackage 内含 ISSUED 只读守卫（assertWritable）——签发后改须 fork 新版本
+      Object.assign(el, certifyElement(el, flagStr(args, 'by'), {
+        ...(typeof args.flags['note'] === 'string' ? { note: args.flags['note'] } : {}),
+      }))
+      savePackage(dir, pkg)
+      // 认证位写盘改源文件 → 重派生，防盖章即 DERIVED_DRIFT（与 issue/review 同口径）
+      try {
+        derivePackage(dir)
+      } catch (e) {
+        fail(`认证已写入，但重派生失败（可手动 dsh-onto derive）：${e instanceof Error ? e.message : String(e)}`)
+      }
+      print({ ok: true, element: elementId, certification: (el as { certification?: unknown }).certification })
       return
     }
     case 'export': {
@@ -626,7 +665,14 @@ function cmdRun(args: Args): void {
   }
   const versionDir = resolve(dir)
   const analysisMode = flagStr(args, 'mode', 'explore') === 'formal' ? 'formal' : 'explore'
-  const result = runScenario(versionDir, scenarioId, dataset, { analysisMode })
+  // 消融轴（吸收清单 P0-2）：--no-rules/--no-skills/--no-features 内存消融 + --ablation <axis>:<variant> 标记
+  const ablation = parseAblationFlag(args)
+  const result = runScenario(versionDir, scenarioId, dataset, {
+    analysisMode,
+    ...(args.flags['no-skills'] === true ? { skillRefs: [] } : {}),
+    ...(args.flags['no-features'] === true ? { features: false } : {}),
+    ...(args.flags['no-rules'] === true ? { ruleConfig: { scoring: [], exclusion: [] } } : {}),
+  })
   // 运行留痕（run-insight S2.1）：root 由 versionDir 上溯、--root 显式覆盖；不可达跳过不破坏既有契约。
   let runRecord: string | null = null
   try {
@@ -658,6 +704,7 @@ function cmdRun(args: Args): void {
             fileSha256: createHash('sha256').update(fileText).digest('hex'),
           },
         },
+        ...(ablation !== undefined ? { ablation } : {}),
       })
       saveRunRecord(root, rec)
       runRecord = result.runId
@@ -725,6 +772,13 @@ function cmdRuns(sub: string | undefined, args: Args): void {
       const b = args._[3]
       if (!a || !b) fail('runs compare requires <runIdA> <runIdB>')
       print(compareRunRecords(loadRunRecord(root, a), loadRunRecord(root, b)))
+      return
+    }
+    case 'ablation': {
+      // 消融对照表（吸收清单 P0-2）：多 run 出表（首行通常为基线；金标/token 列评测侧外补）
+      const ids = args._.slice(2)
+      if (ids.length === 0) fail('runs ablation requires <runId...>')
+      print({ table: buildAblationTable(ids.map((id) => loadRunRecord(root, id))) })
       return
     }
     case 'export': {

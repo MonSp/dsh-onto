@@ -29,6 +29,7 @@ import {
   buildRunRecord,
   buildRunReport,
   buildTaskSignature,
+  checkAnswerable,
   compareRunRecords,
   deriveFeatures,
   expandEntity,
@@ -61,6 +62,7 @@ import {
   verifyDerived,
   writeQualityReport,
   type A2uiSurfaceMessage,
+  type AnswerabilityReport,
   type DraftCandidate,
   type DraftItem,
   type DataBasisInput,
@@ -628,12 +630,18 @@ export function uploadKnowledgeForPkg(
  * 包加载（工具面）：失败不回显底层路径，统一 NOT_FOUND；
  * 加载后过派生门禁（§8.1「场景执行与规则加载前必须过此门禁」——get_rule 规则口径
  * 与 get_package/list_scenarios 的包内容同闸，漂移/未派生 → DERIVED_DRIFT）。
+ *
+ * 活动版绑定（M4，整族统一收口）：凡按名@版取包做业务读/执行，先认活动版再进加载/派生门禁——
+ * 单点内建，新增工具自动过闸（与 wire assertActive / 专家面 / 列表面 filterActiveVersions 同口径）。
+ * 建模面走 loadPackage 直读不在此列（fork 草案建模「DRAFT 即可用」）。
  */
 export function loadToolPackage(
   ws: { versionDir(name: string, version: string): string },
   pkgName: string,
   version: string,
+  releases: ReleaseStore,
 ): OntologyPackage {
+  assertReleaseActive(releases, pkgName, version)
   let dir: string
   let pkg: OntologyPackage
   try {
@@ -652,6 +660,97 @@ export function loadToolPackage(
     throw new AgentToolError('DERIVED_DRIFT', `拒绝加载: ${gate.reason}`)
   }
   return pkg
+}
+
+/* ─────────────────── 答前可答性（吸收清单 P0-1；check_answerable） ─────────────────── */
+
+/**
+ * 可答性判定（工具面执行体）：加载包（过派生门禁）+ 可选数据 → core checkAnswerable。
+ * dataset 同口径收权（审查整改）：M1-C 读面（gateDatasetAccess）+ 身份范围（assertBusinessDataset）
+ * + grantScope（assertDatasetGranted）——与 run_scenario 双通道收口一致，顶层 args 由 guard 收口、
+ * dataset 由本函数收口，两层覆盖全部入参面（deny-by-default，不以放行掩盖越权）。
+ * 入参形制错乱（inputs 非标量字典 / threshold 非有限数）→ INVALID_ARGS（fail-loud）。
+ */
+export function answerabilityForTool(
+  args: {
+    name: string
+    version: string
+    scenarioId: string
+    datasetPath?: string
+    dataset?: unknown
+    inputs?: unknown
+    question?: string
+    threshold?: number
+  },
+  opts: { ws: PackageWorkspace; releases: ReleaseStore; baseDir?: string; identity?: BusinessIdentity },
+): AnswerabilityReport {
+  const pkg = loadToolPackage(opts.ws, args.name, args.version, opts.releases)
+  const hasPath = typeof args.datasetPath === 'string' && args.datasetPath.length > 0
+  const hasInline = args.dataset !== undefined && args.dataset !== null
+  const dataset =
+    hasPath || hasInline
+      ? loadDatasetFromArgs(args as { datasetPath?: string; dataset?: unknown }, opts.baseDir !== undefined ? { baseDir: opts.baseDir } : undefined)
+      : undefined
+  if (dataset !== undefined) {
+    gateDatasetAccess(pkg, dataset, 'explore')
+    if (opts.identity !== undefined) assertBusinessDataset(opts.identity, pkg, dataset)
+    assertDatasetGranted(dataset, readToolContracts(opts.ws.versionDir(args.name, args.version)))
+  }
+  let inputs: Record<string, string | number> | undefined
+  if (args.inputs !== undefined && args.inputs !== null) {
+    if (!isRecord(args.inputs)) {
+      throw new AgentToolError('INVALID_ARGS', 'inputs 必须是 JSON 对象（name→值）')
+    }
+    inputs = {}
+    for (const [k, v] of Object.entries(args.inputs)) {
+      if (!((typeof v === 'string' && v !== '') || (typeof v === 'number' && Number.isFinite(v)))) {
+        throw new AgentToolError('INVALID_ARGS', `inputs.${k} 须为非空字符串或有限数`)
+      }
+      inputs[k] = v as string | number
+    }
+  }
+  const threshold = args.threshold
+  // threshold 收 [0,1]（审查整改）：coverage ∈ [0,1]，负值/超 1 会把可答翻转成恒真/恒假——拒收不夹取
+  if (
+    threshold !== undefined
+    && (typeof threshold !== 'number' || !Number.isFinite(threshold) || threshold < 0 || threshold > 1)
+  ) {
+    throw new AgentToolError('INVALID_ARGS', 'threshold 须为 [0,1] 内有限数（coverage 阈值域）')
+  }
+  return checkAnswerable(pkg, args.scenarioId, {
+    ...(dataset !== undefined ? { dataset } : {}),
+    ...(inputs !== undefined ? { inputs } : {}),
+    ...(typeof args.question === 'string' && args.question !== '' ? { question: args.question } : {}),
+    ...(threshold !== undefined ? { threshold } : {}),
+  })
+}
+
+const ANSWERABILITY_ACTIONS: Record<string, string> = {
+  clarify: '反问澄清',
+  'query-objects': '回查询补数',
+  'switch-scenario': '换场景',
+}
+
+/** 可答性报告渲染（工具出口文本；不含认定性表述）。 */
+export function renderAnswerabilityText(report: AnswerabilityReport): string {
+  const lines: string[] = []
+  lines.push(
+    `可答性 ${report.scenarioId}：${report.answerable ? '可答' : '需澄清'}`
+    + `（coverage ${report.coverage}，阈值 ${report.threshold}）`,
+  )
+  if (report.requiredInputs.length > 0) {
+    lines.push(`必填输入：${report.requiredInputs.join('、')}`)
+  }
+  if (report.gaps.length > 0) {
+    lines.push('缺口：')
+    for (const g of report.gaps) {
+      lines.push(`- [${g.kind}] ${g.name}：${g.detail} → 建议：${ANSWERABILITY_ACTIONS[g.suggestedAction] ?? g.suggestedAction}`)
+    }
+  }
+  if (!report.answerable) {
+    lines.push('coverage 低于阈值——请先按缺口建议向用户反问澄清或补数，暂不进 pipeline')
+  }
+  return lines.join('\n')
 }
 
 /* ───────────────────────── 工具注册 ───────────────────────── */
@@ -932,11 +1031,11 @@ export function renderRunReportText(value: RunReportToolValue): string {
   const s = value.summary
   const lines = [
     `运行报表 ${r.runId} · ${r.package.name}@${r.package.version} · ${r.scenarioId}`,
-    `候选 ${s.candidateCount} · 排除 ${s.excludedCount} · 最高分 ${s.maxRiskScore === null ? '无' : s.maxRiskScore}`
+    `候选 ${s.candidateCount} · 排除 ${s.excludedCount} · 最高分 ${s.maxRiskScore === null ? '无' : s.maxRiskScore.toFixed(3)}`
       + ` · 命中规则 ${s.hitRuleCount} · 审计${s.auditPassed ? '过' : '未过'} · 人审必需`,
     ...value.candidates.map(
       (c) =>
-        `- ${c.candidateId} · ${c.objectRef} · ${c.riskScore}`
+        `- ${c.candidateId} · ${c.objectRef} · ${c.riskScore.toFixed(3)}`
         + ` · 规则 ${c.hitRuleIds.join(',') || '无'}`
         + (c.pendingVerification ? ' · 待核实' : ''),
     ),
@@ -1066,6 +1165,8 @@ export function runScenarioBatch(input: {
   ids: readonly string[]
   seedIds?: string[]
   accessBinding?: string
+  /** 答前可答性准入闸（吸收清单 P0-1）：给出即逐场景先过 checkAnswerable（单项失败隔离）。 */
+  answerability?: { threshold?: number }
 }): BatchRunOutput {
   const { ws, pkg, versionDir, dataset, ids, seedIds } = input
   if (ids.length > BATCH_RUN_LIMIT) {
@@ -1083,7 +1184,10 @@ export function runScenarioBatch(input: {
       if (seedIds !== undefined && !scenario.prep?.expand) {
         throw new AgentToolError('INVALID_ARGS', `场景 ${scenarioId} 未声明 prep.expand，无法应用 seedIds`)
       }
-      const result = runScenario(versionDir, scenarioId, dataset, seedIds !== undefined ? { seedIds } : undefined)
+      const result = runScenario(versionDir, scenarioId, dataset, {
+        ...(seedIds !== undefined ? { seedIds } : {}),
+        ...(input.answerability !== undefined ? { answerability: input.answerability } : {}),
+      })
       assertRunContract(result)
       const phrases = collectPhrases(result, reds)
       const effective = result.effectiveDataset ?? dataset
@@ -1171,11 +1275,13 @@ export interface ExpandEntityArgs {
  */
 export function executeExpandEntity(
   args: ExpandEntityArgs,
-  deps: { ws: PackageWorkspace },
+  deps: { ws: PackageWorkspace; releases: ReleaseStore },
 ): ExpandResult {
   if (typeof args.name !== 'string' || args.name === '' || typeof args.version !== 'string' || args.version === '') {
     throw new AgentToolError('INVALID_ARGS', 'name/version 必须为非空字符串')
   }
+  // 活动版绑定（M4 整族统一）：不载包的执行体同样按名@版定位 contracts——同 loadToolPackage 口径
+  assertReleaseActive(deps.releases, args.name, args.version)
   const seedIds = args.seedIds
   if (!Array.isArray(seedIds) || seedIds.length === 0) {
     throw new AgentToolError('INVALID_ARGS', 'seedIds 必须为非空数组')
@@ -1344,14 +1450,14 @@ export function applyProjectFeatures(
  */
 export function executeProjectFeatures(
   args: ProjectFeaturesArgs,
-  deps: { ws: PackageWorkspace },
+  deps: { ws: PackageWorkspace; releases: ReleaseStore },
 ): ProjectFeaturesResult {
   if (typeof args.name !== 'string' || args.name === '' || typeof args.version !== 'string' || args.version === '') {
     throw new AgentToolError('INVALID_ARGS', 'name/version 必须为非空字符串')
   }
   const recipes = validateRecipes(args.recipes)
   const dataset = loadDatasetFromArgs(args)
-  const pkg = loadToolPackage(deps.ws, args.name, args.version)
+  const pkg = loadToolPackage(deps.ws, args.name, args.version, deps.releases)
   const contracts = readToolContracts(deps.ws.versionDir(args.name, args.version))
   assertDatasetGranted(dataset, contracts)
   return applyProjectFeatures(pkg, dataset, recipes)
@@ -2386,7 +2492,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
   }))
 
   const load = (pkgName: string, version: string): OntologyPackage =>
-    loadToolPackage(ws, pkgName, version)
+    loadToolPackage(ws, pkgName, version, releases)
 
   // 红线惰性取值：仅错误/guard 拒绝时 loadPackage，成功路径零开销。
   const redlines = (args: unknown): string[] => redlinesForArgs(ws, args)
@@ -3026,6 +3132,79 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
     }))
 
   reg('run', () => defineTool({
+      name: 'check_answerable',
+      description:
+        '答前可答性判定（吸收清单 P0-1；只读，不进 pipeline）：沿场景卡 inputs、规则 featureSources、'
+        + 'O1 对象覆盖度算 coverage，回答「这个包/场景能不能回答这个问题」。coverage 低于阈值（缺省 1）'
+        + '→ 返回缺口与建议动作（反问澄清/回查询补数/换场景）——请先向用户反问澄清或补数，再 run_scenario'
+        + '（run_scenario 也可带 enforceAnswerability=true 把本判定作为准入闸）。',
+      parameters: {
+        name: { type: 'string', required: true, description: '包名' },
+        version: { type: 'string', required: true, description: '版本号' },
+        scenarioId: { type: 'string', required: true, description: '场景 ID，如 SCN-AML-FIND-CLUES' },
+        datasetPath: {
+          type: 'string',
+          description: 'RuntimeDataset JSON 文件路径（可选；仅限平台进程工作目录内，围栏防穿越）',
+        },
+        dataset: {
+          type: 'json',
+          description: '内联 RuntimeDataset（可选）——给出时按实例覆盖度判定特征/对象面',
+        },
+        inputs: {
+          type: 'json',
+          description: '问题解析出的场景输入值（name→值，可选）：给出时校验必填输入齐备',
+        },
+        question: { type: 'string', description: '原始问题（只回显，不解析）' },
+        threshold: { type: 'number', description: 'coverage 阈值（缺省 1 = 全覆盖才可答）' },
+      },
+      output: {
+        schema: {
+          type: 'object',
+          additionalProperties: true,
+          properties: {
+            scenarioId: { type: 'string', required: true },
+            answerable: { type: 'boolean', required: true },
+            report: { type: 'json', required: true },
+          },
+        },
+        render: (args, value) =>
+          // render 闸（P2.2 同口径）：拼接文本兜底重遮，短语重组不得出模型面
+          textBlock(retreatRenderText(
+            renderAnswerabilityText((value as unknown as { report: AnswerabilityReport }).report),
+            redlines(args),
+          )),
+      },
+      execute: toolExecute(
+        (args: {
+          name: string
+          version: string
+          scenarioId: string
+          datasetPath?: string
+          dataset?: unknown
+          inputs?: unknown
+          question?: string
+          threshold?: number
+        }) => {
+          // strict 态数据通道须带业务身份（与 wire checkAnswerable 同口径：仅 dataset 通道要求）
+          const hasData = (typeof args.datasetPath === 'string' && args.datasetPath.length > 0)
+            || (args.dataset !== undefined && args.dataset !== null)
+          const report = answerabilityForTool(args, {
+            ws,
+            releases,
+            ...(strict && hasData ? { identity: requireBusinessIdentity('read') } : {}),
+          })
+          // value 闸（禁语双面执行）：question/scenarioId 回显不得漏禁语出模型可见面
+          return toolOut(enforceOutputPolicy(
+            { scenarioId: report.scenarioId, answerable: report.answerable, report },
+            redlines(args),
+          ))
+        },
+        [],
+        (args) => redlines(args),
+      ),
+    }))
+
+  reg('run', () => defineTool({
       name: 'run_scenario',
       description:
         '执行一个业务本体场景（规则引擎判定，认定出口只在人工）。数据输入二选一：datasetPath（JSON 文件，'
@@ -3037,7 +3216,9 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
         + '场景声明 prep 时，本次调用会先按声明扩图/投影/派生再打分（可选 seedIds 圈定种子；'
         + 'ad-hoc 扩图仍可用 expand_entity）。'
         + '返回候选风险分、命中规则 ID、证据链、待核实点、'
-        + 'humanReviewRequired=true 与禁语扫描结果。',
+        + 'humanReviewRequired=true 与禁语扫描结果。'
+        + '答前可答性先用 check_answerable 预检；enforceAnswerability=true 时本工具先过可答性准入闸'
+        + '（coverage 不足 → NEEDS_CLARIFICATION，不进 pipeline）。',
       parameters: {
         name: { type: 'string', required: true, description: '包名' },
         version: { type: 'string', required: true, description: '版本号' },
@@ -3081,6 +3262,11 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             + '不写包、不改正式版、不绕签发；跑完用 compare_runs 与基线对照（命中增删/分数差异），'
             + '满意 apply_draft 采纳、不满意 reject_draft 丢弃（包零改动，随时可逆）。'
             + '草案 ID 来自 list_drafts/upload 后解析入队',
+        },
+        enforceAnswerability: {
+          type: 'boolean',
+          description: '答前可答性准入闸（吸收清单 P0-1）：true 时先过 checkAnswerable——coverage 低于阈值 → '
+            + 'NEEDS_CLARIFICATION 不进 pipeline（请先反问澄清/补数）。缺省 false（现状行为不变）',
         },
       },
       output: {
@@ -3139,6 +3325,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             analysisMode?: string
             refillsRunId?: string
             trialDraftIds?: unknown
+            enforceAnswerability?: boolean
           },
         ) => {
           // 入口策略（M1-B，Agent/wire/CLI 同一语义）：三通道互斥——
@@ -3158,7 +3345,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           const identity = strict ? requireBusinessIdentity('read') : undefined
           // 缺口1：补数关联原 run 先于运行校验（不存在/越权 fail-loud，不静默丢关联）
           const refillsRunId = validateRefillsRunId(ws.root, args.refillsRunId, identity ? { identity } : {})
-          assertReleaseActive(releases, args.name, args.version)
+          // 活动版绑定收进 loadToolPackage 单点（M4 整族统一）：load 内先认活动版再进派生门禁
           const pkg = load(args.name, args.version)
           let dataset: RuntimeDataset
           let dataBasis: DataBasisInput | undefined
@@ -3224,6 +3411,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             analysisMode,
             ...(dataBasis !== undefined ? { dataBasis } : {}),
             ...(trialPlan !== undefined ? { ruleConfig: trialPlan.ruleConfig } : {}),
+            ...(args.enforceAnswerability === true ? { answerability: {} } : {}),
           })
           assertRunContract(result)
           // 短语清单双源一次取定（命中 ∪ 场景红线），经注册表带给 render 闸（P2.2）。
@@ -3358,6 +3546,11 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           type: 'array',
           description: '可选种子实体 ID（非空 ≤32）：作用于批次内声明了 prep.expand 的场景',
         },
+        enforceAnswerability: {
+          type: 'boolean',
+          description: '答前可答性准入闸（吸收清单 P0-1）：true 时逐场景先过 checkAnswerable——'
+            + 'coverage 不足的场景该项落 NEEDS_CLARIFICATION 错误（不进 pipeline），不中断批次。缺省 false',
+        },
       },
       output: {
         schema: {
@@ -3379,10 +3572,10 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           datasetPath?: string
           dataset?: unknown
           seedIds?: unknown
+          enforceAnswerability?: boolean
         }) => {
           const dataset = loadDatasetFromArgs(args)
           const seedIds = validateRunSeedIds(args.seedIds)
-          assertReleaseActive(releases, args.name, args.version)
           const pkg = load(args.name, args.version)
           const versionDir = ws.versionDir(args.name, args.version)
           const contracts = readToolContracts(versionDir)
@@ -3393,7 +3586,8 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           assertDatasetGranted(dataset, contracts)
           const ids = resolveBatchIds(args.scenarioIds, pkg)
           const out = runScenarioBatch({ ws, pkg, versionDir, dataset, ids, seedIds,
-            accessBinding: identity && runAccessBinding(identity) })
+            accessBinding: identity && runAccessBinding(identity),
+            ...(args.enforceAnswerability === true ? { answerability: {} } : {}) })
           assertBatchContract(out)
           // 出口遮蔽基准：包内全部场景红线（覆盖假场景 ID 回显撞红线形态）。
           return toolOut(enforceOutputPolicy(out, phrasesOfPkg(pkg)))
@@ -3458,7 +3652,6 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             throw new AgentToolError('INVALID_ARGS', '数据输入二选一：sourceId（正式取数）/ datasetPath / dataset')
           }
           const identity = strict ? requireBusinessIdentity('read') : undefined
-          assertReleaseActive(releases, args.name, args.version)
           const pkg = load(args.name, args.version)
           let dataset: RuntimeDataset
           if (hasSource) {
@@ -3566,7 +3759,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
               { analysisMode: 'explore' },
             )
           }
-          const result = executeExpandEntity(args, { ws })
+          const result = executeExpandEntity(args, { ws, releases })
           return toolOut(enforceOutputPolicy(result, redlines(args)))
         },
         [],
@@ -3617,7 +3810,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
       },
       execute: toolExecute(
         (args: ProjectFeaturesArgs) => {
-          const result = executeProjectFeatures(args, { ws })
+          const result = executeProjectFeatures(args, { ws, releases })
           return toolOut(enforceOutputPolicy(result, redlines(args)))
         },
         [],
@@ -4502,8 +4695,8 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             payload: args.payload,
           }
           // 本体闭合（R4）：行为必须包内声明、锚点类型一致、载荷显式 schema + 引用收权
-          //——全部通过后才弹批准卡（loadToolPackage 过派生门禁，与场景执行同闸）
-          const pkg = loadToolPackage(ws, args.name, args.version)
+          //——全部通过后才弹批准卡（loadToolPackage 过活动版绑定 + 派生门禁，与场景执行同闸）
+          const pkg = loadToolPackage(ws, args.name, args.version, releases)
           validateActionIntent(pkg.behaviors, intent, {
             isGranted: (ref) =>
               checkGrant(readToolContracts(ws.versionDir(args.name, args.version)), ref) === undefined,
@@ -4783,7 +4976,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             throw new AgentToolError('INVALID_ARGS', 'payload 必须是 JSON 对象')
           }
           const intent = { behaviorId: args.behaviorId, objectRef: args.objectRef, payload: args.payload }
-          const pkg = loadToolPackage(ws, args.name, args.version)
+          const pkg = loadToolPackage(ws, args.name, args.version, releases)
           validateActionIntent(pkg.behaviors, intent, {
             isGranted: (ref) =>
               checkGrant(readToolContracts(ws.versionDir(args.name, args.version)), ref) === undefined,
