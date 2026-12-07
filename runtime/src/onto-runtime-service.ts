@@ -325,6 +325,26 @@ export class OntoRuntime extends RuntimeRemoteService {
     threshold?: number
   }): Promise<AnswerabilityReport> {
     return guard(() => {
+      // M4 活动版本绑定（审查修复）：与同族包级 remote 同口径——未激活/非活动版本不得被探测可答性
+      this.assertActive(request.name, request.version)
+      // 入参形制 fail-loud（与工具面 answerabilityForTool 同口径）：threshold 非有限数 / inputs 非标量
+      // 字典一律拒——直透 core 会隐式强转谎报可答（threshold=false/"0" 等）或崩（inputs=null）。
+      if (
+        request.threshold !== undefined && request.threshold !== null
+        && (typeof request.threshold !== 'number' || !Number.isFinite(request.threshold))
+      ) {
+        throw new AgentToolError('INVALID_ARGS', 'threshold 须为有限数')
+      }
+      if (request.inputs !== undefined && request.inputs !== null) {
+        if (!isRecord(request.inputs)) {
+          throw new AgentToolError('INVALID_ARGS', 'inputs 必须是 JSON 对象（name→值）')
+        }
+        for (const [k, v] of Object.entries(request.inputs)) {
+          if (!((typeof v === 'string' && v !== '') || (typeof v === 'number' && Number.isFinite(v)))) {
+            throw new AgentToolError('INVALID_ARGS', `inputs.${k} 须为非空字符串或有限数`)
+          }
+        }
+      }
       const dir = this.ws.versionDir(request.name, request.version)
       const pkg = loadPackage(dir)
       let dataset: RuntimeDataset | undefined
@@ -336,9 +356,9 @@ export class OntoRuntime extends RuntimeRemoteService {
       }
       return checkAnswerable(pkg, request.scenarioId, {
         ...(dataset !== undefined ? { dataset } : {}),
-        ...(request.inputs !== undefined ? { inputs: request.inputs } : {}),
+        ...(request.inputs !== undefined && request.inputs !== null ? { inputs: request.inputs } : {}),
         ...(request.question !== undefined ? { question: request.question } : {}),
-        ...(request.threshold !== undefined ? { threshold: request.threshold } : {}),
+        ...(request.threshold !== undefined && request.threshold !== null ? { threshold: request.threshold } : {}),
       })
     })
   }

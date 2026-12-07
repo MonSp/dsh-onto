@@ -220,7 +220,10 @@ export function runScenario(
       ?? scenario.pipeline
         .filter((s) => s.stepType === 'SKILL_RUN' && !skippedByBarrier.has(s.stepId))
         .flatMap((s) => s.skillRefs ?? [])
+    // 审查修复：对象参与运行（ingest 类型收口/审计闭合/可答性覆盖度），认证消费与规则/模板同圈——
+    // OBJ-* 草稿/失效元素同样须显式声明，不得只上墙 CERT_STALE warn 就悄然参与
     const participating = [
+      ...pkg.objects,
       ...config.scoring.map((r) => pkg.scoreRules.find((x) => x.id === r.id)),
       ...config.exclusion.map((r) => pkg.exclusionRules.find((x) => x.id === r.id)),
       ...pkg.skillTemplates.filter((s) => gateSkillRefs.includes(s.id)),

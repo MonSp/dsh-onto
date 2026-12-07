@@ -29,7 +29,7 @@ import {
 } from '../dist/agent-grants.js'
 import {
   loadDatasetFromArgs,
-  loadToolPackage,
+  loadToolPackage as loadToolPackageImpl,
   projectPackageList,
   projectRecallHits,
   renderRecallText,
@@ -53,7 +53,7 @@ import {
   uploadKnowledgeForPkg,
   validateDatasetShape,
 } from '../dist/agent-tools.js'
-import { businessPolicy } from '@dsh-onto/runtime'
+import { businessPolicy, ReleaseStore } from '@dsh-onto/runtime'
 import {
   HeuristicLlm,
   KnowledgeStore,
@@ -378,10 +378,15 @@ test('E1-2：recall execute 投影 reviewFocus，render 上墙复核提示（源
 
 /* ── 吸收清单 P0-1：答前可答性（check_answerable / 准入闸） ── */
 
+/** 活动版绑定探针（M4 整族统一收口）：直调执行体同参带 releases——未受管包放行。 */
+const releasesFor = (ws) => new ReleaseStore({ root: join(tmpdir(), 'dsh-onto-relprobe-agent-tools'), workspace: ws })
+const loadToolPackage = (ws, name, version) => loadToolPackageImpl(ws, name, version, releasesFor(ws))
+
 test('P0-1 check_answerable 工具面：answerabilityForTool 三轴判定 + renderAnswerabilityText', () => {
   const root = mkdtempSync(join(tmpdir(), 'dsh-onto-ans-'))
   try {
     const ws = new PackageWorkspace(root)
+    const releases = releasesFor(ws)
     const dir = ws.versionDir('aml-analysis', '1.0.0')
     cpSync(AML_DIR, dir, { recursive: true })
     derivePackage(dir)
@@ -389,7 +394,7 @@ test('P0-1 check_answerable 工具面：answerabilityForTool 三轴判定 + rend
     // 全量数据 → 报告结构齐全（coverage∈[0,1]、必填输入回显可反问预填）
     const full = answerabilityForTool(
       { name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES', dataset: ds },
-      { ws },
+      { ws, releases },
     )
     assert.equal(full.scenarioId, 'SCN-AML-FIND-CLUES')
     assert.ok(full.coverage >= 0 && full.coverage <= 1)
@@ -404,7 +409,7 @@ test('P0-1 check_answerable 工具面：answerabilityForTool 三轴判定 + rend
         dataset: { objects: [], relations: [], candidates: [] },
         inputs: {},
       },
-      { ws },
+      { ws, releases },
     )
     assert.equal(poor.answerable, false)
     assert.ok(poor.gaps.some((g) => g.kind === 'input' && g.name === 'customerId' && g.suggestedAction === 'clarify'))
@@ -418,11 +423,11 @@ test('P0-1 check_answerable 工具面：answerabilityForTool 三轴判定 + rend
     assert.ok(text.includes('暂不进 pipeline'))
     // 入参形制 fail-loud
     expectCode(
-      () => answerabilityForTool({ name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES', inputs: [] }, { ws }),
+      () => answerabilityForTool({ name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES', inputs: [] }, { ws, releases }),
       'INVALID_ARGS',
     )
     expectCode(
-      () => answerabilityForTool({ name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES', threshold: Number.NaN }, { ws }),
+      () => answerabilityForTool({ name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES', threshold: Number.NaN }, { ws, releases }),
       'INVALID_ARGS',
     )
     // dataset 同口径收权（审查整改）：M1-C 读面 + grantScope deny-by-default——未收权不得出覆盖度 oracle
@@ -436,7 +441,7 @@ test('P0-1 check_answerable 工具面：answerabilityForTool 三轴判定 + rend
             candidates: [{ candidateId: 'c1', objectRef: 'x1', features: {}, tags: [] }],
           },
         },
-        { ws },
+        { ws, releases },
       ),
       'OBJECT_NOT_GRANTED',
     )
@@ -449,7 +454,7 @@ test('P0-1 check_answerable 工具面：answerabilityForTool 三轴判定 + rend
             candidates: [{ candidateId: 'c1', objectRef: 'ACCT-999', features: {}, tags: [] }],
           },
         },
-        { ws },
+        { ws, releases },
       ),
       'OBJECT_NOT_GRANTED',
     )

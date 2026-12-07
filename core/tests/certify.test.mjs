@@ -94,7 +94,7 @@ test('P0-3 签发门禁：认证制度启用 → 打分规则须全部认证；�
 test('P0-3 草稿元素参与运行须显式声明（allowDraftElements），清单随结果上墙', () => {
   const { dir, root } = mkWorkspaceWithPkg()
   try {
-    // 只盖章打分规则 → 排除规则/模板仍是草稿（认证制度启用）
+    // 只盖章打分规则 → 排除规则/模板/对象仍是草稿（认证制度启用，对象同口径消费）
     const pkg = loadPackage(dir)
     pkg.scoreRules[0] = certifyElement(pkg.scoreRules[0], '张专家')
     savePackage(dir, pkg)
@@ -105,7 +105,7 @@ test('P0-3 草稿元素参与运行须显式声明（allowDraftElements），清
     )
     const result = runScenario(dir, 'SCN-TST-1', datasetFull(), { allowDraftElements: true })
     assert.equal(result.humanReviewRequired, true)
-    assert.deepEqual(result.draftElements, ['RULE-TST-E1', 'SKL-TST-N'])
+    assert.deepEqual(result.draftElements, ['OBJ-TST-A', 'OBJ-TST-B', 'RULE-TST-E1', 'SKL-TST-N'])
   } finally {
     rmWorkspace(root)
   }
@@ -139,14 +139,15 @@ test('P0-3 草稿闸与装配同口径：人审屏障跳过步的模板不参与
   ]
   const { dir, root } = mkWorkspaceWithPkg({ scenarios })
   try {
-    // 认证制度启用：两条规则都盖章——只剩屏障后模板 SKL-TST-N 是草稿
+    // 认证制度启用：两条规则都盖章——对象仍是草稿须声明；屏障后模板 SKL-TST-N 不参与运行
     const pkg = loadPackage(dir)
     pkg.scoreRules[0] = certifyElement(pkg.scoreRules[0], '张专家')
     pkg.exclusionRules[0] = certifyElement(pkg.exclusionRules[0], '张专家')
     savePackage(dir, pkg)
     derivePackage(dir)
-    const result = runScenario(dir, 'SCN-TST-1', datasetFull())
-    assert.equal(result.draftElements, undefined, '屏障跳过步的草稿模板不参与运行，不列入草稿面')
+    const result = runScenario(dir, 'SCN-TST-1', datasetFull(), { allowDraftElements: true })
+    assert.deepEqual(result.draftElements, ['OBJ-TST-A', 'OBJ-TST-B'], '对象草稿如实上墙')
+    assert.ok(!result.draftElements.includes('SKL-TST-N'), '屏障跳过步的草稿模板不参与运行，不列入草稿面')
     assert.ok(!result.candidates[0].narrative.some((l) => l.includes('摘要：')), '跳过步模板未装配')
   } finally {
     rmWorkspace(root)

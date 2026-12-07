@@ -630,12 +630,18 @@ export function uploadKnowledgeForPkg(
  * 包加载（工具面）：失败不回显底层路径，统一 NOT_FOUND；
  * 加载后过派生门禁（§8.1「场景执行与规则加载前必须过此门禁」——get_rule 规则口径
  * 与 get_package/list_scenarios 的包内容同闸，漂移/未派生 → DERIVED_DRIFT）。
+ *
+ * 活动版绑定（M4，整族统一收口）：凡按名@版取包做业务读/执行，先认活动版再进加载/派生门禁——
+ * 单点内建，新增工具自动过闸（与 wire assertActive / 专家面 / 列表面 filterActiveVersions 同口径）。
+ * 建模面走 loadPackage 直读不在此列（fork 草案建模「DRAFT 即可用」）。
  */
 export function loadToolPackage(
   ws: { versionDir(name: string, version: string): string },
   pkgName: string,
   version: string,
+  releases: ReleaseStore,
 ): OntologyPackage {
+  assertReleaseActive(releases, pkgName, version)
   let dir: string
   let pkg: OntologyPackage
   try {
@@ -676,9 +682,9 @@ export function answerabilityForTool(
     question?: string
     threshold?: number
   },
-  opts: { ws: PackageWorkspace; baseDir?: string; identity?: BusinessIdentity },
+  opts: { ws: PackageWorkspace; releases: ReleaseStore; baseDir?: string; identity?: BusinessIdentity },
 ): AnswerabilityReport {
-  const pkg = loadToolPackage(opts.ws, args.name, args.version)
+  const pkg = loadToolPackage(opts.ws, args.name, args.version, opts.releases)
   const hasPath = typeof args.datasetPath === 'string' && args.datasetPath.length > 0
   const hasInline = args.dataset !== undefined && args.dataset !== null
   const dataset =
@@ -1265,11 +1271,13 @@ export interface ExpandEntityArgs {
  */
 export function executeExpandEntity(
   args: ExpandEntityArgs,
-  deps: { ws: PackageWorkspace },
+  deps: { ws: PackageWorkspace; releases: ReleaseStore },
 ): ExpandResult {
   if (typeof args.name !== 'string' || args.name === '' || typeof args.version !== 'string' || args.version === '') {
     throw new AgentToolError('INVALID_ARGS', 'name/version 必须为非空字符串')
   }
+  // 活动版绑定（M4 整族统一）：不载包的执行体同样按名@版定位 contracts——同 loadToolPackage 口径
+  assertReleaseActive(deps.releases, args.name, args.version)
   const seedIds = args.seedIds
   if (!Array.isArray(seedIds) || seedIds.length === 0) {
     throw new AgentToolError('INVALID_ARGS', 'seedIds 必须为非空数组')
@@ -1438,14 +1446,14 @@ export function applyProjectFeatures(
  */
 export function executeProjectFeatures(
   args: ProjectFeaturesArgs,
-  deps: { ws: PackageWorkspace },
+  deps: { ws: PackageWorkspace; releases: ReleaseStore },
 ): ProjectFeaturesResult {
   if (typeof args.name !== 'string' || args.name === '' || typeof args.version !== 'string' || args.version === '') {
     throw new AgentToolError('INVALID_ARGS', 'name/version 必须为非空字符串')
   }
   const recipes = validateRecipes(args.recipes)
   const dataset = loadDatasetFromArgs(args)
-  const pkg = loadToolPackage(deps.ws, args.name, args.version)
+  const pkg = loadToolPackage(deps.ws, args.name, args.version, deps.releases)
   const contracts = readToolContracts(deps.ws.versionDir(args.name, args.version))
   assertDatasetGranted(dataset, contracts)
   return applyProjectFeatures(pkg, dataset, recipes)
@@ -2480,7 +2488,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
   }))
 
   const load = (pkgName: string, version: string): OntologyPackage =>
-    loadToolPackage(ws, pkgName, version)
+    loadToolPackage(ws, pkgName, version, releases)
 
   // 红线惰性取值：仅错误/guard 拒绝时 loadPackage，成功路径零开销。
   const redlines = (args: unknown): string[] => redlinesForArgs(ws, args)
@@ -3178,6 +3186,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             || (args.dataset !== undefined && args.dataset !== null)
           const report = answerabilityForTool(args, {
             ws,
+            releases,
             ...(strict && hasData ? { identity: requireBusinessIdentity('read') } : {}),
           })
           // value 闸（禁语双面执行）：question/scenarioId 回显不得漏禁语出模型可见面
@@ -3332,7 +3341,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           const identity = strict ? requireBusinessIdentity('read') : undefined
           // 缺口1：补数关联原 run 先于运行校验（不存在/越权 fail-loud，不静默丢关联）
           const refillsRunId = validateRefillsRunId(ws.root, args.refillsRunId, identity ? { identity } : {})
-          assertReleaseActive(releases, args.name, args.version)
+          // 活动版绑定收进 loadToolPackage 单点（M4 整族统一）：load 内先认活动版再进派生门禁
           const pkg = load(args.name, args.version)
           let dataset: RuntimeDataset
           let dataBasis: DataBasisInput | undefined
@@ -3563,7 +3572,6 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
         }) => {
           const dataset = loadDatasetFromArgs(args)
           const seedIds = validateRunSeedIds(args.seedIds)
-          assertReleaseActive(releases, args.name, args.version)
           const pkg = load(args.name, args.version)
           const versionDir = ws.versionDir(args.name, args.version)
           const contracts = readToolContracts(versionDir)
@@ -3640,7 +3648,6 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             throw new AgentToolError('INVALID_ARGS', '数据输入二选一：sourceId（正式取数）/ datasetPath / dataset')
           }
           const identity = strict ? requireBusinessIdentity('read') : undefined
-          assertReleaseActive(releases, args.name, args.version)
           const pkg = load(args.name, args.version)
           let dataset: RuntimeDataset
           if (hasSource) {
@@ -3748,7 +3755,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
               { analysisMode: 'explore' },
             )
           }
-          const result = executeExpandEntity(args, { ws })
+          const result = executeExpandEntity(args, { ws, releases })
           return toolOut(enforceOutputPolicy(result, redlines(args)))
         },
         [],
@@ -3799,7 +3806,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
       },
       execute: toolExecute(
         (args: ProjectFeaturesArgs) => {
-          const result = executeProjectFeatures(args, { ws })
+          const result = executeProjectFeatures(args, { ws, releases })
           return toolOut(enforceOutputPolicy(result, redlines(args)))
         },
         [],
@@ -4684,8 +4691,8 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             payload: args.payload,
           }
           // 本体闭合（R4）：行为必须包内声明、锚点类型一致、载荷显式 schema + 引用收权
-          //——全部通过后才弹批准卡（loadToolPackage 过派生门禁，与场景执行同闸）
-          const pkg = loadToolPackage(ws, args.name, args.version)
+          //——全部通过后才弹批准卡（loadToolPackage 过活动版绑定 + 派生门禁，与场景执行同闸）
+          const pkg = loadToolPackage(ws, args.name, args.version, releases)
           validateActionIntent(pkg.behaviors, intent, {
             isGranted: (ref) =>
               checkGrant(readToolContracts(ws.versionDir(args.name, args.version)), ref) === undefined,
@@ -4965,7 +4972,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             throw new AgentToolError('INVALID_ARGS', 'payload 必须是 JSON 对象')
           }
           const intent = { behaviorId: args.behaviorId, objectRef: args.objectRef, payload: args.payload }
-          const pkg = loadToolPackage(ws, args.name, args.version)
+          const pkg = loadToolPackage(ws, args.name, args.version, releases)
           validateActionIntent(pkg.behaviors, intent, {
             isGranted: (ref) =>
               checkGrant(readToolContracts(ws.versionDir(args.name, args.version)), ref) === undefined,
