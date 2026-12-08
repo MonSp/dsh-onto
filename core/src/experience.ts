@@ -205,6 +205,9 @@ export function adjudicateExperiences(
   const rank: Record<ExperienceOutcome, number> = { failure: 0, 'pending-human': 1, partial: 2, success: 3 }
   const n = rank[newer.outcome]
   const o = rank[older.outcome]
+  // 未决态（pending-human）不是定论——它本身带着未闭合的人审义务：涉未决的裁决一律
+  // needsHuman（未决经验不得无人审自动取代/被取代已定结论，与"结论降级恒人审"同口径）。
+  const involvesPending = newer.outcome === 'pending-human' || older.outcome === 'pending-human'
   // 互斥对严格限定 success ↔ failure（唯一正反结论）；partial/pending-human 是弱结论不与人互斥
   if ((n === 3 && o === 0) || (n === 0 && o === 3)) {
     return {
@@ -216,8 +219,8 @@ export function adjudicateExperiences(
   if (n > o) {
     return {
       verdict: 'supersedes',
-      reason: `同构且新轮更完整（${older.outcome} → ${newer.outcome}）——新轮取代旧轮`,
-      needsHuman: false,
+      reason: `同构且新轮更完整（${older.outcome} → ${newer.outcome}）——新轮取代旧轮${involvesPending ? '；涉未决（pending-human）恒人审，取代待人工确认' : ''}`,
+      needsHuman: involvesPending,
     }
   }
   if (n < o) {
@@ -230,8 +233,8 @@ export function adjudicateExperiences(
   }
   return {
     verdict: 'refines',
-    reason: `同构并存（${older.outcome} → ${newer.outcome}）——同向细化/回填，两轮并存`,
-    needsHuman: false,
+    reason: `同构并存（${older.outcome} → ${newer.outcome}）——同向细化/回填，两轮并存${involvesPending ? '；涉未决（pending-human）恒人审' : ''}`,
+    needsHuman: involvesPending,
   }
 }
 

@@ -49,6 +49,13 @@ test('二轮深比修复：lineageOf 声明非法（非 ID 语法/自指）→ L
   const selfRef = minimalPkg()
   selfRef.objects[0].lineageOf = selfRef.objects[0].id
   assert.ok(validatePackage(selfRef).errors.some((e) => e.code === 'LINEAGE_INVALID' && /不得指向自身/.test(e.message)))
+  // 异型/字典 ID 声明（按面配对永不命中）：不得静默漏配——声明时拒收
+  const wrongType = minimalPkg()
+  wrongType.objects[0].lineageOf = 'RULE-OLD-S1'
+  assert.ok(validatePackage(wrongType).errors.some((e) => e.code === 'LINEAGE_INVALID' && /同型/.test(e.message)))
+  const dictId = minimalPkg()
+  dictId.objects[0].lineageOf = 'dict-foo'
+  assert.ok(validatePackage(dictId).errors.some((e) => e.code === 'LINEAGE_INVALID'), 'dict-* 不是元素 ID')
   // 合法声明（对方版本来源元素 ID）→ 不误报
   const ok = minimalPkg()
   ok.objects[0].lineageOf = 'OBJ-OLD-CUSTOMER'

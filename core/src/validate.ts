@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { extractAttrRefs, isValidId, parseAttrRef, UNREFERENCED_EXEMPT_PREFIXES } from './ids.js'
+import { extractAttrRefs, parseAttrRef, parseIdType, UNREFERENCED_EXEMPT_PREFIXES } from './ids.js'
 import { referencedFeatures, validateExpression } from './rules.js'
 import { canonicalJson } from './runstore.js'
 import { checkSourceMapsStatic } from './sourcemap.js'
@@ -289,14 +289,20 @@ export function validatePackage(
     }
   }
 
-  /* ── lineage 显式声明（P2 版本 diff 配对）：声明须为合法元素 ID 且非自指 ── */
+  /* ── lineage 显式声明（P2 版本 diff 配对）：声明须为同型合法元素 ID 且非自指 ── */
 
   for (const el of [...pkg.objects, ...pkg.scoreRules, ...pkg.exclusionRules, ...pkg.skillTemplates]) {
     const lineageOf = (el as { id: string; lineageOf?: unknown }).lineageOf
     if (lineageOf === undefined) continue
     const where = `lineageOf ${el.id}`
-    if (typeof lineageOf !== 'string' || lineageOf.trim() === '' || !isValidId(lineageOf.trim())) {
-      err('LINEAGE_INVALID', where, `lineageOf 须为合法元素 ID（对方版本来源元素）: ${String(lineageOf)}`)
+    if (typeof lineageOf !== 'string' || lineageOf.trim() === '' || parseIdType(lineageOf.trim()) === null) {
+      err('LINEAGE_INVALID', where, `lineageOf 须为合法元素 ID（对方版本来源元素，dict-* 不是元素 ID）: ${String(lineageOf)}`)
+      continue
+    }
+    // 同型校验：版本 diff 按元素面分别配对（diffview.pairVersionElements），异型/字典 ID 永不
+    // 命中——不得静默漏配，声明时即拒收（dict-* 已被 parseIdType 拒，此处兜跨面前缀漂移）。
+    if (parseIdType(lineageOf.trim()) !== parseIdType(el.id)) {
+      err('LINEAGE_INVALID', where, `lineageOf 须与元素同型（${el.id} 的对方版本来源元素）: ${String(lineageOf)}`)
       continue
     }
     if (lineageOf.trim() === el.id) {
