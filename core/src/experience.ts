@@ -154,14 +154,15 @@ export interface DiffTable {
  * refines/unrelated 是**裁决**不是关系；"unrelated 存下它才不用下次再花钱走到它"。 ──────────── */
 
 /** 经验间裁决（语义边闭合集）：supersedes=新轮取代旧轮；contradicts=结论互斥待人审；
- * refines=同向细化；unrelated=签名不同构（裁决存档，防重复比对）。 */
+ * refines=同构并存（同向细化/回填；结论降级也并存但恒人审）；unrelated=签名不同构
+ * （裁决存档，防重复比对）。 */
 export type ExperienceVerdict = 'supersedes' | 'contradicts' | 'refines' | 'unrelated'
 
 export interface ExperienceAdjudication {
   verdict: ExperienceVerdict
   /** 裁决依据（结构位；供人审复核与检索提示）。 */
   reason: string
-  /** 裁决是否需要人审（contradicts 恒 true——互斥不得自动取舍）。 */
+  /** 裁决是否需要人审（contradicts 恒 true——互斥不得自动取舍；结论降级亦恒人审）。 */
   needsHuman: boolean
 }
 
@@ -169,13 +170,15 @@ export interface ExperienceAdjudication {
  * 经验裁决（P2）：比较新旧两条经验（newer 按 savedAt/runId 定序）。
  * - 签名不同构（规则/技能引用面不同）→ `unrelated`（裁决存档，下轮不再比对）；
  * - 同构 + 结论互斥（success ↔ failure）→ `contradicts`（needsHuman，不自动取舍）；
- * - 同构 + 新轮更完整（partial → success、reviewFocus 收窄）→ `supersedes`；
- * - 同构 + 同向补充 → `refines`。
+ * - 同构 + 新轮更完整（partial → success）→ `supersedes`；
+ * - 同构 + 同向补充 → `refines`；
+ * - 同构 + 结论降级（新轮更差，如 partial → failure）→ 仍 `refines`（两轮并存，不被
+ *   更差的新轮取代）但 **needsHuman 恒 true**——降级不得冒充"细化/回填"，待人审比对。
  * 纯函数确定性：同输入同裁决。
  */
 export function adjudicateExperiences(
-  newer: Pick<ExperienceNote, 'signature' | 'outcome' | 'reviewFocus'>,
-  older: Pick<ExperienceNote, 'signature' | 'outcome' | 'reviewFocus'>,
+  newer: Pick<ExperienceNote, 'signature' | 'outcome'>,
+  older: Pick<ExperienceNote, 'signature' | 'outcome'>,
 ): ExperienceAdjudication {
   // 同构判定看任务结构（场景/包域/步形/目标/输入/数据档/规则与技能引用面）；
   // ruleShape（权重/表达式指纹）差异是演进不算不同构——它决定 supersedes/refines 而非 unrelated。
@@ -217,9 +220,17 @@ export function adjudicateExperiences(
       needsHuman: false,
     }
   }
+  if (n < o) {
+    // 结论降级（新轮更差）：不取代、不冒充"细化/回填"——并存归档但恒人审（认定在人工）
+    return {
+      verdict: 'refines',
+      reason: `同构但结论降级（${older.outcome} → ${newer.outcome}）——新轮不取代旧轮，两轮并存待人审比对`,
+      needsHuman: true,
+    }
+  }
   return {
     verdict: 'refines',
-    reason: `同构并存（${older.outcome} → ${newer.outcome}）——细化/回填，两轮并存`,
+    reason: `同构并存（${older.outcome} → ${newer.outcome}）——同向细化/回填，两轮并存`,
     needsHuman: false,
   }
 }

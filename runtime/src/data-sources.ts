@@ -167,6 +167,9 @@ export class DataSourceRegistry {
     try {
       out = await connector.fetch(input.query, scope)
     } catch (e) {
+      // 语义码不改写：连接器自抛的 AgentToolError（确定性拒绝/参数非法等）原样重抛——
+      // 不得被改写成 FETCH_FAILED 并挂"请重试"（确定性错误重试无用，误导调用方重试循环）。
+      if (e instanceof AgentToolError) throw e
       throw new AgentToolError(
         'FETCH_FAILED',
         `连接器取数失败（sourceId=${input.sourceId}）：${e instanceof Error ? e.message : String(e)}`

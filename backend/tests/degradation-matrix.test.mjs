@@ -23,6 +23,7 @@ import {
   runScenario,
 } from '../../core/dist/index.js'
 import { minimalPkg, mkWorkspaceWithPkg, rmWorkspace } from '../../core/tests/helpers.mjs'
+import { AgentToolError } from '../dist/agent-policy.js'
 import { DataSourceRegistry } from '../dist/data-sources.js'
 
 function datasetWithF1() {
@@ -118,6 +119,21 @@ test('矩阵格4：连接器 fetch 抛错 → FETCH_FAILED 显式错误（不裸
       (e) => {
         assert.equal(e.code, 'FETCH_FAILED', '显式错误码（非裸 Error）')
         assert.match(e.message, /结果未取回/, '明示未取回——不以空数据集冒充成功')
+        return true
+      },
+    )
+    // 语义码不改写：连接器自抛 AgentToolError（确定性拒绝）原样透出——不被 FETCH_FAILED
+    // 改写、不挂"请重试"（确定性错误重试无用，误导重试循环）
+    reg.register('SRC-SEMANTIC', {
+      version: 'sem-1.0',
+      nature: 'simulated',
+      fetch: async () => { throw new AgentToolError('INVALID_ARGS', '确定性拒绝：不支持的查询面') },
+    })
+    await assert.rejects(
+      reg.fetch({ sourceId: 'SRC-SEMANTIC', query: { instanceIds: ['x'] }, tenant: 't', root }),
+      (e) => {
+        assert.equal(e.code, 'INVALID_ARGS', '语义码原样透出（不改写成 FETCH_FAILED）')
+        assert.ok(!/请重试/.test(e.message), '确定性错误不得挂"请重试"')
         return true
       },
     )

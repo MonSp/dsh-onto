@@ -53,6 +53,12 @@ test('P2 经验裁决：supersedes/contradicts/refines/unrelated 四态（contra
   // 同态 → refines（并存）
   const ref = adjudicateExperiences({ ...base, outcome: 'partial' }, { ...base, outcome: 'partial' })
   assert.equal(ref.verdict, 'refines')
+  assert.equal(ref.needsHuman, false, '同向细化不挂人审')
+  // 结论降级（新轮更差）：并存但恒人审，理由如实标"降级"（不冒充细化/回填）
+  const down = adjudicateExperiences({ ...base, outcome: 'failure' }, { ...base, outcome: 'partial' })
+  assert.equal(down.verdict, 'refines')
+  assert.equal(down.needsHuman, true, '结论降级恒人审（认定在人工）')
+  assert.match(down.reason, /降级/, '理由如实标注降级')
   // 确定性：同输入同裁决
   assert.deepEqual(
     adjudicateExperiences({ ...base, outcome: 'success' }, { ...base, outcome: 'failure' }),
@@ -60,7 +66,7 @@ test('P2 经验裁决：supersedes/contradicts/refines/unrelated 四态（contra
   )
 })
 
-test('P2 版本 diff 配对：id 精确 → lineage 同源 → 按名 fallback；未配对单侧挂载', () => {
+test('P2 版本 diff 配对：id 精确 → lineage 显式声明 → 按名 fallback；未配对单侧挂载', () => {
   const a = [
     { id: 'OBJ-TST-A', name: '甲' },
     { id: 'OBJ-TST-B', name: '乙' },
@@ -69,7 +75,7 @@ test('P2 版本 diff 配对：id 精确 → lineage 同源 → 按名 fallback�
   ]
   const b = [
     { id: 'OBJ-TST-A', name: '甲' }, // id 配对
-    { id: 'OBJ-TST-B2', name: '乙改' }, // lineage 同源（OBJ-TST 前缀）
+    { id: 'OBJ-TST-B2', name: '乙改', lineageOf: 'OBJ-TST-B' }, // lineage 显式声明（改名留痕）
     { id: 'OBJ-OTH-X', name: '丙' }, // 按名 fallback
     { id: 'OBJ-OTH-Y', name: '戊' }, // B 侧独有
   ]
@@ -84,6 +90,34 @@ test('P2 版本 diff 配对：id 精确 → lineage 同源 → 按名 fallback�
   assert.equal(byVia('OBJ-OTH-Y').via, 'unpaired', '未配对不得标 id 冒充配对关系')
   // 确定性：两次一致
   assert.deepEqual(pairVersionElements(a, b), pairs)
+})
+
+test('P2 版本 diff 配对：删+增不得冒充同源改名——无声明不猜（TYPE-TAG 同构非同源证据）', () => {
+  // 同包同 TYPE-TAG：A 删 RULE-TST-OLD、B 增 RULE-TST-NEW——前缀同构不构成同源证据
+  const a = [{ id: 'RULE-TST-OLD', name: '旧规则' }]
+  const b = [{ id: 'RULE-TST-NEW', name: '新规则' }]
+  const pairs = pairVersionElements(a, b)
+  assert.ok(pairs.every((p) => p.via === 'unpaired'), `删+增两侧各自单挂，不得标 lineage: ${JSON.stringify(pairs)}`)
+  assert.equal(pairs.find((p) => p.a)?.b, null)
+  assert.equal(pairs.find((p) => p.b)?.a, null)
+  // 显式声明同源 → 改名配对成立
+  const declared = pairVersionElements(a, [{ id: 'RULE-TST-NEW', name: '新规则', lineageOf: 'RULE-TST-OLD' }])
+  assert.equal(declared.find((p) => p.via === 'lineage')?.a?.id, 'RULE-TST-OLD')
+  // 反向声明（A 声明来源）同判
+  const backDeclared = pairVersionElements(
+    [{ id: 'RULE-TST-OLD', name: '旧规则', lineageOf: 'RULE-TST-NEW' }],
+    b,
+  )
+  assert.equal(backDeclared.find((p) => p.via === 'lineage')?.b?.id, 'RULE-TST-NEW')
+  // 声明歧义（两个 B 都声明同一 A）→ 不静默错配，全部单挂
+  const ambiguous = pairVersionElements(
+    a,
+    [
+      { id: 'RULE-TST-N1', name: '甲', lineageOf: 'RULE-TST-OLD' },
+      { id: 'RULE-TST-N2', name: '乙', lineageOf: 'RULE-TST-OLD' },
+    ],
+  )
+  assert.ok(ambiguous.every((p) => p.via === 'unpaired'), '声明歧义不猜，宁可漏配不可错配')
 })
 
 test('P2 变更影响面：featureSources 反向索引 → 引用规则 + 已签发/未签发包分流', () => {
