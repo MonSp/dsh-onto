@@ -40,6 +40,30 @@ test('悬空引用（关系 to 不存在）→ REF_UNCLOSED error', () => {
   }
 })
 
+test('二轮深比修复：lineageOf 声明非法（非 ID 语法/自指）→ LINEAGE_INVALID；合法声明不误报', () => {
+  // 非法语法（防拼写错最低线）
+  const badSyntax = minimalPkg()
+  badSyntax.objects[0].lineageOf = 'not a valid id'
+  assert.ok(validatePackage(badSyntax).errors.some((e) => e.code === 'LINEAGE_INVALID'))
+  // 自指（同源声明指向对方版本的来源元素，不得指向自身）
+  const selfRef = minimalPkg()
+  selfRef.objects[0].lineageOf = selfRef.objects[0].id
+  assert.ok(validatePackage(selfRef).errors.some((e) => e.code === 'LINEAGE_INVALID' && /不得指向自身/.test(e.message)))
+  // 异型/字典 ID 声明（按面配对永不命中）：不得静默漏配——声明时拒收
+  const wrongType = minimalPkg()
+  wrongType.objects[0].lineageOf = 'RULE-OLD-S1'
+  assert.ok(validatePackage(wrongType).errors.some((e) => e.code === 'LINEAGE_INVALID' && /同型/.test(e.message)))
+  const dictId = minimalPkg()
+  dictId.objects[0].lineageOf = 'dict-foo'
+  assert.ok(validatePackage(dictId).errors.some((e) => e.code === 'LINEAGE_INVALID'), 'dict-* 不是元素 ID')
+  // 合法声明（对方版本来源元素 ID）→ 不误报
+  const ok = minimalPkg()
+  ok.objects[0].lineageOf = 'OBJ-OLD-CUSTOMER'
+  ok.scoreRules[0].lineageOf = 'RULE-OLD-S1'
+  const { errors } = validatePackage(ok)
+  assert.deepEqual(errors.filter((e) => e.code === 'LINEAGE_INVALID'), [], JSON.stringify(errors))
+})
+
 test('方法论模板权重集合与规则集合不一致 → WEIGHT_SET_MISMATCH error', () => {
   const pkg = minimalPkg()
   pkg.skillTemplates[0].weights = { 'RULE-TST-S1': 0.7 }

@@ -30,8 +30,37 @@ export function PackagesPanel(props: {
   const [exportText, setExportText] = useState('')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  // P0-3 二轮深比：认证三态徽章（name@version → rollup）
+  const [certMap, setCertMap] = useState<Record<string, { status: string; certified: number; total: number }>>({})
+  // P2 二轮深比：版本 diff（A/B 选择 + 配对结果）
+  const [diffA, setDiffA] = useState<{ name: string; version: string } | null>(null)
+  const [diffB, setDiffB] = useState<{ name: string; version: string } | null>(null)
+  const [diffPairs, setDiffPairs] = useState<Array<{ kind: string; via: string; a: { id: string; name?: string } | null; b: { id: string; name?: string } | null }>>([])
 
   const api = apis.remote['ontoWorkspace']
+  const modelApi = apis.remote['ontoModel']
+
+  // 认证三态徽章：挂载/版本表变化时逐版本拉 rollup（wire 单点口径，防客户端双实现漂移）
+  useEffect(() => {
+    if (!modelApi) return
+    let alive = true
+    void (async () => {
+      const out: Record<string, { status: string; certified: number; total: number }> = {}
+      for (const v of versions) {
+        try {
+          out[`${v.name}@${v.version}`] = unwrap<{ status: string; certified: number; total: number }>(
+            await modelApi.certificationSummary({ name: v.name, version: v.version }),
+          )
+        } catch {
+          /* 旧包无认证面 → 徽章缺省不显示（零回归） */
+        }
+      }
+      if (alive) setCertMap(out)
+    })()
+    return () => {
+      alive = false
+    }
+  }, [modelApi, versions])
   const call = useCallback(
     async (label: string, fn: () => Promise<unknown>) => {
       if (!api) {
@@ -107,6 +136,16 @@ export function PackagesPanel(props: {
                   props.selected && props.selected.name === v.name && props.selected.version === v.version
                     ? h(Tag, { text: '✓', tone: 'ok' })
                     : null,
+                  (() => {
+                    // P0-3 认证三态徽章（wire rollup 单点口径）
+                    const cert = certMap[`${v.name}@${v.version}`]
+                    if (!cert) return null
+                    const label = cert.status === 'certified' ? t('certCertified') : cert.status === 'partial' ? t('certPartial') : t('certPending')
+                    return h(Tag, {
+                      text: `${t('certTitle')}: ${label} ${cert.certified}/${cert.total}`,
+                      tone: cert.status === 'certified' ? 'ok' : cert.status === 'partial' ? 'warn' : undefined,
+                    })
+                  })(),
                 ),
                 h(
                   'td',
@@ -162,6 +201,17 @@ export function PackagesPanel(props: {
                         setExportText(JSON.stringify(r.archive, null, 2))
                       }),
                   }, t('exportBtn')),
+                  ' ',
+                  // P2 版本 diff：A/B 选择（仿 run 两轮对比交互）
+                  h('button', {
+                    className: 'ow-btn ghost',
+                    onClick: () => setDiffA({ name: v.name, version: v.version }),
+                  }, t('verDiffBtnA')),
+                  ' ',
+                  h('button', {
+                    className: 'ow-btn ghost',
+                    onClick: () => setDiffB({ name: v.name, version: v.version }),
+                  }, t('verDiffBtnB')),
                 ),
               ),
             ),
@@ -181,6 +231,57 @@ export function PackagesPanel(props: {
     exportText
       ? h('div', null, h('div', { className: 'ow-label' }, t('exportBtn')), h('pre', { className: 'ow-mono' }, exportText))
       : null,
+    // P2 版本 diff 视图（BKN bkns/diff 配对语义：id → lineage → name）
+    h(
+      Card,
+      { title: t('verDiffTitle') },
+      h(
+        Row,
+        { label: t('verDiffTitle') },
+        h('span', { className: 'ow-note' },
+          diffA ? `A: ${diffA.name}@${diffA.version}` : `A: ${t('verDiffUnpaired')}`,
+          ' / ',
+          diffB ? `B: ${diffB.name}@${diffB.version}` : `B: ${t('verDiffUnpaired')}`,
+        ),
+        h('button', {
+          className: 'ow-btn',
+          disabled: !!busy || !diffA || !diffB || diffA.name !== diffB.name,
+          onClick: () =>
+            void (async () => {
+              if (!modelApi || !diffA || !diffB) return
+              setBusy('diff')
+              setError('')
+              try {
+                const r = unwrap<{ pairs: typeof diffPairs }>(
+                  await modelApi.diffVersions({ name: diffA.name, versionA: diffA.version, versionB: diffB.version }),
+                )
+                setDiffPairs(r.pairs)
+              } catch (e) {
+                setError(errText(e))
+              } finally {
+                setBusy('')
+              }
+            })(),
+        }, busy === 'diff' ? t('busy') : t('verDiffRun')),
+      ),
+      diffPairs.length > 0
+        ? h(
+            'table',
+            { className: 'ow-table' },
+            h('thead', null, h('tr', null,
+              h('th', null, t('verDiffKind')), h('th', null, t('verDiffVia')),
+              h('th', null, t('verDiffSideA')), h('th', null, t('verDiffSideB')))),
+            h('tbody', null, diffPairs.map((p, i) =>
+              h('tr', { key: i },
+                h('td', null, p.kind),
+                h('td', null, p.via === 'id' ? t('verDiffViaId') : p.via === 'lineage' ? t('verDiffViaLineage') : p.via === 'name' ? t('verDiffViaName') : t('verDiffUnpaired')),
+                h('td', null, p.a ? `${p.a.id}${p.a.name ? `（${p.a.name}）` : ''}` : t('verDiffUnpaired')),
+                h('td', null, p.b ? `${p.b.id}${p.b.name ? `（${p.b.name}）` : ''}` : t('verDiffUnpaired')),
+              ),
+            )),
+          )
+        : null,
+    ),
     h(
       Card,
       { title: t('importBtn') },

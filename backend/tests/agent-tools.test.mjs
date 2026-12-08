@@ -1676,7 +1676,7 @@ test('annotate_experience：humanApproved 契约 + 新建/回填 + 误迁移 by 
       userId: 'u-tool',
       tenant: 't1',
       roles: [],
-      dataScope: { objectTypes: [] },
+      dataScope: {},
     }))
     try {
       const patched = annotateExperienceForTool(ws, {

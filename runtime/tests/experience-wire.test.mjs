@@ -53,7 +53,7 @@ function fixture({ withPackage = true } = {}) {
       userId: 'u-exp',
       tenant: 't1',
       roles: ['analyst'],
-      dataScope: { objectTypes: [] },
+      dataScope: {},
     }))
   })
   return {

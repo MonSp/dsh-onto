@@ -125,3 +125,116 @@ export function isDiffFieldRef(ref: string): boolean {
   const normalized = ref.replace(/\[(\d+)\]/g, '[]')
   return (DIFF_FIELD_REFS as readonly string[]).includes(normalized)
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 版本 diff 配对（吸收清单 P2 二轮深比；BKN `bkns/diff` 同判：
+ * "Definitions are paired by type and id … lineage reports that overlap up
+ * front, and fallback_by_name pairs the remainder by name"）。
+ * fork 状态机已有、缺 diff UI——本段是 diff 视图的配对内核（纯函数）。
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+/** 参与配对的最小元素面（O1/O2/O3 元素均满足：id + name）。 */
+export interface PairableElement {
+  id: string
+  name?: string
+  /**
+   * 显式同源声明：本元素在对方版本中的来源元素 id（fork/改名时由编辑方留痕）。
+   * 无声明不推定同源——同包元素共享 TYPE-TAG（`<TYPE>-<TAG>-<NAME>` 前两段恒相同），
+   * 仅凭前缀推定会把"删除+新增"误配成"同源改名"（冒充配对关系，未配对红线的反面）。
+   */
+  lineageOf?: string
+}
+
+export interface VersionPair<A extends PairableElement, B extends PairableElement> {
+  /** 配对方式：id=同 ID 直配；lineage=显式同源声明唯一互指（改名留痕）；name=按名 fallback；
+   * unpaired=未配对（单侧挂载，a/b 一侧 null——不冒充任何配对方式）。 */
+  via: 'id' | 'lineage' | 'name' | 'unpaired'
+  a: A | null
+  b: B | null
+}
+
+/**
+ * 版本元素配对（P2）：id 精确配对优先 → lineage（**显式同源声明**：`lineageOf` 指向
+ * 对方版本来源 id，双向唯一互指才配）→ 按名 fallback（name 归一全等）。未配对元素
+ * 单侧挂载（a/b 一侧 null，via='unpaired'——未配对不得标 id/lineage/name 冒充配对关系）。
+ * 同包元素共享 TYPE-TAG，前缀同构**不构成**同源证据：删+增不得推成改名（宁可漏配
+ * 不可错配，BKN "lineage reports" 同判——lineage 是声明出来的不是推出来的）。
+ * 配对是并集口径、确定性排序（id 升序），同名多对多按 id 序先到先得。
+ */
+export function pairVersionElements<A extends PairableElement, B extends PairableElement>(
+  listA: readonly A[],
+  listB: readonly B[],
+): Array<VersionPair<A, B>> {
+  const byIdB = new Map(listB.map((e) => [e.id, e]))
+  const usedB = new Set<string>()
+  const pairs: Array<VersionPair<A, B>> = []
+  const restA: A[] = []
+
+  // 第一轮：id 精确配对
+  for (const a of [...listA].sort((x, y) => (x.id < y.id ? -1 : 1))) {
+    const b = byIdB.get(a.id)
+    if (b !== undefined) {
+      usedB.add(b.id)
+      pairs.push({ via: 'id', a, b })
+    } else {
+      restA.push(a)
+    }
+  }
+
+  // 第二轮：lineage（显式同源声明唯一互指：b.lineageOf===a.id 或 a.lineageOf===b.id）。
+  // 无声明不猜（TYPE-TAG 前缀同构不是同源证据——同包全元素同前缀，删+增会被误配成改名）；
+  // 声明歧义（一侧被多方声明）也不配——落 name 轮或 unpaired，宁可漏配不可错配。
+  const restB = listB.filter((e) => !usedB.has(e.id)).sort((x, y) => (x.id < y.id ? -1 : 1))
+  const candidatesOf = new Map<string, B[]>()
+  const claimedBy = new Map<string, A[]>()
+  for (const a of restA) {
+    for (const b of restB) {
+      if (b.lineageOf === a.id || (a.lineageOf !== undefined && a.lineageOf === b.id)) {
+        const cs = candidatesOf.get(a.id) ?? []
+        cs.push(b)
+        candidatesOf.set(a.id, cs)
+        const cl = claimedBy.get(b.id) ?? []
+        cl.push(a)
+        claimedBy.set(b.id, cl)
+      }
+    }
+  }
+  const stillA: A[] = []
+  for (const a of restA) {
+    const cs = candidatesOf.get(a.id) ?? []
+    const b = cs.length === 1 && (claimedBy.get(cs[0].id) ?? []).length === 1 ? cs[0] : undefined
+    if (b !== undefined) {
+      usedB.add(b.id)
+      pairs.push({ via: 'lineage', a, b })
+    } else {
+      stillA.push(a)
+    }
+  }
+
+  // 第三轮：按名 fallback（name 归一全等；先到先得）
+  const normName = (e: PairableElement): string => (e.name ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
+  const nameB = new Map<string, B[]>()
+  for (const b of restB.filter((e) => !usedB.has(e.id))) {
+    const key = normName(b)
+    if (key === '') continue
+    const list = nameB.get(key) ?? []
+    list.push(b)
+    nameB.set(key, list)
+  }
+  for (const a of stillA) {
+    const key = normName(a)
+    const candidates = key === '' ? undefined : nameB.get(key)
+    const b = candidates?.find((c) => !usedB.has(c.id))
+    if (b !== undefined) {
+      usedB.add(b.id)
+      pairs.push({ via: 'name', a, b })
+    } else {
+      pairs.push({ via: 'unpaired', a, b: null })
+    }
+  }
+  // B 侧剩余 → 单侧项（未配对：via='unpaired'，不冒充同 ID 配对）
+  for (const b of [...listB].sort((x, y) => (x.id < y.id ? -1 : 1))) {
+    if (!usedB.has(b.id)) pairs.push({ via: 'unpaired', a: null, b })
+  }
+  return pairs
+}

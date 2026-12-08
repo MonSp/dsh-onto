@@ -14,6 +14,7 @@
 import type { ApiShape, MappingEvidenceInput, O1SourceMap, SourceRow, SourceRows } from '@dsh-onto/core'
 import { readField, transformSourceRows } from '@dsh-onto/core'
 import type { ConnectorFetchOutput, DataConnector, DataQuery } from './data-sources.js'
+import { AgentToolError } from './agent-policy.js'
 import { staticTokenProvider, type TokenProvider } from './ext-token.js'
 import { createHash } from 'node:crypto'
 
@@ -280,7 +281,8 @@ export function createMappedDataConnector(opts: MappedDataConnectorOptions): Map
     ...(opts.sourceId !== undefined ? { sourceId: opts.sourceId } : {}),
     async fetch(query: DataQuery, scope): Promise<ConnectorFetchOutput> {
       if (query.instanceIds?.length) {
-        throw new Error('配置驱动连接器暂不支持 instanceIds 查询；不会扩大取数范围')
+        // 确定性拒绝（重试无用）：带语义码抛出——不得被 FETCH_FAILED 兜底改写成"请重试"
+        throw new AgentToolError('INVALID_ARGS', '配置驱动连接器暂不支持 instanceIds 查询；不会扩大取数范围')
       }
       const wanted =
         query.objectTypes !== undefined && query.objectTypes.length > 0

@@ -25,10 +25,11 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 
 ## 验证阶梯（改动后必跑）
 
-1. `core`：`pnpm run build` + `node --test tests/*.test.mjs`（391 项验收测试全绿）。
+1. `core`：`pnpm run build` + `node --test tests/*.test.mjs`（416 项验收测试全绿）。
 2. `backend` / `workbench`：`pnpm install`（依赖变化时）+ `pnpm run build` +
    `node --check dist/index.js dist/client.js`；backend 另跑 `pnpm run test`
-   （agent 工具/技能纯函数，346 项全绿，含 attack-surface 不变量表——防线改动必须全表重放）。
+   （agent 工具/技能纯函数，363 项全绿，含 attack-surface 不变量表与声明漂移对账
+   ——防线改动必须全表重放）。`runtime` 另跑 `node --test tests/*.test.mjs`（116 项全绿）。
 3. `scripts/dump-config.ps1` — 硬断言 `@dsh-onto/backend`、`@dsh-onto/workbench` 均在组合结果中。
 4. `scripts/dev-web.ps1` 启动 → 浏览器冒烟（可 Tabbit）：侧栏「dsh-onto」→ 五个 tab
    （包管理/建模/知识库/校验派生/场景运行）；选中 aml-analysis@1.0.0 → 场景运行
@@ -66,23 +67,24 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 | `types.ts` | O1/O2/O3 模型类型、运行时、知识库草案 |
 | `ids.ts` | ID 语法 `<TYPE>-<TAG>-<NAME>` / `dict-<slug>` / `OBJ.attr` |
 | `store.ts` | 包存储 + 签发状态机（DRAFT→IN_REVIEW→ISSUED）+ 导入导出 |
-| `validate.ts` | 校验全规则（引用闭合/权重/字典/事件/属性）+ 质量分 + 元素级认证（P0-3：certifyElement/CERT_STALE/ISSUE_GATE_CERT） |
+| `validate.ts` | 校验全规则（引用闭合/权重/字典/事件/属性）+ 质量分 + 元素级认证（P0-3：certifyElement/CERT_STALE/ISSUE_GATE_CERT）+ 认证三态聚合（certificationRollup：certified/partial/pending，可见性感知徽章） |
 | `derive.ts` / `loadgate.ts` | 派生链 + manifest 指纹 + DERIVED_DRIFT 门禁 |
 | `rules.ts` | 表达式求值（无 eval）+ 排除→打分 |
-| `scenario.ts` / `audit.ts` | 六槽位派发 + 三层闭合审计 + 禁语扫描；答前可答性闸 / 消融轴覆盖 / 草稿元素声明（吸收清单 P0） |
-| `answerability.ts` | 答前可答性判定 `checkAnswerable`（吸收清单 P0-1）：inputs/featureSources/O1 覆盖度 coverage + NEEDS_CLARIFICATION 准入闸 |
-| `runstore.ts` | RunRecord 运行留痕（runs/ 落盘 + phrase 持久后端）+ 两轮对比 + 审计归档 + 消融标记/消融表（P0-2） |
-| `experience.ts` | TaskSignature/ExperienceNote 结构检索 + 差异表 + 人审回填 + 抽象巩固/压缩（经验闭环） |
+| `scenario.ts` / `audit.ts` | 六槽位派发 + 三层闭合审计 + 禁语扫描；答前可答性闸 / 消融轴覆盖 / 草稿元素声明 / 六证据态口径（吸收清单 P0 + P2） |
+| `answerability.ts` | 答前可答性判定 `checkAnswerable`（吸收清单 P0-1）：inputs/featureSources/O1 覆盖度 coverage（值级覆盖）+ 缺口候选清单回显 + NEEDS_CLARIFICATION 准入闸；就绪度三探针 `checkReadiness`（connector/data/derive，blockers 与 unverified 分列） |
+| `normalize.ts` | 归一口径（吸收清单 P1-5）：三时间分列（发生/采集/入库）不互相冒充、地点 PlaceRef 显式未知、业务键三级归一、实体解析（同键合并/跨型拆分/置信度/人工确认队列） |
+| `runstore.ts` | RunRecord 运行留痕（runs/ 落盘 + phrase 持久后端）+ 两轮对比 + 审计归档 + 消融标记/消融表（P0-2：steps/tokens/evalMetaDigest 列）+ 评测数据面（EvalMetrics/Golden 金标带外留痕/judgeAnswer 缺数非错答） |
+| `experience.ts` | TaskSignature/ExperienceNote 结构检索 + 差异表 + 人审回填 + 抽象巩固/压缩（经验闭环）+ 经验裁决（supersedes/contradicts/refines/unrelated，contradicts 严格限互斥对恒 needsHuman） |
 | `knowledge.ts` / `llm.ts` | 七类原料解析（含 DOCUMENT 文档类、CONVERSATION 对话轮次）、人审队列、物化（含修改/接线与权重归一）、对话草案与骨架门（I6）；HeuristicLlm / DeepSeekLlm |
 | `graph.ts` | 图谱构建（画布数据源）、issue 节点定位（I3）、场景 refs 全链路边（v0.2.1） |
 | `subgraph.ts` | 子图扩展 `expandEntity`：种子 BFS 邻域闭包 / 诱导子图 / truncated（subgraph-expansion S3） |
-| `features.ts` | 特征投影 `projectFeatures` + 派生 `deriveFeatures`（since/count/sum/ratio，now 注入确定性，S4） |
-| `sourcemap.ts` | 源映射纯转换（api-to-plugin）：shape 取样/行→RuntimeDataset/预览诊断/证据就绪度 |
+| `features.ts` | 特征投影 `projectFeatures` + 派生 `deriveFeatures`（since/count/sum/ratio，now 注入确定性，S4）+ 变更影响面 `changeImpact`（featureSources 反向索引→引用规则+已签发/未签发包分流，P2） |
+| `sourcemap.ts` | 源映射纯转换（api-to-plugin）：shape 取样/行→RuntimeDataset/预览诊断/证据就绪度 + 惰性按需取数 `materializeLazy`（不整包入库，P1-5） |
 | `replay.ts` | 发布前回放（api-to-plugin）：随包夹具→映射→场景→基线对照/缺数/越权/版本切换 |
 | `scaffold.ts` | 插件脚手架（api-to-plugin）：已签发包→最小 DSH 插件（模板树 `core/templates/plugin/`） |
 | `report.ts` | RunReport 投影（chat-run-report）：runRef+稳定字段引用，固定页/对话报表共用同一投影 |
 | `review.ts` | 审计包导入/复核投影（raas 信号②）：`runs/imports/<runId>/` 纯落盘纯读包 + 对账/验签检查行（独立性三条件） |
-| `diffview.ts` | RunDiffView 跨 run 对比投影（report-export-compare）：缺席侧 null 不补 0，buildRunDiffView 下沉 runstore 保客户端纯度 |
+| `diffview.ts` | RunDiffView 跨 run 对比投影（report-export-compare）：缺席侧 null 不补 0，buildRunDiffView 下沉 runstore 保客户端纯度；版本 diff 配对 `pairVersionElements`（id→显式 lineage 声明→按名 fallback，无声明不猜——TYPE-TAG 同构非同源证据，P2） |
 | `surface.ts` | A2UI 1.0 子集 surface 契约（chat-run-report）：白名单组件、数值槽位只准绑定、配额、默认模板 |
 | `reportpage.ts` | 报表页存储（chat-run-report）：`reports/` 工作区工件、surface 过闸、单段 pageId 围栏 |
 | `cli.ts` | `dsh-onto package/validate/derive/gate/run/runs/source/replay/plugin/knowledge/exp` |

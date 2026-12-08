@@ -4,7 +4,19 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BusinessPolicy, authorize, businessPolicy, parseTargetRef } from '../dist/business-policy.js'
+import {
+  assertCrossCaseAccess,
+  BusinessPolicy,
+  authorize,
+  businessPolicy,
+  clipDatasetForScope,
+  getExploreNoIdentityPolicy,
+  parseTargetRef,
+  requireBizAuth,
+  runAccessBinding,
+  scopeDataQuery,
+  setExploreNoIdentityPolicy,
+} from '../dist/business-policy.js'
 
 /** 真实性检查替身（类型/实例存在性由本体与数据面回答）。 */
 const CHECKS = {
@@ -49,7 +61,7 @@ test('C1-3 数据范围收窄：类型不在 dataScope 拒绝；实例过滤不�
     authorize(narrow, 'read', { type: 'OBJ-AML-CUSTOMER', instance: 'C1' }, CHECKS) ?? '',
     /不在数据范围/,
   )
-  const filtered = { ...ANALYST, dataScope: { objectTypes: [], instanceFilter: 'ACCT-' } }
+  const filtered = { ...ANALYST, dataScope: { instanceFilter: 'ACCT-' } }
   assert.equal(authorize(filtered, 'read', { type: 'OBJ-AML-ACCOUNT', instance: 'ACCT-001' }, CHECKS), undefined)
   assert.match(
     authorize(filtered, 'read', { type: 'OBJ-AML-ACCOUNT', instance: 'OTHER-1' }, CHECKS) ?? '',
@@ -133,4 +145,136 @@ test('C1-8 迟到读取宿主账号 userId：首轮 null、落地后缓存；得
   assert.equal(flaky(), null)
   await new Promise((r) => setTimeout(r, 0))
   assert.equal(flaky(), 'u-late', '异常后可重试成功')
+})
+
+test('二轮深比 P1-4：数据范围两态防混淆——缺省=不限域、[]=拒一切（语义相反不混用）', () => {
+  // 缺省 objectTypes = 不限域：任何类型放行
+  const unscoped = { ...ANALYST, dataScope: {} }
+  assert.equal(authorize(unscoped, 'read', { type: 'OBJ-AML-CUSTOMER', instance: 'C1' }, CHECKS), undefined)
+  // 空白名单 = 拒一切：同一目标拒绝（不是"不限域"）
+  const denyAll = { ...ANALYST, dataScope: { objectTypes: [] } }
+  assert.match(
+    authorize(denyAll, 'read', { type: 'OBJ-AML-ACCOUNT', instance: 'ACCT-001' }, CHECKS) ?? '',
+    /不在数据范围.*空白名单=拒一切/,
+  )
+  // 白名单照旧
+  const whitelisted = { ...ANALYST, dataScope: { objectTypes: ['OBJ-AML-ACCOUNT'] } }
+  assert.equal(authorize(whitelisted, 'read', { type: 'OBJ-AML-ACCOUNT', instance: 'ACCT-001' }, CHECKS), undefined)
+  assert.match(
+    authorize(whitelisted, 'read', { type: 'OBJ-AML-CUSTOMER', instance: 'C1' }, CHECKS) ?? '',
+    /不在数据范围/,
+  )
+  // scopeDataQuery 同口径：空白名单连查询都拒（不放行"全部类型"查询）
+  assert.throws(() => scopeDataQuery(denyAll, {}), (e) => e.code === 'OBJECT_NOT_GRANTED')
+  assert.deepEqual(scopeDataQuery(unscoped, {}).objectTypes, [])
+  // 绑定指纹两态不相同（不限域 ≠ 拒一切）
+  assert.notEqual(runAccessBinding(unscoped), runAccessBinding(denyAll))
+})
+
+test('二轮深比 P1-4：clipDatasetForScope 模型可见域裁剪——越权实体/触碰边/候选当刻扣留', () => {
+  const dataset = {
+    objects: [
+      { id: 'A1', type: 'OBJ-AML-ACCOUNT', attrs: {} },
+      { id: 'C1', type: 'OBJ-AML-CUSTOMER', attrs: {} },
+    ],
+    relations: [
+      { id: 'R1', type: 'REL-OWN', from: 'A1', to: 'C1' },
+    ],
+    behaviors: [
+      { id: 'B1', type: 'BHV-TXN', anchorRef: 'A1', objectRef: 'A1' },
+      { id: 'B2', type: 'BHV-TXN', anchorRef: 'A1', objectRef: 'C1' },
+    ],
+    candidates: [
+      { candidateId: 'X1', objectRef: 'A1', features: {}, tags: [] },
+      { candidateId: 'X2', objectRef: 'C1', features: {}, tags: [] },
+    ],
+  }
+  const identity = { ...ANALYST, dataScope: { objectTypes: ['OBJ-AML-ACCOUNT'] } }
+  const { dataset: clipped, withheld } = clipDatasetForScope(identity, dataset)
+  assert.deepEqual(clipped.objects.map((o) => o.id), ['A1'], '越权对象当刻扣留')
+  assert.equal(clipped.relations.length, 0, '触碰越权端点的边整条不进上下文')
+  assert.deepEqual(clipped.behaviors.map((b) => b.id), ['B1'], '触碰越权引用的行为整条扣留')
+  assert.deepEqual(clipped.candidates.map((c) => c.candidateId), ['X1'], '越权候选扣留')
+  assert.deepEqual(withheld, { objects: 1, relations: 1, behaviors: 1, candidates: 1 }, '扣留计数上墙不静默')
+  // 无身份（explore）不裁剪——降级轴另行上墙
+  const unclipped = clipDatasetForScope(null, dataset)
+  assert.equal(unclipped.dataset.objects.length, 2)
+  assert.deepEqual(unclipped.withheld, { objects: 0, relations: 0, behaviors: 0, candidates: 0 })
+})
+
+test('二轮深比修复：悬空引用 ≠ 越权——端点缺席不扣留不计数（withheld 恒等于越权扣留）', () => {
+  // 悬空引用（端点不在数据集）：expandEntity 收行为本就允许单端命中（OR），端点缺席不是
+  // 越权证据——不扣留、不计数（缺数口径由 truncated/pendingChecks 上墙，不在授权面冒充扣留）
+  const dataset = {
+    objects: [{ id: 'A1', type: 'OBJ-AML-ACCOUNT', attrs: {} }],
+    relations: [{ id: 'R1', type: 'REL-OWN', from: 'A1', to: 'GHOST' }],
+    behaviors: [
+      { id: 'B1', type: 'BHV-TXN', anchorRef: 'A1', objectRef: 'GHOST' },
+    ],
+    candidates: [{ candidateId: 'X1', objectRef: 'A1', features: {}, tags: [] }],
+  }
+  const identity = { ...ANALYST, dataScope: { objectTypes: ['OBJ-AML-ACCOUNT'] } }
+  const { dataset: clipped, withheld } = clipDatasetForScope(identity, dataset)
+  assert.deepEqual(clipped.behaviors.map((b) => b.id), ['B1'], '单端命中的行为不因悬空引用被扣留（非越权数据不丢）')
+  assert.equal(clipped.relations.length, 1, '悬空端点的边不冒充越权扣留')
+  assert.deepEqual(clipped.candidates.map((c) => c.candidateId), ['X1'])
+  assert.deepEqual(withheld, { objects: 0, relations: 0, behaviors: 0, candidates: 0 }, '悬空引用不计越权扣留计数')
+  // 同一数据集：越权触碰照旧整条扣留（已知越权端点 ≠ 悬空端点，两态不混用）
+  const withOutOfScope = {
+    ...dataset,
+    objects: [...dataset.objects, { id: 'C1', type: 'OBJ-AML-CUSTOMER', attrs: {} }],
+    behaviors: [...dataset.behaviors, { id: 'B2', type: 'BHV-TXN', anchorRef: 'A1', objectRef: 'C1' }],
+  }
+  const clipped2 = clipDatasetForScope(identity, withOutOfScope)
+  assert.deepEqual(clipped2.dataset.behaviors.map((b) => b.id), ['B1'], '触碰已知越权端点的行为照旧扣留')
+  assert.deepEqual(clipped2.withheld, { objects: 1, relations: 0, behaviors: 1, candidates: 0 }, '计数只数越权扣留')
+})
+
+test('二轮深比 P1-4：跨案须多案授权——缺省单案，跨案拒绝；authorizedCases 逐案授权后放行', () => {
+  // 单案/同案：不受影响
+  assertCrossCaseAccess(ANALYST, ['aml-analysis'])
+  assertCrossCaseAccess(ANALYST, ['aml-analysis', 'aml-analysis'])
+  // 跨案（两包）未授权 → 拒绝
+  assert.throws(
+    () => assertCrossCaseAccess(ANALYST, ['aml-analysis', 'med-analysis']),
+    (e) => e.code === 'OBJECT_NOT_GRANTED' && /跨案.*多案授权/.test(e.message),
+  )
+  // 显式多案授权 → 放行
+  const multi = { ...ANALYST, authorizedCases: ['aml-analysis', 'med-analysis'] }
+  assertCrossCaseAccess(multi, ['aml-analysis', 'med-analysis'])
+  // 部分授权 → 仍拒（逐案覆盖）
+  assert.throws(
+    () => assertCrossCaseAccess({ ...ANALYST, authorizedCases: ['aml-analysis'] }, ['aml-analysis', 'med-analysis']),
+    (e) => e.code === 'OBJECT_NOT_GRANTED',
+  )
+})
+
+test('二轮深比 P1-4：explore 无身份显式策略——allow-degraded 放行上墙 / deny 收紧拒答', () => {
+  const checks = { typeExists: () => true, instanceExists: () => true }
+  const prev = businessPolicy.resolveIdentity
+  try {
+    // 缺省 allow-degraded：explore 读面无身份放行（降级轴另行上墙）
+    assert.equal(getExploreNoIdentityPolicy(), 'allow-degraded')
+    businessPolicy.setIdentityProvider(() => null)
+    assert.equal(requireBizAuth('read', null, checks, { analysisMode: 'explore' }), undefined)
+    // act 面无身份照拒（策略只放行 explore 读族）
+    assert.throws(() => requireBizAuth('act', null, checks), (e) => e.code === 'OBJECT_NOT_GRANTED')
+    // 收紧 deny：explore 读面无身份拒绝（显式处置策略）
+    setExploreNoIdentityPolicy('deny')
+    assert.equal(getExploreNoIdentityPolicy(), 'deny')
+    assert.throws(
+      () => requireBizAuth('read', null, checks, { analysisMode: 'explore' }),
+      (e) => e.code === 'OBJECT_NOT_GRANTED' && /策略=deny/.test(e.message),
+    )
+    // formal 读面无身份照拒（不被 explore 策略放行）
+    setExploreNoIdentityPolicy('allow-degraded')
+    assert.throws(
+      () => requireBizAuth('read', null, checks, { analysisMode: 'formal' }),
+      (e) => e.code === 'OBJECT_NOT_GRANTED',
+    )
+  } finally {
+    setExploreNoIdentityPolicy('allow-degraded')
+    businessPolicy.setIdentityProvider(null)
+    void prev
+  }
 })

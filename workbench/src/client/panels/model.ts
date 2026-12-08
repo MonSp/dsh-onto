@@ -260,6 +260,11 @@ export function ModelPanel(props: {
       textField('name', t('name')),
     ]
 
+    // lineage 显式声明（P2 版本 diff 配对，配对面：对象/打分/排除/模板）：fork/改名留痕入口
+    if (kind === 'objects' || kind === 'scoreRules' || kind === 'exclusionRules') {
+      children.push(textField('lineageOf', t('lineageOf'), 'OBJ-OLD-CUSTOMER'))
+    }
+
     if (kind === 'objects') {
       children.push(textField('idRule', t('idRule'), '<bank_code>:<acct_no>'))
       children.push(areaField('attributes', t('attrs'), 'acctType:enum\nopenDate:date'))
@@ -341,7 +346,7 @@ export function ModelPanel(props: {
       readOnly
         ? h('p', { className: 'ow-note', style: { padding: '8px 12px' }, }, `${t('issue')}: ISSUED — ${t('readme')}`)
         : null,
-      h(GraphWorkbench, { key: 'gw', t, apis, selected, onChanged: reload }),
+      h(GraphWorkbench, { key: 'gw', t, apis, selected, onChanged: reload, onListView: () => setView('list') }),
     )
   }
 
