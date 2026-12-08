@@ -55,6 +55,9 @@ export interface O1ObjectType {
   description?: string
   /** 元素级认证（吸收清单 P0-3）；编辑即失效（digest 绑定内容，CERT_STALE）。 */
   certification?: ElementCertification
+  /** 显式同源声明（P2 版本 diff 配对）：本元素在对方版本中的来源元素 id（fork/改名留痕）。
+   * 无声明不推定同源（TYPE-TAG 同构非同源证据）；配对语义见 diffview.pairVersionElements。 */
+  lineageOf?: string
 }
 
 export interface O1RelationType {
@@ -155,6 +158,9 @@ export interface O2ScoreRule {
   featureSources?: Record<string, string>
   /** 元素级认证（吸收清单 P0-3）；编辑即失效（digest 绑定内容，CERT_STALE）。 */
   certification?: ElementCertification
+  /** 显式同源声明（P2 版本 diff 配对）：本元素在对方版本中的来源元素 id（fork/改名留痕）。
+   * 无声明不推定同源（TYPE-TAG 同构非同源证据）；配对语义见 diffview.pairVersionElements。 */
+  lineageOf?: string
 }
 
 export interface O2ExclusionRule {
@@ -170,6 +176,9 @@ export interface O2ExclusionRule {
   featureSources?: Record<string, string>
   /** 元素级认证（吸收清单 P0-3）；编辑即失效（digest 绑定内容，CERT_STALE）。 */
   certification?: ElementCertification
+  /** 显式同源声明（P2 版本 diff 配对）：本元素在对方版本中的来源元素 id（fork/改名留痕）。
+   * 无声明不推定同源（TYPE-TAG 同构非同源证据）；配对语义见 diffview.pairVersionElements。 */
+  lineageOf?: string
 }
 
 export interface O2SkillTemplate {
@@ -182,6 +191,9 @@ export interface O2SkillTemplate {
   description?: string
   /** 元素级认证（吸收清单 P0-3）；编辑即失效（digest 绑定内容，CERT_STALE）。 */
   certification?: ElementCertification
+  /** 显式同源声明（P2 版本 diff 配对）：本元素在对方版本中的来源元素 id（fork/改名留痕）。
+   * 无声明不推定同源（TYPE-TAG 同构非同源证据）；配对语义见 diffview.pairVersionElements。 */
+  lineageOf?: string
 }
 
 /**

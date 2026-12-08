@@ -202,6 +202,34 @@ test('二轮深比 P1-4：clipDatasetForScope 模型可见域裁剪——越权�
   assert.deepEqual(unclipped.withheld, { objects: 0, relations: 0, behaviors: 0, candidates: 0 })
 })
 
+test('二轮深比修复：悬空引用 ≠ 越权——端点缺席不扣留不计数（withheld 恒等于越权扣留）', () => {
+  // 悬空引用（端点不在数据集）：expandEntity 收行为本就允许单端命中（OR），端点缺席不是
+  // 越权证据——不扣留、不计数（缺数口径由 truncated/pendingChecks 上墙，不在授权面冒充扣留）
+  const dataset = {
+    objects: [{ id: 'A1', type: 'OBJ-AML-ACCOUNT', attrs: {} }],
+    relations: [{ id: 'R1', type: 'REL-OWN', from: 'A1', to: 'GHOST' }],
+    behaviors: [
+      { id: 'B1', type: 'BHV-TXN', anchorRef: 'A1', objectRef: 'GHOST' },
+    ],
+    candidates: [{ candidateId: 'X1', objectRef: 'A1', features: {}, tags: [] }],
+  }
+  const identity = { ...ANALYST, dataScope: { objectTypes: ['OBJ-AML-ACCOUNT'] } }
+  const { dataset: clipped, withheld } = clipDatasetForScope(identity, dataset)
+  assert.deepEqual(clipped.behaviors.map((b) => b.id), ['B1'], '单端命中的行为不因悬空引用被扣留（非越权数据不丢）')
+  assert.equal(clipped.relations.length, 1, '悬空端点的边不冒充越权扣留')
+  assert.deepEqual(clipped.candidates.map((c) => c.candidateId), ['X1'])
+  assert.deepEqual(withheld, { objects: 0, relations: 0, behaviors: 0, candidates: 0 }, '悬空引用不计越权扣留计数')
+  // 同一数据集：越权触碰照旧整条扣留（已知越权端点 ≠ 悬空端点，两态不混用）
+  const withOutOfScope = {
+    ...dataset,
+    objects: [...dataset.objects, { id: 'C1', type: 'OBJ-AML-CUSTOMER', attrs: {} }],
+    behaviors: [...dataset.behaviors, { id: 'B2', type: 'BHV-TXN', anchorRef: 'A1', objectRef: 'C1' }],
+  }
+  const clipped2 = clipDatasetForScope(identity, withOutOfScope)
+  assert.deepEqual(clipped2.dataset.behaviors.map((b) => b.id), ['B1'], '触碰已知越权端点的行为照旧扣留')
+  assert.deepEqual(clipped2.withheld, { objects: 1, relations: 0, behaviors: 1, candidates: 0 }, '计数只数越权扣留')
+})
+
 test('二轮深比 P1-4：跨案须多案授权——缺省单案，跨案拒绝；authorizedCases 逐案授权后放行', () => {
   // 单案/同案：不受影响
   assertCrossCaseAccess(ANALYST, ['aml-analysis'])

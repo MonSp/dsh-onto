@@ -108,12 +108,12 @@ scripts\ablation-matrix.ps1 -VersionDir packages\aml\1.0.0 -Scenario SCN-AML-FIN
 
 ```
 dsh-onto/
-  core/       @dsh-onto/core — 纯引擎库 + CLI（零 harness 依赖，412 项 node --test 验收测试）
+  core/       @dsh-onto/core — 纯引擎库 + CLI（零 harness 依赖，416 项 node --test 验收测试）
   runtime/    @dsh-onto/runtime — 公共运行与治理库：数据连接器、身份权限、运行留痕、
               复核/批准、动作台账与对账、发布台账与受控数据源（无 dsh 自动装配；backend 与业务插件
               依赖它，禁止反向依赖）
   backend/    @dsh-onto/backend — dsh bundle：开发面 wire（建模/知识/签发/发布）+
-              对 @dsh-onto/runtime 的装配外壳（onto* 落点，361 项测试）
+              对 @dsh-onto/runtime 的装配外壳（onto* 落点，363 项测试）
   workbench/  @dsh-onto/workbench — dsh bundle：Web UI 七 tab + 右栏常驻本体图谱
   apps/       业务插件（独立 dsh bundle）：
                 aml/  @dsh-aml/app  — 治理工作台（复核队列、动作）

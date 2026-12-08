@@ -25,10 +25,10 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 
 ## 验证阶梯（改动后必跑）
 
-1. `core`：`pnpm run build` + `node --test tests/*.test.mjs`（412 项验收测试全绿）。
+1. `core`：`pnpm run build` + `node --test tests/*.test.mjs`（416 项验收测试全绿）。
 2. `backend` / `workbench`：`pnpm install`（依赖变化时）+ `pnpm run build` +
    `node --check dist/index.js dist/client.js`；backend 另跑 `pnpm run test`
-   （agent 工具/技能纯函数，361 项全绿，含 attack-surface 不变量表与声明漂移对账
+   （agent 工具/技能纯函数，363 项全绿，含 attack-surface 不变量表与声明漂移对账
    ——防线改动必须全表重放）。`runtime` 另跑 `node --test tests/*.test.mjs`（116 项全绿）。
 3. `scripts/dump-config.ps1` — 硬断言 `@dsh-onto/backend`、`@dsh-onto/workbench` 均在组合结果中。
 4. `scripts/dev-web.ps1` 启动 → 浏览器冒烟（可 Tabbit）：侧栏「dsh-onto」→ 五个 tab

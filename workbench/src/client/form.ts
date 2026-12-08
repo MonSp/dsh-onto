@@ -106,6 +106,10 @@ export function toFormData(kind: ElemKind, el: Record<string, unknown>): Record<
     id: String(el['id'] ?? ''),
     name: String(el['name'] ?? ''),
   }
+  // lineage 显式声明（P2 版本 diff 配对）：无损往返——白名单重建不得抹掉声明
+  if (el['lineageOf'] !== undefined && el['lineageOf'] !== null && String(el['lineageOf']) !== '') {
+    d['lineageOf'] = String(el['lineageOf'])
+  }
   if (kind === 'objects') {
     d['idRule'] = String(el['idRule'] ?? '')
     d['attributes'] = attrsToLines(el['attributes'])
@@ -232,6 +236,10 @@ export function fromFormData(kind: ElemKind, d: Record<string, string>): Record<
       threshold: th,
     }
     el['auditChecks'] = lines(d['auditChecks'] ?? '')
+  }
+  // lineage 显式声明（P2 版本 diff 配对）：编辑保存不得静默丢声明（fork/改名留痕）
+  if (d['lineageOf'] !== undefined && d['lineageOf'].trim() !== '') {
+    el['lineageOf'] = d['lineageOf'].trim()
   }
   return el
 }

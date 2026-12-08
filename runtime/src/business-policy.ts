@@ -138,9 +138,13 @@ export function authorize(
 
 /**
  * 模型可见域裁剪（吸收清单 P1-4 缺口3，Auto Ontology PII 值级抑制思路）：
- * **进上下文当刻扣留**——传给 LLM/模型面的实体按授权域裁剪，越权实体及触碰越权端点的
- * 关系/行为/候选整条不进上下文（不是过滤最终答案）；裁剪计数随结果上墙（扣留显式，
+ * **进上下文当刻扣留**——传给 LLM/模型面的实体按授权域裁剪，越权实体及触碰**已知越权端点**
+ * 的关系/行为/候选整条不进上下文（不是过滤最终答案）；裁剪计数随结果上墙（扣留显式，
  * 不静默缩小）。派生特征由调用方在裁剪后数据上重算——越权贡献不进派生面。
+ *
+ * 两态防混淆（同 dataScope 语义）：**端点缺席 ≠ 越权**——悬空引用（对象不在数据集）不是
+ * 越权证据，不扣留不计数（缺数口径由 truncated/pendingChecks 上墙，不在授权面冒充越权
+ * 扣留）；越权触碰只认「数据集内已知且不在授权域」的对象，withheld 计数恒等于越权扣留。
  * identity 为 null（explore 无身份）→ 不裁剪（该通道降级轴另行上墙，见 requireBizAuth）。
  */
 export function clipDatasetForScope(
@@ -156,11 +160,15 @@ export function clipDatasetForScope(
   const scope = identity.dataScope
   const objects = dataset.objects.filter((o) => inDataScope(scope, o.type, o.id))
   const kept = new Set(objects.map((o) => o.id))
-  const relations = dataset.relations.filter((r) => kept.has(r.from) && kept.has(r.to))
+  const outOfScope = new Set(dataset.objects.map((o) => o.id).filter((id) => !kept.has(id)))
+  // 越权触碰 = 端点在数据集内已知且未授权；悬空引用（端点不在数据集）不触碰任何越权数据
+  //（两态防混淆：缺席 ≠ 越权）——不扣留不计数，与 expandEntity「行为引用命中即保留」同口径。
+  const touchesOutOfScope = (ref: unknown): boolean => outOfScope.has(String(ref))
+  const relations = dataset.relations.filter((r) => !touchesOutOfScope(r.from) && !touchesOutOfScope(r.to))
   const behaviors = (dataset.behaviors ?? []).filter(
-    (b) => kept.has(String(b.anchorRef)) && kept.has(String(b.objectRef)),
+    (b) => !touchesOutOfScope(b.anchorRef) && !touchesOutOfScope(b.objectRef),
   )
-  const candidates = dataset.candidates.filter((c) => kept.has(String(c.objectRef)))
+  const candidates = dataset.candidates.filter((c) => !touchesOutOfScope(c.objectRef))
   return {
     dataset: { ...dataset, objects, relations, behaviors, candidates },
     withheld: {
