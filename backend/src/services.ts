@@ -292,7 +292,8 @@ export class OntoModel extends RuntimeRemoteService {
 
   /**
    * 版本 diff（吸收清单 P2 二轮深比，BKN bkns/diff 配对语义）：
-   * id 精确 → lineage 同源 → 按名 fallback；元素按四面（对象/打分/排除/模板）分别配对。
+   * id 精确 → lineage 显式声明（lineageOf 唯一互指，无声明不猜）→ 按名 fallback；
+   * 元素按四面（对象/打分/排除/模板）分别配对。
    */
   @Remote('diffVersions')
   async remoteExportDiffVersions(request: {
