@@ -144,7 +144,7 @@ import { isStrictReleaseMode, ReleaseStore } from './release-store.js'
 import { ReleaseError, buildReleaseBundle, buildReleaseManifest } from './release.js'
 import {
   actChecks,
-  assertBusinessDataset, assertBusinessReportPage, assertBusinessRun, businessPolicy, parseTargetRef,
+  assertBusinessDataset, assertBusinessReportPage, assertBusinessRun, assertCrossCaseAccess, businessPolicy, clipDatasetForScope, parseTargetRef,
   requireBusinessIdentity, requireBizAuth, runAccessBinding, runPlaneInstances, scopeDataQuery, type BusinessIdentity, type ExistenceChecks,
 } from './business-policy.js'
 import { resolveDataDir } from './onto-runtime-service.js'
@@ -2777,6 +2777,8 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           if (identity) {
             assertBusinessRun(identity, a)
             assertBusinessRun(identity, b)
+            // P1-4 缺口4 跨案须多案授权：对比卡触及多包（case=包名）→ authorizedCases 逐案授权
+            assertCrossCaseAccess(identity, [a.package.name, b.package.name])
           }
           const view = buildRunDiffView(a, b)
           const phrases = [...new Set([...a.redlines, ...b.redlines].filter((p) => p !== ''))]
@@ -3509,6 +3511,8 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             const identity = requireBusinessIdentity('history')
             assertBusinessRun(identity, a)
             assertBusinessRun(identity, b)
+            // P1-4 缺口4 跨案须多案授权：对比触及多包（case=包名）→ authorizedCases 逐案授权
+            assertCrossCaseAccess(identity, [a.package.name, b.package.name])
           }
           const diff = compareRunRecords(a, b)
           assertDiffContract(diff)
@@ -3760,7 +3764,16 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             )
           }
           const result = executeExpandEntity(args, { ws, releases })
-          return toolOut(enforceOutputPolicy(result, redlines(args)))
+          // P1-4 缺口3 模型可见域裁剪：种子已授权但邻居未必——扩出的邻域进上下文前按授权域
+          // 扣留（越权实体及触碰边整条不进），withheld 计数随结果上墙（不静默缩小）。
+          const identity = businessPolicy.resolveIdentity()
+          const clipped = clipDatasetForScope(identity, result.dataset)
+          const value = {
+            ...result,
+            dataset: clipped.dataset,
+            ...(identity === null ? {} : { withheld: clipped.withheld }),
+          }
+          return toolOut(enforceOutputPolicy(value, redlines(args)))
         },
         [],
         (args) => redlines(args),

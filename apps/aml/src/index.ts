@@ -75,7 +75,9 @@ function mount(ctx: Context): void {
       tenant,
       roles,
       dataScope: {
-        objectTypes: types,
+        // 两态语义（P1-4 防混淆）：显式白名单才落 objectTypes；未配置 = 不限域（省略键，
+        // 不落 []——空白名单语义是拒一切，与"未配置"混用即访问控制 bug）
+        ...(types.length > 0 ? { objectTypes: types } : {}),
         ...(typeof filter === 'string' && filter !== '' ? { instanceFilter: filter } : {}),
       },
     }

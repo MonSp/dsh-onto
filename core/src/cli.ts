@@ -70,8 +70,9 @@ import {
 } from './sourcemap.js'
 import { runReplay } from './replay.js'
 import { generatePlugin } from './scaffold.js'
+import { changeImpact } from './features.js'
 import { loadPackage, PackageWorkspace, readPackageMeta, savePackage } from './store.js'
-import type { ApiShape, RuntimeDataset, SourceType } from './types.js'
+import type { ApiShape, OntologyPackage, RuntimeDataset, SourceType } from './types.js'
 import { SOURCE_TYPES } from './types.js'
 import { buildQualityReport, writeQualityReport, assertIssueReady, certifyElement } from './validate.js'
 
@@ -195,7 +196,7 @@ function help(): void {
 }
 
 const USAGE = `dsh-onto — 业务本体建模平台 CLI
-  package create|list|fork|review|issue|certify|export|import
+  package create|list|fork|review|issue|certify|export|import|impact --target <feature|element>
   validate <versionDir>
   derive <versionDir> [--sign-key F --sign-key-id K]
   gate <versionDir> [--trust <trust-root.json>]
@@ -228,6 +229,20 @@ function cmdPackage(sub: string | undefined, args: Args): void {
     }
     case 'list': {
       print(ws.listVersions())
+      return
+    }
+    case 'impact': {
+      // 元素变更影响面（吸收清单 P2）：装载工作区全包 → featureSources 反向索引出影响面。
+      const target = flagStr(args, 'target')
+      const pkgs: OntologyPackage[] = []
+      for (const v of ws.listVersions()) {
+        try {
+          pkgs.push(loadPackage(v.dir))
+        } catch {
+          /* skip malformed */
+        }
+      }
+      print(changeImpact(target, pkgs))
       return
     }
     case 'fork': {

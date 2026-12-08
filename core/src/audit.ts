@@ -45,6 +45,55 @@ export interface AuditOutcome {
   passed: boolean
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 六证据态口径词表（吸收清单 P2 二轮深比增补，Auto Ontology query-validation
+ * "Observed/computed/modeled/predicted/recommended/committed are distinct
+ * evidence states" 同判）：回答里区分六种证据态——与禁语红线同族的口径面，
+ * 比"禁认定"更细：不是禁说，而是**必须说清是哪种证据**。
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+export type EvidenceState =
+  | 'observed'      // 观测：数据/运行记录里直接看到
+  | 'computed'      // 计算：规则引擎/特征派生算出
+  | 'modeled'       // 建模：本体假设/模板推断
+  | 'predicted'     // 预测：模型外推
+  | 'recommended'   // 建议：处置推荐（非决定）
+  | 'committed'     // 承诺：已批准/已执行的动作
+
+/** 六证据态词表（中英对照；用于叙述口径标注与回答校验）。 */
+export const EVIDENCE_STATES: ReadonlyArray<{ state: EvidenceState; zh: string; en: string }> = [
+  { state: 'observed', zh: '观测', en: 'observed' },
+  { state: 'computed', zh: '计算', en: 'computed' },
+  { state: 'modeled', zh: '建模', en: 'modeled' },
+  { state: 'predicted', zh: '预测', en: 'predicted' },
+  { state: 'recommended', zh: '建议', en: 'recommended' },
+  { state: 'committed', zh: '承诺', en: 'committed' },
+]
+
+/**
+ * 证据态标注（口径面）：给一条陈述标注证据态——六态互斥，说不清就标 `modeled`
+ * （最弱假设），**不得把 modeled/predicted 说成 observed/committed**（那是认定红线的
+ * 细粒度形态）。纯函数：只出标注建议，不改写文本（改写在出口闸层做）。
+ */
+export function tagEvidenceState(claim: string, hints?: {
+  /** 有运行记录/数据直接支撑。 */
+  hasRecordEvidence?: boolean
+  /** 由规则引擎/特征派生计算得出。 */
+  computedByEngine?: boolean
+  /** 经人审批准/动作已执行。 */
+  committed?: boolean
+  /** 模型外推/预测。 */
+  predicted?: boolean
+}): EvidenceState {
+  if (hints?.committed === true) return 'committed'
+  if (hints?.hasRecordEvidence === true) return 'observed'
+  if (hints?.computedByEngine === true) return 'computed'
+  if (hints?.predicted === true) return 'predicted'
+  const s = claim
+  if (/建议|推荐|应当|宜/.test(s)) return 'recommended'
+  return 'modeled'
+}
+
 /**
  * 扫描禁用表述（§12.2 零容忍）。返回命中清单。
  */

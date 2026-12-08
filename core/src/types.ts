@@ -932,10 +932,16 @@ export type AnswerabilityAction = 'clarify' | 'query-objects' | 'switch-scenario
 
 /** 可答性缺口：维度 × 名称 × 建议动作（答前反问/补数的可执行依据）。 */
 export interface AnswerabilityGap {
-  kind: 'scenario' | 'input' | 'feature' | 'object'
+  kind: 'scenario' | 'input' | 'feature' | 'object' | 'entity'
   name: string
   detail: string
   suggestedAction: AnswerabilityAction
+  /**
+   * 最接近候选清单（二轮深比增补，Auto Ontology check_answerable 候选回显）：
+   * 同维度近邻名（bigram dice 相似度降序、确定性），直接当反问素材
+   * （"包里没有 X，是不是想找 Y"）。无近邻时缺省不落键。
+   */
+  candidates?: string[]
 }
 
 /** 可答性报告：coverage = satisfied/checked；answerable = coverage >= threshold。 */
@@ -951,6 +957,11 @@ export interface AnswerabilityReport {
   /** 场景声明的必填输入名（反问预填；未传 inputs 时不计 coverage）。 */
   requiredInputs: string[]
   gaps: AnswerabilityGap[]
+  /**
+   * 未覆盖实体清单（二轮深比增补）：opts.entities 中既不匹配概念（类型/特征/输入名）
+   * 也不值级覆盖（= 数据实例属性值）的具名常量。未传 entities 时缺省不落键。
+   */
+  uncoveredEntities?: string[]
 }
 
 export interface AnswerabilityOptions {
@@ -962,6 +973,13 @@ export interface AnswerabilityOptions {
   threshold?: number
   /** 原始问题（只回显，不解析）。 */
   question?: string
+  /**
+   * 问题中的具名常量（可选，调用方抽取后传入）：逐个判定概念覆盖或**值级覆盖**——
+   * 整串与数据实例的属性值/实例 ID 归一后全等（大小写/空白归一，equality-only）
+   * 也算覆盖（Auto Ontology `_value_covered_entities` 口径："具名常量是数据里的值，
+   * 不是概念"）。未传不计实体轴。
+   */
+  entities?: readonly string[]
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

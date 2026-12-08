@@ -13,7 +13,7 @@ import {
 } from '../dist/index.js'
 
 const identity = tenant => ({
-  userId: `${tenant}-user`, tenant, roles: ['analyst'], dataScope: { objectTypes: [] },
+  userId: `${tenant}-user`, tenant, roles: ['analyst'], dataScope: {},
 })
 const connector = name => ({ execute: async () => ({ externalRef: name }) })
 const configure = (context, name) => context.run(() => {

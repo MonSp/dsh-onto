@@ -5,11 +5,13 @@ import {
   assertIssueReady,
   buildQualityReport,
   certificationRegimeActive,
+  certificationRollup,
   certificationStatusOf,
   certifyElement,
   derivePackage,
   elementDigest,
   loadPackage,
+  packageCertificationRollup,
   runScenario,
   savePackage,
   ScenarioRunError,
@@ -164,3 +166,57 @@ function buildQualityReportFromPkg(overrides) {
     rmWorkspace(root)
   }
 }
+
+test('二轮深比：认证三态聚合——certified/partial/pending（stale 计未认证）', () => {
+  const mk = (certifyCount) => {
+    const els = [{ id: 'a' }, { id: 'b' }, { id: 'c' }].map((e, i) =>
+      i < certifyCount ? certifyElement(e, '张专家') : e,
+    )
+    return els
+  }
+  assert.equal(certificationRollup([]).status, 'pending', '空集合零认证 → pending')
+  assert.equal(certificationRollup(mk(0)).status, 'pending')
+  assert.equal(certificationRollup(mk(2)).status, 'partial')
+  const full = certificationRollup(mk(3))
+  assert.equal(full.status, 'certified')
+  assert.deepEqual({ certified: full.certified, total: full.total }, { certified: 3, total: 3 })
+  // stale（编辑即失效）计作未认证 → 回落 partial
+  const stale = mk(3).map((e, i) => (i === 0 ? { ...e, name: '改过' } : e))
+  const staleRollup = certificationRollup(stale)
+  assert.equal(staleRollup.status, 'partial')
+  assert.equal(staleRollup.certified, 2)
+})
+
+test('二轮深比：可见性感知徽章——未授权元素不计入他人所见认证进度', () => {
+  const els = [
+    certifyElement({ id: 'a', visibility: 'public' }, '张专家'),
+    certifyElement({ id: 'b', visibility: 'secret' }, '张专家'),
+    { id: 'c', visibility: 'secret' },
+  ]
+  // 全见：2/3 certified → partial
+  assert.equal(certificationRollup(els).status, 'partial')
+  // 只见 public：1/1 certified → certified（徽章不含无权看见的元素）
+  const scoped = certificationRollup(els, { visible: (el) => el.visibility === 'public' })
+  assert.equal(scoped.status, 'certified')
+  assert.equal(scoped.total, 1)
+  // 只见 secret：1 认证 + 1 草稿 → partial
+  const secretOnly = certificationRollup(els, { visible: (el) => el.visibility === 'secret' })
+  assert.equal(secretOnly.status, 'partial')
+  assert.deepEqual({ certified: secretOnly.certified, total: secretOnly.total }, { certified: 1, total: 2 })
+  // 可见面全未认证 → pending
+  const draftOnly = certificationRollup(els, { visible: (el) => el.visibility === 'secret' && el.certification === undefined })
+  assert.equal(draftOnly.status, 'pending')
+})
+
+test('二轮深比：packageCertificationRollup 四面聚合（对象/打分/排除/模板）', () => {
+  const pkg = minimalPkg()
+  assert.equal(packageCertificationRollup(pkg).status, 'pending', '无认证位旧包 → pending')
+  const partial = {
+    ...pkg,
+    scoreRules: [certifyElement(pkg.scoreRules[0], '张专家')],
+  }
+  const r = packageCertificationRollup(partial)
+  assert.equal(r.status, 'partial')
+  assert.equal(r.certified, 1)
+  assert.equal(r.total, pkg.objects.length + pkg.scoreRules.length + pkg.exclusionRules.length + pkg.skillTemplates.length)
+})

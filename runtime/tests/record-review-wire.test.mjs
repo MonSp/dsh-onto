@@ -71,7 +71,7 @@ function fixture() {
       userId: 'u-wire',
       tenant: 't1',
       roles: ['analyst'],
-      dataScope: { objectTypes: [] },
+      dataScope: {},
     }))
   })
   return {

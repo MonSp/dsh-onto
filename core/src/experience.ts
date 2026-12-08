@@ -149,6 +149,81 @@ export interface DiffTable {
   unknown: Array<{ item: string; risk: string }>
 }
 
+/* ──────────────── 经验裁决（吸收清单 P2 二轮深比；Auto Ontology conversation
+ * graph semantic 边同判）：两轮经验冲突时显式裁决而非并存——supersedes/contradicts/
+ * refines/unrelated 是**裁决**不是关系；"unrelated 存下它才不用下次再花钱走到它"。 ──────────── */
+
+/** 经验间裁决（语义边闭合集）：supersedes=新轮取代旧轮；contradicts=结论互斥待人审；
+ * refines=同向细化；unrelated=签名不同构（裁决存档，防重复比对）。 */
+export type ExperienceVerdict = 'supersedes' | 'contradicts' | 'refines' | 'unrelated'
+
+export interface ExperienceAdjudication {
+  verdict: ExperienceVerdict
+  /** 裁决依据（结构位；供人审复核与检索提示）。 */
+  reason: string
+  /** 裁决是否需要人审（contradicts 恒 true——互斥不得自动取舍）。 */
+  needsHuman: boolean
+}
+
+/**
+ * 经验裁决（P2）：比较新旧两条经验（newer 按 savedAt/runId 定序）。
+ * - 签名不同构（规则/技能引用面不同）→ `unrelated`（裁决存档，下轮不再比对）；
+ * - 同构 + 结论互斥（success ↔ failure）→ `contradicts`（needsHuman，不自动取舍）；
+ * - 同构 + 新轮更完整（partial → success、reviewFocus 收窄）→ `supersedes`；
+ * - 同构 + 同向补充 → `refines`。
+ * 纯函数确定性：同输入同裁决。
+ */
+export function adjudicateExperiences(
+  newer: Pick<ExperienceNote, 'signature' | 'outcome' | 'reviewFocus'>,
+  older: Pick<ExperienceNote, 'signature' | 'outcome' | 'reviewFocus'>,
+): ExperienceAdjudication {
+  // 同构判定看任务结构（场景/包域/步形/目标/输入/数据档/规则与技能引用面）；
+  // ruleShape（权重/表达式指纹）差异是演进不算不同构——它决定 supersedes/refines 而非 unrelated。
+  const q = newer.signature
+  const s = older.signature
+  const sameArr = (a: readonly string[], b: readonly string[]): boolean =>
+    a.length === b.length && a.every((x, i) => x === b[i])
+  const structuralSame =
+    q.scenarioId === s.scenarioId
+    && q.packageScope === s.packageScope
+    && q.stepShape === s.stepShape
+    && q.goalClass === s.goalClass
+    && q.dataBand === s.dataBand
+    && sameArr([...q.ruleRefs].sort(), [...s.ruleRefs].sort())
+    && sameArr([...q.skillRefs].sort(), [...s.skillRefs].sort())
+    && sameArr([...q.inputShape].sort(), [...s.inputShape].sort())
+  if (!structuralSame) {
+    return {
+      verdict: 'unrelated',
+      reason: '任务结构不同构（场景/包域/步形/目标/输入/数据档/引用面有差）——裁决存档，不再重复比对',
+      needsHuman: false,
+    }
+  }
+  const rank: Record<ExperienceOutcome, number> = { failure: 0, 'pending-human': 1, partial: 2, success: 3 }
+  const n = rank[newer.outcome]
+  const o = rank[older.outcome]
+  // 互斥对严格限定 success ↔ failure（唯一正反结论）；partial/pending-human 是弱结论不与人互斥
+  if ((n === 3 && o === 0) || (n === 0 && o === 3)) {
+    return {
+      verdict: 'contradicts',
+      reason: `结论互斥（${older.outcome} ↔ ${newer.outcome}）——不得自动取舍，待人审裁决`,
+      needsHuman: true,
+    }
+  }
+  if (n > o) {
+    return {
+      verdict: 'supersedes',
+      reason: `同构且新轮更完整（${older.outcome} → ${newer.outcome}）——新轮取代旧轮`,
+      needsHuman: false,
+    }
+  }
+  return {
+    verdict: 'refines',
+    reason: `同构并存（${older.outcome} → ${newer.outcome}）——细化/回填，两轮并存`,
+    needsHuman: false,
+  }
+}
+
 /* ───────────────────────── 经验记录（S4.3） ───────────────────────── */
 
 export type ExperienceOutcome = 'success' | 'partial' | 'failure' | 'pending-human'

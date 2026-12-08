@@ -1,7 +1,7 @@
 /** 答前可答性判定验收（吸收清单 P0-1）：coverage 三轴 + 阈值语义 + runScenario 准入闸。 */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkAnswerable, runScenario, ScenarioRunError, PackageStoreError, derivePackage } from '../dist/index.js'
+import { checkAnswerable, checkReadiness, runScenario, ScenarioRunError, PackageStoreError, derivePackage } from '../dist/index.js'
 import { minimalPkg, mkWorkspaceWithPkg, rmWorkspace } from './helpers.mjs'
 
 function datasetWithF1(extra = {}) {
@@ -266,4 +266,87 @@ test('runScenario 准入闸：opts.answerability 给出 → 缺数抛 NEEDS_CLAR
   } finally {
     rmWorkspace(root)
   }
+})
+
+test('二轮深比：值级覆盖——具名常量 = 实例属性值/实例 ID 归一全等即覆盖（equality-only）', () => {
+  const pkg = minimalPkg()
+  const ds = {
+    objects: [{ id: 'a1', type: 'OBJ-TST-A', attrs: { a1: 'Acme 仓库', a2: 'x' } }],
+    relations: [],
+    behaviors: [],
+    candidates: [{ candidateId: 'c1', objectRef: 'a1', features: { f1: 0.5 }, tags: [] }],
+  }
+  // 值级覆盖：大小写/空白归一后全等
+  const hit = checkAnswerable(pkg, 'SCN-TST-1', {
+    dataset: ds,
+    inputs: { p1: '客户甲' },
+    entities: ['acme  仓库', 'A1'],
+  })
+  assert.equal(hit.answerable, true, '属性值与实例 ID 都算值级覆盖')
+  assert.equal(hit.uncoveredEntities, undefined, '全覆盖不落 uncoveredEntities')
+  // 概念覆盖：类型名/ID 也是覆盖
+  const concept = checkAnswerable(pkg, 'SCN-TST-1', {
+    dataset: ds,
+    inputs: { p1: '客户甲' },
+    entities: ['OBJ-TST-A', '甲', 'f1'],
+  })
+  assert.equal(concept.answerable, true)
+  // 未覆盖：既非概念也非值 → entity 缺口 + uncoveredEntities + 候选回显
+  const miss = checkAnswerable(pkg, 'SCN-TST-1', {
+    dataset: ds,
+    inputs: { p1: '客户甲' },
+    entities: ['Acme 仓库', '不存在实体'],
+  })
+  assert.equal(miss.answerable, false)
+  assert.deepEqual(miss.uncoveredEntities, ['不存在实体'])
+  const entityGap = miss.gaps.find((g) => g.kind === 'entity')
+  assert.equal(entityGap.name, '不存在实体')
+  assert.equal(entityGap.suggestedAction, 'clarify')
+})
+
+test('二轮深比：候选清单回显——缺口带同维度近邻（bigram dice 降序、确定性）', () => {
+  const pkg = minimalPkg()
+  // 特征缺口：池内有 f1 近邻 → candidates 回显
+  const r = checkAnswerable(pkg, 'SCN-TST-1', {
+    dataset: datasetWithF1({ candidates: [{ candidateId: 'c1', objectRef: 'a1', features: {}, tags: [] }] }),
+  })
+  const featGap = r.gaps.find((g) => g.kind === 'feature')
+  assert.ok(featGap, '特征缺口在')
+  assert.ok(featGap.candidates === undefined || Array.isArray(featGap.candidates))
+  // 对象缺口候选：包内类型近邻
+  const src = minimalPkg({
+    scoreRules: [{ id: 'RULE-TST-S1', name: '规则一', weight: 1, expression: 'min(1, f1)', featureSources: { f1: 'OBJ-TST-AX' } }],
+  })
+  const r2 = checkAnswerable(src, 'SCN-TST-1', {
+    dataset: datasetWithF1({ candidates: [{ candidateId: 'c1', objectRef: 'a1', features: { f1: 0.5 }, tags: [] }] }),
+  })
+  const objGap = r2.gaps.find((g) => g.kind === 'object' && g.name === 'OBJ-TST-AX')
+  assert.ok(objGap.candidates?.includes('OBJ-TST-A'), '未定义类型 OBJ-TST-AX 的近邻 OBJ-TST-A 回显')
+  // 确定性：两次运行 candidates 一致
+  const r3 = checkAnswerable(src, 'SCN-TST-1', {
+    dataset: datasetWithF1({ candidates: [{ candidateId: 'c1', objectRef: 'a1', features: { f1: 0.5 }, tags: [] }] }),
+  })
+  assert.deepEqual(r2.gaps, r3.gaps)
+})
+
+test('二轮深比：checkReadiness 三探针折叠——blockers 与 unverified 分列，unverified 不翻转 ready', () => {
+  // 全 ok → ready
+  const ok = checkReadiness({})
+  assert.equal(ok.ready, true)
+  assert.equal(ok.blockers.length, 0)
+  assert.equal(ok.unverified.length, 0)
+  // missing → blocker，不 ready
+  const blocked = checkReadiness({ connector: 'missing', details: { connector: '连接器不可达' } })
+  assert.equal(blocked.ready, false)
+  assert.deepEqual(blocked.blockers.map((b) => b.name), ['connector'])
+  assert.equal(blocked.blockers[0].detail, '连接器不可达')
+  // unverified（权限不可见）→ 不拦、单列上墙
+  const unver = checkReadiness({ data: 'unverified' })
+  assert.equal(unver.ready, true, 'unverified 不翻转 ready（"带 unverified 仍可提问"）')
+  assert.deepEqual(unver.unverified.map((u) => u.name), ['data'])
+  // 混合：missing 拦、unverified 不拦
+  const mixed = checkReadiness({ connector: 'missing', derive: 'unverified' })
+  assert.equal(mixed.ready, false)
+  assert.deepEqual(mixed.blockers.map((b) => b.name), ['connector'])
+  assert.deepEqual(mixed.unverified.map((u) => u.name), ['derive'])
 })

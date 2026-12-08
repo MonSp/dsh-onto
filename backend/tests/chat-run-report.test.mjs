@@ -35,7 +35,7 @@ import { apply as applyTools } from '../dist/agent-tools.js'
 import { OntoRuntime } from '../dist/services.js'
 
 const repo = fileURLToPath(new URL('../../', import.meta.url))
-const identity = name => ({ userId: name, tenant: name, roles: ['analyst'], dataScope: { objectTypes: [] } })
+const identity = name => ({ userId: name, tenant: name, roles: ['analyst'], dataScope: {} })
 
 function fakeResult(runId = 'run-rpt00001') {
   return {
