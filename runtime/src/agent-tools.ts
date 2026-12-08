@@ -3773,7 +3773,8 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           }
           const result = executeExpandEntity(args, { ws, releases })
           // P1-4 缺口3 模型可见域裁剪：种子已授权但邻居未必——扩出的邻域进上下文前按授权域
-          // 扣留（越权实体及触碰边整条不进），withheld 计数随结果上墙（不静默缩小）。
+          // 扣留（越权实体及触碰已知越权端点的边整条不进；悬空引用 ≠ 越权不扣留），
+          // withheld 计数随结果上墙（不静默缩小，计数恒等于越权扣留）。
           const identity = businessPolicy.resolveIdentity()
           const clipped = clipDatasetForScope(identity, result.dataset)
           const value = {

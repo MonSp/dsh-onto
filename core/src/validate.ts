@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { extractAttrRefs, parseAttrRef, UNREFERENCED_EXEMPT_PREFIXES } from './ids.js'
+import { extractAttrRefs, isValidId, parseAttrRef, UNREFERENCED_EXEMPT_PREFIXES } from './ids.js'
 import { referencedFeatures, validateExpression } from './rules.js'
 import { canonicalJson } from './runstore.js'
 import { checkSourceMapsStatic } from './sourcemap.js'
@@ -286,6 +286,21 @@ export function validatePackage(
     }
     if (certificationStatusOf(el as { certification?: ElementCertification }) === 'stale') {
       warn('CERT_STALE', where, '元素内容已修改，认证自动失效（视同草稿）——请重新认证')
+    }
+  }
+
+  /* ── lineage 显式声明（P2 版本 diff 配对）：声明须为合法元素 ID 且非自指 ── */
+
+  for (const el of [...pkg.objects, ...pkg.scoreRules, ...pkg.exclusionRules, ...pkg.skillTemplates]) {
+    const lineageOf = (el as { id: string; lineageOf?: unknown }).lineageOf
+    if (lineageOf === undefined) continue
+    const where = `lineageOf ${el.id}`
+    if (typeof lineageOf !== 'string' || lineageOf.trim() === '' || !isValidId(lineageOf.trim())) {
+      err('LINEAGE_INVALID', where, `lineageOf 须为合法元素 ID（对方版本来源元素）: ${String(lineageOf)}`)
+      continue
+    }
+    if (lineageOf.trim() === el.id) {
+      err('LINEAGE_INVALID', where, 'lineageOf 不得指向自身（同源声明指向对方版本的来源元素）')
     }
   }
 

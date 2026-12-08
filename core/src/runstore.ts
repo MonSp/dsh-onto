@@ -210,9 +210,16 @@ export function judgeAnswer(
     case 'same_record': {
       const expected = golden.expected ?? {}
       const keys = Object.keys(expected).sort()
-      satisfied =
-        keys.length > 0
-        && records.some((r) => keys.every((k) => canonicalJson(r[k]) === canonicalJson(expected[k])))
+      // 空 expected 不可判定——malformed 金标 fail-loud（不静默记 unsatisfied 冒充判分）
+      if (keys.length === 0) {
+        throw new PackageStoreError('INVALID_ARGS', 'same_record 金标须含非空 expected 比对键（空 expected 不可判定）')
+      }
+      // 键存在性显式判定：缺键/undefined ≠ null——canonicalJson 把 undefined/null 都归一成
+      // 'null'，只比序列化值会把「缺键记录」误配成 expected 值为 null 的命中（缺数冒充命中）。
+      satisfied = records.some((r) =>
+        keys.every((k) => Object.prototype.hasOwnProperty.call(r, k)
+          && r[k] !== undefined
+          && canonicalJson(r[k]) === canonicalJson(expected[k])))
       reason = satisfied
         ? `命中与金标同键记录（${keys.join('/')}）（期望 same_record）`
         : `无记录与金标同键（${keys.join('/')}）（期望 same_record）`
@@ -255,6 +262,14 @@ export function saveGolden(root: string, golden: AnswerJudgeGolden): string {
   if (typeof golden.goldenId !== 'string' || !isSafeRelPath(golden.goldenId) || /[\\/]/.test(golden.goldenId)) {
     throw new PackageStoreError('INVALID_ARGS', 'invalid goldenId')
   }
+  // 写边界校验（malformed 金标 fail-loud）：expectation 须在判定词表内；
+  // same_record 须带非空 expected 比对键（空键不可判定）。
+  if (golden.expectation !== 'exists' && golden.expectation !== 'not_exists' && golden.expectation !== 'same_record') {
+    throw new PackageStoreError('INVALID_ARGS', 'invalid expectation')
+  }
+  if (golden.expectation === 'same_record' && (golden.expected === undefined || Object.keys(golden.expected).length === 0)) {
+    throw new PackageStoreError('INVALID_ARGS', 'same_record golden requires non-empty expected keys')
+  }
   mkdirSync(goldenDir(root), { recursive: true })
   const p = join(goldenDir(root), `${golden.goldenId}.json`)
   writeFileSync(p, `${JSON.stringify(golden, null, 2)}\n`, 'utf8')
@@ -264,11 +279,12 @@ export function saveGolden(root: string, golden: AnswerJudgeGolden): string {
 /**
  * 读金标并留痕（读取即审计）：返回金标 + 本次访问记录；访问行追加到
  * `evals/golden-access.jsonl`（append-only，sha256 记录读到的版本）。
+ * 审计时间戳系统生成（不接受调用方回填——可回填的 at 使读取审计可被伪造）。
  */
 export function readGolden(
   root: string,
   goldenId: string,
-  opts: { by: string; purpose?: string; at?: string },
+  opts: { by: string; purpose?: string },
 ): { golden: AnswerJudgeGolden; access: GoldenAccessEntry } {
   if (typeof goldenId !== 'string' || !isSafeRelPath(goldenId) || /[\\/]/.test(goldenId)) {
     throw new PackageStoreError('INVALID_ARGS', 'invalid goldenId')
@@ -278,7 +294,7 @@ export function readGolden(
   const raw = readFileSync(p, 'utf8')
   const golden = JSON.parse(raw) as AnswerJudgeGolden
   const access: GoldenAccessEntry = {
-    at: opts.at ?? new Date().toISOString(),
+    at: new Date().toISOString(),
     by: opts.by,
     goldenId,
     sha256: createHash('sha256').update(raw).digest('hex'),

@@ -188,6 +188,24 @@ test('二轮深比：answer-judge 判定词 exists/not_exists/same_record——�
   assert.equal(cant.humanReviewRequired, true)
 })
 
+test('二轮深比修复：same_record 缺键 ≠ null（canonicalJson 归一陷阱）+ 空 expected fail-loud', () => {
+  // 缺键记录不得命中 expected 值为 null 的键（canonicalJson 把 undefined/null 都归一 'null'，
+  // 只比序列化值会把缺键误配成命中——缺数冒充命中）
+  const gNull = { goldenId: 'g4', expectation: 'same_record', expected: { k: null } }
+  assert.equal(judgeAnswer(gNull, { records: [{ other: 1 }] }).satisfied, false, '缺 k 键的记录不得误判命中')
+  assert.equal(judgeAnswer(gNull, { records: [{ k: null }] }).satisfied, true, '键在且值为 null 才算命中')
+  assert.equal(judgeAnswer(gNull, { records: [{ k: undefined }] }).satisfied, false, '显式 undefined 同为缺键')
+  // 空 expected 不可判定 → INVALID_ARGS fail-loud（不静默记 unsatisfied 冒充判分）
+  assert.throws(
+    () => judgeAnswer({ goldenId: 'g5', expectation: 'same_record' }, { records: [] }),
+    (e) => e.code === 'INVALID_ARGS',
+  )
+  assert.throws(
+    () => judgeAnswer({ goldenId: 'g6', expectation: 'same_record', expected: {} }, { records: [] }),
+    (e) => e.code === 'INVALID_ARGS',
+  )
+})
+
 test('二轮深比：金标带外 + 读取留痕（gold_access_audit 最小版）', async () => {
   const { mkdtempSync, rmSync } = await import('node:fs')
   const { tmpdir } = await import('node:os')
@@ -206,9 +224,17 @@ test('二轮深比：金标带外 + 读取留痕（gold_access_audit 最小版�
     const log = listGoldenAccess(root)
     assert.equal(log.length, 2)
     assert.deepEqual(log.map((l) => l.by), ['张专家', '李专家'])
+    // 审计时间戳系统生成（不接受调用方回填——可回填的 at 使读取审计可被伪造）
+    for (const l of log) {
+      assert.ok(Math.abs(Date.parse(l.at) - Date.now()) < 60000, `at 须为系统生成的当前时间: ${l.at}`)
+    }
     // 不存在的金标 → NOT_FOUND；非法 ID 拒收
     assert.throws(() => readGolden(root, 'nope', { by: 'x' }), (e) => e.code === 'NOT_FOUND')
     assert.throws(() => saveGolden(root, { goldenId: '../evil', expectation: 'exists' }), (e) => e.code === 'INVALID_ARGS')
+    // 写边界校验：判定词表外拒收；same_record 空 expected 拒收（不可判定不得入库）
+    assert.throws(() => saveGolden(root, { goldenId: 'g-bad', expectation: 'bogus' }), (e) => e.code === 'INVALID_ARGS')
+    assert.throws(() => saveGolden(root, { goldenId: 'g-bad', expectation: 'same_record' }), (e) => e.code === 'INVALID_ARGS')
+    assert.throws(() => saveGolden(root, { goldenId: 'g-bad', expectation: 'same_record', expected: {} }), (e) => e.code === 'INVALID_ARGS')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
