@@ -130,7 +130,7 @@ export class DataSourceRegistry {
     query: DataQuery
     tenant: string
     /** 取数范围（C 包 BusinessIdentity.dataScope 收窄；缺省 = 连接器全量）。 */
-    dataScope?: { objectTypes: string[]; instanceFilter?: string }
+    dataScope?: { objectTypes?: string[]; instanceFilter?: string }
     /** 受控存储根（workspace 根；快照落 snapshots/）。 */
     root: string
     /** Validate the returned dataset before persisting any snapshot. */
@@ -151,7 +151,18 @@ export class DataSourceRegistry {
       objectTypes: input.dataScope?.objectTypes ?? input.query.objectTypes ?? [],
       ...(input.dataScope?.instanceFilter !== undefined ? { instanceFilter: input.dataScope.instanceFilter } : {}),
     }
-    const out = await connector.fetch(input.query, scope)
+    // 降级矩阵 P1-6 空白格：连接器 fetch 抛错不裸冒泡——包成显式 FETCH_FAILED 工具错误
+    //（用户可见状态 = 取数失败，明示未取回；不静默降级成空数据集——"降级不清空结果"）。
+    let out: ConnectorFetchOutput
+    try {
+      out = await connector.fetch(input.query, scope)
+    } catch (e) {
+      throw new AgentToolError(
+        'FETCH_FAILED',
+        `连接器取数失败（sourceId=${input.sourceId}）：${e instanceof Error ? e.message : String(e)}`
+          + '——结果未取回（不以空数据集冒充成功）；请重试或改走 dataset/datasetPath 探索通道',
+      )
+    }
     if (!isRecord(out) || !isRecord(out.dataset)) {
       throw new AgentToolError('INVALID_ARGS', '连接器输出非法：须为 { dataset, complete, businessWindow }')
     }

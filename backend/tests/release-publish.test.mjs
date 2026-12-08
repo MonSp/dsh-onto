@@ -73,7 +73,7 @@ const IDENTITY = {
   userId: 'ops-deployer',
   tenant: 'tenant-a',
   roles: ['analyst'],
-  dataScope: { objectTypes: [] },
+  dataScope: {},
 }
 
 const DATASET = {

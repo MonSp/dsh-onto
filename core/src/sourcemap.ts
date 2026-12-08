@@ -822,3 +822,47 @@ export async function fetchShapeRows(opts: {
   }
   return out
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 惰性绑定（吸收清单 P1-5 虚拟对象层）：只读映射 + 按需取数
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * 按需取数查询（P1-5）：与 runtime DataQuery 同形——虚拟对象层"只读映射 + 按需取数"，
+ * 数据不整包进 dsh-onto 存储（crewpal 虚拟对象层同判：专题数据留在原平台、只做映射与索引）。
+ */
+export interface LazyBindingQuery {
+  objectTypes?: string[]
+  timeWindow?: { from: string; to: string }
+  instanceIds?: string[]
+}
+
+/**
+ * 惰性绑定（P1-5）：source-maps 契约 + 取数函数——按查询只取所需切片，
+ * 即取即转（transformSourceRows 单集合口径），不落整批。
+ */
+export interface LazyBinding {
+  maps: O1SourceMap[]
+  /** 按需取数（调用方注入：连接器/原平台 API）；返回查询命中的行。 */
+  fetchRows: (query: LazyBindingQuery) => Promise<SourceRows> | SourceRows
+}
+
+/**
+ * 惰性取数 → 转换（P1-5）：按 query 取命中行、即席转换——**数据不整包进存储**，
+ * 查询面结束即丢原始行（只留 RuntimeDataset 视图）。取数失败显式抛出（降级矩阵
+ * FETCH_FAILED 同口径：不以空数据集冒充成功）。
+ */
+export async function materializeLazy(
+  binding: LazyBinding,
+  query: LazyBindingQuery,
+  opts?: { provenance?: 'inline' | 'file' | 'connector'; timeWindow?: { from: string; to: string } },
+): Promise<SourceMapTransformResult> {
+  const rows = await binding.fetchRows(query)
+  const timeWindow = opts?.timeWindow ?? query.timeWindow
+  return transformSourceRows({
+    rows,
+    maps: binding.maps,
+    ...(timeWindow !== undefined ? { timeWindow } : {}),
+    ...(opts?.provenance !== undefined ? { provenance: opts.provenance } : {}),
+  })
+}

@@ -1,0 +1,147 @@
+/** P2 可落地项验收（二轮深比）：六证据态口径 / 经验裁决 / 版本 diff 配对 / 运行契约三栏 / 变更影响面。 */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  adjudicateExperiences,
+  changeImpact,
+  EVIDENCE_STATES,
+  pairVersionElements,
+  tagEvidenceState,
+} from '../dist/index.js'
+
+test('P2 六证据态口径：词表六态齐 + 标注优先级（committed>observed>computed>predicted>recommended>modeled）', () => {
+  assert.deepEqual(
+    EVIDENCE_STATES.map((e) => e.state),
+    ['observed', 'computed', 'modeled', 'predicted', 'recommended', 'committed'],
+  )
+  assert.equal(tagEvidenceState('x', { committed: true }), 'committed')
+  assert.equal(tagEvidenceState('x', { hasRecordEvidence: true }), 'observed')
+  assert.equal(tagEvidenceState('x', { computedByEngine: true }), 'computed')
+  assert.equal(tagEvidenceState('x', { predicted: true }), 'predicted')
+  assert.equal(tagEvidenceState('建议进一步核查'), 'recommended')
+  assert.equal(tagEvidenceState('某客户可能涉及风险'), 'modeled', '说不清 → 最弱假设 modeled')
+})
+
+test('P2 经验裁决：supersedes/contradicts/refines/unrelated 四态（contradicts 恒人审）', () => {
+  const sig = {
+    scenarioId: 'SCN-TST-1',
+    packageScope: 'test-pkg@1.0.0',
+    goalClass: '测试',
+    stepShape: 'DATA_INGEST>RULE_EVALUATE',
+    ruleRefs: ['RULE-1'],
+    ruleShape: ['RULE-1:1:min(1, f1)'],
+    skillRefs: ['SKL-1'],
+    inputShape: ['p1:string'],
+    dataBand: 'S',
+    digest: 'd1',
+  }
+  const base = { signature: sig, reviewFocus: [] }
+  // 不同构（规则引用面不同）→ unrelated（裁决存档）
+  const unrel = adjudicateExperiences(
+    { ...base, outcome: 'success', signature: { ...sig, ruleRefs: ['RULE-2'], digest: 'd2' } },
+    { ...base, outcome: 'failure' },
+  )
+  assert.equal(unrel.verdict, 'unrelated')
+  // success ↔ failure 互斥 → contradicts + needsHuman
+  const contra = adjudicateExperiences({ ...base, outcome: 'success' }, { ...base, outcome: 'failure' })
+  assert.equal(contra.verdict, 'contradicts')
+  assert.equal(contra.needsHuman, true, '互斥不得自动取舍')
+  // partial → success → supersedes
+  const sup = adjudicateExperiences({ ...base, outcome: 'success' }, { ...base, outcome: 'partial' })
+  assert.equal(sup.verdict, 'supersedes')
+  // 同态 → refines（并存）
+  const ref = adjudicateExperiences({ ...base, outcome: 'partial' }, { ...base, outcome: 'partial' })
+  assert.equal(ref.verdict, 'refines')
+  // 确定性：同输入同裁决
+  assert.deepEqual(
+    adjudicateExperiences({ ...base, outcome: 'success' }, { ...base, outcome: 'failure' }),
+    contra,
+  )
+})
+
+test('P2 版本 diff 配对：id 精确 → lineage 同源 → 按名 fallback；未配对单侧挂载', () => {
+  const a = [
+    { id: 'OBJ-TST-A', name: '甲' },
+    { id: 'OBJ-TST-B', name: '乙' },
+    { id: 'OBJ-TST-C', name: '丙' },
+    { id: 'OBJ-TST-D', name: '丁' },
+  ]
+  const b = [
+    { id: 'OBJ-TST-A', name: '甲' }, // id 配对
+    { id: 'OBJ-TST-B2', name: '乙改' }, // lineage 同源（OBJ-TST 前缀）
+    { id: 'OBJ-OTH-X', name: '丙' }, // 按名 fallback
+    { id: 'OBJ-OTH-Y', name: '戊' }, // B 侧独有
+  ]
+  const pairs = pairVersionElements(a, b)
+  const byVia = (id) => pairs.find((p) => p.a?.id === id || p.b?.id === id)
+  assert.equal(byVia('OBJ-TST-A').via, 'id')
+  assert.equal(byVia('OBJ-TST-B').via, 'lineage')
+  assert.equal(byVia('OBJ-TST-C').via, 'name', 'id/lineage 不中 → 按名 fallback')
+  assert.equal(byVia('OBJ-TST-D').b, null, '未配对 A 侧单挂')
+  assert.equal(byVia('OBJ-OTH-Y').a, null, '未配对 B 侧单挂')
+  // 确定性：两次一致
+  assert.deepEqual(pairVersionElements(a, b), pairs)
+})
+
+test('P2 变更影响面：featureSources 反向索引 → 引用规则 + 已签发/未签发包分流', () => {
+  const mk = (name, version, status, scoreRules, exclusionRules) => ({
+    meta: { name, version, status },
+    scoreRules,
+    exclusionRules,
+  })
+  const pkgs = [
+    mk(
+      'aml-analysis',
+      '1.0.0',
+      'ISSUED',
+      [
+        {
+          id: 'RULE-AML-TXN',
+          expression: 'txnAmount * riskWeight',
+          featureSources: { txnAmount: 'OBJ-AML-TXN', riskWeight: 'OBJ-AML-CUSTOMER' },
+        },
+        {
+          id: 'RULE-AML-OTHER',
+          expression: 'unrelatedScore',
+          featureSources: { unrelatedScore: 'OBJ-AML-OTHER' },
+        },
+      ],
+      [{ id: 'RULE-AML-EXCL', action: 'drop', condition: 'txnAmount > 100', featureSources: { txnAmount: 'OBJ-AML-TXN' } }],
+    ),
+    mk(
+      'med-safety',
+      '1.0.0',
+      'DRAFT',
+      [{ id: 'RULE-MED-1', expression: 'doseRatio', featureSources: { doseRatio: 'OBJ-MED-DRUG' } }],
+      [],
+    ),
+  ]
+  // ① 特征名命中：txnAmount 被 RULE-AML-TXN（expression+featureSources）与 RULE-AML-EXCL（condition+featureSources）引用
+  const byFeature = changeImpact('txnAmount', pkgs)
+  assert.deepEqual(byFeature.rules.map((r) => r.ruleId).sort(), ['RULE-AML-EXCL', 'RULE-AML-TXN'])
+  const txn = byFeature.rules.find((r) => r.ruleId === 'RULE-AML-TXN')
+  assert.deepEqual(txn.via, ['expression', 'featureSources'], '表达式 + featureSources 两位面')
+  assert.equal(txn.ruleKind, 'score')
+  assert.equal(byFeature.rules.find((r) => r.ruleId === 'RULE-AML-EXCL').ruleKind, 'exclusion')
+  assert.deepEqual(byFeature.issuedPackages, ['aml-analysis@1.0.0'], '含引用规则且 ISSUED → 须 fork 新版本')
+  assert.deepEqual(byFeature.draftPackages, [], '无未签发包引用')
+
+  // ② 元素 ID 命中：OBJ-AML-TXN 是 featureSources 值 → 两条规则受影响
+  const byElement = changeImpact('OBJ-AML-TXN', pkgs)
+  assert.deepEqual(byElement.rules.map((r) => r.ruleId).sort(), ['RULE-AML-EXCL', 'RULE-AML-TXN'])
+  assert.deepEqual(byElement.issuedPackages, ['aml-analysis@1.0.0'])
+
+  // ③ 无引用 → 空面
+  const none = changeImpact('不存在的特征', pkgs)
+  assert.deepEqual(none.rules, [])
+  assert.deepEqual(none.issuedPackages, [])
+  assert.deepEqual(none.draftPackages, [])
+
+  // ④ 未签发包引用 → 进 draftPackages（可直接改，不必 fork）
+  const byMed = changeImpact('doseRatio', pkgs)
+  assert.deepEqual(byMed.issuedPackages, [])
+  assert.deepEqual(byMed.draftPackages, ['med-safety@1.0.0'])
+
+  // ⑤ 确定性：两次一致
+  assert.deepEqual(changeImpact('txnAmount', pkgs), byFeature)
+})

@@ -70,6 +70,11 @@ export interface RunRecord {
    * 或对照基线（缺省不落键 = baseline）。评测编排自报；compareRuns/buildAblationTable 透出。
    */
   ablation?: AblationTag
+  /**
+   * 评测附注（吸收清单 P0-2 二轮深比）：步数/token + 评测元数据（模型/环境/数据集指纹/
+   * 评测器版本）。评测编排自报；缺省不落键 = 非评测运行（零回归）。
+   */
+  eval?: EvalAttachment
   /** 掩蔽前完整结果（core/wire/CLI 人审面口径）。 */
   result: ScenarioRunResult
   savedAt: string
@@ -86,6 +91,212 @@ export interface AblationTag {
   axis: 'rules' | 'skills' | 'features' | 'package'
   variant: string
   note?: string
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 评测数据面（吸收清单 P0-2 二轮深比增补）：步数/token 列、answer-judge 判定词、
+ * 金标带外与读取留痕、评测元数据 digest——参考 BKN Eval（answer-judge test-expect
+ * + gold_access_audit）与 Auto Ontology BENCHMARK.md 评测元数据口径。
+ * 评测指标由评测编排自报（run 派生面无步数/token）；判分不做认定（人审不变）。
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+/** 评测指标（评测编排自报）：步数 + 三段 token（口径 (prompt − cached) + completion）。 */
+export interface EvalMetrics {
+  /** 平均推理步数（本轮评测口径自报）。 */
+  steps?: number
+  /** prompt token（含缓存读）。 */
+  promptTokens?: number
+  /** 其中缓存读 token。 */
+  cachedTokens?: number
+  completionTokens?: number
+}
+
+/** token 计法（Auto Ontology BENCHMARK 口径）：(prompt − cached) + completion；缺 prompt 不计。 */
+export function effectiveTokens(metrics: EvalMetrics): number | null {
+  if (typeof metrics.promptTokens === 'number' && Number.isFinite(metrics.promptTokens)) {
+    const cached = typeof metrics.cachedTokens === 'number' && Number.isFinite(metrics.cachedTokens) ? metrics.cachedTokens : 0
+    const completion =
+      typeof metrics.completionTokens === 'number' && Number.isFinite(metrics.completionTokens) ? metrics.completionTokens : 0
+    return metrics.promptTokens - cached + completion
+  }
+  return typeof metrics.completionTokens === 'number' && Number.isFinite(metrics.completionTokens)
+    ? metrics.completionTokens
+    : null
+}
+
+/** 评测元数据（BENCHMARK.md 头口径）：模型/环境/数据集指纹/评测器版本。 */
+export interface EvalMeta {
+  model?: string
+  environment?: string
+  /** 数据集指纹（= RunRecord.datasetDigest 或评测侧外补金标集 digest）。 */
+  datasetSha256?: string
+  evaluatorVersion?: string
+}
+
+/** 评测元数据 digest：sha256(canonicalJson(meta))——进消融表头，换口径即换指纹。 */
+export function evalMetaDigest(meta: EvalMeta): string {
+  return createHash('sha256').update(canonicalJson(meta)).digest('hex')
+}
+
+/** run 的评测附注（RunRecord 可选键；评测编排自报，缺省不落键 = 非评测运行）。 */
+export interface EvalAttachment {
+  metrics?: EvalMetrics
+  meta?: EvalMeta
+}
+
+/**
+ * 金标期望（answer-judge 判定词，BKN `answer-judge-test-expect` 口径）：
+ * exists=数据应含匹配记录；not_exists=数据应不含；same_record=应命中与 expected 同键记录。
+ */
+export type GoldenExpectation = 'exists' | 'not_exists' | 'same_record'
+
+/** 一条金标（带外存 `evals/golden/`，不进包、不进 git 明文）。 */
+export interface AnswerJudgeGolden {
+  goldenId: string
+  expectation: GoldenExpectation
+  /** same_record 比对键（稳定字段键值；逐键 canonicalJson 全等）。 */
+  expected?: Record<string, unknown>
+  /** 查证所需数据面（对象/属性/特征名）：缺了就是"缺数"，不是答错。 */
+  requiredData?: string[]
+  note?: string
+}
+
+/** answer-judge 判定（纯函数）：verdict ∈ answered/cannot_answer（缺数非错答）。 */
+export interface AnswerJudgeResult {
+  verdict: 'answered' | 'cannot_answer'
+  /** answered 时的期望满足与否；cannot_answer 时 null（缺数不得记错答）。 */
+  satisfied: boolean | null
+  expectation: GoldenExpectation
+  reason: string
+  humanReviewRequired: true
+}
+
+/**
+ * answer-judge（吸收清单 P0-2）：按金标期望判运行产出。
+ * **缺数非错答**：`observed.missing` 非空（缺对象/属性/特征无法查证）→ `cannot_answer`
+ * （satisfied=null），与 BKN "网络缺对象/属性导致无法查证 ≠ 答案错误"同口径。
+ */
+export function judgeAnswer(
+  golden: AnswerJudgeGolden,
+  observed: {
+    /** 运行产出记录（稳定字段投影）。 */
+    records?: ReadonlyArray<Record<string, unknown>>
+    /** 查证缺口（缺对象/属性/特征）。 */
+    missing?: readonly string[]
+  },
+): AnswerJudgeResult {
+  const missing = (observed.missing ?? []).filter((m) => typeof m === 'string' && m !== '')
+  if (missing.length > 0) {
+    return {
+      verdict: 'cannot_answer',
+      satisfied: null,
+      expectation: golden.expectation,
+      reason: `缺数非错答：查证所需数据缺口 [${missing.join(', ')}]，无法查证（不记错答）`,
+      humanReviewRequired: true,
+    }
+  }
+  const records = observed.records ?? []
+  let satisfied: boolean
+  let reason: string
+  switch (golden.expectation) {
+    case 'exists':
+      satisfied = records.length > 0
+      reason = satisfied ? `数据含 ${records.length} 条匹配记录（期望 exists）` : '数据不含匹配记录（期望 exists）'
+      break
+    case 'not_exists':
+      satisfied = records.length === 0
+      reason = satisfied ? '数据不含匹配记录（期望 not_exists）' : `数据含 ${records.length} 条匹配记录（期望 not_exists）`
+      break
+    case 'same_record': {
+      const expected = golden.expected ?? {}
+      const keys = Object.keys(expected).sort()
+      satisfied =
+        keys.length > 0
+        && records.some((r) => keys.every((k) => canonicalJson(r[k]) === canonicalJson(expected[k])))
+      reason = satisfied
+        ? `命中与金标同键记录（${keys.join('/')}）（期望 same_record）`
+        : `无记录与金标同键（${keys.join('/')}）（期望 same_record）`
+      break
+    }
+  }
+  return {
+    verdict: 'answered',
+    satisfied,
+    expectation: golden.expectation,
+    reason,
+    humanReviewRequired: true,
+  }
+}
+
+/** 金标读取留痕（BKN gold_access_audit 最小版）：每次读金标追加一行。 */
+export interface GoldenAccessEntry {
+  at: string
+  by: string
+  goldenId: string
+  /** 金标文件内容指纹（读到的那份是哪一版）。 */
+  sha256: string
+  purpose?: string
+}
+
+export const EVALS_DIR = 'evals'
+export const GOLDEN_DIR = 'golden'
+export const GOLDEN_ACCESS_LOG = 'golden-access.jsonl'
+
+function goldenDir(root: string): string {
+  return join(root, EVALS_DIR, GOLDEN_DIR)
+}
+
+function goldenAccessPath(root: string): string {
+  return join(root, EVALS_DIR, GOLDEN_ACCESS_LOG)
+}
+
+/** 金标落盘（带外：workspace `evals/golden/`，部署侧应 gitignore/加密，不进包）。 */
+export function saveGolden(root: string, golden: AnswerJudgeGolden): string {
+  if (typeof golden.goldenId !== 'string' || !isSafeRelPath(golden.goldenId) || /[\\/]/.test(golden.goldenId)) {
+    throw new PackageStoreError('INVALID_ARGS', 'invalid goldenId')
+  }
+  mkdirSync(goldenDir(root), { recursive: true })
+  const p = join(goldenDir(root), `${golden.goldenId}.json`)
+  writeFileSync(p, `${JSON.stringify(golden, null, 2)}\n`, 'utf8')
+  return `${EVALS_DIR}/${GOLDEN_DIR}/${golden.goldenId}.json`
+}
+
+/**
+ * 读金标并留痕（读取即审计）：返回金标 + 本次访问记录；访问行追加到
+ * `evals/golden-access.jsonl`（append-only，sha256 记录读到的版本）。
+ */
+export function readGolden(
+  root: string,
+  goldenId: string,
+  opts: { by: string; purpose?: string; at?: string },
+): { golden: AnswerJudgeGolden; access: GoldenAccessEntry } {
+  if (typeof goldenId !== 'string' || !isSafeRelPath(goldenId) || /[\\/]/.test(goldenId)) {
+    throw new PackageStoreError('INVALID_ARGS', 'invalid goldenId')
+  }
+  const p = join(goldenDir(root), `${goldenId}.json`)
+  if (!existsSync(p)) throw new PackageStoreError('NOT_FOUND', `golden not found: ${goldenId}`)
+  const raw = readFileSync(p, 'utf8')
+  const golden = JSON.parse(raw) as AnswerJudgeGolden
+  const access: GoldenAccessEntry = {
+    at: opts.at ?? new Date().toISOString(),
+    by: opts.by,
+    goldenId,
+    sha256: createHash('sha256').update(raw).digest('hex'),
+    ...(opts.purpose === undefined ? {} : { purpose: opts.purpose }),
+  }
+  mkdirSync(join(root, EVALS_DIR), { recursive: true })
+  writeFileSync(goldenAccessPath(root), `${JSON.stringify(access)}\n`, { encoding: 'utf8', flag: 'a' })
+  return { golden, access }
+}
+
+/** 金标访问审计（append-only 全量回读；不存在 = 空表）。 */
+export function listGoldenAccess(root: string): GoldenAccessEntry[] {
+  const p = goldenAccessPath(root)
+  if (!existsSync(p)) return []
+  return readFileSync(p, 'utf8')
+    .split('\n')
+    .filter((l) => l.trim() !== '')
+    .map((l) => JSON.parse(l) as GoldenAccessEntry)
 }
 
 /** runId 单段校验（同 versionDir 口径）：非空、无分隔符、无 `.`/`..`、无 `:`。 */
@@ -134,6 +345,8 @@ export function buildRunRecord(input: {
   trial?: { draftIds: string[]; label?: string }
   /** 消融标记（吸收清单 P0-2）；基线运行缺省不落键。 */
   ablation?: AblationTag
+  /** 评测附注（吸收清单 P0-2 二轮深比）；非评测运行缺省不落键。 */
+  eval?: EvalAttachment
   result: ScenarioRunResult
   redlines: readonly string[]
   savedAt?: string
@@ -167,6 +380,7 @@ export function buildRunRecord(input: {
     ...(mappingReceipt === undefined ? {} : { mappingReceipt }),
     ...(input.trial === undefined ? {} : { trial: input.trial }),
     ...(input.ablation === undefined ? {} : { ablation: input.ablation }),
+    ...(input.eval === undefined ? {} : { eval: input.eval }),
     result,
     savedAt,
   }
@@ -707,7 +921,7 @@ export function compareRunRecords(a: RunRecord, b: RunRecord): RunDiff {
   }
 }
 
-/** 消融表一行（吸收清单 P0-2 评测 lift）：run 派生指标（人工金标/token 列由评测侧外补）。 */
+/** 消融表一行（吸收清单 P0-2 评测 lift）：run 派生指标 + 评测侧自报步数/token 列。 */
 export interface AblationTableRow {
   runId: string
   axis: string
@@ -718,12 +932,19 @@ export interface AblationTableRow {
   excludedCount: number
   pendingCheckCount: number
   auditPassed: boolean
+  /** 平均推理步数（eval.metrics.steps 自报；缺省 null 不补 0——缺席侧 null 口径）。 */
+  steps: number | null
+  /** token 计法 (prompt − cached) + completion（effectiveTokens；缺省 null）。 */
+  tokens: number | null
+  /** 评测元数据 digest（evalMetaDigest；换模型/环境/数据集即换指纹，缺省 null）。 */
+  evalMetaDigest: string | null
 }
 
 /**
  * 消融对照表（多 run 投影；纯函数）：按传入顺序出表——首行通常是基线（无 ablation 标记
- * → axis/variant 记 'baseline'）。三指标中「命中规则准确率（人工金标）/token/步数」
- * 不在 RunRecord 数据面，由评测侧按 runId 对照外补；本表只出可复算的 run 派生指标。
+ * → axis/variant 记 'baseline'）。步数/token/评测元数据从 RunRecord.eval 透出（评测编排
+ * 自报）；「命中规则准确率（人工金标）」不在 RunRecord 数据面，由评测侧按 runId 对照外补。
+ * BKN 消融表口径：配置 → 通过率/平均步数/平均 Token。
  */
 export function buildAblationTable(runs: readonly RunRecord[]): AblationTableRow[] {
   return runs.map((r) => {
@@ -733,6 +954,8 @@ export function buildAblationTable(runs: readonly RunRecord[]): AblationTableRow
       for (const h of c.hitRuleIds ?? []) hits.add(h)
       pendingCheckCount += (c.pendingChecks ?? []).length
     }
+    const metrics = r.eval?.metrics
+    const meta = r.eval?.meta
     return {
       runId: r.runId,
       axis: r.ablation?.axis ?? 'baseline',
@@ -742,6 +965,9 @@ export function buildAblationTable(runs: readonly RunRecord[]): AblationTableRow
       excludedCount: r.result.excluded.length,
       pendingCheckCount,
       auditPassed: r.result.audit.passed === true,
+      steps: metrics?.steps ?? null,
+      tokens: metrics === undefined ? null : effectiveTokens(metrics),
+      evalMetaDigest: meta === undefined ? null : evalMetaDigest(meta),
     }
   })
 }

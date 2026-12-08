@@ -41,7 +41,36 @@ export interface BusinessIdentity {
   /** 业务角色集合（如 analyst / reviewer）。 */
   roles: string[]
   /** 数据范围：允许取数/读取的对象类型与实例过滤。 */
-  dataScope: { objectTypes: string[]; instanceFilter?: string }
+  dataScope: BusinessDataScope
+  /**
+   * 显式多案授权（吸收清单 P1-4 缺口4，对齐 crewpal"跨案须多案授权"）：
+   * 跨案/跨域分析（如同一对比涉及两个业务包）须在此逐案列出；缺省 = 单案授权，
+   * 任何跨案操作拒绝。
+   */
+  authorizedCases?: string[]
+}
+
+/**
+ * 数据范围两态语义（吸收清单 P1-4，Auto Ontology `dal/users.py` 防混淆同判）：
+ * - `objectTypes` **缺省** = 不限域（不按类型收窄）；
+ * - `objectTypes: []` **空白名单 = 拒一切**（empty predicate matches nothing）。
+ * 两态语义相反，禁止混用——混用就是访问控制 bug（"不限域"被当"拒一切"放行/反向）。
+ */
+export interface BusinessDataScope {
+  /** 类型白名单：缺省 = 不限域；`[]` = 拒一切（空白名单）；非空 = 只准列出的类型。 */
+  objectTypes?: string[]
+  /** 实例过滤（前缀匹配；缺省不过滤）。 */
+  instanceFilter?: string
+}
+
+/** 实例是否在数据范围内（authorize / 模型可见域裁剪共用单点，防口径漂移）。 */
+export function inDataScope(scope: BusinessDataScope, type: string, instance: string): boolean {
+  const types = scope.objectTypes
+  if (types !== undefined && !types.includes(type)) return false
+  if (scope.instanceFilter !== undefined && scope.instanceFilter !== '' && !instance.startsWith(scope.instanceFilter)) {
+    return false
+  }
+  return true
 }
 
 /** 目标实例引用（授权判定入参）：类型 + 实例段（TYPE:instance 解析后）。 */
@@ -93,8 +122,9 @@ export function authorize(
   }
   if (target !== null) {
     const scope = identity.dataScope
-    if (scope.objectTypes.length > 0 && !scope.objectTypes.includes(target.type)) {
-      return `OBJECT_NOT_GRANTED: ${target.type} 不在数据范围（dataScope.objectTypes）`
+    const types = scope.objectTypes
+    if (types !== undefined && !types.includes(target.type)) {
+      return `OBJECT_NOT_GRANTED: ${target.type} 不在数据范围（dataScope.objectTypes${types.length === 0 ? ' 空白名单=拒一切；不限域请省略 objectTypes' : ''}）`
     }
     if (scope.instanceFilter !== undefined && scope.instanceFilter !== '') {
       // 受限实例过滤表达（前缀匹配；不引入任意表达式执行）
@@ -104,6 +134,61 @@ export function authorize(
     }
   }
   return undefined
+}
+
+/**
+ * 模型可见域裁剪（吸收清单 P1-4 缺口3，Auto Ontology PII 值级抑制思路）：
+ * **进上下文当刻扣留**——传给 LLM/模型面的实体按授权域裁剪，越权实体及触碰越权端点的
+ * 关系/行为/候选整条不进上下文（不是过滤最终答案）；裁剪计数随结果上墙（扣留显式，
+ * 不静默缩小）。派生特征由调用方在裁剪后数据上重算——越权贡献不进派生面。
+ * identity 为 null（explore 无身份）→ 不裁剪（该通道降级轴另行上墙，见 requireBizAuth）。
+ */
+export function clipDatasetForScope(
+  identity: BusinessIdentity | null,
+  dataset: RuntimeDataset,
+): { dataset: RuntimeDataset; withheld: { objects: number; relations: number; behaviors: number; candidates: number } } {
+  if (identity === null) {
+    return {
+      dataset,
+      withheld: { objects: 0, relations: 0, behaviors: 0, candidates: 0 },
+    }
+  }
+  const scope = identity.dataScope
+  const objects = dataset.objects.filter((o) => inDataScope(scope, o.type, o.id))
+  const kept = new Set(objects.map((o) => o.id))
+  const relations = dataset.relations.filter((r) => kept.has(r.from) && kept.has(r.to))
+  const behaviors = (dataset.behaviors ?? []).filter(
+    (b) => kept.has(String(b.anchorRef)) && kept.has(String(b.objectRef)),
+  )
+  const candidates = dataset.candidates.filter((c) => kept.has(String(c.objectRef)))
+  return {
+    dataset: { ...dataset, objects, relations, behaviors, candidates },
+    withheld: {
+      objects: dataset.objects.length - objects.length,
+      relations: dataset.relations.length - relations.length,
+      behaviors: (dataset.behaviors?.length ?? 0) - behaviors.length,
+      candidates: dataset.candidates.length - candidates.length,
+    },
+  }
+}
+
+/**
+ * 跨案显式多案授权（吸收清单 P1-4 缺口4，对齐 crewpal"跨案须多案授权"）：
+ * 一次分析触及多个业务包（case = 包名）即跨案——须 identity.authorizedCases 逐案授权，
+ * 缺省单案授权一律拒绝。单案操作不受影响。
+ */
+export function assertCrossCaseAccess(identity: BusinessIdentity, cases: readonly string[]): void {
+  const unique = [...new Set(cases.filter((c) => typeof c === 'string' && c !== ''))]
+  if (unique.length <= 1) return
+  const granted = identity.authorizedCases ?? []
+  const missing = unique.filter((c) => !granted.includes(c))
+  if (missing.length > 0) {
+    throw new AgentToolError(
+      'OBJECT_NOT_GRANTED',
+      `跨案分析需要显式多案授权（authorizedCases）：[${unique.join(', ')}] 中 ${missing.join(', ')} 未授权`
+        + '——跨案须多案授权，缺省单案授权不得开展跨案分析',
+    )
+  }
 }
 
 /** 身份提供者（宿主/业务认证服务迟到读取；拿不到 → null = 正式模式保持关闭）。 */
@@ -130,12 +215,16 @@ export class BusinessPolicy {
     try {
       const id = this.provider()
       if (id === undefined || id === null) return null
+      const scope = isRecord(id.dataScope) ? (id.dataScope as { objectTypes?: unknown; instanceFilter?: unknown }) : null
       if (
         !isRecord(id)
         || typeof id.userId !== 'string' || id.userId === ''
         || typeof id.tenant !== 'string' || id.tenant === ''
         || !Array.isArray(id.roles) || !id.roles.every((r) => typeof r === 'string')
-        || !isRecord(id.dataScope) || !Array.isArray(id.dataScope.objectTypes)
+        || scope === null
+        // objectTypes 两态：缺省=不限域、[]=拒一切、非空=白名单——只禁第三态（非数组/非字符串）
+        || (scope.objectTypes !== undefined
+          && (!Array.isArray(scope.objectTypes) || !scope.objectTypes.every((t) => typeof t === 'string')))
       ) {
         return null // 形状非法 = 身份不可信（fail-closed）
       }
@@ -211,13 +300,21 @@ export function requireBusinessIdentity(operation: BusinessOperation): BusinessI
 
 export function scopeDataQuery(identity: BusinessIdentity, query: DataQuery): DataQuery {
   const { objectTypes, instanceFilter } = identity.dataScope
-  if (objectTypes.length > 0 && query.objectTypes?.some(t => !objectTypes.includes(t))) {
+  // 两态语义（Auto Ontology dal/users.py 防混淆同判）：[] 空白名单 = 拒一切（连"全部类型"
+  // 查询也拒——empty predicate matches nothing）；缺省 = 不限域。
+  if (objectTypes !== undefined && objectTypes.length === 0) {
+    throw new AgentToolError(
+      'OBJECT_NOT_GRANTED',
+      'Requested object type is outside the business scope (empty whitelist denies all; omit objectTypes for unscoped)',
+    )
+  }
+  if (objectTypes !== undefined && query.objectTypes?.some(t => !objectTypes.includes(t))) {
     throw new AgentToolError('OBJECT_NOT_GRANTED', 'Requested object type is outside the business scope')
   }
   if (instanceFilter && query.instanceIds?.some(id => !id.startsWith(instanceFilter))) {
     throw new AgentToolError('OBJECT_NOT_GRANTED', 'Requested instance is outside the business scope')
   }
-  return { ...query, objectTypes: query.objectTypes?.length ? query.objectTypes : objectTypes }
+  return { ...query, objectTypes: query.objectTypes?.length ? query.objectTypes : (objectTypes ?? []) }
 }
 
 export function assertBusinessDataset(identity: BusinessIdentity, pkg: OntologyPackage, dataset: RuntimeDataset): void {
@@ -249,7 +346,11 @@ export function assertBusinessDataset(identity: BusinessIdentity, pkg: OntologyP
 export function runAccessBinding(identity: BusinessIdentity): string {
   return createHash('sha256').update(JSON.stringify([
     identity.tenant, identity.userId,
-    [...new Set(identity.dataScope.objectTypes)].sort(), identity.dataScope.instanceFilter ?? '',
+    // 两态语义：undefined（不限域）与 []（拒一切）绑定指纹不得相同——以 null/数组 区分
+    identity.dataScope.objectTypes === undefined
+      ? null
+      : [...new Set(identity.dataScope.objectTypes)].sort(),
+    identity.dataScope.instanceFilter ?? '',
   ])).digest('hex')
 }
 
@@ -274,12 +375,32 @@ export function assertBusinessReportPage(
 }
 
 /**
+ * explore 无身份通道显式策略（吸收清单 P1-4 缺口2）：身份缺席时 explore 读面的处置
+ * 必须是**显式决策**而非隐式跳过——
+ * - `allow-degraded`（缺省，现状口径）：放行，但结果带未核验降级轴（dataStatus=unverified/
+ *   conditional、pendingVerification）不冒充可信分析；
+ * - `deny`：收紧为拒答（高敏部署可选）。
+ */
+export type ExploreNoIdentityPolicy = 'allow-degraded' | 'deny'
+
+let exploreNoIdentityPolicy: ExploreNoIdentityPolicy = 'allow-degraded'
+
+/** 设置 explore 无身份处置策略（部署期一次；缺省 allow-degraded = 现状行为）。 */
+export function setExploreNoIdentityPolicy(policy: ExploreNoIdentityPolicy): void {
+  exploreNoIdentityPolicy = policy
+}
+
+export function getExploreNoIdentityPolicy(): ExploreNoIdentityPolicy {
+  return exploreNoIdentityPolicy
+}
+
+/**
  * 业务授权入口门（六元组接线面）：可解析身份 → 全量 {@link authorize}（三查 + 角色 + dataScope），
  * 拒绝抛 {@link AgentToolError} `OBJECT_NOT_GRANTED`（批准卡不是授予权限的工具——权限判定在批准之前）。
  *
  * WHY（身份不可解析口径）：act / export / history / formal-read 一律拒绝（正式模式保持关闭，
  * 宿主拿不到可信业务身份时不以自由字符串替代身份集成）；explore 的 read / expand / related-read
- * 放行——探索通道结果已有未核验降级轴（dataStatus=unverified/conditional、pendingVerification），
+ * 按 {@link ExploreNoIdentityPolicy} 显式处置（缺省放行 + 未核验降级轴上墙，可收紧为拒答），
  * 不冒充可信分析。`opts.analysisMode='formal'` 的读面视同 formal-read。
  */
 export function requireBizAuth(
@@ -296,9 +417,16 @@ export function requireBizAuth(
       throw new AgentToolError(
         'OBJECT_NOT_GRANTED',
         `业务身份不可确认（可信宿主/业务认证服务缺席）——${operation}${formal ? '（formal 正式模式）' : ''}`
-          + '一律拒绝（正式模式保持关闭）；explore 读面（read/expand/related-read）放行（结果带未核验降级轴）',
+          + '一律拒绝（正式模式保持关闭）；explore 读面（read/expand/related-read）按显式策略处置',
       )
     }
+    if (exploreNoIdentityPolicy === 'deny') {
+      throw new AgentToolError(
+        'OBJECT_NOT_GRANTED',
+        `业务身份不可确认 + explore 无身份策略=deny——${operation} 拒绝（收紧部署；放行请设 allow-degraded）`,
+      )
+    }
+    // allow-degraded：放行但降级轴上墙（dataStatus=unverified/conditional、pendingVerification）
     return
   }
   const denial = authorize(identity, operation, target, checks)

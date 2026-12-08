@@ -73,6 +73,54 @@ export function certificationRegimeActive(pkg: OntologyPackage): boolean {
   )
 }
 
+/** 认证三态聚合（二轮深比增补，Auto Ontology `_certification` rollup 口径）。 */
+export type CertificationRollup = 'certified' | 'partial' | 'pending'
+
+export interface CertificationRollupResult {
+  status: CertificationRollup
+  /** digest 一致的有效认证数（stale/none 不计——编辑即失效视同草稿）。 */
+  certified: number
+  /** 计入聚合的元素总数（visibility 过滤后）。 */
+  total: number
+}
+
+/**
+ * 认证三态聚合（单点实现，Auto Ontology `dal/terms.py` `_certification` 同口径）：
+ * 全部 certified → 'certified'；零认证 → 'pending'；其余 → 'partial'。
+ * **可见性感知徽章**（Auto Ontology 口径："徽章不得反映调用方无权看见的属性"）：
+ * 传 `visible` 谓词时只聚合可见元素——他人所见的认证进度不含未授权元素。
+ * stale（CERT_STALE，编辑即失效）计作未认证。
+ */
+export function certificationRollup(
+  elements: ReadonlyArray<{ certification?: ElementCertification }>,
+  opts?: { visible?: (element: { certification?: ElementCertification }, index: number) => boolean },
+): CertificationRollupResult {
+  const visible = opts?.visible
+  let certified = 0
+  let total = 0
+  elements.forEach((el, i) => {
+    if (visible !== undefined && !visible(el, i)) return
+    total++
+    if (certificationStatusOf(el) === 'certified') certified++
+  })
+  return {
+    status: total > 0 && certified === total ? 'certified' : certified === 0 ? 'pending' : 'partial',
+    certified,
+    total,
+  }
+}
+
+/** 包内四面元素（对象/打分/排除/模板）的认证三态聚合入口。 */
+export function packageCertificationRollup(
+  pkg: OntologyPackage,
+  opts?: { visible?: (element: { certification?: ElementCertification }, index: number) => boolean },
+): CertificationRollupResult {
+  return certificationRollup(
+    [...pkg.objects, ...pkg.scoreRules, ...pkg.exclusionRules, ...pkg.skillTemplates],
+    opts,
+  )
+}
+
 /** 条件/表达式标识符 → featureSources 键（P0-1 方案A 静态面）。`tag` 是成员判断保留字。 */
 function warnCondFeatures(
   ruleId: string,

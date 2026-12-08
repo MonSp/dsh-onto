@@ -1729,7 +1729,7 @@ function wireFixture(opts = {}) {
     userId: 'u-g8',
     tenant: 't1',
     roles: ['analyst'],
-    dataScope: { objectTypes: [] },
+    dataScope: {},
   }))
   return {
     dir,
@@ -1773,8 +1773,8 @@ test('G8-IAP/RAV 审计包导入/复核：strict 归属隔离（无身份拒、�
     exportAuditPackage(f.wsRoot, rec.runId, { chain: { decisions: [], proposals: [], actions: [] } })
     const expDir = join(f.wsRoot, 'runs', 'exports')
     const pkgFiles = readdirSync(expDir).map((name) => ({ name, content: readFileSync(join(expDir, name), 'utf8') }))
-    const identityA = () => ({ userId: 'u-g8', tenant: 't1', roles: ['analyst'], dataScope: { objectTypes: [] } })
-    const identityB = () => ({ userId: 'u-g8b', tenant: 't1', roles: ['analyst'], dataScope: { objectTypes: [] } })
+    const identityA = () => ({ userId: 'u-g8', tenant: 't1', roles: ['analyst'], dataScope: {} })
+    const identityB = () => ({ userId: 'u-g8b', tenant: 't1', roles: ['analyst'], dataScope: {} })
     assert.notEqual(runAccessBinding(identityA()), runAccessBinding(identityB()), 'A/B 绑定须不同（隔离前提）')
 
     // 无身份 → OBJECT_NOT_GRANTED（fail-closed 先行，防探测）
@@ -1812,7 +1812,7 @@ test('G8-EXA annotateExperience：无身份 REVIEWER_UNCONFIRMED；humanReviewRe
       () => f.service.remoteExportAnnotateExperience({ runId: rec.runId, outcome: 'success' }),
       'REVIEWER_UNCONFIRMED',
     )
-    f.setIdentity(() => ({ userId: 'u-g8', tenant: 't1', roles: ['analyst'], dataScope: { objectTypes: [] } }))
+    f.setIdentity(() => ({ userId: 'u-g8', tenant: 't1', roles: ['analyst'], dataScope: {} }))
     const out = await f.service.remoteExportAnnotateExperience({ runId: rec.runId, outcome: 'success' })
     assert.equal(out.humanReviewRequired, true)
     assert.equal(out.created, true)
@@ -1830,7 +1830,7 @@ test('G8-EXB abstractExperiences：无身份 REVIEWER_UNCONFIRMED；humanReviewR
       () => f.service.remoteExportAbstractExperiences({ packageId: 'test-pkg@1.0.0' }),
       'REVIEWER_UNCONFIRMED',
     )
-    f.setIdentity(() => ({ userId: 'u-g8', tenant: 't1', roles: ['analyst'], dataScope: { objectTypes: [] } }))
+    f.setIdentity(() => ({ userId: 'u-g8', tenant: 't1', roles: ['analyst'], dataScope: {} }))
     // 发现面（扫全库）：空库也回 humanReviewRequired 恒 true（物化必经人审）
     const out = await f.service.remoteExportAbstractExperiences({})
     assert.equal(out.humanReviewRequired, true)
@@ -1845,7 +1845,7 @@ test('G8-RLS listReleases：无身份 REVIEWER_UNCONFIRMED（只读台账面同 
   try {
     f.setIdentity(null)
     await expectWireCode(() => f.service.remoteExportListReleases(), 'REVIEWER_UNCONFIRMED')
-    f.setIdentity(() => ({ userId: 'u-g8', tenant: 't1', roles: ['analyst'], dataScope: { objectTypes: [] } }))
+    f.setIdentity(() => ({ userId: 'u-g8', tenant: 't1', roles: ['analyst'], dataScope: {} }))
     const out = await f.service.remoteExportListReleases()
     assert.ok(Array.isArray(out.packages))
     assert.ok(Array.isArray(out.history))
@@ -1864,7 +1864,7 @@ test('G8-RPS publishRelease：无身份 REVIEWER_UNCONFIRMED；humanReviewRequir
       () => f.service.remoteExportPublishRelease({ name: 'test-pkg', version: '1.0.0' }),
       'REVIEWER_UNCONFIRMED',
     )
-    f.setIdentity(() => ({ userId: 'u-g8', tenant: 't1', roles: ['analyst'], dataScope: { objectTypes: [] } }))
+    f.setIdentity(() => ({ userId: 'u-g8', tenant: 't1', roles: ['analyst'], dataScope: {} }))
     const out = await f.service.remoteExportPublishRelease({ name: 'test-pkg', version: '1.0.0' })
     assert.equal(out.humanReviewRequired, true)
     assert.equal(out.activated, false, '发布不激活——激活是独立人工动作')
@@ -1882,7 +1882,7 @@ test('G8-RAC activateRelease：无身份 REVIEWER_UNCONFIRMED；humanReviewRequi
       () => f.service.remoteExportActivateRelease({ name: 'test-pkg', version: '1.0.0' }),
       'REVIEWER_UNCONFIRMED',
     )
-    f.setIdentity(() => ({ userId: 'u-g8', tenant: 't1', roles: ['analyst'], dataScope: { objectTypes: [] } }))
+    f.setIdentity(() => ({ userId: 'u-g8', tenant: 't1', roles: ['analyst'], dataScope: {} }))
     await f.service.remoteExportPublishRelease({ name: 'test-pkg', version: '1.0.0' })
     const out = await f.service.remoteExportActivateRelease({ name: 'test-pkg', version: '1.0.0' })
     assert.equal(out.humanReviewRequired, true)
@@ -1898,7 +1898,7 @@ test('G8-RBR rollbackRelease：无身份 REVIEWER_UNCONFIRMED；humanReviewRequi
   try {
     f.setIdentity(null)
     await expectWireCode(() => f.service.remoteExportRollbackRelease({ name: 'test-pkg' }), 'REVIEWER_UNCONFIRMED')
-    f.setIdentity(() => ({ userId: 'u-g8', tenant: 't1', roles: ['analyst'], dataScope: { objectTypes: [] } }))
+    f.setIdentity(() => ({ userId: 'u-g8', tenant: 't1', roles: ['analyst'], dataScope: {} }))
     // 双版本激活后回滚（成功面）
     await f.service.remoteExportPublishRelease({ name: 'test-pkg', version: '1.0.0' })
     await f.service.remoteExportActivateRelease({ name: 'test-pkg', version: '1.0.0' })

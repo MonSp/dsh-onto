@@ -16,7 +16,7 @@ import { apply as applyTools } from '../dist/agent-tools.js'
 import { OntoRuntime } from '../dist/services.js'
 
 const repo = fileURLToPath(new URL('../../', import.meta.url))
-const identity = name => ({ userId: name, tenant: name, roles: ['analyst'], dataScope: { objectTypes: [] } })
+const identity = name => ({ userId: name, tenant: name, roles: ['analyst'], dataScope: {} })
 
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), 'onto-context-'))
@@ -107,7 +107,8 @@ test('真实 wire 实例：保留 Remote 标记，调用绑定到所属宿主', 
           name: 'aml-analysis', version: '1.0.0',
           scenarioId: 'SCN-AML-FIND-CLUES', sourceId: 'wire-source',
         }),
-        error => error.message === `wire-host-${index}`,
+        // 降级矩阵 P1-6：fetch 抛错包成显式 FETCH_FAILED（含原错误文本证明绑到所属宿主）
+        error => error.code === 'FETCH_FAILED' && error.message.includes(`wire-host-${index}`),
       )
     }
   } finally {
