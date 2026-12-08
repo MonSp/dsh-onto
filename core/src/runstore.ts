@@ -172,6 +172,20 @@ export interface AnswerJudgeResult {
 }
 
 /**
+ * 金标形状边界校验（写/读/判三处共用，malformed 金标 fail-loud）：expectation 须在判定词表内
+ * （词表外不得静默直通 switch 产出 satisfied=undefined 的非法判定冒充判分）；same_record 须带
+ * 非空 expected 比对键（空键不可判定）。
+ */
+function assertGoldenShape(golden: AnswerJudgeGolden): void {
+  if (golden.expectation !== 'exists' && golden.expectation !== 'not_exists' && golden.expectation !== 'same_record') {
+    throw new PackageStoreError('INVALID_ARGS', 'invalid expectation')
+  }
+  if (golden.expectation === 'same_record' && (golden.expected === undefined || Object.keys(golden.expected).length === 0)) {
+    throw new PackageStoreError('INVALID_ARGS', 'same_record golden requires non-empty expected keys')
+  }
+}
+
+/**
  * answer-judge（吸收清单 P0-2）：按金标期望判运行产出。
  * **缺数非错答**：`observed.missing` 非空（缺对象/属性/特征无法查证）→ `cannot_answer`
  * （satisfied=null），与 BKN "网络缺对象/属性导致无法查证 ≠ 答案错误"同口径。
@@ -185,6 +199,9 @@ export function judgeAnswer(
     missing?: readonly string[]
   },
 ): AnswerJudgeResult {
+  // 词表外 expectation / 空 expected 一律 fail-loud（与写/读边界同口径双端）：不得静默
+  // 产出 satisfied=undefined 的非法判定（judge 是判分入口，malformed 金标当刻拒判）。
+  assertGoldenShape(golden)
   const missing = (observed.missing ?? []).filter((m) => typeof m === 'string' && m !== '')
   if (missing.length > 0) {
     return {
@@ -210,10 +227,6 @@ export function judgeAnswer(
     case 'same_record': {
       const expected = golden.expected ?? {}
       const keys = Object.keys(expected).sort()
-      // 空 expected 不可判定——malformed 金标 fail-loud（不静默记 unsatisfied 冒充判分）
-      if (keys.length === 0) {
-        throw new PackageStoreError('INVALID_ARGS', 'same_record 金标须含非空 expected 比对键（空 expected 不可判定）')
-      }
       // 键存在性显式判定：缺键/undefined ≠ null——canonicalJson 把 undefined/null 都归一成
       // 'null'，只比序列化值会把「缺键记录」误配成 expected 值为 null 的命中（缺数冒充命中）。
       satisfied = records.some((r) =>
@@ -262,14 +275,8 @@ export function saveGolden(root: string, golden: AnswerJudgeGolden): string {
   if (typeof golden.goldenId !== 'string' || !isSafeRelPath(golden.goldenId) || /[\\/]/.test(golden.goldenId)) {
     throw new PackageStoreError('INVALID_ARGS', 'invalid goldenId')
   }
-  // 写边界校验（malformed 金标 fail-loud）：expectation 须在判定词表内；
-  // same_record 须带非空 expected 比对键（空键不可判定）。
-  if (golden.expectation !== 'exists' && golden.expectation !== 'not_exists' && golden.expectation !== 'same_record') {
-    throw new PackageStoreError('INVALID_ARGS', 'invalid expectation')
-  }
-  if (golden.expectation === 'same_record' && (golden.expected === undefined || Object.keys(golden.expected).length === 0)) {
-    throw new PackageStoreError('INVALID_ARGS', 'same_record golden requires non-empty expected keys')
-  }
+  // 写边界校验（malformed 金标 fail-loud）：词表/expected 形状（judge/read 同口径双端）。
+  assertGoldenShape(golden)
   mkdirSync(goldenDir(root), { recursive: true })
   const p = join(goldenDir(root), `${golden.goldenId}.json`)
   writeFileSync(p, `${JSON.stringify(golden, null, 2)}\n`, 'utf8')
@@ -293,6 +300,8 @@ export function readGolden(
   if (!existsSync(p)) throw new PackageStoreError('NOT_FOUND', `golden not found: ${goldenId}`)
   const raw = readFileSync(p, 'utf8')
   const golden = JSON.parse(raw) as AnswerJudgeGolden
+  // 读边界同校验（词表外/空 expected 双端 fail-loud）：手改/损坏金标不得带病进 judge。
+  assertGoldenShape(golden)
   const access: GoldenAccessEntry = {
     at: new Date().toISOString(),
     by: opts.by,

@@ -318,7 +318,14 @@ export class OntoModel extends RuntimeRemoteService {
         ['skillTemplate', a.skillTemplates, b.skillTemplates],
       ]
       const pairs = faces.flatMap(([kind, la, lb]) =>
-        pairVersionElements(la, lb).map((p) => ({ kind, via: p.via, a: p.a, b: p.b })),
+        pairVersionElements(la, lb).map((p) => ({
+          kind,
+          via: p.via,
+          // 最小投影（契约卫生）：wire 只发 {id,name}——完整元素（attributes/expression/
+          // certification/lineageOf 等）不随 diff 面透出，与声明返回契约一致。
+          a: p.a === null ? null : { id: p.a.id, ...(p.a.name === undefined ? {} : { name: p.a.name }) },
+          b: p.b === null ? null : { id: p.b.id, ...(p.b.name === undefined ? {} : { name: p.b.name }) },
+        })),
       )
       return { pairs }
     })

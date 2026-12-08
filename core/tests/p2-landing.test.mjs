@@ -59,6 +59,16 @@ test('P2 经验裁决：supersedes/contradicts/refines/unrelated 四态（contra
   assert.equal(down.verdict, 'refines')
   assert.equal(down.needsHuman, true, '结论降级恒人审（认定在人工）')
   assert.match(down.reason, /降级/, '理由如实标注降级')
+  // 未决（pending-human）不是定论：涉未决裁决恒人审——未决不得无人审自动取代已定结论
+  const pendNew = adjudicateExperiences({ ...base, outcome: 'pending-human' }, { ...base, outcome: 'failure' })
+  assert.equal(pendNew.verdict, 'supersedes')
+  assert.equal(pendNew.needsHuman, true, '未决经验取代旧结论恒人审（取代待人工确认）')
+  assert.match(pendNew.reason, /pending-human/, '理由如实标注涉未决')
+  const pendOld = adjudicateExperiences({ ...base, outcome: 'success' }, { ...base, outcome: 'pending-human' })
+  assert.equal(pendOld.verdict, 'supersedes')
+  assert.equal(pendOld.needsHuman, true, '取代未决旧轮恒人审')
+  const pendBoth = adjudicateExperiences({ ...base, outcome: 'pending-human' }, { ...base, outcome: 'pending-human' })
+  assert.equal(pendBoth.needsHuman, true, '两轮均未决并存亦恒人审')
   // 确定性：同输入同裁决
   assert.deepEqual(
     adjudicateExperiences({ ...base, outcome: 'success' }, { ...base, outcome: 'failure' }),

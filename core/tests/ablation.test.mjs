@@ -204,10 +204,15 @@ test('二轮深比修复：same_record 缺键 ≠ null（canonicalJson 归一陷
     () => judgeAnswer({ goldenId: 'g6', expectation: 'same_record', expected: {} }, { records: [] }),
     (e) => e.code === 'INVALID_ARGS',
   )
+  // 词表外 expectation 判端 fail-loud：不得静默直通 switch 产出 satisfied=undefined 的非法判定
+  assert.throws(
+    () => judgeAnswer({ goldenId: 'g7', expectation: 'bogus' }, { records: [] }),
+    (e) => e.code === 'INVALID_ARGS',
+  )
 })
 
 test('二轮深比：金标带外 + 读取留痕（gold_access_audit 最小版）', async () => {
-  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs')
   const { tmpdir } = await import('node:os')
   const { join } = await import('node:path')
   const root = mkdtempSync(join(tmpdir(), 'dsh-golden-'))
@@ -235,6 +240,9 @@ test('二轮深比：金标带外 + 读取留痕（gold_access_audit 最小版�
     assert.throws(() => saveGolden(root, { goldenId: 'g-bad', expectation: 'bogus' }), (e) => e.code === 'INVALID_ARGS')
     assert.throws(() => saveGolden(root, { goldenId: 'g-bad', expectation: 'same_record' }), (e) => e.code === 'INVALID_ARGS')
     assert.throws(() => saveGolden(root, { goldenId: 'g-bad', expectation: 'same_record', expected: {} }), (e) => e.code === 'INVALID_ARGS')
+    // 读边界同校验（双端 fail-loud）：手改出词表外金标 → readGolden 拒收，不得带病进 judge
+    writeFileSync(join(root, 'evals', 'golden', 'g-hand.json'), JSON.stringify({ goldenId: 'g-hand', expectation: 'bogus' }), 'utf8')
+    assert.throws(() => readGolden(root, 'g-hand', { by: 'x' }), (e) => e.code === 'INVALID_ARGS')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
