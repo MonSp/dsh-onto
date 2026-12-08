@@ -46,6 +46,8 @@ import {
   loadPackage,
   loadRunRecord,
   listRunRecords,
+  packageCertificationRollup,
+  pairVersionElements,
   readPackageMeta,
   reviewExperienceNote,
   runReplay,
@@ -274,6 +276,59 @@ export class OntoModel extends RuntimeRemoteService {
   @Remote('load')
   async remoteExportLoad(request: { name: string; version: string }): Promise<{ pkg: OntologyPackage }> {
     return guard(() => ({ pkg: loadPackage(this.dirOf(request.name, request.version)) }))
+  }
+
+  /**
+   * 认证三态聚合（吸收清单 P0-3 二轮深比）：certified/partial/pending + 计数。
+   * 单点口径在 core certificationRollup（stale 计未认证）；wire 包一层防客户端双实现漂移。
+   */
+  @Remote('certificationSummary')
+  async remoteExportCertificationSummary(request: {
+    name: string
+    version: string
+  }): Promise<{ status: 'certified' | 'partial' | 'pending'; certified: number; total: number }> {
+    return guard(() => packageCertificationRollup(loadPackage(this.dirOf(request.name, request.version))))
+  }
+
+  /**
+   * 版本 diff（吸收清单 P2 二轮深比，BKN bkns/diff 配对语义）：
+   * id 精确 → lineage 显式声明（lineageOf 唯一互指，无声明不猜）→ 按名 fallback；
+   * 元素按四面（对象/打分/排除/模板）分别配对。
+   */
+  @Remote('diffVersions')
+  async remoteExportDiffVersions(request: {
+    name: string
+    versionA: string
+    versionB: string
+  }): Promise<{
+    pairs: Array<{
+      kind: string
+      via: 'id' | 'lineage' | 'name' | 'unpaired'
+      a: { id: string; name?: string } | null
+      b: { id: string; name?: string } | null
+    }>
+  }> {
+    return guard(() => {
+      const a = loadPackage(this.dirOf(request.name, request.versionA))
+      const b = loadPackage(this.dirOf(request.name, request.versionB))
+      const faces: Array<[string, Array<{ id: string; name?: string }>, Array<{ id: string; name?: string }>]> = [
+        ['object', a.objects, b.objects],
+        ['scoreRule', a.scoreRules, b.scoreRules],
+        ['exclusionRule', a.exclusionRules, b.exclusionRules],
+        ['skillTemplate', a.skillTemplates, b.skillTemplates],
+      ]
+      const pairs = faces.flatMap(([kind, la, lb]) =>
+        pairVersionElements(la, lb).map((p) => ({
+          kind,
+          via: p.via,
+          // 最小投影（契约卫生）：wire 只发 {id,name}——完整元素（attributes/expression/
+          // certification/lineageOf 等）不随 diff 面透出，与声明返回契约一致。
+          a: p.a === null ? null : { id: p.a.id, ...(p.a.name === undefined ? {} : { name: p.a.name }) },
+          b: p.b === null ? null : { id: p.b.id, ...(p.b.name === undefined ? {} : { name: p.b.name }) },
+        })),
+      )
+      return { pairs }
+    })
   }
 
   /** 画布数据源（conversational-modeling P1）：节点/边/issues/骨架 + revision 刷新信号。 */

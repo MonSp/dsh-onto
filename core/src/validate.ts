@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { extractAttrRefs, parseAttrRef, UNREFERENCED_EXEMPT_PREFIXES } from './ids.js'
+import { extractAttrRefs, parseAttrRef, parseIdType, UNREFERENCED_EXEMPT_PREFIXES } from './ids.js'
 import { referencedFeatures, validateExpression } from './rules.js'
 import { canonicalJson } from './runstore.js'
 import { checkSourceMapsStatic } from './sourcemap.js'
@@ -70,6 +70,54 @@ export function certificationStatusOf(element: { certification?: ElementCertific
 export function certificationRegimeActive(pkg: OntologyPackage): boolean {
   return [...pkg.objects, ...pkg.scoreRules, ...pkg.exclusionRules, ...pkg.skillTemplates].some(
     (el) => (el as { certification?: ElementCertification }).certification !== undefined,
+  )
+}
+
+/** 认证三态聚合（二轮深比增补，Auto Ontology `_certification` rollup 口径）。 */
+export type CertificationRollup = 'certified' | 'partial' | 'pending'
+
+export interface CertificationRollupResult {
+  status: CertificationRollup
+  /** digest 一致的有效认证数（stale/none 不计——编辑即失效视同草稿）。 */
+  certified: number
+  /** 计入聚合的元素总数（visibility 过滤后）。 */
+  total: number
+}
+
+/**
+ * 认证三态聚合（单点实现，Auto Ontology `dal/terms.py` `_certification` 同口径）：
+ * 全部 certified → 'certified'；零认证 → 'pending'；其余 → 'partial'。
+ * **可见性感知徽章**（Auto Ontology 口径："徽章不得反映调用方无权看见的属性"）：
+ * 传 `visible` 谓词时只聚合可见元素——他人所见的认证进度不含未授权元素。
+ * stale（CERT_STALE，编辑即失效）计作未认证。
+ */
+export function certificationRollup(
+  elements: ReadonlyArray<{ certification?: ElementCertification }>,
+  opts?: { visible?: (element: { certification?: ElementCertification }, index: number) => boolean },
+): CertificationRollupResult {
+  const visible = opts?.visible
+  let certified = 0
+  let total = 0
+  elements.forEach((el, i) => {
+    if (visible !== undefined && !visible(el, i)) return
+    total++
+    if (certificationStatusOf(el) === 'certified') certified++
+  })
+  return {
+    status: total > 0 && certified === total ? 'certified' : certified === 0 ? 'pending' : 'partial',
+    certified,
+    total,
+  }
+}
+
+/** 包内四面元素（对象/打分/排除/模板）的认证三态聚合入口。 */
+export function packageCertificationRollup(
+  pkg: OntologyPackage,
+  opts?: { visible?: (element: { certification?: ElementCertification }, index: number) => boolean },
+): CertificationRollupResult {
+  return certificationRollup(
+    [...pkg.objects, ...pkg.scoreRules, ...pkg.exclusionRules, ...pkg.skillTemplates],
+    opts,
   )
 }
 
@@ -238,6 +286,27 @@ export function validatePackage(
     }
     if (certificationStatusOf(el as { certification?: ElementCertification }) === 'stale') {
       warn('CERT_STALE', where, '元素内容已修改，认证自动失效（视同草稿）——请重新认证')
+    }
+  }
+
+  /* ── lineage 显式声明（P2 版本 diff 配对）：声明须为同型合法元素 ID 且非自指 ── */
+
+  for (const el of [...pkg.objects, ...pkg.scoreRules, ...pkg.exclusionRules, ...pkg.skillTemplates]) {
+    const lineageOf = (el as { id: string; lineageOf?: unknown }).lineageOf
+    if (lineageOf === undefined) continue
+    const where = `lineageOf ${el.id}`
+    if (typeof lineageOf !== 'string' || lineageOf.trim() === '' || parseIdType(lineageOf.trim()) === null) {
+      err('LINEAGE_INVALID', where, `lineageOf 须为合法元素 ID（对方版本来源元素，dict-* 不是元素 ID）: ${String(lineageOf)}`)
+      continue
+    }
+    // 同型校验：版本 diff 按元素面分别配对（diffview.pairVersionElements），异型/字典 ID 永不
+    // 命中——不得静默漏配，声明时即拒收（dict-* 已被 parseIdType 拒，此处兜跨面前缀漂移）。
+    if (parseIdType(lineageOf.trim()) !== parseIdType(el.id)) {
+      err('LINEAGE_INVALID', where, `lineageOf 须与元素同型（${el.id} 的对方版本来源元素）: ${String(lineageOf)}`)
+      continue
+    }
+    if (lineageOf.trim() === el.id) {
+      err('LINEAGE_INVALID', where, 'lineageOf 不得指向自身（同源声明指向对方版本的来源元素）')
     }
   }
 

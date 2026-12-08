@@ -77,6 +77,44 @@ test('B2-2 未登记 sourceId 拒绝（deny-by-default，不回退内联）', as
   }
 })
 
+test('B2-2b 两态语义（P1-4）：dataScope.objectTypes=[] 空白名单拒一切，不得翻译成连接器不限域', async () => {
+  const root = mkRoot()
+  const reg = new DataSourceRegistry()
+  let called = 0
+  reg.register('SRC-TST-1', {
+    version: 'mock-1.0',
+    nature: 'simulated',
+    async fetch() {
+      called += 1
+      return {
+        dataset: { objects: [], relations: [], candidates: [] },
+        complete: true,
+        businessWindow: { from: '2026-11-01T00:00:00Z', to: '2026-11-15T00:00:00Z' },
+      }
+    },
+  })
+  try {
+    await assert.rejects(
+      () => reg.fetch({
+        sourceId: 'SRC-TST-1',
+        query: {},
+        tenant: 't',
+        dataScope: { objectTypes: [] },
+        root,
+        now: NOW,
+      }),
+      (e) => e.code === 'OBJECT_NOT_GRANTED' && /empty whitelist/.test(e.message),
+    )
+    assert.equal(called, 0, '拒一切在翻译层拒取——连接器不取数')
+    // 两态另一极：objectTypes 缺省 = 不限域，照常取数
+    const ok = await reg.fetch({ sourceId: 'SRC-TST-1', query: {}, tenant: 't', root, now: NOW })
+    assert.equal(ok.dataset.provenance, 'connector')
+    assert.equal(called, 1, '缺省不限域不受影响')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test('B2-3 完整性/时效进入 dataBasis：截断 → complete=false；超时效 → fresh=false', async () => {
   const root = mkRoot()
   const reg = new DataSourceRegistry()

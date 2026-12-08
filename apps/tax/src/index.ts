@@ -66,14 +66,18 @@ function mount(ctx: Context): void {
     if (typeof userId !== 'string' || userId === '' || typeof tenant !== 'string' || tenant === '' || roles.length === 0) {
       return null
     }
-    const types = (process.env.DSH_BIZ_SCOPE_TYPES ?? '').split(',').map((t) => t.trim()).filter((t) => t !== '')
+    const scopeTypes = process.env.DSH_BIZ_SCOPE_TYPES
+    const types = (scopeTypes ?? '').split(',').map((t) => t.trim()).filter((t) => t !== '')
     const filter = process.env.DSH_BIZ_SCOPE_FILTER
     return {
       userId,
       tenant,
       roles,
       dataScope: {
-        objectTypes: types,
+        // 两态语义（P1-4 防混淆）：env 显式配置（含空串）= 显式白名单才落 objectTypes
+        //（空值=空白名单=拒一切）；env 未配置 = 不限域（省略键）——按 env 存在性区分
+        // 显式空与未配置，混用即访问控制 bug（清空白名单不得放大成不限域）
+        ...(scopeTypes !== undefined ? { objectTypes: types } : {}),
         ...(typeof filter === 'string' && filter !== '' ? { instanceFilter: filter } : {}),
       },
     }

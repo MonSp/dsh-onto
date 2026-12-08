@@ -11,11 +11,13 @@ import type {
   FeatureRecipe,
   FeatureSourceRecord,
   OntologyPackage,
+  PackageStatus,
   RuntimeBehaviorInstance,
   RuntimeCandidate,
   RuntimeDataset,
   RuntimeRelationInstance,
 } from './types.js'
+import { PackageStoreError } from './store.js'
 
 export type { FeatureOverride, FeatureRecipe, FeatureSourceRecord }
 
@@ -418,4 +420,96 @@ export function inferFeatureSources(
     }
   }
   return out
+}
+
+/* ───────────────── 元素变更影响面（吸收清单 P2 可落地） ─────────────────
+ * featureSources 反向索引 → 「哪些 rule 引用了该特征/元素 → 哪些已签发包包含」。
+ * 纯函数、无 IO；包集合由调用方（CLI 装载 / wire）传入。改 target 时：ISSUED 包只读，
+ * 须 fork 新版本后改；未签发包可直接改——影响面据此分流（ISSUED 只读不变式不破）。
+ */
+
+/** 命中引用的位面：featureSources 声明 / 表达式标识符 / 排除条件标识符。 */
+export type ImpactVia = 'featureSources' | 'expression' | 'condition'
+
+export interface ImpactRuleRef {
+  /** name@version。 */
+  package: string
+  status: PackageStatus
+  ruleId: string
+  ruleKind: 'score' | 'exclusion'
+  /** 该 rule 经哪些位面引用 target（去重，稳定序）。 */
+  via: ImpactVia[]
+}
+
+export interface ChangeImpact {
+  target: string
+  /** 引用 target 的规则（按 package+ruleId 稳定排序）。 */
+  rules: ImpactRuleRef[]
+  /** 含引用规则且已 ISSUED 的包（改 target 须 fork 新版本）。 */
+  issuedPackages: string[]
+  /** 含引用规则但未 ISSUED 的包（DRAFT/IN_REVIEW，可直接改）。 */
+  draftPackages: string[]
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/** target 作为整标识符（不被 [A-Za-z0-9_] 字符夹住）出现在 text 中。 */
+function hasToken(text: string, target: string): boolean {
+  return new RegExp(`(?<![A-Za-z0-9_])${escapeRegExp(target)}(?![A-Za-z0-9_])`).test(text)
+}
+
+/**
+ * 变更影响查询：给定特征名 / 元素 ID（OBJ-* / REL-* 或 OBJ.attr），返回引用它的规则与
+ * 受影响的已签发/未签发包。引用判定看 featureSources 的键（特征名）与值（OBJ/REL 源），
+ * 以及规则表达式 / 排除条件里以整标识符出现的 target（特征名或属性位）。
+ */
+export function changeImpact(target: string, packages: readonly OntologyPackage[]): ChangeImpact {
+  const t = target.trim()
+  // 空 target 显式拒绝：hasToken 的空串正则会在任何相邻双非标识符处命中，
+  // 含运算符空格的表达式会全量误报——影响面查询不做"空查询=查全部"。
+  if (t === '') {
+    throw new PackageStoreError('INVALID_ARGS', 'changeImpact: target 须为非空字符串')
+  }
+  const rules: ImpactRuleRef[] = []
+  for (const pkg of packages) {
+    const pkgId = `${pkg.meta.name}@${pkg.meta.version}`
+    const status = pkg.meta.status
+    const scan = (
+      rule: { id: string; featureSources?: Record<string, string> },
+      kind: 'score' | 'exclusion',
+      expr: string | undefined,
+      cond: string | undefined,
+    ): void => {
+      const via = new Set<ImpactVia>()
+      for (const [feat, src] of Object.entries(rule.featureSources ?? {})) {
+        if (feat === t || src === t) via.add('featureSources')
+      }
+      if (expr !== undefined && hasToken(expr, t)) via.add('expression')
+      if (cond !== undefined && hasToken(cond, t)) via.add('condition')
+      if (via.size > 0) {
+        rules.push({
+          package: pkgId,
+          status,
+          ruleId: rule.id,
+          ruleKind: kind,
+          via: [...via].sort(),
+        })
+      }
+    }
+    for (const r of pkg.scoreRules) scan(r, 'score', r.expression, undefined)
+    for (const r of pkg.exclusionRules) scan(r, 'exclusion', undefined, r.condition)
+  }
+  // 确定性排序：码点序（同 issuedPackages/draftPackages 口径，不依赖 ICU locale）
+  rules.sort((a, b) => {
+    const x = a.package + '|' + a.ruleId
+    const y = b.package + '|' + b.ruleId
+    return x < y ? -1 : x > y ? 1 : 0
+  })
+  const touched = new Map<string, PackageStatus>()
+  for (const r of rules) touched.set(r.package, r.status)
+  const issuedPackages = [...touched.entries()].filter(([, s]) => s === 'ISSUED').map(([p]) => p).sort()
+  const draftPackages = [...touched.entries()].filter(([, s]) => s !== 'ISSUED').map(([p]) => p).sort()
+  return { target: t, rules, issuedPackages, draftPackages }
 }

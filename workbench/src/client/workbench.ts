@@ -21,8 +21,10 @@ export function GraphWorkbench(props: {
   selected: { name: string; version: string } | null
   /** 主区视图传入：物化后刷新 pkg/统计（右栏 tab 不传）。 */
   onChanged?: () => void
+  /** 主区视图传入：切到清单视图（元素表格/编辑表单/YAML 通道；右栏 tab 不传）。 */
+  onListView?: () => void
 }) {
-  const { t, apis, selected, onChanged } = props
+  const { t, apis, selected, onChanged, onListView } = props
   const api = apis.remote['ontoModel']
   const kApi = apis.remote['ontoKnowledge']
   const [graph, setGraph] = useState<OgGraph | null>(null)
@@ -705,6 +707,14 @@ export function GraphWorkbench(props: {
           onClick: () => void loadGraph(),
           title: t('refresh'),
         }, '↻'),
+        // 清单视图入口（主区画布 ↔ 元素表格/编辑表单/YAML 通道；右栏 tab 不传不渲染）
+        onListView
+          ? h('button', {
+              className: 'ow-btn ghost',
+              onClick: onListView,
+              title: t('listView'),
+            }, `☰ ${t('listView')}`)
+          : null,
         h(
           'div',
           { className: 'ogc-search' },

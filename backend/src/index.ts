@@ -102,14 +102,17 @@ function mount(ctx: Context): void {
     if (typeof userId !== 'string' || userId === '' || typeof tenant !== 'string' || tenant === '' || roles.length === 0) {
       return null
     }
-    const types = (process.env.DSH_BIZ_SCOPE_TYPES ?? '').split(',').map((t) => t.trim()).filter((t) => t !== '')
+    const scopeTypes = process.env.DSH_BIZ_SCOPE_TYPES
+    const types = (scopeTypes ?? '').split(',').map((t) => t.trim()).filter((t) => t !== '')
     const filter = process.env.DSH_BIZ_SCOPE_FILTER
     return {
       userId,
       tenant,
       roles,
       dataScope: {
-        objectTypes: types,
+        // 两态语义（P1-4 防混淆，与 apps/插件模板同口径）：env 显式配置（含空串）= 显式
+        // 白名单才落 objectTypes（空值=空白名单=拒一切）；env 未配置 = 不限域（省略键）。
+        ...(scopeTypes !== undefined ? { objectTypes: types } : {}),
         ...(typeof filter === 'string' && filter !== '' ? { instanceFilter: filter } : {}),
       },
     }

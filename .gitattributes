@@ -1,0 +1,6 @@
+# 行尾口径：仓库主体 LF。workbench/src/client 两个文件历史为 CRLF（整文件自洽；
+# 整库 LF 归一须独立 renormalize 提交，不随功能 PR 处理）。
+# whitespace=cr-at-eol：git diff --check 不把这两个文件的合法 CRLF 行尾报成 trailing whitespace。
+# 不设 text/eol 属性——避免对存量 CRLF blob 触发幻影改写。
+workbench/src/client/locale.ts whitespace=cr-at-eol
+workbench/src/client/panels/packages.ts whitespace=cr-at-eol

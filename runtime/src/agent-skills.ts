@@ -254,6 +254,11 @@ export function renderSkillBody(
   lines.push('- 叙述只回填模板与证据，禁止认定性表述（认定/确定为/已构成…）。')
   lines.push('- 结论性表述只允许落场景卡 forbiddenPhrases 红线，不得进入输出契约。')
   lines.push('- 分数与规则命中由规则引擎产生；本模板只做叙述装配，配合 run_scenario 的 SKILL_RUN 步骤使用。')
+  lines.push('')
+  lines.push('## 运行契约（gate / fail-closed / handoff）')
+  lines.push('- **闸（gate）**：输出恒带 humanReviewRequired=true；禁语零命中（forbiddenPhrases 扫描）；数字须有运行记录支撑。')
+  lines.push('- **降级（fail-closed）**：业务身份不可确认 → 拒受控业务；数据缺依据 → dataStatus=insufficient 待补数；连接器取数失败 → FETCH_FAILED 显式错误（不以空数据集冒充成功）。')
+  lines.push('- **交接（handoff）**：缺输入/特征 → 先走 check_answerable 预检（缺口建议动作：clarify / query-objects / switch-scenario）；补数后带 refillsRunId 重算关联原 run。')
   return lines.join('\n')
 }
 

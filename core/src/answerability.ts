@@ -71,6 +71,70 @@ const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Num
 const isParseableDate = (v: unknown): boolean =>
   (typeof v === 'string' || typeof v === 'number') && Number.isFinite(new Date(v).getTime())
 
+/** 归一（值级覆盖 equality-only 口径）：trim + 折叠空白 + 小写。 */
+function normalizeEntity(s: string): string {
+  return s.trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+/**
+ * 值级覆盖（二轮深比增补，Auto Ontology `_value_covered_entities` 口径）：
+ * 具名常量是数据里的值不是概念——整串与实例 ID 或实例属性值归一后全等（equality-only）
+ * 即算覆盖。null/undefined/对象值不参与（只比可规约标量）。
+ */
+function valueCovered(dataset: RuntimeDataset, entity: string): boolean {
+  const target = normalizeEntity(entity)
+  if (target === '') return false
+  const hit = (v: unknown): boolean => {
+    if (typeof v !== 'string' && typeof v !== 'number') return false
+    return normalizeEntity(String(v)) === target
+  }
+  const check = (inst: { id?: string; attrs?: Record<string, unknown> }): boolean => {
+    if (hit(inst.id)) return true
+    for (const v of Object.values(inst.attrs ?? {})) if (hit(v)) return true
+    return false
+  }
+  for (const o of dataset.objects ?? []) if (check(o)) return true
+  for (const r of dataset.relations ?? []) if (check(r)) return true
+  for (const b of dataset.behaviors ?? []) if (check(b)) return true
+  return false
+}
+
+/** bigram dice 相似度（确定性近邻）：归一后取二元组重叠度 ∈ [0,1]。 */
+function bigramDice(a: string, b: string): number {
+  const x = normalizeEntity(a).replace(/\s/g, '')
+  const y = normalizeEntity(b).replace(/\s/g, '')
+  if (x === '' || y === '') return 0
+  if (x === y) return 1
+  if (x.length < 2 || y.length < 2) return 0
+  const grams = (s: string): Map<string, number> => {
+    const m = new Map<string, number>()
+    for (let i = 0; i < s.length - 1; i++) {
+      const g = s.slice(i, i + 2)
+      m.set(g, (m.get(g) ?? 0) + 1)
+    }
+    return m
+  }
+  const ga = grams(x)
+  const gb = grams(y)
+  let overlap = 0
+  for (const [g, n] of ga) overlap += Math.min(n, gb.get(g) ?? 0)
+  return (2 * overlap) / (x.length - 1 + y.length - 1)
+}
+
+/**
+ * 最接近候选清单（候选回显，Auto Ontology check_answerable 候选口径）：
+ * 同维度池内 bigram dice 相似度降序、名称升序稳定破平、零相似不收；直接当反问素材。
+ */
+function nearestCandidates(name: string, pool: readonly string[], n = 3): string[] {
+  return pool
+    .filter((p) => p !== name)
+    .map((p) => ({ p, score: bigramDice(name, p) }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score || (a.p < b.p ? -1 : a.p > b.p ? 1 : 0))
+    .slice(0, n)
+    .map((x) => x.p)
+}
+
 /** 数据集内类型实例计数（对象/关系/行为事件三处都算实例）。 */
 function countTypes(dataset: RuntimeDataset): Map<string, number> {
   const out = new Map<string, number>()
@@ -296,7 +360,16 @@ export function checkAnswerable(
     if (v.ok) {
       satisfied++
     } else {
-      gaps.push({ kind: 'feature', name: feat, detail: v.detail, suggestedAction: v.suggestedAction })
+      // 候选回显（二轮深比）：同维度特征近邻当反问素材（"是不是想找 Y"）
+      const pool = [...new Set([...recipes.keys(), ...declared.keys(), ...candidateKeys])]
+      const candidates = nearestCandidates(feat, pool)
+      gaps.push({
+        kind: 'feature',
+        name: feat,
+        detail: v.detail,
+        suggestedAction: v.suggestedAction,
+        ...(candidates.length > 0 ? { candidates } : {}),
+      })
     }
   }
 
@@ -304,6 +377,11 @@ export function checkAnswerable(
   for (const feat of featNames) {
     for (const t of declared.get(feat) ?? []) objTypes.add(t)
   }
+  const definedTypePool = [
+    ...pkg.objects.map((o) => o.id),
+    ...pkg.relations.map((r) => r.id),
+    ...pkg.behaviors.map((b) => b.id),
+  ]
   for (const type of objTypes) {
     checked++
     const defined =
@@ -311,11 +389,13 @@ export function checkAnswerable(
       || pkg.relations.some((r) => r.id === type)
       || pkg.behaviors.some((b) => b.id === type)
     if (!defined) {
+      const candidates = nearestCandidates(type, definedTypePool)
       gaps.push({
         kind: 'object',
         name: type,
         detail: `对象/关系类型 ${type} 未在包内定义`,
         suggestedAction: 'switch-scenario',
+        ...(candidates.length > 0 ? { candidates } : {}),
       })
       continue
     }
@@ -331,6 +411,50 @@ export function checkAnswerable(
     satisfied++
   }
 
+  /* ── 4. 实体轴（二轮深比增补）：具名常量概念覆盖 / 值级覆盖 ── */
+  let uncoveredEntities: string[] | undefined
+  if (opts.entities !== undefined) {
+    uncoveredEntities = []
+    // 概念池：类型 ID/名称、特征名、场景输入名（归一后匹配）
+    const conceptPool = new Set<string>()
+    const addConcept = (s: string | undefined): void => {
+      if (typeof s === 'string' && s !== '') conceptPool.add(normalizeEntity(s))
+    }
+    for (const o of pkg.objects) { addConcept(o.id); addConcept(o.name) }
+    for (const r of pkg.relations) { addConcept(r.id); addConcept(r.name) }
+    for (const b of pkg.behaviors) { addConcept(b.id); addConcept(b.name) }
+    for (const f of featNames) addConcept(f)
+    for (const f of recipes.keys()) addConcept(f)
+    for (const i of scenario.inputs) addConcept(i.name)
+    // 候选回显池（原名，供反问素材）
+    const displayPool = [
+      ...pkg.objects.flatMap((o) => [o.id, o.name]),
+      ...pkg.relations.flatMap((r) => [r.id, r.name]),
+      ...pkg.behaviors.flatMap((b) => [b.id, b.name]),
+      ...featNames,
+      ...recipes.keys(),
+    ]
+    for (const raw of opts.entities) {
+      if (typeof raw !== 'string' || normalizeEntity(raw) === '') continue
+      checked++
+      const key = normalizeEntity(raw)
+      if (conceptPool.has(key) || (opts.dataset !== undefined && valueCovered(opts.dataset, raw))) {
+        satisfied++
+        continue
+      }
+      const candidates = nearestCandidates(raw, displayPool)
+      gaps.push({
+        kind: 'entity',
+        name: raw,
+        detail: `实体 ${raw} 既不匹配包内概念（类型/特征/输入名）也不匹配数据值（值级覆盖）`,
+        suggestedAction: 'clarify',
+        ...(candidates.length > 0 ? { candidates } : {}),
+      })
+      uncoveredEntities.push(raw)
+    }
+    if (uncoveredEntities.length === 0) uncoveredEntities = undefined
+  }
+
   const coverage = ratio(satisfied, checked)
   return {
     ...head,
@@ -340,5 +464,68 @@ export function checkAnswerable(
     satisfied,
     requiredInputs,
     gaps,
+    ...(uncoveredEntities === undefined ? {} : { uncoveredEntities }),
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * readiness 三探针折叠（二轮深比增补，Auto Ontology check_readiness 口径）
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+/** 单探针结果：ok=就绪；missing=确实缺失（blocker）；unverified=权限不可见/未核验（不阻断）。 */
+export type ReadinessProbeStatus = 'ok' | 'missing' | 'unverified'
+
+export interface ReadinessProbe {
+  /** 探针名（连接器可达 / 数据装载 / 包派生）。 */
+  name: string
+  status: ReadinessProbeStatus
+  detail?: string
+}
+
+/**
+ * readiness 报告（Auto Ontology `readiness.py` 语义）：
+ * - `blockers` = missing（确实不能答 → 拦）；
+ * - `unverified` = 权限不可见/未核验（"可答判定带着 unverified 仍可提问"，不拦但上墙）；
+ * - `ready` = blockers 为空（unverified 不翻转 ready）。
+ */
+export interface ReadinessReport {
+  ready: boolean
+  probes: ReadinessProbe[]
+  blockers: ReadinessProbe[]
+  unverified: ReadinessProbe[]
+}
+
+/** 三探针输入（缺省项按 ok 计——未声明的探针不虚报缺失）。 */
+export interface ReadinessInput {
+  /** 连接器可达（数据通道可连）。 */
+  connector?: ReadinessProbeStatus
+  /** 数据装载（数据集在手且非空）。 */
+  data?: ReadinessProbeStatus
+  /** 包派生（包可加载且派生链过门禁）。 */
+  derive?: ReadinessProbeStatus
+  details?: Partial<Record<'connector' | 'data' | 'derive', string>>
+}
+
+/**
+ * 答前 readiness 折叠（纯函数）：三个廉价探针（连接器可达/数据装载/包派生）折成一个
+ * `ready` 判定——"看起来能用其实不能答"的静默死路在进 pipeline 前显式化。
+ * `unverified`（如权限不可见的 403）与 `blockers`（确实缺失）分列：前者不拦、须上墙。
+ */
+export function checkReadiness(input: ReadinessInput): ReadinessReport {
+  const mk = (name: string, status: ReadinessProbeStatus | undefined, detail?: string): ReadinessProbe => ({
+    name,
+    status: status ?? 'ok',
+    ...(detail === undefined ? {} : { detail }),
+  })
+  const probes: ReadinessProbe[] = [
+    mk('connector', input.connector, input.details?.connector),
+    mk('data', input.data, input.details?.data),
+    mk('derive', input.derive, input.details?.derive),
+  ]
+  return {
+    ready: probes.every((p) => p.status !== 'missing'),
+    probes,
+    blockers: probes.filter((p) => p.status === 'missing'),
+    unverified: probes.filter((p) => p.status === 'unverified'),
   }
 }
