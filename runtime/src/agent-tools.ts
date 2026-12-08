@@ -1553,8 +1553,12 @@ export function renderBrowseText(v: BrowseObjectsResult, phrases: readonly strin
 
 /** `expand_entity` 渲染（A-5 摘要级）：统计行 + 种子/对象 ID 清单（截断 50）。
  * 零 attrs 正文、零绝对路径；ID 面撞红线 fail-loud，跨段拼接经 retreatRenderText 整段兜底。
+ * 裁剪结果带 withheld 时补扣留行（扣留显式上墙，不静默缩小）。
  */
-export function renderExpandText(v: ExpandResult, phrases: readonly string[] = []): string {
+export function renderExpandText(
+  v: ExpandResult & { withheld?: { objects: number; relations: number; behaviors: number; candidates: number } },
+  phrases: readonly string[] = [],
+): string {
   const list = phrases.filter((p) => p !== '')
   const idFace = (key: string, s: string): string => {
     if (list.some((p) => s.includes(p))) {
@@ -1568,6 +1572,10 @@ export function renderExpandText(v: ExpandResult, phrases: readonly string[] = [
       + ` 对象=${v.stats.objects} 关系=${v.stats.relations} 候选=${v.stats.candidates}`
       + ` truncated=${v.truncated}`,
   )
+  const w = v.withheld
+  if (w !== undefined && w.objects + w.relations + w.behaviors + w.candidates > 0) {
+    lines.push(`扣留（越权域未进上下文）: 对象=${w.objects} 关系=${w.relations} 行为=${w.behaviors} 候选=${w.candidates}`)
+  }
   if (v.seedIds.length > 0) {
     lines.push(`种子: ${v.seedIds.map((s) => idFace('id', s)).join(', ')}`)
   }
@@ -3771,6 +3779,13 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           const value = {
             ...result,
             dataset: clipped.dataset,
+            // stats 随裁剪重算（与返回 dataset 自洽；原产出 = stats + withheld 可对账）
+            stats: {
+              ...result.stats,
+              objects: clipped.dataset.objects.length,
+              relations: clipped.dataset.relations.length,
+              candidates: clipped.dataset.candidates.length,
+            },
             ...(identity === null ? {} : { withheld: clipped.withheld }),
           }
           return toolOut(enforceOutputPolicy(value, redlines(args)))

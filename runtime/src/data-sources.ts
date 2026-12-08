@@ -129,7 +129,9 @@ export class DataSourceRegistry {
     sourceId: string
     query: DataQuery
     tenant: string
-    /** 取数范围（C 包 BusinessIdentity.dataScope 收窄；缺省 = 连接器全量）。 */
+    /** 取数范围（C 包 BusinessIdentity.dataScope 收窄；缺省 = 连接器全量。
+     * 两态语义同 BusinessDataScope：objectTypes 缺省 = 不限域；`[]` = 空白名单拒一切
+     * ——与连接器 scope 的 `[]`（不限域）语义相反，由本方法翻译，混用即访问控制 bug）。 */
     dataScope?: { objectTypes?: string[]; instanceFilter?: string }
     /** 受控存储根（workspace 根；快照落 snapshots/）。 */
     root: string
@@ -144,6 +146,14 @@ export class DataSourceRegistry {
         'INVALID_ARGS',
         `数据源未登记: ${input.sourceId}——正式取数只走服务端登记连接器（deny-by-default）；`
           + '探索分析请用 dataset/datasetPath 通道（结果标注未核实）',
+      )
+    }
+    // 两态语义（P1-4 防混淆）在取数边界同口径：dataScope.objectTypes=[] = 空白名单拒一切，
+    // 不得落到连接器 scope 的 []（= 不限域）——翻译层拒取（同 scopeDataQuery 的 OBJECT_NOT_GRANTED）。
+    if (input.dataScope?.objectTypes !== undefined && input.dataScope.objectTypes.length === 0) {
+      throw new AgentToolError(
+        'OBJECT_NOT_GRANTED',
+        'Requested object type is outside the business scope (empty whitelist denies all; omit objectTypes for unscoped)',
       )
     }
     const scope = {

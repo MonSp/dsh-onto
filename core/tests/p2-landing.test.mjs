@@ -20,6 +20,7 @@ test('P2 六证据态口径：词表六态齐 + 标注优先级（committed>obse
   assert.equal(tagEvidenceState('x', { predicted: true }), 'predicted')
   assert.equal(tagEvidenceState('建议进一步核查'), 'recommended')
   assert.equal(tagEvidenceState('某客户可能涉及风险'), 'modeled', '说不清 → 最弱假设 modeled')
+  assert.equal(tagEvidenceState('该商品价格便宜、适宜采购'), 'modeled', "普通陈述含『便宜/适宜』不得抬成 recommended（'宜' 单字误命中）")
 })
 
 test('P2 经验裁决：supersedes/contradicts/refines/unrelated 四态（contradicts 恒人审）', () => {
@@ -78,7 +79,9 @@ test('P2 版本 diff 配对：id 精确 → lineage 同源 → 按名 fallback�
   assert.equal(byVia('OBJ-TST-B').via, 'lineage')
   assert.equal(byVia('OBJ-TST-C').via, 'name', 'id/lineage 不中 → 按名 fallback')
   assert.equal(byVia('OBJ-TST-D').b, null, '未配对 A 侧单挂')
+  assert.equal(byVia('OBJ-TST-D').via, 'unpaired', '未配对不得标 id 冒充配对关系')
   assert.equal(byVia('OBJ-OTH-Y').a, null, '未配对 B 侧单挂')
+  assert.equal(byVia('OBJ-OTH-Y').via, 'unpaired', '未配对不得标 id 冒充配对关系')
   // 确定性：两次一致
   assert.deepEqual(pairVersionElements(a, b), pairs)
 })
@@ -144,4 +147,8 @@ test('P2 变更影响面：featureSources 反向索引 → 引用规则 + 已签
 
   // ⑤ 确定性：两次一致
   assert.deepEqual(changeImpact('txnAmount', pkgs), byFeature)
+
+  // ⑥ 空 target 显式拒绝（空串正则会误命中全部含运算符表达式——不做"空查询=查全部"）
+  assert.throws(() => changeImpact('', pkgs), (e) => e.code === 'INVALID_ARGS')
+  assert.throws(() => changeImpact('   ', pkgs), (e) => e.code === 'INVALID_ARGS')
 })
