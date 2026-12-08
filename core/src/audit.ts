@@ -90,7 +90,9 @@ export function tagEvidenceState(claim: string, hints?: {
   if (hints?.computedByEngine === true) return 'computed'
   if (hints?.predicted === true) return 'predicted'
   const s = claim
-  if (/建议|推荐|应当|宜/.test(s)) return 'recommended'
+  // 词级匹配（'宜' 单字会命中"便宜/适宜/宜家"等普通陈述，误抬成 recommended——
+  // 抬升方向违反"说不清就标 modeled"的保守缺省，故不用单字）
+  if (/建议|推荐|应当/.test(s)) return 'recommended'
   return 'modeled'
 }
 

@@ -274,7 +274,7 @@ export function PackagesPanel(props: {
             h('tbody', null, diffPairs.map((p, i) =>
               h('tr', { key: i },
                 h('td', null, p.kind),
-                h('td', null, p.via === 'id' ? t('verDiffViaId') : p.via === 'lineage' ? t('verDiffViaLineage') : t('verDiffViaName')),
+                h('td', null, p.via === 'id' ? t('verDiffViaId') : p.via === 'lineage' ? t('verDiffViaLineage') : p.via === 'name' ? t('verDiffViaName') : t('verDiffUnpaired')),
                 h('td', null, p.a ? `${p.a.id}${p.a.name ? `（${p.a.name}）` : ''}` : t('verDiffUnpaired')),
                 h('td', null, p.b ? `${p.b.id}${p.b.name ? `（${p.b.name}）` : ''}` : t('verDiffUnpaired')),
               ),

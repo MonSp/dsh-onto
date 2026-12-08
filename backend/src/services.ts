@@ -302,7 +302,7 @@ export class OntoModel extends RuntimeRemoteService {
   }): Promise<{
     pairs: Array<{
       kind: string
-      via: 'id' | 'lineage' | 'name'
+      via: 'id' | 'lineage' | 'name' | 'unpaired'
       a: { id: string; name?: string } | null
       b: { id: string; name?: string } | null
     }>

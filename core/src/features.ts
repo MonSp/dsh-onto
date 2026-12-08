@@ -17,6 +17,7 @@ import type {
   RuntimeDataset,
   RuntimeRelationInstance,
 } from './types.js'
+import { PackageStoreError } from './store.js'
 
 export type { FeatureOverride, FeatureRecipe, FeatureSourceRecord }
 
@@ -466,6 +467,11 @@ function hasToken(text: string, target: string): boolean {
  */
 export function changeImpact(target: string, packages: readonly OntologyPackage[]): ChangeImpact {
   const t = target.trim()
+  // 空 target 显式拒绝：hasToken 的空串正则会在任何相邻双非标识符处命中，
+  // 含运算符空格的表达式会全量误报——影响面查询不做"空查询=查全部"。
+  if (t === '') {
+    throw new PackageStoreError('INVALID_ARGS', 'changeImpact: target 须为非空字符串')
+  }
   const rules: ImpactRuleRef[] = []
   for (const pkg of packages) {
     const pkgId = `${pkg.meta.name}@${pkg.meta.version}`
@@ -495,7 +501,12 @@ export function changeImpact(target: string, packages: readonly OntologyPackage[
     for (const r of pkg.scoreRules) scan(r, 'score', r.expression, undefined)
     for (const r of pkg.exclusionRules) scan(r, 'exclusion', undefined, r.condition)
   }
-  rules.sort((a, b) => (a.package + '|' + a.ruleId).localeCompare(b.package + '|' + b.ruleId))
+  // 确定性排序：码点序（同 issuedPackages/draftPackages 口径，不依赖 ICU locale）
+  rules.sort((a, b) => {
+    const x = a.package + '|' + a.ruleId
+    const y = b.package + '|' + b.ruleId
+    return x < y ? -1 : x > y ? 1 : 0
+  })
   const touched = new Map<string, PackageStatus>()
   for (const r of rules) touched.set(r.package, r.status)
   const issuedPackages = [...touched.entries()].filter(([, s]) => s === 'ISSUED').map(([p]) => p).sort()

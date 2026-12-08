@@ -60,6 +60,32 @@ test('P1-5 业务键归一：casefold/alnum 模式确定性', () => {
   assert.equal(normalizeBusinessKey(' X ', 'exact'), ' X ')
 })
 
+test('P1-5 实体解析组键防碰撞：哨兵形态/分隔符不与业务键值域碰撞', () => {
+  // (a) 键值恰为「no-key:<id>」哨兵形态：不与真正无键实例并组、不误判无键
+  const r1 = resolveEntities(
+    [
+      { id: 'x', type: 'OBJ-TST-A', attrs: {} },
+      { id: 'y', type: 'OBJ-TST-A', attrs: { code: 'no-key:x' } },
+    ],
+    { keys: ['code'] },
+  )
+  assert.equal(r1.resolved.length, 2, '无键实例与键值哨兵形态不得并组')
+  const keyed = r1.resolved.find((e) => e.sourceIds.includes('y'))
+  assert.equal(keyed.confidence, 1, '有键不因哨兵形态误判无键')
+  assert.equal(keyed.canonicalId, 'OBJ-TST-A:no-key:x')
+  assert.ok(r1.reviewQueue.every((q) => q.sourceIds.includes('x')), '仅真正无键实例进人工队列')
+  // (b) 多键值含分隔符：('x|y','z') 与 ('x','y|z') 不得碰撞并组
+  const r2 = resolveEntities(
+    [
+      { id: 'p', type: 'OBJ-TST-A', attrs: { k1: 'x|y', k2: 'z' } },
+      { id: 'q', type: 'OBJ-TST-A', attrs: { k1: 'x', k2: 'y|z' } },
+    ],
+    { keys: ['k1', 'k2'] },
+  )
+  assert.equal(r2.resolved.length, 2, '键值含分隔符不并组')
+  assert.ok(r2.resolved.every((e) => e.confidence === 1))
+})
+
 test('P1-5 惰性绑定：只读映射 + 按需取数——按 query 取切片即转，不整包入库', async () => {
   const calls = []
   const binding = {

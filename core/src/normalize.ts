@@ -150,31 +150,33 @@ export function resolveEntities(
 ): EntityResolutionResult {
   const mode = rule.mode ?? 'casefold'
   const threshold = rule.threshold ?? 0.9
-  // 归一键 → 按类型分组（跨型同键保留两组 → 拆分不合并）
-  const byKey = new Map<string, Map<string, EntityInput[]>>()
+  // 归一键 → 按类型分组（跨型同键保留两组 → 拆分不合并）。
+  // 组键防碰撞：键组合逐段转义（`\`/`|`）后 join——键值含分隔符不并组；有键/无键走
+  // 不相交命名空间（k:/n: 前缀）——业务键值域内的哨兵形态不再能冒充无键组（不静默错并）。
+  const esc = (p: string): string => p.replace(/\\/g, '\\\\').replace(/\|/g, '\\|')
+  const byKey = new Map<string, { key: string; hasKey: boolean; byType: Map<string, EntityInput[]> }>()
   for (const inst of instances) {
     const keyParts = rule.keys.map((k) => normalizeBusinessKey(inst.attrs[k], mode))
-    const key = keyParts.join('|')
     const hasKey = rule.keys.length > 0 && keyParts.every((p) => p !== '')
-    const groupKey = hasKey ? key : `no-key:${inst.id}`
-    let byType = byKey.get(groupKey)
-    if (byType === undefined) {
-      byType = new Map()
-      byKey.set(groupKey, byType)
+    const key = keyParts.map(esc).join('|')
+    const groupKey = hasKey ? `k:${key}` : `n:${inst.id}`
+    let g = byKey.get(groupKey)
+    if (g === undefined) {
+      g = { key, hasKey, byType: new Map() }
+      byKey.set(groupKey, g)
     }
-    const list = byType.get(inst.type) ?? []
+    const list = g.byType.get(inst.type) ?? []
     list.push(inst)
-    byType.set(inst.type, list)
+    g.byType.set(inst.type, list)
   }
 
   const resolved: ResolvedEntity[] = []
   const reviewQueue: EntityReviewItem[] = []
-  for (const [groupKey, byType] of byKey) {
+  for (const { key, hasKey, byType } of byKey.values()) {
     const types = [...byType.keys()]
     for (const type of types) {
       const group = byType.get(type) as EntityInput[]
       const first = group[0]
-      const hasKey = !groupKey.startsWith('no-key:')
       // 合并（first-wins，冲突留痕——id 冲突不再静默"首条保留"）
       // 业务键字段不记冲突：归一后已相等（原串差异不是事实冲突）。
       const keySet = new Set(rule.keys)
@@ -189,7 +191,7 @@ export function resolveEntities(
         }
       }
       const confidence = !hasKey ? 0 : types.length > 1 ? 0.5 : 1
-      const canonicalId = hasKey ? `${type}:${groupKey}` : first.id
+      const canonicalId = hasKey ? `${type}:${key}` : first.id
       resolved.push({ canonicalId, type, sourceIds: group.map((i) => i.id), attrs, confidence, conflicts })
       if (confidence < threshold) {
         reviewQueue.push({

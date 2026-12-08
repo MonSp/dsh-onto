@@ -140,15 +140,17 @@ export interface PairableElement {
 }
 
 export interface VersionPair<A extends PairableElement, B extends PairableElement> {
-  /** 配对方式：id=同 ID 直配；lineage=改名但 ID 同源（fork 前缀同构）；name=按名 fallback。 */
-  via: 'id' | 'lineage' | 'name'
+  /** 配对方式：id=同 ID 直配；lineage=改名但 ID 同源（fork 前缀同构）；name=按名 fallback；
+   * unpaired=未配对（单侧挂载，a/b 一侧 null——不冒充任何配对方式）。 */
+  via: 'id' | 'lineage' | 'name' | 'unpaired'
   a: A | null
   b: B | null
 }
 
 /**
  * 版本元素配对（P2）：id 精确配对优先 → lineage（ID 同源：`<TYPE>-<TAG>-<NAME>` 的
- * TYPE-TAG 段一致）→ 按名 fallback（name 归一全等）。未配对元素单侧挂载（a/b 一侧 null）。
+ * TYPE-TAG 段一致）→ 按名 fallback（name 归一全等）。未配对元素单侧挂载（a/b 一侧 null，
+ * via='unpaired'——未配对不得标 id/lineage/name 冒充配对关系）。
  * 配对是并集口径：先到先得、确定性排序（id 升序），同名歧义取 id 序先者并挂另一侧为
  * 单侧项（不静默错配）。
  */
@@ -215,12 +217,12 @@ export function pairVersionElements<A extends PairableElement, B extends Pairabl
       usedB.add(b.id)
       pairs.push({ via: 'name', a, b })
     } else {
-      pairs.push({ via: 'id', a, b: null })
+      pairs.push({ via: 'unpaired', a, b: null })
     }
   }
-  // B 侧剩余 → 单侧项
+  // B 侧剩余 → 单侧项（未配对：via='unpaired'，不冒充同 ID 配对）
   for (const b of [...listB].sort((x, y) => (x.id < y.id ? -1 : 1))) {
-    if (!usedB.has(b.id)) pairs.push({ via: 'id', a: null, b })
+    if (!usedB.has(b.id)) pairs.push({ via: 'unpaired', a: null, b })
   }
   return pairs
 }

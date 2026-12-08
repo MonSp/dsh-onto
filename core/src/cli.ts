@@ -234,6 +234,7 @@ function cmdPackage(sub: string | undefined, args: Args): void {
     case 'impact': {
       // 元素变更影响面（吸收清单 P2）：装载工作区全包 → featureSources 反向索引出影响面。
       const target = flagStr(args, 'target')
+      if (target.trim() === '') fail('--target 需要非空特征名/元素 ID（空 target 会误命中全部表达式）')
       const pkgs: OntologyPackage[] = []
       for (const v of ws.listVersions()) {
         try {
