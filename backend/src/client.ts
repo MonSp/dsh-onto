@@ -120,6 +120,7 @@ window.__ModuleLoader__.load({
       // ontoModel —— O1/O2/O3 模型读写
       desc('ontoModel', 'load', true, 'MLD', 'Load the ontology package model.'),
       desc('ontoModel', 'certificationSummary', true, 'MCS', 'Element certification rollup (certified/partial/pending + counts).'),
+      desc('ontoModel', 'certify', true, 'MCT', 'Certify one element (human stamper; edit invalidates via CERT_STALE).'),
       desc('ontoModel', 'diffVersions', true, 'MDV', 'Pair elements across two versions (id, then lineage, then name).'),
       desc('ontoModel', 'save', true, 'MSV', 'Save the model (ISSUED refuses).'),
       desc('ontoModel', 'readSources', true, 'MRS', 'Read raw source files.'),

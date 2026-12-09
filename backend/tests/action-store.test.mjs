@@ -208,6 +208,38 @@ test('S2 复核决定→提案治理链：不可伪造、错 run/候选不套用
   rmSync(root, { recursive: true, force: true })
 })
 
+test('三路径（OMF §6.5）：returned=退回打回修改——落库可查、不得提案（非终局否决，改后重新分析复核）', () => {
+  const root = mkRoot()
+  const store = actionStoreFor(root)
+  const dec = store.createDecision({
+    runId: 'run-ret00001',
+    candidateIds: ['CAND-001'],
+    snapshotDigest: 'snap-1',
+    ruleFingerprint: 'rule-fp-1',
+    reviewer: 'host:test',
+    decision: 'returned',
+    reason: '证据不足，补数后重提',
+  })
+  assert.equal(store.getDecision(dec.decisionId).decision, 'returned')
+  assert.throws(
+    () => store.createProposal({
+      decisionId: dec.decisionId,
+      runId: 'run-ret00001',
+      candidateId: 'CAND-001',
+      behaviorId: 'BHV-1',
+      objectRef: 'OBJ-A:1',
+      payload: {},
+      intentDigest: 'd-ret',
+      connectorId: 'ticket-sim',
+      connectorEnv: 'local-sim',
+    }),
+    (e) => e.code === 'REVIEW_NOT_APPROVED',
+    'returned（退回打回修改）不得提案动作',
+  )
+  closeActionStore(root)
+  rmSync(root, { recursive: true, force: true })
+})
+
 test('S3 JSON 历史台账：核对 + 显式迁移（缺上下文不迁移、executing 禁自动重跑）', () => {
   const root = mkRoot()
   mkdirSync(join(root, 'actions'), { recursive: true })

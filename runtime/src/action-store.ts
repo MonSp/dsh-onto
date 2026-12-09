@@ -45,8 +45,8 @@ export interface ReviewDecision {
   ruleFingerprint: string
   /** 复核人可信身份（宿主用户 id；工具面经批准卡绑定，不收模型自称）。 */
   reviewer: string
-  /** 业务决定：approved（允许对集合内候选提案）/ rejected。 */
-  decision: 'approved' | 'rejected'
+  /** 业务决定：approved（允许对集合内候选提案）/ rejected（驳回）/ returned（退回打回修改——非终局否决；同 rejected 不得提案，改后重新分析复核）。 */
+  decision: 'approved' | 'rejected' | 'returned'
   reason?: string
   revision: number
   createdAt: string

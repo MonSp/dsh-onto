@@ -169,11 +169,13 @@ export function buildRunReport(record: RunRecord): RunReport {
       ruleId: e.ruleId,
       score: e.score,
       evidence: e.evidence,
-      ...(e.evidenceState === undefined ? {} : { evidenceState: e.evidenceState }),
+      // null=缺省（assertRunContract 同口径）：不把 null 拷进 evidenceState?: EvidenceState。
+      ...(e.evidenceState === undefined || e.evidenceState === null ? {} : { evidenceState: e.evidenceState }),
     })),
     evidenceCount: c.evidenceChains.length,
     narrative: [...c.narrative],
-    ...(c.narrativeStates === undefined ? {} : { narrativeStates: [...c.narrativeStates] }),
+    // null=缺省（容器级）：[...null] 会 TypeError，旧记录/导入包可能带 null。
+    ...(c.narrativeStates === undefined || c.narrativeStates === null ? {} : { narrativeStates: [...c.narrativeStates] }),
     pendingChecks: c.pendingChecks.map((p) => ({
       ...(p.ruleId === undefined ? {} : { ruleId: p.ruleId }),
       ...(p.missing === undefined ? {} : { missing: [...p.missing] }),

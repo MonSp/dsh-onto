@@ -23,6 +23,8 @@ export function ModelPanel(props: {
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
   const [edit, setEdit] = useState<ElemEdit | null>(null)
+  // ③ 元素级认证（P0-3）：人工盖「专家已审」章（digest 绑定内容，编辑即失效）
+  const [certifyFor, setCertifyFor] = useState<{ kind: ElemKind; idx: number; by: string; note: string } | null>(null)
   const api = apis.remote['ontoModel']
   // 画布状态与动作在 GraphWorkbench（主区视图与右栏 tab 共用；P1 修正）
   const [view, setView] = useState<'canvas' | 'list'>('canvas')
@@ -171,6 +173,35 @@ export function ModelPanel(props: {
     })
   }
 
+  function doCertify() {
+    if (!api || !selected || !certifyFor) return
+    const el = (model[certifyFor.kind] ?? [])[certifyFor.idx] as Record<string, unknown> | undefined
+    const elementId = String(el?.['id'] ?? '')
+    if (elementId === '' || certifyFor.by.trim() === '') return
+    setBusy('certify')
+    setError('')
+    void (async () => {
+      try {
+        const out = unwrap<{ by: string; at: string; status: string; certified: number; total: number }>(
+          await api.certify({
+            name: selected.name,
+            version: selected.version,
+            elementId,
+            by: certifyFor.by.trim(),
+            ...(certifyFor.note.trim() !== '' ? { note: certifyFor.note.trim() } : {}),
+          }),
+        )
+        setInfo(`${t('certifyDone')}: ${elementId} · ${out.by} · ${t('certTitle')} ${out.certified}/${out.total}`)
+        setCertifyFor(null)
+        await reload()
+      } catch (e) {
+        setError(errText(e))
+      } finally {
+        setBusy('')
+      }
+    })()
+  }
+
   function elemTable(kind: ElemKind) {
     const arr = (model[kind] ?? []) as Array<Record<string, unknown>>
     const title = t(ELEM_LABEL[kind])
@@ -221,12 +252,44 @@ export function ModelPanel(props: {
                       disabled: !!busy,
                       onClick: () => doDelete(kind, i),
                     }, t('delete')),
+                    // ③ 元素级认证（P0-3）：人工盖「专家已审」章（四面中的三面在本清单可见）
+                    (kind === 'objects' || kind === 'scoreRules' || kind === 'exclusionRules')
+                      ? h('button', {
+                          className: 'ow-btn ghost',
+                          disabled: !!busy || readOnly,
+                          'data-e2e': 'certify',
+                          onClick: () => setCertifyFor({ kind, idx: i, by: '', note: '' }),
+                        }, t('certifyBtn'))
+                      : null,
                   ),
                 ),
               )
             })),
           ),
       edit && edit.kind === kind ? elemForm(kind) : null,
+      // ③ 盖章小表单：署名（须人工）+ 备注 → wire certify（写盘重派生，防盖章即 DERIVED_DRIFT）
+      certifyFor && certifyFor.kind === kind
+        ? h('div', { className: 'ow-row', 'data-e2e': 'certify-form' },
+            h('span', { className: 'ow-note' }, `${t('certifyTitle')}: ${String(arr[certifyFor.idx]?.['id'] ?? '')}`),
+            h('input', {
+              className: 'ow-in', placeholder: t('certifyBy'), value: certifyFor.by,
+              style: { maxWidth: '180px' },
+              onChange: (e: { target: { value: string } }) => setCertifyFor({ ...certifyFor, by: e.target.value }),
+            }),
+            h('input', {
+              className: 'ow-in', placeholder: t('certifyNote'), value: certifyFor.note,
+              style: { maxWidth: '220px' },
+              onChange: (e: { target: { value: string } }) => setCertifyFor({ ...certifyFor, note: e.target.value }),
+            }),
+            h('button', {
+              className: 'ow-btn primary', disabled: !!busy || certifyFor.by.trim() === '',
+              'data-e2e': 'certify-confirm', onClick: doCertify,
+            }, t('certifyConfirm')),
+            h('button', {
+              className: 'ow-btn ghost', onClick: () => setCertifyFor(null),
+            }, t('cancel')),
+          )
+        : null,
     )
   }
 
