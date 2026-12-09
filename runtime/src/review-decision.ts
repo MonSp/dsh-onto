@@ -68,7 +68,8 @@ export interface ReviewDecisionInput {
 export interface ValidatedReviewDecision {
   runRec: RunRecord
   candidateIds: string[]
-  decision: 'approved' | 'rejected'
+  /** 三路径（OMF §6.5）：approved=通过 / rejected=驳回 / returned=退回打回修改（非终局否决）。 */
+  decision: 'approved' | 'rejected' | 'returned'
   snapshotDigest: string
   ruleFingerprint: string
   reason?: string
@@ -85,8 +86,8 @@ export function validateReviewDecision(
   opts: { requireCandidateSubset?: boolean } = {},
 ): ValidatedReviewDecision {
   const candidateIds = normalizeCandidateIds(input.candidateIds)
-  if (input.decision !== 'approved' && input.decision !== 'rejected') {
-    throw new AgentToolError('INVALID_ARGS', 'decision 必须是 approved / rejected')
+  if (input.decision !== 'approved' && input.decision !== 'rejected' && input.decision !== 'returned') {
+    throw new AgentToolError('INVALID_ARGS', 'decision 必须是 approved / rejected / returned')
   }
   // 与 RunRecord 台账核对（D 包防伪造）：自报不核对 = 不存在的 run 也能立决定、
   // 换数据/换规则后旧决定照常套用——runId 必须真实存在，snapshotDigest/ruleFingerprint

@@ -24,7 +24,9 @@ const WEIGHT_SUM_TOLERANCE = 1e-6
  * ═══════════════════════════════════════════════════════════════════════════ */
 
 /** 认证人非人工的词面（与 store.ts issuedBy 拒绝口径同源）。 */
-const NON_HUMAN_CERTIFIER = /^(agent|llm|ai|bot|system)$/i
+// 词边界（非全串锚定）：llm-bot / agent-x / 张三-agent 等复合自称同拒——只拒词形命中，
+// 不误伤 Ai Wang 这类完整人名里的连续词段（fail-closed 方向：宁拒不放）。
+const NON_HUMAN_CERTIFIER = /\b(agent|llm|ai|bot|system)\b/i
 
 /** 元素内容指纹：元素去掉 certification 后的 sha256（键序稳定，同内容同指纹）。 */
 export function elementDigest(element: unknown): string {

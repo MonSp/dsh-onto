@@ -35,6 +35,7 @@ import {
   assertIssueReady,
   buildQualityReport,
   buildRunRecord,
+  certifyElement,
   compareRunRecords,
   derivePackage,
   generatePlugin,
@@ -294,7 +295,8 @@ export class OntoModel extends RuntimeRemoteService {
     return guard(() => {
       const visibleIds = request.visibleIds
       if (visibleIds !== undefined && visibleIds !== null) {
-        if (!Array.isArray(visibleIds) || visibleIds.some((i) => typeof i !== 'string' || i === '')) {
+        // 与 validateEntities 同口径（trim 非空）：空白串混入会静默少计 total 出误导徽章，拒收。
+        if (!Array.isArray(visibleIds) || visibleIds.some((i) => typeof i !== 'string' || i.trim() === '')) {
           throw new AgentToolError('INVALID_ARGS', 'visibleIds 须为非空字符串数组（调用方可见元素 ID 面）')
         }
       }
@@ -303,6 +305,62 @@ export class OntoModel extends RuntimeRemoteService {
           ? { visible: (el) => visibleIds.includes(el.id ?? '') }
           : {}),
       })
+    })
+  }
+
+  /**
+   * 元素级认证（吸收清单 P0-3）：人工给单条对象/规则/模板盖「专家已审」章——digest 绑定内容
+   * （编辑即 CERT_STALE 失效）；认证人须非 agent/llm（CERT_BY_AGENT，认定在人工）。
+   * 写盘 + 重派生（防盖章即 DERIVED_DRIFT）；ISSUED 只读守卫在 savePackage 内（改须 fork 新版本）。
+   */
+  @Remote('certify')
+  async remoteExportCertify(request: {
+    name: string
+    version: string
+    elementId: string
+    by: string
+    note?: string
+  }): Promise<{
+    ok: true
+    elementId: string
+    by: string
+    at: string
+    status: 'certified' | 'partial' | 'pending'
+    certified: number
+    total: number
+  }> {
+    return guard(() => {
+      const dir = this.dirOf(request.name, request.version)
+      const pkg = loadPackage(dir)
+      const faces = ['objects', 'scoreRules', 'exclusionRules', 'skillTemplates'] as const
+      let stamped: { by: string; at: string } | undefined
+      for (const face of faces) {
+        const list = pkg[face] as unknown as Array<Record<string, unknown>>
+        const idx = list.findIndex((el) => el.id === request.elementId)
+        if (idx === -1) continue
+        const next = certifyElement(list[idx], request.by, {
+          ...(request.note !== undefined ? { note: request.note } : {}),
+        }) as { certification: { by: string; at: string } }
+        ;(pkg[face] as unknown as Array<unknown>)[idx] = next
+        stamped = { by: next.certification.by, at: next.certification.at }
+        break
+      }
+      if (stamped === undefined) {
+        throw new AgentToolError('NOT_FOUND', `元素 ${request.elementId} 不在包四面（对象/打分/排除/模板）`)
+      }
+      // 认证位写盘改源文件 → 重派生，防盖章即 DERIVED_DRIFT（与 CLI package certify 同口径）
+      savePackage(dir, pkg)
+      derivePackage(dir)
+      const rollup = packageCertificationRollup(loadPackage(dir))
+      return {
+        ok: true,
+        elementId: request.elementId,
+        by: stamped.by,
+        at: stamped.at,
+        status: rollup.status,
+        certified: rollup.certified,
+        total: rollup.total,
+      }
     })
   }
 

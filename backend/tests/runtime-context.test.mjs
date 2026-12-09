@@ -229,13 +229,51 @@ test('接线② certificationSummary wire 可见性：visibleIds 只聚合可见
       name: 'aml-analysis', version: '1.0.0', visibleIds: [objId],
     })
     assert.deepEqual(onlyObj, { status: 'pending', certified: 0, total: 1 })
-    // 形制 fail-loud：visibleIds 须为非空字符串数组
-    for (const visibleIds of [[''], [1]]) {
+    // 形制 fail-loud：visibleIds 须为非空字符串数组（空白串同拒，与 validateEntities 同口径）
+    for (const visibleIds of [[''], ['  '], [1]]) {
       await assert.rejects(
         () => service.remoteExportCertificationSummary({ name: 'aml-analysis', version: '1.0.0', visibleIds }),
         (e) => /visibleIds/.test(e.message),
       )
     }
+  } finally {
+    runtime.dispose()
+    source.dispose()
+  }
+})
+
+test('④ certify wire：元素级盖章——rollup 出数 + 写盘重派生；非人工署名/未知元素拒收', async () => {
+  const source = fixture()
+  const ctx = new Context()
+  ctx.reflect.provide('profileContext', { dir: source.dir })
+  const runtime = runtimeContextForHost(ctx.root)
+  try {
+    const versionDir = join(source.dir, 'dsh-onto', 'workspace', 'packages', 'aml-analysis', '1.0.0')
+    const pkg = loadPackage(versionDir)
+    const ruleId = pkg.scoreRules[0].id
+    const service = new OntoModel(ctx)
+    const out = await service.remoteExportCertify({
+      name: 'aml-analysis', version: '1.0.0', elementId: ruleId, by: '张专家', note: '复核通过',
+    })
+    assert.equal(out.ok, true)
+    assert.equal(out.by, '张专家')
+    assert.equal(out.certified, 1, '盖一章 → 认证计数 1')
+    assert.equal(out.status, 'partial')
+    assert.ok(out.total > 1)
+    // 写盘 + 重派生（防盖章即 DERIVED_DRIFT）：重载元素带 certification
+    const reloaded = loadPackage(versionDir)
+    assert.equal(reloaded.scoreRules[0].certification.by, '张专家')
+    assert.equal(reloaded.scoreRules[0].certification.note, '复核通过')
+    // 认定在人工：agent/llm 署名拒收（CERT_BY_AGENT）
+    await assert.rejects(
+      () => service.remoteExportCertify({ name: 'aml-analysis', version: '1.0.0', elementId: pkg.objects[0].id, by: 'llm-bot' }),
+      (e) => /非人工|CERT_BY_AGENT/.test(`${e.message} ${String(e.details?.origCode ?? '')}`),
+    )
+    // 未知元素拒收（四面都找不到）
+    await assert.rejects(
+      () => service.remoteExportCertify({ name: 'aml-analysis', version: '1.0.0', elementId: 'NOPE-X-Y', by: '张专家' }),
+      (e) => /不在包四面|NOT_FOUND/.test(`${e.message} ${String(e.details?.origCode ?? '')}`),
+    )
   } finally {
     runtime.dispose()
     source.dispose()

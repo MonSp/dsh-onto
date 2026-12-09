@@ -86,6 +86,7 @@ import {
 } from '@dsh-onto/core'
 import {
   AgentToolError,
+  answerabilityGate,
   assertBatchContract,
   assertDiffContract,
   assertRunContract,
@@ -107,6 +108,7 @@ import {
   retreatRenderText,
   reviseTopHitAdvice,
   toolExecute,
+  validateEntities,
   validateTrialDraftIds,
   type BatchRunItem,
   type BatchRunOutput,
@@ -726,17 +728,6 @@ export function answerabilityForTool(
     ...(threshold !== undefined ? { threshold } : {}),
     ...(entities !== undefined ? { entities } : {}),
   })
-}
-
-/**
- * 实体轴入参形制 fail-loud（与 inputs/threshold 同口径）：问题中的具名常量须为非空字符串数组。
- */
-function validateEntities(v: unknown): string[] | undefined {
-  if (v === undefined || v === null) return undefined
-  if (!Array.isArray(v) || v.some((e) => typeof e !== 'string' || e.trim() === '')) {
-    throw new AgentToolError('INVALID_ARGS', 'entities 须为非空字符串数组（问题中的具名常量）')
-  }
-  return v as string[]
 }
 
 const ANSWERABILITY_ACTIONS: Record<string, string> = {
@@ -3449,13 +3440,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             analysisMode,
             ...(dataBasis !== undefined ? { dataBasis } : {}),
             ...(trialPlan !== undefined ? { ruleConfig: trialPlan.ruleConfig } : {}),
-            ...(args.enforceAnswerability === true || answerabilityEntities !== undefined
-              ? {
-                  answerability: {
-                    ...(answerabilityEntities !== undefined ? { entities: answerabilityEntities } : {}),
-                  },
-                }
-              : {}),
+            ...answerabilityGate(args.enforceAnswerability, answerabilityEntities),
           })
           assertRunContract(result)
           // 短语清单双源一次取定（命中 ∪ 场景红线），经注册表带给 render 闸（P2.2）。
@@ -3641,13 +3626,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           const answerabilityEntities = validateEntities(args.answerabilityEntities)
           const out = runScenarioBatch({ ws, pkg, versionDir, dataset, ids, seedIds,
             accessBinding: identity && runAccessBinding(identity),
-            ...(args.enforceAnswerability === true || answerabilityEntities !== undefined
-              ? {
-                  answerability: {
-                    ...(answerabilityEntities !== undefined ? { entities: answerabilityEntities } : {}),
-                  },
-                }
-              : {}) })
+            ...answerabilityGate(args.enforceAnswerability, answerabilityEntities) })
           assertBatchContract(out)
           // 出口遮蔽基准：包内全部场景红线（覆盖假场景 ID 回显撞红线形态）。
           return toolOut(enforceOutputPolicy(out, phrasesOfPkg(pkg)))
@@ -4866,7 +4845,8 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
         decision: {
           type: 'string',
           required: true,
-          description: '业务决定：approved（允许对集合内候选提案动作）/ rejected',
+          description: '业务决定（三路径）：approved（允许对集合内候选提案动作）/ rejected（驳回）'
+            + ' / returned（退回打回修改——非终局否决，不得提案，改后重新分析复核）',
         },
         reason: { type: 'string', description: '复核理由（可选，进留痕）' },
         humanApproved: {

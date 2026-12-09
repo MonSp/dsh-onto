@@ -524,7 +524,7 @@ export function RunPanel(props: {
               h('th', null, t('chainCandidates')), h('th', null, t('chainReviewer')), h('th', null, t('chainSnapshot')))),
             h('tbody', null, ...c.decisions.map((d) =>
               h('tr', { key: d.decisionId },
-                h('td', null, h(Tag, { text: d.decision, tone: d.decision === 'approved' ? 'ok' : 'err' })),
+                h('td', null, h(Tag, { text: d.decision, tone: d.decision === 'approved' ? 'ok' : d.decision === 'returned' ? 'warn' : 'err' })),
                 h('td', { className: 'ow-mono' }, d.decisionId),
                 h('td', null, d.reason ?? '—'),
                 h('td', { className: 'ow-mono' }, d.candidateIds.join(', ')),

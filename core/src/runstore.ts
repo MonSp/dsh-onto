@@ -324,6 +324,162 @@ export function listGoldenAccess(root: string): GoldenAccessEntry[] {
     .map((l) => JSON.parse(l) as GoldenAccessEntry)
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 评测台账（数字链路补环）：步数/token 自报 + 金标判定留痕。带外 append-only
+ * `evals/eval-ledger.jsonl`（RunRecord 不改写——运行留痕不可变，评测侧后报走台账）。
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+export const EVAL_LEDGER_LOG = 'eval-ledger.jsonl'
+
+/** 步数/token 自报条目（评测编排一行一报；同 runId 分次自报按字段合并，后报覆盖同名字段）。 */
+export interface EvalMetricsEntry {
+  kind: 'metrics'
+  /** 系统生成（不接受回填——可回填的 at 使台账可被伪造，golden-access 同口径）。 */
+  at: string
+  runId: string
+  metrics: EvalMetrics
+  meta?: EvalMeta
+}
+
+/** 金标判定留痕条目（judgeRun 落一行；goldenSha256 锚定判的是哪一版金标）。 */
+export interface EvalJudgmentEntry {
+  kind: 'judgment'
+  at: string
+  runId: string
+  goldenId: string
+  goldenSha256: string
+  result: AnswerJudgeResult
+}
+
+export type EvalLedgerEntry = EvalMetricsEntry | EvalJudgmentEntry
+
+function evalLedgerPath(root: string): string {
+  return join(root, EVALS_DIR, EVAL_LEDGER_LOG)
+}
+
+function appendEvalLedger(root: string, entry: EvalLedgerEntry): void {
+  mkdirSync(join(root, EVALS_DIR), { recursive: true })
+  writeFileSync(evalLedgerPath(root), `${JSON.stringify(entry)}\n`, { encoding: 'utf8', flag: 'a' })
+}
+
+/** 评测台账全量回读（append-only；不存在 = 空表）。 */
+export function listEvalLedger(root: string): EvalLedgerEntry[] {
+  const p = evalLedgerPath(root)
+  if (!existsSync(p)) return []
+  return readFileSync(p, 'utf8')
+    .split('\n')
+    .filter((l) => l.trim() !== '')
+    .map((l) => JSON.parse(l) as EvalLedgerEntry)
+}
+
+/**
+ * 步数/token 自报（评测编排 → 台账）：run 派生面无步数/token，只能自报；run 须真实存在
+ * （悬空 runId 的指标行会污染消融表，拒收）。at 系统生成。
+ */
+export function reportEvalMetrics(
+  root: string,
+  runId: string,
+  metrics: EvalMetrics,
+  meta?: EvalMeta,
+): EvalMetricsEntry {
+  if (!isSafeRunId(runId)) throw new PackageStoreError('INVALID_ARGS', `invalid runId: ${String(runId)}`)
+  loadRunRecord(root, runId)
+  const entries = Object.entries(metrics).filter(([, v]) => v !== undefined)
+  if (entries.length === 0) {
+    throw new PackageStoreError('INVALID_ARGS', 'eval metrics 至少一项（steps 或 token 三段）')
+  }
+  for (const [k, v] of entries) {
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) {
+      throw new PackageStoreError('INVALID_ARGS', `eval metrics ${k} 须为非负有限数`)
+    }
+  }
+  const entry: EvalMetricsEntry = {
+    kind: 'metrics',
+    at: new Date().toISOString(),
+    runId,
+    metrics,
+    ...(meta === undefined ? {} : { meta }),
+  }
+  appendEvalLedger(root, entry)
+  return entry
+}
+
+/** requiredData 缺口推导（金标 requiredData 首个消费方）：对象类型/属性键/关系行为类型/特征键面查名。 */
+function requiredDataGaps(dataset: RuntimeDataset, requiredData: readonly string[]): string[] {
+  const pool = new Set<string>()
+  const add = (s: unknown): void => {
+    if (typeof s === 'string' && s !== '') pool.add(s.trim().replace(/\s+/g, ' ').toLowerCase())
+  }
+  for (const o of dataset.objects ?? []) {
+    add(o.type)
+    add(o.id)
+    for (const k of Object.keys(o.attrs ?? {})) add(k)
+  }
+  for (const r of dataset.relations ?? []) {
+    add(r.type)
+    for (const k of Object.keys(r.attrs ?? {})) add(k)
+  }
+  for (const b of dataset.behaviors ?? []) {
+    add(b.type)
+    for (const k of Object.keys(b.attrs ?? {})) add(k)
+  }
+  for (const c of dataset.candidates ?? []) for (const k of Object.keys(c.features ?? {})) add(k)
+  return requiredData.filter((n) => typeof n !== 'string' || !pool.has(n.trim().replace(/\s+/g, ' ').toLowerCase()))
+}
+
+/**
+ * 金标判定（数字链路补环）：readGolden（读取即审计）→ 缺数推导（golden.requiredData ×
+ * 数据面；调用方给 missing 以调用方为准）→ judgeAnswer（缺数非错答）→ 判定留痕落台账。
+ * records 缺省取 RunRecord 候选稳定字段投影（candidateId/objectRef/riskLevel/hitRuleIds）。
+ */
+export function judgeRun(
+  root: string,
+  input: {
+    runId: string
+    goldenId: string
+    by: string
+    purpose?: string
+    observed?: {
+      records?: ReadonlyArray<Record<string, unknown>>
+      missing?: readonly string[]
+      /** 缺数推导数据面：给了且金标带 requiredData 时按此推导 missing（调用方显式 missing 优先）。 */
+      dataset?: RuntimeDataset
+    }
+  },
+): { result: AnswerJudgeResult; entry: EvalJudgmentEntry; access: GoldenAccessEntry } {
+  if (!isSafeRunId(input.runId)) throw new PackageStoreError('INVALID_ARGS', `invalid runId: ${String(input.runId)}`)
+  const record = loadRunRecord(root, input.runId)
+  const { golden, access } = readGolden(root, input.goldenId, {
+    by: input.by,
+    ...(input.purpose === undefined ? {} : { purpose: input.purpose }),
+  })
+  const observed = input.observed ?? {}
+  const records =
+    observed.records
+    ?? record.result.candidates.map((c) => ({
+      candidateId: c.candidateId,
+      objectRef: c.objectRef,
+      ...(c.riskLevel === undefined ? {} : { riskLevel: c.riskLevel }),
+      hitRuleIds: [...c.hitRuleIds],
+    }))
+  const missing =
+    observed.missing
+    ?? (observed.dataset !== undefined && golden.requiredData !== undefined
+      ? requiredDataGaps(observed.dataset, golden.requiredData)
+      : [])
+  const result = judgeAnswer(golden, { records, missing })
+  const entry: EvalJudgmentEntry = {
+    kind: 'judgment',
+    at: new Date().toISOString(),
+    runId: input.runId,
+    goldenId: input.goldenId,
+    goldenSha256: access.sha256,
+    result,
+  }
+  appendEvalLedger(root, entry)
+  return { result, entry, access }
+}
+
 /** runId 单段校验（同 versionDir 口径）：非空、无分隔符、无 `.`/`..`、无 `:`。 */
 export function isSafeRunId(runId: unknown): runId is string {
   return typeof runId === 'string' && isSafeRelPath(runId) && !/[\\/]/.test(runId)
@@ -946,6 +1102,14 @@ export function compareRunRecords(a: RunRecord, b: RunRecord): RunDiff {
   }
 }
 
+/** 金标判定聚合（accuracy 列）：rate = satisfied/answered（缺数 cannot_answer 不进分母）；无判定 null。 */
+export interface AblationAccuracy {
+  answered: number
+  satisfied: number
+  cannotAnswer: number
+  rate: number | null
+}
+
 /** 消融表一行（吸收清单 P0-2 评测 lift）：run 派生指标 + 评测侧自报步数/token 列。 */
 export interface AblationTableRow {
   runId: string
@@ -963,15 +1127,43 @@ export interface AblationTableRow {
   tokens: number | null
   /** 评测元数据 digest（evalMetaDigest；换模型/环境/数据集即换指纹，缺省 null）。 */
   evalMetaDigest: string | null
+  /** 金标判定聚合（judgeRun 台账；无判定 null——不虚构准确率）。 */
+  accuracy: AblationAccuracy | null
+}
+
+/** 判定聚合（纯函数）：answered = 非缺数判定；rate = satisfied/answered（4 位确定性小数）。 */
+function summarizeJudgments(judgments: readonly AnswerJudgeResult[]): AblationAccuracy | null {
+  if (judgments.length === 0) return null
+  let answered = 0
+  let satisfied = 0
+  let cannotAnswer = 0
+  for (const j of judgments) {
+    if (j.verdict === 'cannot_answer') {
+      cannotAnswer++
+      continue
+    }
+    answered++
+    if (j.satisfied === true) satisfied++
+  }
+  return {
+    answered,
+    satisfied,
+    cannotAnswer,
+    rate: answered > 0 ? Math.round((satisfied / answered) * 10000) / 10000 : null,
+  }
 }
 
 /**
  * 消融对照表（多 run 投影；纯函数）：按传入顺序出表——首行通常是基线（无 ablation 标记
- * → axis/variant 记 'baseline'）。步数/token/评测元数据从 RunRecord.eval 透出（评测编排
- * 自报）；「命中规则准确率（人工金标）」不在 RunRecord 数据面，由评测侧按 runId 对照外补。
+ * → axis/variant 记 'baseline'）。步数/token/评测元数据优先 RunRecord.eval（in-band 自报），
+ * 缺席时取评测台账后报（同 runId 字段级合并）；准确率由 judgeRun 判定台账聚合（缺数非错答
+ * 不进分母），无判定如实 null——表内不虚构。
  * BKN 消融表口径：配置 → 通过率/平均步数/平均 Token。
  */
-export function buildAblationTable(runs: readonly RunRecord[]): AblationTableRow[] {
+export function buildAblationTable(
+  runs: readonly RunRecord[],
+  ledger: readonly EvalLedgerEntry[] = [],
+): AblationTableRow[] {
   return runs.map((r) => {
     const hits = new Set<string>()
     let pendingCheckCount = 0
@@ -979,8 +1171,21 @@ export function buildAblationTable(runs: readonly RunRecord[]): AblationTableRow
       for (const h of c.hitRuleIds ?? []) hits.add(h)
       pendingCheckCount += (c.pendingChecks ?? []).length
     }
-    const metrics = r.eval?.metrics
-    const meta = r.eval?.meta
+    let ledgerMetrics: EvalMetrics | undefined
+    let ledgerMeta: EvalMeta | undefined
+    const judgments: AnswerJudgeResult[] = []
+    for (const e of ledger) {
+      if (e.runId !== r.runId) continue
+      // 字段级合并（后报覆盖前报同名字段）：步数/token 可分次自报，不互相抹掉
+      if (e.kind === 'metrics') {
+        ledgerMetrics = { ...(ledgerMetrics ?? {}), ...e.metrics }
+        if (e.meta !== undefined) ledgerMeta = { ...(ledgerMeta ?? {}), ...e.meta }
+      } else {
+        judgments.push(e.result)
+      }
+    }
+    const metrics = r.eval?.metrics ?? ledgerMetrics
+    const meta = r.eval?.meta ?? ledgerMeta
     return {
       runId: r.runId,
       axis: r.ablation?.axis ?? 'baseline',
@@ -993,6 +1198,7 @@ export function buildAblationTable(runs: readonly RunRecord[]): AblationTableRow
       steps: metrics?.steps ?? null,
       tokens: metrics === undefined ? null : effectiveTokens(metrics),
       evalMetaDigest: meta === undefined ? null : evalMetaDigest(meta),
+      accuracy: summarizeJudgments(judgments),
     }
   })
 }

@@ -59,7 +59,7 @@ import {
   type TrustRoot,
 } from '@dsh-onto/core'
 import { runtimeContextForHost } from './context.js'
-import { AgentToolError, isRecord, validateTrialDraftIds } from './agent-policy.js'
+import { AgentToolError, answerabilityGate, isRecord, validateEntities, validateTrialDraftIds } from './agent-policy.js'
 import { actionDigest } from './agent-approval.js'
 import {
   approvalContextDigest,
@@ -194,18 +194,6 @@ function requireSafeRunId(runId: unknown): string {
     throw new AgentToolError('INVALID_ARGS', `runId 非法（须为单段安全路径）: ${String(runId)}`)
   }
   return runId
-}
-
-/**
- * 实体轴入参形制 fail-loud（与 threshold/inputs 同口径）：问题中的具名常量须为非空字符串数组——
- * 形制错乱（null 混入/数字项）直透 core 会静默丢轴谎报 coverage，拒收。
- */
-function validateEntities(v: unknown): string[] | undefined {
-  if (v === undefined || v === null) return undefined
-  if (!Array.isArray(v) || v.some((e) => typeof e !== 'string' || e.trim() === '')) {
-    throw new AgentToolError('INVALID_ARGS', 'entities 须为非空字符串数组（问题中的具名常量）')
-  }
-  return v as string[]
 }
 
 /** Keep Remote prototype markers intact while binding invocation ownership. */
@@ -475,13 +463,7 @@ export class OntoRuntime extends RuntimeRemoteService {
         analysisMode,
         ...(dataBasis !== undefined ? { dataBasis } : {}),
         ...(trialPlan !== undefined ? { ruleConfig: trialPlan.ruleConfig } : {}),
-        ...(request.enforceAnswerability === true || answerabilityEntities !== undefined
-          ? {
-              answerability: {
-                ...(answerabilityEntities !== undefined ? { entities: answerabilityEntities } : {}),
-              },
-            }
-          : {}),
+        ...answerabilityGate(request.enforceAnswerability, answerabilityEntities),
       })
       // 运行留痕（run-insight S2.1）：人审面完整结果 + 双源红线落盘（wire 不脱敏，落盘面供跨进程遮蔽）。
       const meta = readPackageMeta(dir)
@@ -589,10 +571,10 @@ export class OntoRuntime extends RuntimeRemoteService {
       auditPassed: boolean
       startedAt: string
       savedAt: string
-      reviewStatus: 'pending' | 'approved' | 'rejected'
+      reviewStatus: 'pending' | 'approved' | 'rejected' | 'returned'
       latestDecision?: {
         decisionId: string
-        decision: 'approved' | 'rejected'
+        decision: 'approved' | 'rejected' | 'returned'
         createdAt: string
         reason?: string
         candidateIds: string[]
@@ -627,7 +609,7 @@ export class OntoRuntime extends RuntimeRemoteService {
           auditPassed: r.result.audit.passed === true,
           startedAt: r.startedAt,
           savedAt: r.savedAt,
-          reviewStatus: (latest?.decision ?? 'pending') as 'pending' | 'approved' | 'rejected',
+          reviewStatus: (latest?.decision ?? 'pending') as 'pending' | 'approved' | 'rejected' | 'returned',
           ...(latest
             ? {
                 latestDecision: {
@@ -842,12 +824,13 @@ export class OntoRuntime extends RuntimeRemoteService {
     candidateIds: string[]
     snapshotDigest: string
     ruleFingerprint: string
-    decision: 'approved' | 'rejected'
+    /** 三路径（OMF §6.5）：approved=通过 / rejected=驳回 / returned=退回打回修改（非终局否决）。 */
+    decision: 'approved' | 'rejected' | 'returned'
     reason?: string
   }): Promise<{
     decisionId: string
     runId: string
-    decision: 'approved' | 'rejected'
+    decision: 'approved' | 'rejected' | 'returned'
     candidateIds: string[]
     reviewer: string
     createdAt: string

@@ -404,9 +404,10 @@ export function renderRunText(
     lines.push(`- ${idFace('candidateId', c.candidateId)}（${idFace('objectRef', c.objectRef)}）riskScore=${c.riskScore.toFixed(3)} riskLevel=${c.riskLevel ?? '—'}`)
     lines.push(`  命中规则: ${c.hitRuleIds.map((id) => idFace('hitRuleIds', id)).join(', ') || '—'}`)
     for (const e of c.evidenceChains) {
+      // null=缺省（assertRunContract 同口径）：不渲染「证据态=null」垃圾文本。
       lines.push(
         `  证据[${idFace('ruleId', e.ruleId)}] ${face(e.evidence)} (score=${e.score.toFixed(3)}`
-        + `${e.evidenceState !== undefined ? ` · 证据态=${evidenceStateLabel(e.evidenceState)}` : ''})`,
+        + `${e.evidenceState !== undefined && e.evidenceState !== null ? ` · 证据态=${evidenceStateLabel(e.evidenceState)}` : ''})`,
       )
     }
     for (const p of c.pendingChecks) {
@@ -818,6 +819,31 @@ export function validateTrialDraftIds(draftIds: unknown): string[] | undefined {
     throw new AgentToolError('INVALID_ARGS', 'trialDraftIds 不得重复（同草案重复应用会虚增影响）')
   }
   return draftIds as string[]
+}
+
+/**
+ * 实体轴入参形制 fail-loud（与 inputs/threshold 同口径）：问题中的具名常量须为非空字符串数组——
+ * 形制错乱（null 混入/数字项）直透 core 会静默丢轴谎报 coverage，拒收。
+ * 工具面/wire 面共用单点（validateTrialDraftIds 同族先例）——两处各自复制会静默分叉。
+ */
+export function validateEntities(v: unknown): string[] | undefined {
+  if (v === undefined || v === null) return undefined
+  if (!Array.isArray(v) || v.some((e) => typeof e !== 'string' || e.trim() === '')) {
+    throw new AgentToolError('INVALID_ARGS', 'entities 须为非空字符串数组（问题中的具名常量）')
+  }
+  return v as string[]
+}
+
+/**
+ * 答前可答性准入闸 opt-in 装配（吸收清单 P0-1）：enforceAnswerability 或实体轴任一给出即启用
+ * （缺省现状不变）；实体轴经 validateEntities 收口后透传。run_scenario/run_scenarios/wire 同口径。
+ */
+export function answerabilityGate(
+  enforceAnswerability: boolean | undefined,
+  entities: string[] | undefined,
+): { answerability?: { threshold?: number; entities?: readonly string[] } } {
+  if (enforceAnswerability !== true && entities === undefined) return {}
+  return { answerability: entities !== undefined ? { entities } : {} }
 }
 
 /**

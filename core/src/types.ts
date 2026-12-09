@@ -911,8 +911,9 @@ export type DataStatus = 'verified' | 'conditional' | 'insufficient' | 'unverifi
 /**
  * 人工复核状态（方案 §7；实体由 D 包 ReviewDecision 落，B 包先占位字段位）。
  * 与 humanReviewRequired 恒真声明分离——恒真字段不替代真实复核状态。
+ * 三路径（OMF §6.5）：approved=通过 / rejected=驳回 / returned=退回打回修改（非终局否决）。
  */
-export type ReviewStatus = 'pending' | 'approved' | 'rejected'
+export type ReviewStatus = 'pending' | 'approved' | 'rejected' | 'returned'
 
 /**
  * 映射校验回执（audit-package P1a）：过程层「数据映射正确」的可指认凭据。

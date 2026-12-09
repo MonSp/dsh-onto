@@ -335,8 +335,12 @@ test('plugin generate：actionContract 派生控件表单与审批双按钮冻�
     assert.deepEqual(uiMap.behaviors['BHV-WST-DUMP'].fields, [])
     assert.equal(uiMap.behaviors['BHV-WST-DUMP'].approval, undefined)
     // 生成页接线在位：派生表单/双按钮/草稿键随模板落进生成物（渲染分支的编译与形态锚）
+    // ② 控件渲染补全锚：POPUP_SELECT/TEXTAREA 分支 + 属性控件面（UiMapAttr/dicts 消费）
     const appTs = readFileSync(join(outDir, 'src', 'client', 'app.ts'), 'utf8')
-    for (const anchor of ["'uimap-form'", "'save-draft'", 'action-draft', 'localStorage.removeItem']) {
+    for (const anchor of [
+      "'uimap-form'", "'save-draft'", 'action-draft', 'localStorage.removeItem',
+      "case 'POPUP_SELECT'", "case 'TEXTAREA'", "'uimap-attrs'", 'attrValueControl',
+    ]) {
       assert.ok(appTs.includes(anchor), `生成 app.ts 缺接线锚: ${anchor}`)
     }
     runGeneratedTsc(outDir)

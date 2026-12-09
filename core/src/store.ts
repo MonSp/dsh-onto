@@ -672,7 +672,8 @@ export class PackageWorkspace {
       if (!issuedBy || !issuedBy.trim()) {
         throw new PackageStoreError('PACKAGE_ISSUE_REQUIRES_HUMAN', 'issue requires issuedBy (human)')
       }
-      if (/^(agent|llm|ai|bot|system)$/i.test(issuedBy.trim())) {
+      // 词边界（与 validate.ts NON_HUMAN_CERTIFIER 同源）：llm-bot / agent-x 等复合自称同拒
+      if (/\b(agent|llm|ai|bot|system)\b/i.test(issuedBy.trim())) {
         throw new PackageStoreError(
           'PACKAGE_ISSUE_REQUIRES_HUMAN',
           'agent/LLM may not call the issue endpoint (§3.4)',
