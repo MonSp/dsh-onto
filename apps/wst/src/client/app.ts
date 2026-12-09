@@ -1874,7 +1874,15 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
   }
 
   const setPayloadField = (name: string, value: unknown): void => {
-    const next = { ...payloadObj() }
+    let base: Record<string, unknown>
+    try {
+      base = parsePayload()
+    } catch (e) {
+      // 写路径同样不覆盖用户正在编辑的非法 JSON原文
+      setError(errText(e))
+      return
+    }
+    const next = { ...base }
     if (value === undefined) delete next[name]
     else next[name] = value
     setPayloadText(JSON.stringify(next, null, 2))
@@ -1912,6 +1920,8 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
           }),
         )
         setOkMsg(`${t('proposalCreated')}: ${out.proposalId} (${t('operation')}: ${out.operationId})`)
+        // ⑥ 提交=消费草稿：立提案成功后失效本地草稿，防已提交内容被恢复成未提交草稿
+        localStorage.removeItem(`${NS}.action-draft`)
         loadChain(runId)
       } catch (e) {
         setError(errText(e))
@@ -2004,6 +2014,8 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
             + ` · ${out.externalRef ?? '—'} · ${out.connectorKind}${out.simulated ? ` (${t('simulated')})` : ''}`
             + (out.note !== undefined && out.note !== '' ? ` · ${out.note}` : ''),
         )
+        // 表单直达执行同为「提交消费草稿」（提案执行不误删另存的草稿）
+        if (prep.proposalId === undefined) localStorage.removeItem(`${NS}.action-draft`)
         setPrep(null)
         loadChain(runId)
       } catch (e) {
@@ -2112,7 +2124,8 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
           'data-e2e': 'uimap-form',
           style: {
             display: 'grid',
-            gridTemplateColumns: `repeat(${uiLayout.controlsPerRow}, minmax(0, 1fr))`,
+            // 每字段占「label 自动宽 + 控件 1fr」两列——列对数 = controlsPerRow（兑现每行 N 控件）
+            gridTemplateColumns: `repeat(${uiLayout.controlsPerRow}, auto minmax(0, 1fr))`,
             columnGap: '12px',
             rowGap: '6px',
             margin: '8px 0',

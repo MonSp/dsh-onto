@@ -246,7 +246,11 @@ export function runAudit(input: AuditInput): AuditOutcome {
     const objTypes = new Map(input.pkg.objects.map((o) => [o.id, o]))
     const relTypes = new Map(input.pkg.relations.map((r) => [r.id, r]))
     const instanceType = new Map(input.dataset.objects.map((o) => [o.id, o.type]))
-    const dictValues = new Map(input.pkg.dictionaries.map((d) => [d.id, new Set(d.values)]))
+    // 退役项保留在册（⑦ 字典纪律：已用项停用不删除）——历史数据可携带 disabled code，
+    // 数据校验按 values ∪ disabled；「不再可选」只约束新增选择面（UI/COMBO 排除 disabled）。
+    const dictValues = new Map(
+      input.pkg.dictionaries.map((d) => [d.id, new Set([...d.values, ...(d.disabled ?? [])])]),
+    )
     const problems: string[] = []
     const checkAttrs = (
       owner: string,
