@@ -11,6 +11,8 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statS
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadPackage, readPackageMeta } from './store.js'
+import { checkBehaviorTraceability } from './validate.js'
+import { buildUiMap } from './uimap.js'
 import type { ApiShape, O1SourceMap, OntologyPackage } from './types.js'
 
 export interface GeneratePluginInput {
@@ -217,6 +219,17 @@ export const BINDINGS = {
   writeFileSync(join(outDir, 'src', 'bindings.ts'), bindingsTs, 'utf8')
   files.push('src/bindings.ts')
 
+  // UI 生成契约冻结（吸收 OMF v9 §8）：控件映射/布局默认/审批双按钮，由已签发包派生
+  // （不引入手写 UI 元文件——派生防漂移；页面仍由签发包派生）。
+  const uiMap = buildUiMap(pkg, input.scenarioId)
+  const uiMapTs = `/** 生成物：UI 生成契约冻结自已签发包 ${meta.name}@${meta.version}（吸收 OMF v9 §8：控件映射/布局默认/审批双按钮）。 */
+import type { UiMap } from '@dsh-onto/core'
+
+export const UI_MAP: UiMap = ${JSON.stringify(uiMap, null, 2)}
+`
+  writeFileSync(join(outDir, 'src', 'uimap.ts'), uiMapTs, 'utf8')
+  files.push('src/uimap.ts')
+
   // 路径字段与 token 同口径：相对插件根（plugin.config.json 所在目录）的正斜杠路径，跨机器可移植。
   const config: Record<string, unknown> = {
     packageName: meta.name,
@@ -269,6 +282,12 @@ export const BINDINGS = {
         ? `包内无运行夹具 fixtures/dataset-${input.scenarioId}.json（或 --fixture <file>）：生成的 e2e 需补夹具后才可跑`
         : `包内无回放夹具 fixtures/replay-${input.scenarioId}.json：生成的 e2e 需补夹具后才可跑`,
     )
+  }
+
+  // ③ 反向可追溯门禁自检（吸收 OMF v9 §8.7-5 防孤儿）：包内行为须有承载面
+  // （与 validate warn 同口径，共享 checkBehaviorTraceability 防漂移）——生成页承载面验收断言用。
+  for (const t of checkBehaviorTraceability(pkg)) {
+    warnings.push(`${t.code} ${t.where}: ${t.message}`)
   }
 
   return { outDir, files, warnings, config }

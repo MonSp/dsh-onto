@@ -35,6 +35,28 @@ export const SOURCE_TYPES: readonly SourceType[] = [
 
 export type AttributeType = 'string' | 'int' | 'float' | 'bool' | 'date' | 'enum' | 'ref'
 
+/** 属性级内置规则（吸收 OMF v9 §4.1.1 下沉判定链第一级）：表达式用 `value` 占位本属性值。 */
+export interface AttrRule {
+  expression: string
+  message?: string
+}
+
+/** 对象不变性（吸收 OMF v9 §2.3 聚合不变性）：对象内跨属性约束表达式。 */
+export interface ObjectInvariant {
+  expression: string
+  message?: string
+}
+
+/** 值对象（吸收 OMF v9 §2.3.3）：无标识、值相等、默认不可变的嵌入结构。 */
+export interface O1ValueObject {
+  name: string
+  /** 默认 true（框架口径：值对象默认不可变）。 */
+  immutable?: boolean
+  /** 值相等判定字段（须全部是本值对象的属性名）。 */
+  equalityFields: string[]
+  attributes: OntoAttribute[]
+}
+
 export interface OntoAttribute {
   name: string
   type: AttributeType
@@ -44,6 +66,8 @@ export interface OntoAttribute {
   refObject?: string
   required?: boolean
   description?: string
+  /** 属性级内置规则（只依赖本属性值 `value` 或同对象属性；再往上走对象不变性/O2 规则）。 */
+  refRules?: AttrRule[]
 }
 
 export interface O1ObjectType {
@@ -51,6 +75,10 @@ export interface O1ObjectType {
   name: string
   idRule?: string
   attributes: OntoAttribute[]
+  /** 值对象组（嵌入结构；默认不可变、按 equalityFields 值相等）。 */
+  valueObjects?: O1ValueObject[]
+  /** 对象不变性（对象内跨属性约束；表达式标识符 = 本对象属性名/值对象字段名）。 */
+  invariants?: ObjectInvariant[]
   lifecycle?: string[]
   description?: string
   /** 元素级认证（吸收清单 P0-3）；编辑即失效（digest 绑定内容，CERT_STALE）。 */
@@ -73,6 +101,10 @@ export interface O1Dictionary {
   id: string
   name: string
   values: string[]
+  /** 退役项（吸收 OMF v9 §2.3.5「已用项停用而非删除」）：code 保留在册但不再可选。 */
+  disabled?: string[]
+  /** code → 显示名（code 为稳定存储值，label 可改不影响业务数据）。 */
+  labels?: Record<string, string>
   description?: string
 }
 
