@@ -464,7 +464,10 @@ function checkAttrType(
     const dictId = attr.enumValuesRef
     const dict = dictId !== undefined ? pkg.dictionaries.find((d) => d.id === dictId) : undefined
     if (dict === undefined) return `enum 字典不可解析: ${dictId ?? '(缺省)'}`
-    return dict.values.includes(String(value)) ? null : `枚举值不在 ${dictId}: ${String(value)}`
+    // 退役项保留在册（⑦ 字典纪律）：values ∪ disabled 均为合法历史值，仅新增可选项排除 disabled
+    return [...dict.values, ...(dict.disabled ?? [])].includes(String(value))
+      ? null
+      : `枚举值不在 ${dictId}: ${String(value)}`
   }
   if (t === 'ref') {
     return typeof value === 'string' && value !== '' ? null : `期望 ref，实得 ${typeof value}`

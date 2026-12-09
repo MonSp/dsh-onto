@@ -120,7 +120,7 @@ sources:
 `
 }
 
-function setupIssuedWst() {
+function setupIssuedWst(mutate) {
   const ws = mkWorkspace()
   const dir = ws.versionDir('wst-ops', '1.0.0')
   cpSync(join(REPO_ROOT, 'packages', 'wst', '1.0.0'), dir, { recursive: true })
@@ -145,6 +145,7 @@ function setupIssuedWst() {
   }
   text = text.split('\n').filter((l) => !l.includes('manifestDigest')).join('\n')
   writeFileSync(metaPath, text, 'utf8')
+  if (mutate !== undefined) mutate(dir)
   derivePackage(dir)
   return { ws, dir, root: ws.root }
 }
@@ -254,6 +255,92 @@ test('plugin generate：文件齐全、占位清零、契约冻结、包零改�
     runGeneratedE2E(outDir)
     // 包零改动
     assert.equal(readFileSync(join(dir, 'package.yaml'), 'utf8'), before)
+  } finally {
+    rmWorkspace(root)
+  }
+})
+
+/** OMF ①⑥ 夹具：BHV-WST-MIX 带 actionContract（载荷字段四类控件 + 审批双按钮），BHV-WST-DUMP 保持无契约。 */
+function behaviorsWithActionYaml() {
+  return `kind: O2BehaviorTypes
+behaviors:
+  - id: BHV-WST-MIX
+    name: 混投事件
+    anchor: OBJ-WST-BIN
+    relations: []
+    states:
+      - 待核实
+      - 已记录
+    trigger: 桶内混投记录（mixEvents 子记录）
+    actionContract:
+      fields:
+        - name: amount
+          type: float
+          required: true
+        - name: urgent
+          type: bool
+          required: false
+        - name: dueDate
+          type: date
+          required: false
+        - name: binRef
+          type: ref
+          required: false
+          refTypes:
+            - OBJ-WST-BIN
+      requiredRoles:
+        - analyst
+      connector:
+        capability: wst.write
+        contractVersion: "1"
+      scenarioBinding:
+        scenarioId: ${SCN}
+        decisionKind: both
+  - id: BHV-WST-DUMP
+    name: 清运事件
+    anchor: OBJ-WST-BIN
+    relations:
+      - REL-WST-COVERS
+    states:
+      - 已清运
+    trigger: 清运倾倒记录（dumps 行）
+`
+}
+
+test('plugin generate：actionContract 派生控件表单与审批双按钮冻结（OMF ①⑥ 生成物级验收）', () => {
+  const { dir, root } = setupIssuedWst((d) => {
+    writeFileSync(join(d, 'o2-behavior-rules', 'behavior-types.yaml'), behaviorsWithActionYaml(), 'utf8')
+  })
+  const outDir = join(root, 'gen-app-action')
+  try {
+    const result = generatePlugin({
+      versionDir: dir,
+      scenarioId: SCN,
+      sourceId: 'SRC-WST-CORE',
+      outDir,
+    })
+    assert.equal(result.warnings.length, 0, JSON.stringify(result.warnings))
+    const uimapTs = readFileSync(join(outDir, 'src', 'uimap.ts'), 'utf8')
+    const uiMap = JSON.parse(uimapTs.slice(uimapTs.indexOf('{', uimapTs.indexOf('UI_MAP'))))
+    const mix = uiMap.behaviors['BHV-WST-MIX']
+    assert.deepEqual(
+      mix.fields.map((f) => `${f.name}:${f.control}`),
+      ['amount:NUMBER', 'urgent:CHECKBOX', 'dueDate:DATEPICKER', 'binRef:POPUP_SELECT'],
+    )
+    assert.deepEqual(mix.fields.map((f) => f.required), [true, false, false, false])
+    // ⑥ 审批双按钮 + 路径覆盖随包冻结（decisionKind: both）
+    assert.deepEqual(mix.approval.buttons.map((b) => b.id), ['DRAFT', 'SUBMIT'])
+    assert.deepEqual(mix.approval.outcomes, ['APPROVE', 'REJECT', 'RETURN'])
+    // 无 actionContract = 空表走自由 JSON、无审批面（不臆造按钮）
+    assert.deepEqual(uiMap.behaviors['BHV-WST-DUMP'].fields, [])
+    assert.equal(uiMap.behaviors['BHV-WST-DUMP'].approval, undefined)
+    // 生成页接线在位：派生表单/双按钮/草稿键随模板落进生成物（渲染分支的编译与形态锚）
+    const appTs = readFileSync(join(outDir, 'src', 'client', 'app.ts'), 'utf8')
+    for (const anchor of ["'uimap-form'", "'save-draft'", 'action-draft', 'localStorage.removeItem']) {
+      assert.ok(appTs.includes(anchor), `生成 app.ts 缺接线锚: ${anchor}`)
+    }
+    runGeneratedTsc(outDir)
+    runGeneratedE2E(outDir)
   } finally {
     rmWorkspace(root)
   }

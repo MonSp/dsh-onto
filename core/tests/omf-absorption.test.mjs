@@ -12,6 +12,8 @@ import {
   controlTypeForActionField,
   controlTypeForAttribute,
   defaultLayout,
+  previewSourceMaps,
+  runAudit,
   suggestConstraintPlacement,
   validatePackage,
 } from '../dist/index.js'
@@ -289,6 +291,38 @@ test('⑦ 字典纪律：重叠/重复/labels 外键上 error', () => {
   assert.ok(errs.includes('DICT_ITEM_OVERLAP'))
   assert.ok(errs.includes('DICT_CODE_DUP'))
   assert.ok(errs.includes('DICT_LABEL_UNKNOWN'))
+})
+
+test('⑦ 退役 code 是合法历史值：数据面校验按 values ∪ disabled（audit/sourcemap）', () => {
+  const pkg = minimalPkg({
+    dictionaries: [{ id: 'dict-tst-k', name: '字典K', values: ['x'], disabled: ['w'] }],
+  })
+  const instanceSchemaOf = (a2) =>
+    runAudit({
+      pkg,
+      scenario: pkg.scenarios[0],
+      dataset: {
+        objects: [{ id: 'OBJ-TST-A:1', type: 'OBJ-TST-A', attrs: { a1: '样', a2 } }],
+        relations: [],
+        candidates: [],
+      },
+      behaviorInstances: [],
+      ruleHitLog: [],
+      outputStrings: [],
+      mustIncludeSatisfied: {},
+    }).checks.find((c) => c.check === 'INSTANCE_SCHEMA')
+  // 退役项保留在册——历史数据携带 disabled code 不算类型不符
+  const retired = instanceSchemaOf('w')
+  assert.equal(retired.closed, true, retired.detail)
+  // 真未知 code 仍拒
+  const unknown = instanceSchemaOf('ghost')
+  assert.equal(unknown.closed, false, unknown.detail)
+  // 映射预览同口径
+  pkg.sourceMaps = [{ id: 'SM-TST-1', collection: 'rows', objectType: 'OBJ-TST-A', idTemplate: '<c>:<a1>' }]
+  const pRetired = previewSourceMaps(pkg, { rows: [{ c: '1', a1: 'x', a2: 'w' }] })
+  assert.ok(!pRetired.diagnostics.some((d) => d.code === 'SM_TYPE_MISMATCH'), JSON.stringify(pRetired.diagnostics))
+  const pUnknown = previewSourceMaps(pkg, { rows: [{ c: '1', a1: 'x', a2: 'ghost' }] })
+  assert.ok(pUnknown.diagnostics.some((d) => d.code === 'SM_TYPE_MISMATCH'))
 })
 
 /* ═══ ③ 防孤儿门禁 + ⑥ 审批路径覆盖（validate 与 scaffold 共享口径） ═══ */
