@@ -174,6 +174,7 @@ test('plugin generate：文件齐全、占位清零、契约冻结、包零改�
       'src/client/report.ts',
       'src/client/locale.ts',
       'src/bindings.ts',
+      'src/uimap.ts',
       'plugin.config.json',
       'tests/run-e2e.test.mjs',
       'tests/fixtures/replay.json',
@@ -223,6 +224,19 @@ test('plugin generate：文件齐全、占位清零、契约冻结、包零改�
     const bindings = readFileSync(join(outDir, 'src', 'bindings.ts'), 'utf8')
     assert.ok(bindings.includes('SRC-WST-CORE'))
     assert.ok(bindings.includes('OBJ-WST-BIN'))
+    // OMF §8 吸收：UI 生成契约随包冻结（控件映射/布局默认/审批双按钮），页面仍由签发包派生
+    const uimapTs = readFileSync(join(outDir, 'src', 'uimap.ts'), 'utf8')
+    assert.ok(uimapTs.includes('export const UI_MAP'))
+    const uiMap = JSON.parse(uimapTs.slice(uimapTs.indexOf('{', uimapTs.indexOf('UI_MAP'))))
+    assert.equal(uiMap.scenarioId, SCN)
+    assert.equal(uiMap.layouts.SINGLE_FORM.controlsPerRow, 2)
+    assert.equal(uiMap.layouts.QUERY_LIST.controlsPerRow, 3)
+    assert.ok(Object.keys(uiMap.objects).includes('OBJ-WST-BIN'))
+    for (const spec of Object.values(uiMap.behaviors)) {
+      for (const f of spec.fields) {
+        assert.ok(['TEXTBOX', 'TEXTAREA', 'NUMBER', 'CHECKBOX', 'DATEPICKER', 'COMBO', 'POPUP_SELECT'].includes(f.control), `${spec.id}.${f.name} 控件非法: ${f.control}`)
+      }
+    }
     const config = JSON.parse(readFileSync(join(outDir, 'plugin.config.json'), 'utf8'))
     assert.equal(config.scenarioId, SCN)
     assert.equal(config.shape.mode, 'snapshot')

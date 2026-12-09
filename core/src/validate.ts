@@ -153,6 +153,91 @@ export interface ValidateOptions {
   skeleton?: SkeletonRecord | null
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 约束下沉判定链（吸收 OMF v9 §4.1.1）
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+export type ConstraintPlacement = 'attribute-refRules' | 'object-invariant' | 'o2-rule'
+
+/**
+ * 规则下沉判定链（OMF v9 §4.1.1 逐级下沉口径）：
+ * 只依赖本属性值（`value`/`anchorAttr` 占位）→ Attribute.refRules；
+ * 只依赖同一对象内部属性 → 对象 invariants；跨对象/对象外标识符 → O2 规则层。
+ * `identOwner`：标识符 → 所属对象 id（OBJ-*）；`anchorAttr`：约束挂载的属性名（refRules 场景）。
+ */
+export function suggestConstraintPlacement(
+  expression: string,
+  identOwner: Record<string, string>,
+  opts?: { anchorAttr?: string },
+): { placement: ConstraintPlacement; reason: string } {
+  let idents: string[]
+  try {
+    idents = [...new Set(referencedFeatures(expression).filter((n) => n !== 'tag'))]
+  } catch {
+    return { placement: 'o2-rule', reason: '表达式不可解析——交由 O2 规则层显式建模' }
+  }
+  const real = idents.filter((n) => n !== 'value' && n !== opts?.anchorAttr)
+  if (real.length === 0) {
+    return { placement: 'attribute-refRules', reason: '只依赖本属性值（value/自身）' }
+  }
+  const owners = new Set<string>()
+  for (const n of real) {
+    const owner = identOwner[n]
+    if (owner === undefined) return { placement: 'o2-rule', reason: `标识符 ${n} 不在任何对象内（特征/跨对象）` }
+    owners.add(owner)
+  }
+  if (opts?.anchorAttr === undefined && real.length === 1) {
+    return { placement: 'attribute-refRules', reason: '只依赖单属性——可下沉为该属性 refRules（value 占位）' }
+  }
+  if (owners.size === 1) return { placement: 'object-invariant', reason: '只依赖同一对象内部属性' }
+  return { placement: 'o2-rule', reason: '跨对象依赖' }
+}
+
+/**
+ * 行为可追溯门禁（吸收 OMF v9 §8.7-5 防孤儿 + §6.5/§8.5 审批路径覆盖）：
+ * - ORPHAN_BEHAVIOR：行为未被任何场景承载（behaviorRefs 圈外且无动作场景绑定）；
+ * - ACTION_UNREACHABLE：动作绑定场景但场景 behaviorRefs 不含它（动作面孤儿）；
+ * - APPROVAL_NO_REVIEW_GATE：审批类动作绑定场景的 reviewGate 未开（审批路径无人审闸覆盖）。
+ * validate 落 warn；scaffold 生成后自检同口径（共享本函数防口径漂移）。
+ */
+export function checkBehaviorTraceability(pkg: OntologyPackage): Array<{ code: string; where: string; message: string }> {
+  const out: Array<{ code: string; where: string; message: string }> = []
+  const scenarioById = new Map(pkg.scenarios.map((s) => [s.id, s]))
+  for (const b of pkg.behaviors) {
+    const ac = b.actionContract
+    const bound = ac !== undefined ? scenarioById.get(ac.scenarioBinding.scenarioId) : undefined
+    const covered = pkg.scenarios.some(
+      (s) =>
+        s.behaviorRefs === undefined
+        || s.behaviorRefs.includes(b.id)
+        || (ac !== undefined && s.id === ac.scenarioBinding.scenarioId),
+    )
+    if (!covered) {
+      out.push({
+        code: 'ORPHAN_BEHAVIOR',
+        where: b.id,
+        message: `行为未被任何场景承载（behaviorRefs 圈外且无动作场景绑定）: ${b.id}——补接线或删除`,
+      })
+    }
+    if (ac !== undefined && bound !== undefined && bound.behaviorRefs !== undefined && !bound.behaviorRefs.includes(b.id)) {
+      out.push({
+        code: 'ACTION_UNREACHABLE',
+        where: b.id,
+        message: `动作绑定场景 ${bound.id} 但该场景 behaviorRefs 不含本行为——动作面孤儿（运行面不可派发）`,
+      })
+    }
+    const dk = ac?.scenarioBinding.decisionKind
+    if ((dk === 'approval' || dk === 'both') && bound !== undefined && bound.reviewGate.required !== true) {
+      out.push({
+        code: 'APPROVAL_NO_REVIEW_GATE',
+        where: b.id,
+        message: `审批类动作绑定场景 ${bound.id} 的 reviewGate.required=false——审批路径无人审闸覆盖（通过/驳回须均经人审）`,
+      })
+    }
+  }
+  return out
+}
+
 /** 深度遍历任意值里的所有字符串。 */
 function walkStrings(value: unknown, visit: (s: string) => void): void {
   if (typeof value === 'string') {
@@ -606,8 +691,10 @@ export function validatePackage(
   for (const o of pkg.objects) {
     const attrs = new Map<string, true>()
     for (const a of o.attributes) attrs.set(a.name, true)
+    for (const vo of o.valueObjects ?? []) for (const a of vo.attributes) attrs.set(a.name, true)
     attrTables.set(o.id, attrs)
-    for (const a of o.attributes) {
+    const oAttrs = [...o.attributes, ...(o.valueObjects ?? []).flatMap((vo) => vo.attributes)]
+    for (const a of oAttrs) {
       if (a.type === 'enum') {
         if (!a.enumValuesRef || !resolved(a.enumValuesRef)) {
           err('DICT_UNRESOLVED', `OBJ ${o.id}.${a.name}`, `enumValuesRef 不可解析: ${a.enumValuesRef ?? '(空)'}`)
@@ -637,6 +724,119 @@ export function validatePackage(
       }
     }
   }
+
+  /* ── 吸收 OMF v9：值对象/不变性/属性规则/字典纪律/下沉判定链/孤儿门禁 ── */
+
+  // ⑤ 值对象 + 聚合不变性 + 属性级规则（expression 语法同 rules.ts，无 eval）
+  for (const o of pkg.objects) {
+    const attrNames = new Set<string>()
+    for (const a of o.attributes) attrNames.add(a.name)
+    const voNames = new Set<string>()
+    for (const vo of o.valueObjects ?? []) {
+      if (!vo.name) err('VO_INVALID', `OBJ ${o.id}`, '值对象 name 缺失')
+      else if (attrNames.has(vo.name) || voNames.has(vo.name)) {
+        err('VO_NAME_CONFLICT', `OBJ ${o.id}.${vo.name}`, '值对象名与属性名/其他值对象重名')
+      }
+      voNames.add(vo.name)
+      const voAttrNames = new Set<string>()
+      for (const a of vo.attributes) {
+        if (voAttrNames.has(a.name) || attrNames.has(a.name)) {
+          err('VO_ATTR_DUP', `OBJ ${o.id}.${vo.name}.${a.name}`, '值对象字段与对象属性/同组字段重名')
+        }
+        voAttrNames.add(a.name)
+        attrNames.add(a.name)
+      }
+      if (vo.attributes.length === 0) err('VO_EMPTY', `OBJ ${o.id}.${vo.name}`, '值对象须至少一个字段')
+      const eq = vo.equalityFields ?? []
+      if (eq.length === 0) err('VO_EQUALITY_EMPTY', `OBJ ${o.id}.${vo.name}`, 'equalityFields 缺失（值相等判定字段必填）')
+      for (const ef of eq) {
+        if (!voAttrNames.has(ef)) {
+          err('VO_EQUALITY_UNKNOWN', `OBJ ${o.id}.${vo.name}`, `equalityFields 引用未知字段: ${ef}`)
+        }
+      }
+    }
+
+    const identOwner: Record<string, string> = {}
+    for (const n of attrNames) identOwner[n] = o.id
+
+    for (const a of [...o.attributes, ...(o.valueObjects ?? []).flatMap((vo) => vo.attributes)]) {
+      for (const rr of a.refRules ?? []) {
+        const syntax = validateExpression(rr.expression)
+        if (syntax !== null) {
+          err('EXPR_INVALID', `OBJ ${o.id}.${a.name}`, `refRules 表达式语法错误: ${syntax}`)
+          continue
+        }
+        let idents: string[] = []
+        try {
+          idents = [...new Set(referencedFeatures(rr.expression).filter((n) => n !== 'tag'))]
+        } catch { continue }
+        const unknown = idents.filter((n) => n !== 'value' && !attrNames.has(n))
+        if (unknown.length > 0) {
+          err('EXPR_UNRESOLVED', `OBJ ${o.id}.${a.name}`, `refRules 引用对象外标识符: ${unknown.join(', ')}`)
+        }
+        // ④ 下沉判定链：refRules 跨属性 → 上浮对象 invariants
+        const hint = suggestConstraintPlacement(rr.expression, identOwner, { anchorAttr: a.name })
+        if (hint.placement !== 'attribute-refRules') {
+          info.push({
+            level: 'info',
+            code: 'CONSTRAINT_UPCAST',
+            where: `OBJ ${o.id}.${a.name}`,
+            message: `refRules 引用对象内其他属性——建议上浮为对象 invariants（${hint.reason}）`,
+          })
+        }
+      }
+    }
+    for (const inv of o.invariants ?? []) {
+      const syntax = validateExpression(inv.expression)
+      if (syntax !== null) {
+        err('EXPR_INVALID', `OBJ ${o.id}`, `invariants 表达式语法错误: ${syntax}`)
+        continue
+      }
+      let idents: string[] = []
+      try {
+        idents = [...new Set(referencedFeatures(inv.expression).filter((n) => n !== 'tag'))]
+      } catch { continue }
+      const unknown = idents.filter((n) => !attrNames.has(n))
+      if (unknown.length > 0) {
+        err('EXPR_UNRESOLVED', `OBJ ${o.id}`, `invariants 引用对象外标识符: ${unknown.join(', ')}`)
+      }
+      // ④ 下沉判定链：invariants 只依赖单属性 → 下沉 Attribute.refRules
+      const hint = suggestConstraintPlacement(inv.expression, identOwner)
+      if (hint.placement === 'attribute-refRules') {
+        info.push({
+          level: 'info',
+          code: 'CONSTRAINT_DOWNCAST',
+          where: `OBJ ${o.id}`,
+          message: `invariants 只依赖单属性——建议下沉为该属性 refRules（${hint.reason}）`,
+        })
+      }
+    }
+  }
+
+  // ⑦ 数据字典纪律（§2.3.5）：已用项停用而非删除；code 稳定、label 可改
+  for (const d of pkg.dictionaries) {
+    const active = new Set<string>()
+    for (const code of d.values ?? []) {
+      if (active.has(code)) err('DICT_CODE_DUP', d.id, `字典项重复: ${code}`)
+      active.add(code)
+    }
+    const retired = new Set<string>()
+    for (const code of d.disabled ?? []) {
+      if (retired.has(code)) err('DICT_CODE_DUP', d.id, `退役项重复: ${code}`)
+      retired.add(code)
+      if (active.has(code)) {
+        err('DICT_ITEM_OVERLAP', d.id, `字典项 ${code} 同时在 values 与 disabled——退役项应移出 values、保留在 disabled`)
+      }
+    }
+    for (const key of Object.keys(d.labels ?? {})) {
+      if (!active.has(key) && !retired.has(key)) {
+        err('DICT_LABEL_UNKNOWN', d.id, `labels 键不在 values/disabled 中: ${key}`)
+      }
+    }
+  }
+
+  // ③ 反向可追溯门禁（§8.7-5 防孤儿）+ ⑥ 审批路径覆盖（§6.5/§8.5）
+  for (const t of checkBehaviorTraceability(pkg)) warn(t.code, t.where, t.message)
 
   /* ── error: 全包文本里的属性引用 `<OBJ|REL>.<attr>` 可解析 ───────────── */
 
