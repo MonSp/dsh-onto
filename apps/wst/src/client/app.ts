@@ -7,6 +7,8 @@ import { buildDefaultReportSurface, validateReportSurface } from '@dsh-onto/core
 import { diffViewOf, type RunDiffView } from '@dsh-onto/core/diffview'
 import type { RunReport } from '@dsh-onto/core/report'
 import type { ReportPage } from '@dsh-onto/core/reportpage'
+import type { UiMapBehavior } from '@dsh-onto/core'
+import { UI_MAP } from '../uimap'
 
 const NS = 'dsh-wst.run'
 const PANEL_ID = 'dsh-wst-run'
@@ -1774,6 +1776,23 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
   const [okMsg, setOkMsg] = useState('')
   const [okTone, setOkTone] = useState<'ok' | 'warn' | 'err'>('ok')
 
+  // ⑥ 草稿/提交分离（吸收 OMF §8.5）：草稿只存本地、不进审批入口；恢复在预填之前声明，
+  // 对象视图「按对象发起动作」的预填优先于本地草稿。
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(`${NS}.action-draft`)
+      if (raw !== null) {
+        const d = JSON.parse(raw) as { behaviorId?: string; objectRef?: string; payloadText?: string }
+        if (typeof d.behaviorId === 'string' && d.behaviorId !== '') setBehaviorId(d.behaviorId)
+        if (typeof d.objectRef === 'string' && d.objectRef !== '') setObjectRef(d.objectRef)
+        if (typeof d.payloadText === 'string' && d.payloadText !== '') setPayloadText(d.payloadText)
+      }
+    } catch {
+      // 草稿损坏不阻断
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // 对象视图「按对象发起动作」→ 预填锚点对象
   useEffect(() => {
     if (prefill !== undefined && prefill !== '') {
@@ -1840,6 +1859,35 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
       return v as Record<string, unknown>
     } catch {
       throw new Error(t('payloadInvalid'))
+    }
+  }
+
+  // ① 控件推导（吸收 OMF §8.3）：载荷字段派生控件读写——payloadText 仍是唯一事实源。
+  const payloadObj = (): Record<string, unknown> => {
+    try {
+      const v = JSON.parse(payloadText) as unknown
+      if (v !== null && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>
+    } catch {
+      // 非法 JSON 时派生表单读空对象，不覆盖用户正在编辑的原文
+    }
+    return {}
+  }
+
+  const setPayloadField = (name: string, value: unknown): void => {
+    const next = { ...payloadObj() }
+    if (value === undefined) delete next[name]
+    else next[name] = value
+    setPayloadText(JSON.stringify(next, null, 2))
+  }
+
+  // ⑥ 双按钮之「保存草稿」：只存本地，不产生提案、不进审批入口（提交才接审批链）。
+  const saveDraft = (): void => {
+    try {
+      localStorage.setItem(`${NS}.action-draft`, JSON.stringify({ behaviorId, objectRef, payloadText }))
+      setOkTone('ok')
+      setOkMsg(t('draftSaved'))
+    } catch (e) {
+      setError(errText(e))
     }
   }
 
@@ -1991,6 +2039,91 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
   const actions = chain?.actions ?? []
   const pendingProposals = proposals.filter((p) => p.status === 'pending')
 
+  // ①②⑥ 吸收 OMF v9 §8：派生控件表单（§8.3 类型→控件映射 + §8.4 布局默认）+ 审批双按钮（§8.5）
+  const uiBehavior = UI_MAP.behaviors[behaviorId]
+  const uiLayout = UI_MAP.layouts.SINGLE_FORM
+  const hasDraftButton = (uiBehavior?.approval?.buttons ?? []).some((b) => b.id === 'DRAFT')
+
+  const fieldControl = (f: UiMapBehavior['fields'][number]): ReactNode => {
+    const v = payloadObj()[f.name]
+    const sizeStyle = f.control === 'CHECKBOX'
+      ? ({ width: 'auto' } as const)
+      : ({ width: '100%', boxSizing: 'border-box' as const })
+    switch (f.control) {
+      case 'CHECKBOX':
+        return h('input', {
+          type: 'checkbox',
+          style: sizeStyle,
+          checked: v === true,
+          disabled: busy !== '',
+          onChange: (e: { target: { checked: boolean } }) => setPayloadField(f.name, e.target.checked),
+        })
+      case 'NUMBER':
+        return h('input', {
+          type: 'number',
+          style: sizeStyle,
+          value: typeof v === 'number' ? String(v) : '',
+          disabled: busy !== '',
+          onInput: (e: { target: { value: string } }) =>
+            setPayloadField(f.name, e.target.value === '' ? undefined : Number(e.target.value)),
+        })
+      case 'DATEPICKER':
+        return h('input', {
+          type: 'date',
+          style: sizeStyle,
+          value: typeof v === 'string' ? v : '',
+          disabled: busy !== '',
+          onInput: (e: { target: { value: string } }) =>
+            setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
+        })
+      default:
+        return h('input', {
+          type: 'text',
+          style: sizeStyle,
+          value: typeof v === 'string' || typeof v === 'number' ? String(v) : '',
+          disabled: busy !== '',
+          onInput: (e: { target: { value: string } }) =>
+            setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
+        })
+    }
+  }
+
+  const fieldsView = (): ReactNode[] => {
+    if (uiBehavior === undefined || uiBehavior.fields.length === 0) return []
+    const cells: ReactNode[] = []
+    for (const f of uiBehavior.fields) {
+      cells.push(
+        h(
+          'label',
+          {
+            key: `l-${f.name}`,
+            style: { textAlign: uiLayout.labelAlign, alignSelf: 'center', fontSize: '12px', color: '#555' },
+          },
+          `${f.name}${f.required ? ' *' : ''}`,
+        ),
+      )
+      cells.push(h('div', { key: `c-${f.name}` }, fieldControl(f)))
+    }
+    return [
+      h(
+        'div',
+        {
+          key: 'fields',
+          'data-e2e': 'uimap-form',
+          style: {
+            display: 'grid',
+            gridTemplateColumns: `repeat(${uiLayout.controlsPerRow}, minmax(0, 1fr))`,
+            columnGap: '12px',
+            rowGap: '6px',
+            margin: '8px 0',
+            alignItems: 'start',
+          },
+        },
+        ...cells,
+      ),
+    ]
+  }
+
   const formView = (): ReactNode[] => [
     h('h4', { key: 'ft' }, t('actionForm')),
     h('p', { key: 'fn', className: 'txri-note' }, t('actionOnlyApproved')),
@@ -2045,6 +2178,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
         onInput: (e: { target: { value: string } }) => setObjectRef(e.target.value),
       }),
     ),
+    ...fieldsView(),
     h('textarea', {
       key: 'f3',
       className: 'txri-mono',
@@ -2054,9 +2188,27 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
       disabled: busy !== '',
       onChange: (e: { target: { value: string } }) => setPayloadText(e.target.value),
     }),
+    ...(hasDraftButton
+      ? [h('p', { key: 'f3n', className: 'txri-note' }, t('draftNote'))]
+      : []),
     h(
       'div',
       { key: 'f4', className: 'txri-bar' },
+      ...(hasDraftButton
+        ? [
+            h(
+              'button',
+              {
+                key: 'draft',
+                type: 'button',
+                disabled: !!busy,
+                'data-e2e': 'save-draft',
+                onClick: () => saveDraft(),
+              },
+              t('saveDraft'),
+            ),
+          ]
+        : []),
       h(
         'button',
         {
