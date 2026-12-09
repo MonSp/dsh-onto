@@ -196,6 +196,18 @@ function requireSafeRunId(runId: unknown): string {
   return runId
 }
 
+/**
+ * 实体轴入参形制 fail-loud（与 threshold/inputs 同口径）：问题中的具名常量须为非空字符串数组——
+ * 形制错乱（null 混入/数字项）直透 core 会静默丢轴谎报 coverage，拒收。
+ */
+function validateEntities(v: unknown): string[] | undefined {
+  if (v === undefined || v === null) return undefined
+  if (!Array.isArray(v) || v.some((e) => typeof e !== 'string' || e.trim() === '')) {
+    throw new AgentToolError('INVALID_ARGS', 'entities 须为非空字符串数组（问题中的具名常量）')
+  }
+  return v as string[]
+}
+
 /** Keep Remote prototype markers intact while binding invocation ownership. */
 export class RuntimeRemoteService extends TypertRemoteService {
   constructor(ctx: Context, serviceKey: string) {
@@ -323,6 +335,8 @@ export class OntoRuntime extends RuntimeRemoteService {
     inputs?: Record<string, string | number>
     question?: string
     threshold?: number
+    /** 问题中的具名常量（可选，调用方抽取后传入）：值级覆盖计入实体轴（二轮深比口径）。 */
+    entities?: string[]
   }): Promise<AnswerabilityReport> {
     return guard(() => {
       // M4 活动版本绑定（审查修复）：与同族包级 remote 同口径——未激活/非活动版本不得被探测可答性
@@ -355,11 +369,13 @@ export class OntoRuntime extends RuntimeRemoteService {
         const identity = this.strict ? requireBusinessIdentity('read') : undefined
         if (identity) assertBusinessDataset(identity, pkg, dataset)
       }
+      const entities = validateEntities(request.entities)
       return checkAnswerable(pkg, request.scenarioId, {
         ...(dataset !== undefined ? { dataset } : {}),
         ...(request.inputs !== undefined && request.inputs !== null ? { inputs: request.inputs } : {}),
         ...(request.question !== undefined ? { question: request.question } : {}),
         ...(request.threshold !== undefined && request.threshold !== null ? { threshold: request.threshold } : {}),
+        ...(entities !== undefined ? { entities } : {}),
       })
     })
   }
@@ -383,6 +399,8 @@ export class OntoRuntime extends RuntimeRemoteService {
     trialDraftIds?: string[]
     /** 答前可答性准入闸（吸收清单 P0-1）：true 时先过 checkAnswerable——coverage 不足 → 不进 pipeline。 */
     enforceAnswerability?: boolean
+    /** 准入闸实体轴（二轮深比口径）：问题中的具名常量（调用方抽取），值级覆盖计入实体轴——给出即启用准入闸（与 enforceAnswerability 等价 opt-in）。 */
+    answerabilityEntities?: string[]
   }): Promise<{
     result: ScenarioRunResult
     /** 运行回写回执（学习层旁路）：缺卡/写回失败显式 skipped——RunRecord 已保存，交付不回滚。 */
@@ -450,12 +468,20 @@ export class OntoRuntime extends RuntimeRemoteService {
           }),
         )
       }
+      // 答前可答性准入闸：enforceAnswerability 或实体轴任一给出即启用（opt-in，缺省现状不变）
+      const answerabilityEntities = validateEntities(request.answerabilityEntities)
       const result = runScenario(dir, request.scenarioId, dataset, {
         ...(seedIds !== undefined ? { seedIds } : {}),
         analysisMode,
         ...(dataBasis !== undefined ? { dataBasis } : {}),
         ...(trialPlan !== undefined ? { ruleConfig: trialPlan.ruleConfig } : {}),
-        ...(request.enforceAnswerability === true ? { answerability: {} } : {}),
+        ...(request.enforceAnswerability === true || answerabilityEntities !== undefined
+          ? {
+              answerability: {
+                ...(answerabilityEntities !== undefined ? { entities: answerabilityEntities } : {}),
+              },
+            }
+          : {}),
       })
       // 运行留痕（run-insight S2.1）：人审面完整结果 + 双源红线落盘（wire 不脱敏，落盘面供跨进程遮蔽）。
       const meta = readPackageMeta(dir)

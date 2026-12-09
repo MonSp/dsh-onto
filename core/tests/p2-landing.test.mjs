@@ -3,11 +3,16 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   adjudicateExperiences,
+  buildRunRecord,
+  buildRunReport,
   changeImpact,
+  derivePackage,
   EVIDENCE_STATES,
   pairVersionElements,
+  runScenario,
   tagEvidenceState,
 } from '../dist/index.js'
+import { mkWorkspaceWithPkg, rmWorkspace } from './helpers.mjs'
 
 test('P2 六证据态口径：词表六态齐 + 标注优先级（committed>observed>computed>predicted>recommended>modeled）', () => {
   assert.deepEqual(
@@ -195,4 +200,51 @@ test('P2 变更影响面：featureSources 反向索引 → 引用规则 + 已签
   // ⑥ 空 target 显式拒绝（空串正则会误命中全部含运算符表达式——不做"空查询=查全部"）
   assert.throws(() => changeImpact('', pkgs), (e) => e.code === 'INVALID_ARGS')
   assert.throws(() => changeImpact('   ', pkgs), (e) => e.code === 'INVALID_ARGS')
+})
+
+test('接线③ 六证据态：runScenario 输出逐条标注 + report 投影透传（模板行=建模/建议，证据链=计算）', () => {
+  const { dir, root } = mkWorkspaceWithPkg({
+    skillTemplates: [
+      {
+        id: 'SKL-TST-N',
+        name: '叙述',
+        weights: { 'RULE-TST-S1': 1 },
+        steps: ['建议进一步核查', '候选 {candidateId}'],
+        outputTemplate: '摘要：{riskScore}',
+      },
+    ],
+  })
+  try {
+    derivePackage(dir)
+    const dataset = {
+      objects: [{ id: 'a1', type: 'OBJ-TST-A', attrs: { a1: 'x', a2: 'x' } }],
+      relations: [],
+      behaviors: [],
+      candidates: [{ candidateId: 'c1', objectRef: 'a1', features: { f1: 0.5 }, tags: [] }],
+    }
+    const result = runScenario(dir, 'SCN-TST-1', dataset)
+    const c = result.candidates[0]
+    // 证据链 = 规则引擎产出（计算）
+    assert.ok(c.evidenceChains.length > 0)
+    for (const e of c.evidenceChains) assert.equal(e.evidenceState, 'computed')
+    // narrativeStates 与 narrative 同序同长，逐条标注（说不清标 modeled）
+    assert.equal(c.narrativeStates.length, c.narrative.length)
+    const stateOf = (text) => c.narrativeStates[c.narrative.indexOf(text)]
+    assert.equal(stateOf('建议进一步核查'), 'recommended', '推荐措辞=建议')
+    assert.equal(stateOf('候选 c1'), 'modeled', '模板行=建模')
+    assert.equal(stateOf(c.evidenceChains[0].evidence), 'computed', '证据链兜底行=计算')
+    // report 投影透传（固定页/对话报表共用同一投影）
+    const rec = buildRunRecord({
+      package: { name: 'test-pkg', version: '1.0.0' },
+      dataset: result.effectiveDataset ?? dataset,
+      inputDataset: dataset,
+      result,
+      redlines: [],
+    })
+    const report = buildRunReport(rec)
+    assert.deepEqual(report.candidates[0].narrativeStates, c.narrativeStates)
+    assert.equal(report.candidates[0].evidenceChains[0].evidenceState, 'computed')
+  } finally {
+    rmWorkspace(root)
+  }
 })

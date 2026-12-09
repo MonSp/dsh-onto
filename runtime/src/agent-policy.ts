@@ -10,9 +10,11 @@
  */
 import {
   buildDiffTable,
+  EVIDENCE_STATES,
   requiresHumanReview,
   reviseDiff,
   type DiffLlmPort,
+  type EvidenceState,
   type RunDiff,
   type ScenarioRunResult,
   type TaskSignature,
@@ -402,7 +404,10 @@ export function renderRunText(
     lines.push(`- ${idFace('candidateId', c.candidateId)}（${idFace('objectRef', c.objectRef)}）riskScore=${c.riskScore.toFixed(3)} riskLevel=${c.riskLevel ?? '—'}`)
     lines.push(`  命中规则: ${c.hitRuleIds.map((id) => idFace('hitRuleIds', id)).join(', ') || '—'}`)
     for (const e of c.evidenceChains) {
-      lines.push(`  证据[${idFace('ruleId', e.ruleId)}] ${face(e.evidence)} (score=${e.score.toFixed(3)})`)
+      lines.push(
+        `  证据[${idFace('ruleId', e.ruleId)}] ${face(e.evidence)} (score=${e.score.toFixed(3)}`
+        + `${e.evidenceState !== undefined ? ` · 证据态=${evidenceStateLabel(e.evidenceState)}` : ''})`,
+      )
     }
     for (const p of c.pendingChecks) {
       const missing =
@@ -419,7 +424,11 @@ export function renderRunText(
       lines.push(`  待核实: ${face(p.note)}${missing}${refill}`)
     }
     if (c.pendingVerification) lines.push('  pendingVerification=true')
-    for (const n of c.narrative) lines.push(`  叙述: ${face(n)}`)
+    c.narrative.forEach((n, i) => {
+      // 六证据态口径（P2）：每条叙述标注是哪种证据（观测/计算/建模/预测/建议/承诺）
+      const st = c.narrativeStates?.[i]
+      lines.push(`  叙述${st !== undefined ? `[${evidenceStateLabel(st)}]` : ''}: ${face(n)}`)
+    })
   }
   for (const x of result.excluded) {
     lines.push(`排除: ${idFace('candidateId', x.candidateId)}（${idFace('ruleId', x.ruleId)}）`)
@@ -466,6 +475,16 @@ export function renderRunText(
 
 /* ───────────────────────── 输出契约断言（I5） ───────────────────────── */
 
+/** 六证据态标签（词表单点在 core EVIDENCE_STATES；未知态如实回显词面，不装懂）。 */
+function evidenceStateLabel(s: EvidenceState): string {
+  return EVIDENCE_STATES.find((e) => e.state === s)?.zh ?? s
+}
+
+/** 六证据态词表成员判定（契约验形用）。 */
+function isEvidenceState(v: unknown): v is EvidenceState {
+  return typeof v === 'string' && EVIDENCE_STATES.some((e) => e.state === v)
+}
+
 function invalidOutput(detail: string): AgentToolError {
   return new AgentToolError('INVALID_TOOL_OUTPUT', `输出契约失败: ${detail}`)
 }
@@ -501,6 +520,17 @@ export function assertRunContract(result: ScenarioRunResult): void {
     if (c.narrative.some((n) => typeof n !== 'string')) {
       throw invalidOutput(`${c.candidateId} narrative 需要字符串条目`)
     }
+    // 六证据态（P2）：narrativeStates 若在须与 narrative 等长、每项为词表内证据态——
+    // 错位/生造词会让「每句标清是哪种证据」变成摆设，出口契约拦截。
+    if (c.narrativeStates !== undefined && c.narrativeStates !== null) {
+      if (
+        !Array.isArray(c.narrativeStates)
+        || c.narrativeStates.length !== c.narrative.length
+        || c.narrativeStates.some((s) => !isEvidenceState(s))
+      ) {
+        throw invalidOutput(`${c.candidateId} narrativeStates 须与 narrative 等长且每项为六证据态`)
+      }
+    }
     // 证据链 score 同为规则引擎产物：包权重 YAML `.inf` 会让其成 Infinity（riskScore 有夹取
     // 不暴露），须在出口契约拦截，不产出非有限数证据（round-13 minor）；条目逐字段验形，
     // render 直接解引用 ruleId/evidence——错型不得裸抛 TypeError（I5）。
@@ -510,6 +540,9 @@ export function assertRunContract(result: ScenarioRunResult): void {
       }
       if (typeof e.ruleId !== 'string' || typeof e.evidence !== 'string') {
         throw invalidOutput(`${c.candidateId} evidenceChains 条目需要字符串 ruleId 与 evidence`)
+      }
+      if (e.evidenceState !== undefined && e.evidenceState !== null && !isEvidenceState(e.evidenceState)) {
+        throw invalidOutput(`${c.candidateId} evidenceChains.evidenceState 须为六证据态`)
       }
     }
     for (const p of c.pendingChecks) {

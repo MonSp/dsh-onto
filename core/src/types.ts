@@ -720,10 +720,25 @@ export interface RuntimeDataset {
   provenance?: 'inline' | 'file' | 'connector'
 }
 
+/**
+ * 六证据态（吸收清单 P2 二轮深比，Auto Ontology query-validation 同判）：
+ * 回答里每条陈述标注证据态——观测/计算/建模/预测/建议/承诺，说不清标 `modeled`
+ * （最弱假设），不得把 modeled/predicted 说成 observed/committed（认定红线的细粒度形态）。
+ */
+export type EvidenceState =
+  | 'observed'      // 观测：数据/运行记录里直接看到
+  | 'computed'      // 计算：规则引擎/特征派生算出
+  | 'modeled'       // 建模：本体假设/模板推断
+  | 'predicted'     // 预测：模型外推
+  | 'recommended'   // 建议：处置推荐（非决定）
+  | 'committed'     // 承诺：已批准/已执行的动作
+
 export interface EvidenceChainEntry {
   ruleId: string
   score: number
   evidence: string
+  /** 六证据态标注（P2 口径，出口装配层）：规则引擎产出=计算。旧记录/直调路径缺此键。 */
+  evidenceState?: EvidenceState
 }
 
 export interface PendingCheck {
@@ -755,6 +770,12 @@ export interface CandidateResult {
   hitRuleIds: string[]
   evidenceChains: EvidenceChainEntry[]
   narrative: string[]
+  /**
+   * 六证据态标注（P2 口径，出口装配层）：与 narrative 同序同长——每条叙述标注
+   * 观测/计算/建模/预测/建议/承诺（模板行=建模，证据链兜底行=计算，推荐措辞=建议）。
+   * 旧记录/直调路径缺此键。
+   */
+  narrativeStates?: EvidenceState[]
   pendingChecks: PendingCheck[]
   pendingVerification: boolean
   /**

@@ -92,8 +92,8 @@ export interface CertificationRollupResult {
  * stale（CERT_STALE，编辑即失效）计作未认证。
  */
 export function certificationRollup(
-  elements: ReadonlyArray<{ certification?: ElementCertification }>,
-  opts?: { visible?: (element: { certification?: ElementCertification }, index: number) => boolean },
+  elements: ReadonlyArray<{ id?: string; certification?: ElementCertification }>,
+  opts?: { visible?: (element: { id?: string; certification?: ElementCertification }, index: number) => boolean },
 ): CertificationRollupResult {
   const visible = opts?.visible
   let certified = 0
@@ -113,7 +113,7 @@ export function certificationRollup(
 /** 包内四面元素（对象/打分/排除/模板）的认证三态聚合入口。 */
 export function packageCertificationRollup(
   pkg: OntologyPackage,
-  opts?: { visible?: (element: { certification?: ElementCertification }, index: number) => boolean },
+  opts?: { visible?: (element: { id?: string; certification?: ElementCertification }, index: number) => boolean },
 ): CertificationRollupResult {
   return certificationRollup(
     [...pkg.objects, ...pkg.scoreRules, ...pkg.exclusionRules, ...pkg.skillTemplates],
