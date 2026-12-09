@@ -304,6 +304,26 @@ test('二轮深比：值级覆盖——具名常量 = 实例属性值/实例 ID 
   assert.equal(entityGap.suggestedAction, 'clarify')
 })
 
+test('接线①：runScenario 准入闸实体轴——entities 值级覆盖计入 coverage，未覆盖实体拦下反问', () => {
+  const { dir, root } = mkWorkspaceWithPkg()
+  try {
+    derivePackage(dir)
+    const ds = datasetWithF1({
+      objects: [{ id: 'a1', type: 'OBJ-TST-A', attrs: { a1: 'Acme 仓库', a2: 'x' } }],
+    })
+    // 具名常量命中数据值/实例 ID（归一全等）→ 实体轴覆盖，过闸执行
+    const result = runScenario(dir, 'SCN-TST-1', ds, { answerability: { entities: ['acme  仓库', 'A1'] } })
+    assert.equal(result.humanReviewRequired, true)
+    // 未覆盖实体 → NEEDS_CLARIFICATION 不进 pipeline（问题里的名字经工具/wire 到得了判定）
+    assert.throws(
+      () => runScenario(dir, 'SCN-TST-1', ds, { answerability: { entities: ['acme 仓库', '不存在实体'] } }),
+      (e) => e instanceof ScenarioRunError && e.code === 'NEEDS_CLARIFICATION' && e.message.includes('不存在实体'),
+    )
+  } finally {
+    rmWorkspace(root)
+  }
+})
+
 test('二轮深比：候选清单回显——缺口带同维度近邻（bigram dice 降序、确定性）', () => {
   const pkg = minimalPkg()
   // 特征缺口：池内有 f1 近邻 → candidates 回显

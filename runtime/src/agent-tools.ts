@@ -681,6 +681,7 @@ export function answerabilityForTool(
     inputs?: unknown
     question?: string
     threshold?: number
+    entities?: unknown
   },
   opts: { ws: PackageWorkspace; releases: ReleaseStore; baseDir?: string; identity?: BusinessIdentity },
 ): AnswerabilityReport {
@@ -717,12 +718,25 @@ export function answerabilityForTool(
   ) {
     throw new AgentToolError('INVALID_ARGS', 'threshold 须为 [0,1] 内有限数（coverage 阈值域）')
   }
+  const entities = validateEntities(args.entities)
   return checkAnswerable(pkg, args.scenarioId, {
     ...(dataset !== undefined ? { dataset } : {}),
     ...(inputs !== undefined ? { inputs } : {}),
     ...(typeof args.question === 'string' && args.question !== '' ? { question: args.question } : {}),
     ...(threshold !== undefined ? { threshold } : {}),
+    ...(entities !== undefined ? { entities } : {}),
   })
+}
+
+/**
+ * 实体轴入参形制 fail-loud（与 inputs/threshold 同口径）：问题中的具名常量须为非空字符串数组。
+ */
+function validateEntities(v: unknown): string[] | undefined {
+  if (v === undefined || v === null) return undefined
+  if (!Array.isArray(v) || v.some((e) => typeof e !== 'string' || e.trim() === '')) {
+    throw new AgentToolError('INVALID_ARGS', 'entities 须为非空字符串数组（问题中的具名常量）')
+  }
+  return v as string[]
 }
 
 const ANSWERABILITY_ACTIONS: Record<string, string> = {
@@ -1165,8 +1179,8 @@ export function runScenarioBatch(input: {
   ids: readonly string[]
   seedIds?: string[]
   accessBinding?: string
-  /** 答前可答性准入闸（吸收清单 P0-1）：给出即逐场景先过 checkAnswerable（单项失败隔离）。 */
-  answerability?: { threshold?: number }
+  /** 答前可答性准入闸（吸收清单 P0-1）：给出即逐场景先过 checkAnswerable（单项失败隔离）。entities=实体轴（值级覆盖）。 */
+  answerability?: { threshold?: number; entities?: readonly string[] }
 }): BatchRunOutput {
   const { ws, pkg, versionDir, dataset, ids, seedIds } = input
   if (ids.length > BATCH_RUN_LIMIT) {
@@ -3166,6 +3180,11 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
         },
         question: { type: 'string', description: '原始问题（只回显，不解析）' },
         threshold: { type: 'number', description: 'coverage 阈值（缺省 1 = 全覆盖才可答）' },
+        entities: {
+          type: 'array',
+          description: '问题中的具名常量（可选，调用方抽取后传入，如仓库名/账号名）：数据里真有该值'
+            + '（实例 ID 或属性值归一全等）也算覆盖（值级覆盖）——缺口会带最接近的候选供反问',
+        },
       },
       output: {
         schema: {
@@ -3194,6 +3213,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           inputs?: unknown
           question?: string
           threshold?: number
+          entities?: unknown
         }) => {
           // strict 态数据通道须带业务身份（与 wire checkAnswerable 同口径：仅 dataset 通道要求）
           const hasData = (typeof args.datasetPath === 'string' && args.datasetPath.length > 0)
@@ -3278,6 +3298,11 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           description: '答前可答性准入闸（吸收清单 P0-1）：true 时先过 checkAnswerable——coverage 低于阈值 → '
             + 'NEEDS_CLARIFICATION 不进 pipeline（请先反问澄清/补数）。缺省 false（现状行为不变）',
         },
+        answerabilityEntities: {
+          type: 'array',
+          description: '准入闸实体轴（可选）：问题中的具名常量（调用方抽取，如仓库名/账号名）——值级覆盖'
+            + '计入实体轴（数据里真有该值也算覆盖）；给出即启用准入闸（与 enforceAnswerability 等价 opt-in）',
+        },
       },
       output: {
         schema: {
@@ -3336,6 +3361,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             refillsRunId?: string
             trialDraftIds?: unknown
             enforceAnswerability?: boolean
+            answerabilityEntities?: unknown
           },
         ) => {
           // 入口策略（M1-B，Agent/wire/CLI 同一语义）：三通道互斥——
@@ -3416,12 +3442,20 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
                   return c
                 }),
               )
+          // 答前可答性准入闸：enforceAnswerability 或实体轴任一给出即启用（opt-in，缺省现状不变）
+          const answerabilityEntities = validateEntities(args.answerabilityEntities)
           const result = runScenario(versionDir, args.scenarioId, dataset, {
             ...(seedIds !== undefined ? { seedIds } : {}),
             analysisMode,
             ...(dataBasis !== undefined ? { dataBasis } : {}),
             ...(trialPlan !== undefined ? { ruleConfig: trialPlan.ruleConfig } : {}),
-            ...(args.enforceAnswerability === true ? { answerability: {} } : {}),
+            ...(args.enforceAnswerability === true || answerabilityEntities !== undefined
+              ? {
+                  answerability: {
+                    ...(answerabilityEntities !== undefined ? { entities: answerabilityEntities } : {}),
+                  },
+                }
+              : {}),
           })
           assertRunContract(result)
           // 短语清单双源一次取定（命中 ∪ 场景红线），经注册表带给 render 闸（P2.2）。
@@ -3563,6 +3597,11 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           description: '答前可答性准入闸（吸收清单 P0-1）：true 时逐场景先过 checkAnswerable——'
             + 'coverage 不足的场景该项落 NEEDS_CLARIFICATION 错误（不进 pipeline），不中断批次。缺省 false',
         },
+        answerabilityEntities: {
+          type: 'array',
+          description: '准入闸实体轴（可选）：问题中的具名常量（调用方抽取）——值级覆盖计入实体轴；'
+            + '给出即启用准入闸（与 enforceAnswerability 等价 opt-in），批次内逐场景同口径',
+        },
       },
       output: {
         schema: {
@@ -3585,6 +3624,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           dataset?: unknown
           seedIds?: unknown
           enforceAnswerability?: boolean
+          answerabilityEntities?: unknown
         }) => {
           const dataset = loadDatasetFromArgs(args)
           const seedIds = validateRunSeedIds(args.seedIds)
@@ -3597,9 +3637,17 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           if (identity) assertBusinessDataset(identity, pkg, dataset)
           assertDatasetGranted(dataset, contracts)
           const ids = resolveBatchIds(args.scenarioIds, pkg)
+          // 答前可答性准入闸：enforceAnswerability 或实体轴任一给出即启用（opt-in，缺省现状不变）
+          const answerabilityEntities = validateEntities(args.answerabilityEntities)
           const out = runScenarioBatch({ ws, pkg, versionDir, dataset, ids, seedIds,
             accessBinding: identity && runAccessBinding(identity),
-            ...(args.enforceAnswerability === true ? { answerability: {} } : {}) })
+            ...(args.enforceAnswerability === true || answerabilityEntities !== undefined
+              ? {
+                  answerability: {
+                    ...(answerabilityEntities !== undefined ? { entities: answerabilityEntities } : {}),
+                  },
+                }
+              : {}) })
           assertBatchContract(out)
           // 出口遮蔽基准：包内全部场景红线（覆盖假场景 ID 回显撞红线形态）。
           return toolOut(enforceOutputPolicy(out, phrasesOfPkg(pkg)))

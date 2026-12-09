@@ -12,6 +12,7 @@ import type {
   ContractStatus,
   DataStatus,
   EvidenceChainEntry,
+  EvidenceState,
   PendingCheck,
   RuleHitLogEntry,
   ScenarioRunResult,
@@ -58,6 +59,8 @@ export interface ReportCandidateRow {
   /** 派生计数（= evidenceChains.length）。 */
   evidenceCount: number
   narrative: string[]
+  /** 六证据态标注（P2 口径）：与 narrative 同序同长；旧记录缺此键。 */
+  narrativeStates?: EvidenceState[]
   pendingChecks: PendingCheck[]
   pendingVerification: boolean
 }
@@ -166,9 +169,11 @@ export function buildRunReport(record: RunRecord): RunReport {
       ruleId: e.ruleId,
       score: e.score,
       evidence: e.evidence,
+      ...(e.evidenceState === undefined ? {} : { evidenceState: e.evidenceState }),
     })),
     evidenceCount: c.evidenceChains.length,
     narrative: [...c.narrative],
+    ...(c.narrativeStates === undefined ? {} : { narrativeStates: [...c.narrativeStates] }),
     pendingChecks: c.pendingChecks.map((p) => ({
       ...(p.ruleId === undefined ? {} : { ruleId: p.ruleId }),
       ...(p.missing === undefined ? {} : { missing: [...p.missing] }),

@@ -14,7 +14,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { checkAnswerable } from './answerability.js'
-import { collectStrings, runAudit } from './audit.js'
+import { collectStrings, runAudit, tagEvidenceState } from './audit.js'
 import { readManifest } from './derive.js'
 import { deriveFeatures, inferFeatureSources, projectFeatures } from './features.js'
 import { verifyDerived } from './loadgate.js'
@@ -97,8 +97,9 @@ export interface ScenarioRunOptions {
    * 答前可答性判定（吸收清单 P0-1）：给出即在入参面执行 checkAnswerable——
    * coverage < threshold → 抛 NEEDS_CLARIFICATION（不进 pipeline，调用方先反问澄清/补数）。
    * 缺省 = 不判定（现状行为不变）。
+   * entities：问题中的具名常量（调用方抽取后传入），值级覆盖计入实体轴（二轮深比口径）。
    */
-  answerability?: { threshold?: number }
+  answerability?: { threshold?: number; entities?: readonly string[] }
 }
 
 /**
@@ -183,6 +184,7 @@ export function runScenario(
     const report = checkAnswerable(pkg, scenarioId, {
       dataset,
       ...(opts.answerability.threshold !== undefined ? { threshold: opts.answerability.threshold } : {}),
+      ...(opts.answerability.entities !== undefined ? { entities: opts.answerability.entities } : {}),
     })
     if (!report.answerable) {
       const gaps = report.gaps.map((g) => `${g.name}（${g.detail}）`).join('；')
@@ -474,8 +476,19 @@ export function runScenario(
       riskScore: c.riskScore,
       riskLevel: riskLevelOf(c.riskScore, scenario.reviewGate.threshold),
       hitRuleIds: c.hitRuleIds,
-      evidenceChains: c.evidenceChains,
+      // 六证据态标注（P2 口径，出口装配层）：证据链=规则引擎产出（计算）；
+      // 叙述模板行=建模（推荐措辞升"建议"），证据链兜底行=计算——说不清标 modeled。
+      evidenceChains: c.evidenceChains.map((e) => ({
+        ...e,
+        evidenceState: tagEvidenceState(e.evidence, { computedByEngine: true }),
+      })),
       narrative,
+      narrativeStates: narrative.map((line) =>
+        tagEvidenceState(
+          line,
+          c.evidenceChains.some((e) => e.evidence === line) ? { computedByEngine: true } : undefined,
+        ),
+      ),
       pendingChecks: c.pendingChecks,
       pendingVerification: c.pendingVerification,
       // 降权随包可复算（drill-F1）：因子与命中排除规则进 RunRecord，审计员可复算 riskScore

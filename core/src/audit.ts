@@ -11,6 +11,7 @@
  */
 import type {
   AuditCheckEntry,
+  EvidenceState,
   ForbiddenPhraseHit,
   FeatureSourceRecord,
   O3ScenarioCard,
@@ -19,6 +20,8 @@ import type {
   RuleHitLogEntry,
   RuntimeDataset,
 } from './types.js'
+
+export type { EvidenceState }
 
 export interface AuditInput {
   pkg: OntologyPackage
@@ -50,15 +53,8 @@ export interface AuditOutcome {
  * "Observed/computed/modeled/predicted/recommended/committed are distinct
  * evidence states" 同判）：回答里区分六种证据态——与禁语红线同族的口径面，
  * 比"禁认定"更细：不是禁说，而是**必须说清是哪种证据**。
+ * （EvidenceState 词表类型在 types.ts——输出结构引用它做逐条标注。）
  * ═══════════════════════════════════════════════════════════════════════════ */
-
-export type EvidenceState =
-  | 'observed'      // 观测：数据/运行记录里直接看到
-  | 'computed'      // 计算：规则引擎/特征派生算出
-  | 'modeled'       // 建模：本体假设/模板推断
-  | 'predicted'     // 预测：模型外推
-  | 'recommended'   // 建议：处置推荐（非决定）
-  | 'committed'     // 承诺：已批准/已执行的动作
 
 /** 六证据态词表（中英对照；用于叙述口径标注与回答校验）。 */
 export const EVIDENCE_STATES: ReadonlyArray<{ state: EvidenceState; zh: string; en: string }> = [

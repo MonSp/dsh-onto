@@ -10,10 +10,10 @@ import {
   runtimeContextForHost, businessPolicy, dataSources,
   registerActionConnector, currentConnectorIdentity, isFormalActionEnabled,
 } from '@dsh-onto/runtime'
-import { derivePackage } from '@dsh-onto/core'
+import { certifyElement, derivePackage, loadPackage, savePackage } from '@dsh-onto/core'
 import { apply as applyBackend } from '../dist/index.js'
 import { apply as applyTools } from '../dist/agent-tools.js'
-import { OntoRuntime } from '../dist/services.js'
+import { OntoModel, OntoRuntime } from '../dist/services.js'
 
 const repo = fileURLToPath(new URL('../../', import.meta.url))
 const identity = name => ({ userId: name, tenant: name, roles: ['analyst'], dataScope: {} })
@@ -197,5 +197,47 @@ test('真实 Cordis restart：旧操作未完成时也能重装，旧状态只�
       if (value === undefined) delete process.env[name]
       else process.env[name] = value
     }
+  }
+})
+
+test('接线② certificationSummary wire 可见性：visibleIds 只聚合可见元素（他人进度不含未授权元素）', async () => {
+  const source = fixture()
+  const ctx = new Context()
+  ctx.reflect.provide('profileContext', { dir: source.dir })
+  const runtime = runtimeContextForHost(ctx.root)
+  try {
+    const versionDir = join(source.dir, 'dsh-onto', 'workspace', 'packages', 'aml-analysis', '1.0.0')
+    const pkg = loadPackage(versionDir)
+    const ruleId = pkg.scoreRules[0].id
+    const objId = pkg.objects[0].id
+    const total = pkg.objects.length + pkg.scoreRules.length + pkg.exclusionRules.length + pkg.skillTemplates.length
+    // 盖一章（人工认证）写盘重派生——wire 聚合随盘面走
+    pkg.scoreRules[0] = certifyElement(pkg.scoreRules[0], '张专家')
+    savePackage(versionDir, pkg)
+    derivePackage(versionDir)
+    const service = new OntoModel(ctx)
+    // 全量面：1/total（partial）
+    const all = await service.remoteExportCertificationSummary({ name: 'aml-analysis', version: '1.0.0' })
+    assert.deepEqual(all, { status: 'partial', certified: 1, total })
+    // 只看见已认证规则的调用方：1/1 certified——进度只算可见面
+    const onlyRule = await service.remoteExportCertificationSummary({
+      name: 'aml-analysis', version: '1.0.0', visibleIds: [ruleId],
+    })
+    assert.deepEqual(onlyRule, { status: 'certified', certified: 1, total: 1 })
+    // 只看见未认证对象的调用方：0/1 pending——未授权元素（含已认证的）不计入他人进度
+    const onlyObj = await service.remoteExportCertificationSummary({
+      name: 'aml-analysis', version: '1.0.0', visibleIds: [objId],
+    })
+    assert.deepEqual(onlyObj, { status: 'pending', certified: 0, total: 1 })
+    // 形制 fail-loud：visibleIds 须为非空字符串数组
+    for (const visibleIds of [[''], [1]]) {
+      await assert.rejects(
+        () => service.remoteExportCertificationSummary({ name: 'aml-analysis', version: '1.0.0', visibleIds }),
+        (e) => /visibleIds/.test(e.message),
+      )
+    }
+  } finally {
+    runtime.dispose()
+    source.dispose()
   }
 })

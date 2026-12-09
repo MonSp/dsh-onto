@@ -465,6 +465,27 @@ test('P0-1 check_answerable 工具面：answerabilityForTool 三轴判定 + rend
       ),
       'OBJECT_NOT_GRANTED',
     )
+    // 接线① 实体轴：问题中的具名常量传入——数据里真有该值（实例 ID/属性值归一全等）也算覆盖
+    const entity = ds.objects[0].id
+    const covered = answerabilityForTool(
+      { name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES', dataset: ds, entities: [entity] },
+      { ws, releases },
+    )
+    assert.equal(covered.answerable, true, `值级覆盖应命中数据实例 ${entity}`)
+    assert.equal(covered.uncoveredEntities, undefined)
+    const ghost = answerabilityForTool(
+      { name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES', dataset: ds, entities: ['__ghost-entity__'] },
+      { ws, releases },
+    )
+    assert.equal(ghost.answerable, false)
+    assert.deepEqual(ghost.uncoveredEntities, ['__ghost-entity__'])
+    // 实体轴入参形制 fail-loud（与 inputs/threshold 同口径）：须为非空字符串数组
+    for (const entities of [[''], [1], 'x']) {
+      expectCode(
+        () => answerabilityForTool({ name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES', dataset: ds, entities }, { ws, releases }),
+        'INVALID_ARGS',
+      )
+    }
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -489,6 +510,17 @@ test('P0-1 准入闸：runScenarioBatch answerability 缺数场景落 NEEDS_CLAR
     const ds = JSON.parse(readFileSync(AML_RUN, 'utf8'))
     const legacy = runScenarioBatch({ ws, pkg, versionDir: dir, dataset: ds, ids: ['SCN-AML-FIND-CLUES'] })
     assert.equal(legacy.results[0].status, 'ok')
+    // 接线① 实体轴经批量准入闸：未覆盖实体 → NEEDS_CLARIFICATION（单项失败隔离）；覆盖实体照常 ok
+    const entity = ds.objects[0].id
+    const gatedEntity = runScenarioBatch({
+      ws, pkg, versionDir: dir, dataset: ds, ids: ['SCN-AML-FIND-CLUES'], answerability: { entities: ['__ghost-entity__'] },
+    })
+    assert.equal(gatedEntity.results[0].status, 'error')
+    assert.equal(gatedEntity.results[0].error.code, 'NEEDS_CLARIFICATION')
+    const okEntity = runScenarioBatch({
+      ws, pkg, versionDir: dir, dataset: ds, ids: ['SCN-AML-FIND-CLUES'], answerability: { entities: [entity] },
+    })
+    assert.equal(okEntity.results[0].status, 'ok')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -509,6 +541,12 @@ test('P0-1 源断言：check_answerable 注册 + wire checkAnswerable 登记 + �
   assert.ok(atSrc.slice(batchIdx).includes('enforceAnswerability'), 'run_scenarios 须带 enforceAnswerability 准入闸')
   const svcSrc = readFileSync(join(REPO, 'runtime', 'src', 'onto-runtime-service.ts'), 'utf8')
   assert.ok(svcSrc.includes("@Remote('checkAnswerable')"), 'wire 须登记 checkAnswerable')
+  // 接线① 实体轴（值级覆盖）：工具/wire/准入闸三处都到得了判定，不许只活在 core 直调里
+  assert.ok(toolBlock.includes('entities'), 'check_answerable 须带 entities 实体轴')
+  assert.ok(atSrc.slice(runIdx, batchIdx).includes('answerabilityEntities'), 'run_scenario 须带 answerabilityEntities 实体轴')
+  assert.ok(atSrc.slice(batchIdx).includes('answerabilityEntities'), 'run_scenarios 须带 answerabilityEntities 实体轴')
+  assert.ok(svcSrc.includes('answerabilityEntities'), 'wire runScenario 须带 answerabilityEntities（实体轴到得了准入闸）')
+  assert.ok(svcSrc.includes('validateEntities'), 'wire checkAnswerable 须经 validateEntities 收口透传 entities')
   const clientSrc = readFileSync(join(REPO, 'backend', 'src', 'client.ts'), 'utf8')
   assert.ok(clientSrc.includes("desc('ontoRuntime', 'checkAnswerable'"), 'allDescriptors 须登记 checkAnswerable（否则 api.X is not a function）')
 })

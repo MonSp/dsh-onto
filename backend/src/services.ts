@@ -281,13 +281,29 @@ export class OntoModel extends RuntimeRemoteService {
   /**
    * 认证三态聚合（吸收清单 P0-3 二轮深比）：certified/partial/pending + 计数。
    * 单点口径在 core certificationRollup（stale 计未认证）；wire 包一层防客户端双实现漂移。
+   * visibleIds（可见性感知徽章）：给出时只聚合调用方可见元素 ID 面——他人所见的认证进度
+   * 不含未授权元素（Auto Ontology 口径）；缺省 = 全量（现状行为不变）。
    */
   @Remote('certificationSummary')
   async remoteExportCertificationSummary(request: {
     name: string
     version: string
+    /** 调用方可见元素 ID 面（可选）：给出时不可见元素不计入 total/certified。 */
+    visibleIds?: string[]
   }): Promise<{ status: 'certified' | 'partial' | 'pending'; certified: number; total: number }> {
-    return guard(() => packageCertificationRollup(loadPackage(this.dirOf(request.name, request.version))))
+    return guard(() => {
+      const visibleIds = request.visibleIds
+      if (visibleIds !== undefined && visibleIds !== null) {
+        if (!Array.isArray(visibleIds) || visibleIds.some((i) => typeof i !== 'string' || i === '')) {
+          throw new AgentToolError('INVALID_ARGS', 'visibleIds 须为非空字符串数组（调用方可见元素 ID 面）')
+        }
+      }
+      return packageCertificationRollup(loadPackage(this.dirOf(request.name, request.version)), {
+        ...(Array.isArray(visibleIds)
+          ? { visible: (el) => visibleIds.includes(el.id ?? '') }
+          : {}),
+      })
+    })
   }
 
   /**
