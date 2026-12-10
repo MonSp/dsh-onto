@@ -14,6 +14,9 @@ importers:
       '@deepseek-ai/dsh-llm':
         specifier: link:../../deepseek-harness/packages/llm/llm
         version: link:../../deepseek-harness/packages/llm/llm
+      '@deepseek-ai/dsh-session-persistence-jsonl':
+        specifier: link:../../deepseek-harness/packages/session/session-persistence-jsonl
+        version: link:../../deepseek-harness/packages/session/session-persistence-jsonl
       '@deepseek-ai/dsh-skill':
         specifier: link:../../deepseek-harness/packages/skill/skill
         version: link:../../deepseek-harness/packages/skill/skill

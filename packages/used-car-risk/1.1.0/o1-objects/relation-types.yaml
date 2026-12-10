@@ -1,0 +1,47 @@
+kind: O1RelationTypes
+relations:
+  - id: REL-UCR-DEAL-VEHICLE
+    name: 交易标的车辆
+    from: OBJ-UCR-TRANSACTION
+    to: OBJ-UCR-VEHICLE
+    attributes: []
+  - id: REL-UCR-DEAL-SELLER
+    name: 交易卖方
+    from: OBJ-UCR-TRANSACTION
+    to: OBJ-UCR-SELLER
+    attributes: []
+  - id: REL-UCR-DEAL-BUYER
+    name: 交易买方
+    from: OBJ-UCR-TRANSACTION
+    to: OBJ-UCR-BUYER
+    attributes: []
+  - id: REL-UCR-VEHICLE-OWNERSHIP
+    name: 车辆权属登记
+    from: OBJ-UCR-VEHICLE
+    to: OBJ-UCR-OWNERSHIP
+    attributes: []
+  - id: REL-UCR-VEHICLE-INSPECTION
+    name: 车辆检测
+    from: OBJ-UCR-VEHICLE
+    to: OBJ-UCR-INSPECTION
+    attributes: []
+  - id: REL-UCR-VEHICLE-CLAIM
+    name: 车辆出险
+    from: OBJ-UCR-VEHICLE
+    to: OBJ-UCR-CLAIM
+    attributes: []
+  - id: REL-UCR-VEHICLE-SERVICE
+    name: 车辆维保
+    from: OBJ-UCR-VEHICLE
+    to: OBJ-UCR-SERVICE
+    attributes: []
+  - id: REL-UCR-DEAL-DOC
+    name: 交易单证
+    from: OBJ-UCR-TRANSACTION
+    to: OBJ-UCR-DOCUMENT
+    attributes: []
+  - id: REL-UCR-VEHICLE-VALUATION
+    name: 车辆估值
+    from: OBJ-UCR-VEHICLE
+    to: OBJ-UCR-VALUATION
+    attributes: []

@@ -1,0 +1,15 @@
+kind: O1Dictionary
+id: dict-wst-waste-type
+name: 废物类型
+values:
+  - kitchen
+  - recyclable
+  - hazardous
+  - general
+  - organic
+labels:
+  kitchen: 厨余垃圾
+  recyclable: 可回收物
+  hazardous: 危险废物
+  general: 一般垃圾
+  organic: 园林有机垃圾

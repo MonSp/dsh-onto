@@ -53,10 +53,18 @@ import {
   buildRunRecord,
   compareRunRecords,
   exportAuditPackage,
+  goldenDigest,
+  judgeRun,
+  listEvalLedger,
+  listGoldenAccess,
   listRunRecords,
   loadRunRecord,
+  readGolden,
+  reportEvalMetrics,
+  saveGolden,
   saveRunRecord,
   type AblationTag,
+  type EvalAttachment,
 } from './runstore.js'
 import { generateTrustKeyPair, signAuditPackage, signPackageManifest, verifyAuditPackage, type TrustRoot } from './trust.js'
 import { runScenario } from './scenario.js'
@@ -117,6 +125,12 @@ function flagFileArg(args: Args, name: string): string | undefined {
   return v
 }
 
+/** 读 JSON 文件（容 BOM：PS 5.1 `Set-Content` 默认带 BOM，裸 JSON.parse 会 SyntaxError 炸栈）。 */
+function readJsonFile<T>(path: string): T {
+  const text = readFileSync(path, 'utf8')
+  return JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text) as T
+}
+
 /** 消融标记（吸收清单 P0-2）：--ablation <axis>:<variant>（axis ∈ rules|skills|features|package）。 */
 function parseAblationFlag(args: Args): AblationTag | undefined {
   const raw = args.flags['ablation']
@@ -129,6 +143,51 @@ function parseAblationFlag(args: Args): AblationTag | undefined {
     fail('--ablation 形如 <axis>:<variant>，axis ∈ rules|skills|features|package')
   }
   return { axis: axis as AblationTag['axis'], variant }
+}
+
+/**
+ * 评测自报（数字链路补环）：--metrics <file.json>（EvalAttachment 整体）+ 逐项 flag
+ * （--eval-steps / --eval-prompt-tokens / --eval-cached-tokens / --eval-completion-tokens /
+ * --eval-model / --eval-environment / --eval-dataset-sha / --evaluator-version，flag 覆盖文件）。
+ * 形制 fail-loud：指标须非负有限数、meta 须非空字符串。
+ */
+function parseEvalAttachment(args: Args): EvalAttachment | undefined {
+  const file = flagFileArg(args, 'metrics')
+  const att: EvalAttachment = file === undefined ? {} : readJsonFile<EvalAttachment>(file)
+  const metrics: Record<string, unknown> = { ...(att.metrics ?? {}) }
+  const num = (flag: string, key: 'steps' | 'promptTokens' | 'cachedTokens' | 'completionTokens'): void => {
+    const v = args.flags[flag]
+    if (v === undefined) return
+    if (typeof v !== 'string' || v === '' || !Number.isFinite(Number(v)) || Number(v) < 0) {
+      fail(`--${flag} 须为非负数`)
+    }
+    metrics[key] = Number(v)
+  }
+  num('eval-steps', 'steps')
+  num('eval-prompt-tokens', 'promptTokens')
+  num('eval-cached-tokens', 'cachedTokens')
+  num('eval-completion-tokens', 'completionTokens')
+  const meta: Record<string, unknown> = { ...(att.meta ?? {}) }
+  const str = (flag: string, key: 'model' | 'environment' | 'datasetSha256' | 'evaluatorVersion'): void => {
+    const v = args.flags[flag]
+    if (v === undefined) return
+    if (typeof v !== 'string' || v === '') fail(`--${flag} 需要值`)
+    meta[key] = v
+  }
+  str('eval-model', 'model')
+  str('eval-environment', 'environment')
+  str('eval-dataset-sha', 'datasetSha256')
+  str('evaluator-version', 'evaluatorVersion')
+  for (const [k, v] of Object.entries(metrics)) {
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) fail(`eval metrics ${k} 须为非负有限数`)
+  }
+  for (const [k, v] of Object.entries(meta)) {
+    if (typeof v !== 'string' || v === '') fail(`eval meta ${k} 须为非空字符串`)
+  }
+  const out: EvalAttachment = {}
+  if (Object.keys(metrics).length > 0) out.metrics = metrics as EvalAttachment['metrics']
+  if (Object.keys(meta).length > 0) out.meta = meta as EvalAttachment['meta']
+  return Object.keys(out).length > 0 ? out : undefined
 }
 
 function fail(message: string, code = 1): never {
@@ -683,6 +742,8 @@ function cmdRun(args: Args): void {
   const analysisMode = flagStr(args, 'mode', 'explore') === 'formal' ? 'formal' : 'explore'
   // 消融轴（吸收清单 P0-2）：--no-rules/--no-skills/--no-features 内存消融 + --ablation <axis>:<variant> 标记
   const ablation = parseAblationFlag(args)
+  // 评测自报（数字链路补环）：--metrics/--eval-* → RunRecord.eval（in-band；后报走 runs eval 台账）
+  const evalAttachment = parseEvalAttachment(args)
   const result = runScenario(versionDir, scenarioId, dataset, {
     analysisMode,
     ...(args.flags['no-skills'] === true ? { skillRefs: [] } : {}),
@@ -721,6 +782,7 @@ function cmdRun(args: Args): void {
           },
         },
         ...(ablation !== undefined ? { ablation } : {}),
+        ...(evalAttachment !== undefined ? { eval: evalAttachment } : {}),
       })
       saveRunRecord(root, rec)
       runRecord = result.runId
@@ -787,14 +849,100 @@ function cmdRuns(sub: string | undefined, args: Args): void {
       const a = args._[2]
       const b = args._[3]
       if (!a || !b) fail('runs compare requires <runIdA> <runIdB>')
-      print(compareRunRecords(loadRunRecord(root, a), loadRunRecord(root, b)))
+      print(compareRunRecords(loadRunRecord(root, a), loadRunRecord(root, b), listEvalLedger(root)))
       return
     }
     case 'ablation': {
-      // 消融对照表（吸收清单 P0-2）：多 run 出表（首行通常为基线；金标/token 列评测侧外补）
+      // 消融对照表（吸收清单 P0-2）：多 run 出表（首行通常为基线）——评测台账后报的
+      // 步数/token 与金标判定一并聚合（accuracy 无判定如实 null 不虚构）
       const ids = args._.slice(2)
       if (ids.length === 0) fail('runs ablation requires <runId...>')
-      print({ table: buildAblationTable(ids.map((id) => loadRunRecord(root, id))) })
+      print({ table: buildAblationTable(ids.map((id) => loadRunRecord(root, id)), listEvalLedger(root)) })
+      return
+    }
+    case 'eval': {
+      // 步数/token 自报（数字链路补环）：评测编排后报 → 评测台账（同 runId 后报取最新）
+      const runId = args._[2]
+      if (!runId) fail('runs eval requires <runId>')
+      const att = parseEvalAttachment(args)
+      if (att === undefined || att.metrics === undefined) {
+        fail('runs eval requires metrics（--metrics <file> 或 --eval-steps/--eval-*-tokens）')
+      }
+      print(reportEvalMetrics(root, runId, att.metrics, att.meta))
+      return
+    }
+    case 'judge': {
+      // 金标判定（数字链路补环）：readGolden 读取即审计 → judgeAnswer（缺数非错答）→ 台账留痕
+      const runId = args._[2]
+      const goldenId = args._[3]
+      if (!runId || !goldenId) fail('runs judge requires <runId> <goldenId>')
+      // 编排幂等（评测编排可重跑不灌水 accuracy）：同 runId+goldenId 已判定且金标同版本
+      // （文件指纹一致）→ 跳过不重复留痕；--force 显式重判（判定逐条计数语义不变）。
+      const sha = goldenDigest(root, goldenId)
+      const prior = listEvalLedger(root).filter(
+        (e) => e.kind === 'judgment' && e.runId === runId && e.goldenId === goldenId,
+      )
+      if (
+        args.flags['force'] === undefined
+        && sha !== undefined
+        && prior.some((e) => e.kind === 'judgment' && e.goldenSha256 === sha)
+      ) {
+        print({ runId, goldenId, skipped: 'already-judged（同金标同版本已判定；--force 重判）', judgments: prior.length })
+        return
+      }
+      const recordsPath = flagFileArg(args, 'records')
+      const dataPath = flagFileArg(args, 'data')
+      const observedPath = flagFileArg(args, 'observed')
+      const missingRaw = args.flags['missing']
+      const observed: {
+        records?: ReadonlyArray<Record<string, unknown>>
+        missing?: string[]
+        dataset?: RuntimeDataset
+      } = observedPath === undefined ? {} : readJsonFile(observedPath)
+      if (recordsPath !== undefined) {
+        observed.records = readJsonFile(recordsPath)
+      }
+      if (dataPath !== undefined) {
+        observed.dataset = readJsonFile(dataPath)
+      }
+      if (typeof missingRaw === 'string') {
+        observed.missing = missingRaw.split(',').map((s) => s.trim()).filter((s) => s !== '')
+      }
+      const out = judgeRun(root, {
+        runId,
+        goldenId,
+        by: flagStr(args, 'by'),
+        ...(typeof args.flags['purpose'] === 'string' ? { purpose: args.flags['purpose'] } : {}),
+        observed,
+      })
+      print({ runId, goldenId, goldenSha256: out.entry.goldenSha256, ...out.result })
+      return
+    }
+    case 'golden': {
+      // 金标入口（数字链路补环）：带外存取 + 读取审计（runs golden <save|show|access>）
+      const sub = args._[2]
+      if (sub === 'save') {
+        const file = flagFileArg(args, 'file')
+        if (file === undefined) fail('runs golden save requires --file <golden.json>')
+        const golden = readJsonFile<Parameters<typeof saveGolden>[1]>(file)
+        print({ ok: true, locator: saveGolden(root, golden), humanReviewRequired: true })
+        return
+      }
+      if (sub === 'show') {
+        const goldenId = args._[3]
+        if (!goldenId) fail('runs golden show requires <goldenId>')
+        const out = readGolden(root, goldenId, {
+          by: flagStr(args, 'by'),
+          ...(typeof args.flags['purpose'] === 'string' ? { purpose: args.flags['purpose'] } : {}),
+        })
+        print({ golden: out.golden, access: out.access })
+        return
+      }
+      if (sub === 'access') {
+        print({ access: listGoldenAccess(root) })
+        return
+      }
+      fail('runs golden requires <save|show|access>')
       return
     }
     case 'export': {

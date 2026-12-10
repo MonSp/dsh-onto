@@ -7,13 +7,13 @@ import { buildDefaultReportSurface, validateReportSurface } from '@dsh-onto/core
 import { diffViewOf, type RunDiffView } from '@dsh-onto/core/diffview'
 import type { RunReport } from '@dsh-onto/core/report'
 import type { ReportPage } from '@dsh-onto/core/reportpage'
-import type { UiMapBehavior } from '@dsh-onto/core'
+import type { UiMapAttr, UiMapBehavior } from '@dsh-onto/core'
 import { UI_MAP } from '../uimap'
 
 const NS = 'dsh-wst.run'
 const PANEL_ID = 'dsh-wst-run'
 const PKG_NAME = 'wst-ops'
-const PKG_VERSION = '1.0.0'
+const PKG_VERSION = '1.1.0'
 const DEFAULT_SCENARIO = 'SCN-WST-HAZARD-MIX'
 /** 生成期默认源 id（部署 env 登记可不在 source-configs.json；标注 string 防 token 替换后字面量窄化）。 */
 const SOURCE_ID: string = 'SRC-WST-CORE'
@@ -657,14 +657,14 @@ function Tag(props: { text: string; tone?: 'ok' | 'warn' | 'err' }) {
 
 function reviewTone(status: string): 'ok' | 'warn' | 'err' | undefined {
   if (status === 'approved') return 'ok'
-  if (status === 'pending') return 'warn'
+  if (status === 'pending' || status === 'returned') return 'warn'
   if (status === 'rejected') return 'err'
   return undefined
 }
 
 function chainTone(status: string): 'ok' | 'warn' | 'err' | undefined {
   if (status === 'succeeded' || status === 'approved' || status === 'consumed' || status === 'passed') return 'ok'
-  if (status === 'executing' || status === 'pending' || status === 'dispatched' || status === 'unknown') return 'warn'
+  if (status === 'executing' || status === 'pending' || status === 'dispatched' || status === 'unknown' || status === 'returned') return 'warn'
   if (status === 'failed' || status === 'rejected' || status === 'canceled') return 'err'
   return undefined
 }
@@ -683,7 +683,7 @@ function connectorSimulated(connector?: { id: string; env: string; kind?: string
   return kind !== 'formal'
 }
 
-type ReviewStatus = 'pending' | 'approved' | 'rejected'
+type ReviewStatus = 'pending' | 'approved' | 'rejected' | 'returned'
 
 interface RunRow {
   runId: string
@@ -695,7 +695,7 @@ interface RunRow {
   reviewStatus: ReviewStatus
   latestDecision?: {
     decisionId: string
-    decision: 'approved' | 'rejected'
+    decision: 'approved' | 'rejected' | 'returned'
     createdAt: string
     reason?: string
     candidateIds: string[]
@@ -834,7 +834,7 @@ function ReviewPanel(props: {
   const [okMsg, setOkMsg] = useState('')
   const [selectedCandidate, setSelectedCandidate] = useState('')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [decision, setDecision] = useState<'approved' | 'rejected'>('approved')
+  const [decision, setDecision] = useState<'approved' | 'rejected' | 'returned'>('approved')
   const [reason, setReason] = useState('')
   // 经验回填（反馈闭环②断链 A）：复核面直接衔接经验卡（新建/回填）
   const [expNote, setExpNote] = useState<ExperienceNoteView | null>(null)
@@ -934,7 +934,8 @@ function ReviewPanel(props: {
     })()
   }
 
-  const reasonRequired = decision === 'approved'
+  // 批准/退回须填理由（退回必带修改意见）；驳回可选
+  const reasonRequired = decision !== 'rejected'
   const reasonOk = !reasonRequired || reason.trim() !== ''
   const canSubmit = !busy && selectedIds.length > 0 && reasonOk
 
@@ -1050,6 +1051,7 @@ function ReviewPanel(props: {
       pending: runs.filter((r) => r.reviewStatus === 'pending').length,
       approved: runs.filter((r) => r.reviewStatus === 'approved').length,
       rejected: runs.filter((r) => r.reviewStatus === 'rejected').length,
+      returned: runs.filter((r) => r.reviewStatus === 'returned').length,
     }
     return [
       h(
@@ -1063,6 +1065,7 @@ function ReviewPanel(props: {
             ['pending', t('filterPending')],
             ['approved', t('filterApproved')],
             ['rejected', t('filterRejected')],
+            ['returned', t('filterReturned')],
           ] as Array<['all' | ReviewStatus, string]>
         ).map(([key, label]) =>
           h(
@@ -1394,6 +1397,16 @@ function ReviewPanel(props: {
               onClick: () => setDecision('rejected'),
             },
             t('decisionReject'),
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              // 三路径（OMF §6.5）：通过/驳回/退回——退回=打回修改（非终局否决），必带修改意见
+              className: decision === 'returned' ? 'txri-primary' : '',
+              onClick: () => setDecision('returned'),
+            },
+            t('decisionReturn'),
           ),
         ),
         h(
@@ -2055,6 +2068,14 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
   const uiBehavior = UI_MAP.behaviors[behaviorId]
   const uiLayout = UI_MAP.layouts.SINGLE_FORM
   const hasDraftButton = (uiBehavior?.approval?.buttons ?? []).some((b) => b.id === 'DRAFT')
+  // POPUP_SELECT 选项池（§8.3 弹窗选择）：本面板已知实例引用（主对象/提案/动作），refTypes 过滤
+  const knownRefs = [
+    ...new Set(
+      [objectRef, ...proposals.map((p) => p.objectRef), ...actions.map((a) => a.objectRef)].filter(
+        (s): s is string => typeof s === 'string' && s !== '',
+      ),
+    ),
+  ]
 
   const fieldControl = (f: UiMapBehavior['fields'][number]): ReactNode => {
     const v = payloadObj()[f.name]
@@ -2088,6 +2109,40 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
           onInput: (e: { target: { value: string } }) =>
             setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
         })
+      case 'TEXTAREA':
+        // 备注类占整行（§8.4 fullRowTypes）；分支不落 default 文本框——控件映射全量兑现
+        return h('textarea', {
+          style: { ...sizeStyle, minHeight: '56px', resize: 'vertical' },
+          value: typeof v === 'string' ? v : '',
+          disabled: busy !== '',
+          onInput: (e: { target: { value: string } }) =>
+            setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
+        })
+      case 'POPUP_SELECT': {
+        // 弹窗选择（§8.3 ref→POPUP_SELECT）最小实现：datalist 选已知实例引用（refTypes 过滤；
+        // 裸 id 引用无法判型放行），可手输兜底
+        const pool = knownRefs.filter(
+          (r) => f.refTypes === undefined || !r.includes(':') || f.refTypes.some((t) => r.startsWith(`${t}:`)),
+        )
+        return h(
+          'div',
+          { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
+          h('input', {
+            type: 'text',
+            list: `refs-${f.name}`,
+            style: sizeStyle,
+            value: typeof v === 'string' ? v : '',
+            disabled: busy !== '',
+            onInput: (e: { target: { value: string } }) =>
+              setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
+          }),
+          h(
+            'datalist',
+            { id: `refs-${f.name}` },
+            ...pool.map((r) => h('option', { key: r, value: r })),
+          ),
+        )
+      }
       default:
         return h('input', {
           type: 'text',
@@ -2104,17 +2159,20 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
     if (uiBehavior === undefined || uiBehavior.fields.length === 0) return []
     const cells: ReactNode[] = []
     for (const f of uiBehavior.fields) {
+      // 备注类占整行（§8.4 fullRowTypes）：label 与控件各占整行
+      const fullRow = uiLayout.fullRowTypes.includes(f.control)
+      const spanStyle = fullRow ? ({ gridColumn: '1 / -1' } as const) : {}
       cells.push(
         h(
           'label',
           {
             key: `l-${f.name}`,
-            style: { textAlign: uiLayout.labelAlign, alignSelf: 'center', fontSize: '12px', color: '#555' },
+            style: { textAlign: uiLayout.labelAlign, alignSelf: 'center', fontSize: '12px', color: '#555', ...spanStyle },
           },
           `${f.name}${f.required ? ' *' : ''}`,
         ),
       )
-      cells.push(h('div', { key: `c-${f.name}` }, fieldControl(f)))
+      cells.push(h('div', { key: `c-${f.name}`, style: spanStyle }, fieldControl(f)))
     }
     return [
       h(
@@ -2435,6 +2493,57 @@ interface BrowseRow {
   attrs?: Record<string, unknown>
 }
 
+/* ── ① 吸收 OMF §8.3：属性控件渲染（UiMapAttr.control 消费 + ⑦ 字典显示名口径） ── */
+
+/** 属性值按控件类型只读渲染：bool=勾选、date=日期选择、enum=字典下拉（code 稳定、显示名 labels 可改）。 */
+function attrValueControl(attr: UiMapAttr, value: unknown): ReactNode {
+  const common = { disabled: true, 'data-e2e': `attr-${attr.name}` }
+  switch (attr.control) {
+    case 'CHECKBOX':
+      return h('input', { type: 'checkbox', checked: value === true, ...common })
+    case 'DATEPICKER':
+      return h('input', { type: 'date', value: typeof value === 'string' ? value.slice(0, 10) : '', ...common })
+    case 'NUMBER':
+      return h('input', { type: 'number', value: value === undefined || value === null ? '' : String(value), ...common })
+    case 'COMBO': {
+      // 字典纪律（⑦）：code 为稳定存储值、显示名可改——展示 label、title 回显 code 不动存储值
+      const dict = attr.enumValuesRef !== undefined ? UI_MAP.dicts[attr.enumValuesRef] : undefined
+      const code = value === undefined || value === null ? '' : String(value)
+      const label = dict?.labels[code] ?? code
+      return h(
+        'select',
+        { value: code, title: code, ...common },
+        code === '' ? h('option', { value: '' }, '—') : h('option', { value: code }, label),
+      )
+    }
+    case 'TEXTAREA':
+      return h('textarea', { rows: 2, value: value === undefined || value === null ? '' : String(value), ...common })
+    case 'POPUP_SELECT':
+    case 'TEXTBOX':
+    default:
+      return h('input', { type: 'text', value: value === undefined || value === null ? '' : String(value), ...common })
+  }
+}
+
+/** 对象属性面（UiMapAttr.control 逐条消费）：有值属性按控件渲染，无属性不占位。 */
+function attrCells(o: BrowseRow): ReactNode {
+  const spec = UI_MAP.objects[o.type]
+  const items = (spec?.attributes ?? []).filter((a) => o.attrs !== undefined && o.attrs[a.name] !== undefined)
+  if (items.length === 0) return null
+  return h(
+    'div',
+    { 'data-e2e': 'uimap-attrs', style: { display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '2px' } },
+    ...items.map((a) =>
+      h(
+        'span',
+        { key: a.name, style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } },
+        h('span', { style: { fontSize: '11px', color: '#777' } }, `${a.name}${a.required ? ' *' : ''}`),
+        attrValueControl(a, o.attrs?.[a.name]),
+      ),
+    ),
+  )
+}
+
 interface ExpandView {
   seedId: string
   hops: number
@@ -2633,6 +2742,7 @@ function ObjectPanel(props: {
                 },
                 t('actOnObject'),
               ),
+              attrCells(o),
             ),
           ),
         ),
@@ -2860,7 +2970,7 @@ function ObjectPanel(props: {
                 'tr',
                 { key: `${o.type}:${o.id}` },
                 h('td', { className: 'txri-mono' }, `${o.type}:${o.id}`),
-                h('td', { className: 'txri-mono' }, o.type),
+                h('td', null, h('div', { className: 'txri-mono' }, o.type), attrCells(o)),
                 h(
                   'td',
                   null,

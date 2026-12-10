@@ -24,7 +24,9 @@ const WEIGHT_SUM_TOLERANCE = 1e-6
  * ═══════════════════════════════════════════════════════════════════════════ */
 
 /** 认证人非人工的词面（与 store.ts issuedBy 拒绝口径同源）。 */
-const NON_HUMAN_CERTIFIER = /^(agent|llm|ai|bot|system)$/i
+// 词边界（非全串锚定）：llm-bot / agent-x / 张三-agent 等复合自称同拒——只拒词形命中，
+// 不误伤 Ai Wang 这类完整人名里的连续词段（fail-closed 方向：宁拒不放）。
+const NON_HUMAN_CERTIFIER = /\b(agent|llm|ai|bot|system)\b/i
 
 /** 元素内容指纹：元素去掉 certification 后的 sha256（键序稳定，同内容同指纹）。 */
 export function elementDigest(element: unknown): string {
@@ -92,8 +94,8 @@ export interface CertificationRollupResult {
  * stale（CERT_STALE，编辑即失效）计作未认证。
  */
 export function certificationRollup(
-  elements: ReadonlyArray<{ certification?: ElementCertification }>,
-  opts?: { visible?: (element: { certification?: ElementCertification }, index: number) => boolean },
+  elements: ReadonlyArray<{ id?: string; certification?: ElementCertification }>,
+  opts?: { visible?: (element: { id?: string; certification?: ElementCertification }, index: number) => boolean },
 ): CertificationRollupResult {
   const visible = opts?.visible
   let certified = 0
@@ -113,12 +115,95 @@ export function certificationRollup(
 /** 包内四面元素（对象/打分/排除/模板）的认证三态聚合入口。 */
 export function packageCertificationRollup(
   pkg: OntologyPackage,
-  opts?: { visible?: (element: { certification?: ElementCertification }, index: number) => boolean },
+  opts?: { visible?: (element: { id?: string; certification?: ElementCertification }, index: number) => boolean },
 ): CertificationRollupResult {
   return certificationRollup(
     [...pkg.objects, ...pkg.scoreRules, ...pkg.exclusionRules, ...pkg.skillTemplates],
     opts,
   )
+}
+
+/** 元素级认证状态面（徽章上墙单点口径）：四面逐元素三态；stale 带原认证人供回溯。 */
+export interface ElementCertificationState {
+  id: string
+  status: CertificationStatus
+  by?: string
+  at?: string
+  note?: string
+}
+
+/**
+ * 包内四面元素的逐条认证状态（certified/stale/none，`certificationStatusOf` 单点口径——
+ * 客户端不得自算 digest 双实现）。visible 谓词与 `certificationRollup` 同口径：
+ * 可见性感知徽章只反映调用方可见元素（Auto Ontology 口径）。
+ */
+export function packageCertificationStates(
+  pkg: OntologyPackage,
+  opts?: { visible?: (element: { id?: string; certification?: ElementCertification }, index: number) => boolean },
+): ElementCertificationState[] {
+  const out: ElementCertificationState[] = []
+  const faces = [...pkg.objects, ...pkg.scoreRules, ...pkg.exclusionRules, ...pkg.skillTemplates]
+  faces.forEach((el, i) => {
+    const e = el as { id?: string; certification?: ElementCertification }
+    if (opts?.visible !== undefined && !opts.visible(e, i)) return
+    const cert = e.certification
+    out.push({
+      id: e.id ?? '',
+      status: certificationStatusOf(e),
+      ...(cert !== undefined
+        ? { by: cert.by, at: cert.at, ...(cert.note !== undefined ? { note: cert.note } : {}) }
+        : {}),
+    })
+  })
+  return out
+}
+
+/**
+ * 调用方可见认证元素面（断链⑨，吸收 P1-4 授权切片；Auto Ontology `_certification(table_ids)`
+ * all-or-nothing 同判）：`dataScope.objectTypes` 类型白名单 → 认证四面可见元素 id 集。
+ * 返回 null = 不限域（全见，现状行为不变）。裁剪口径：
+ * - 对象元素：id 即类型 id，白名单内才可见；
+ * - 打分/排除规则：featureSources 引用类型 all-or-nothing——引用类型（REL-* 按触碰边两端
+ *   展开，P1-4「触碰边」同判）全部在白名单内才可见；不触类型的全局规则在白名单非空时可见；
+ * - 技能模板：weights 键 → 打分规则传递闭包，按其类型面同判；
+ * - 白名单 `[]` = 拒一切（两态防混淆，与 BusinessDataScope 同判）。
+ */
+export function visibleElementIdsForScope(
+  pkg: OntologyPackage,
+  objectTypes: string[] | undefined,
+): Set<string> | null {
+  if (objectTypes === undefined) return null
+  const allow = new Set(objectTypes)
+  // featureSource 值闭合到 OBJ-* / REL-*；属性段/实例段归一到类型段
+  const typeSeg = (ref: string): string => ref.split(/[.:]/, 1)[0]
+  const relEnds = new Map(pkg.relations.map((r) => [r.id, [r.from, r.to]] as const))
+  const ruleFace = (el: { featureSources?: Record<string, string> }): Set<string> => {
+    const face = new Set<string>()
+    for (const ref of Object.values(el.featureSources ?? {})) {
+      const t = typeSeg(String(ref))
+      if (t.startsWith('REL-')) for (const end of relEnds.get(t) ?? []) face.add(end)
+      else face.add(t)
+    }
+    return face
+  }
+  const ruleFaceById = new Map<string, Set<string>>()
+  for (const r of [...pkg.scoreRules, ...pkg.exclusionRules]) ruleFaceById.set(r.id, ruleFace(r))
+  const visible = new Set<string>()
+  if (allow.size === 0) return visible
+  const faceVisible = (face: Set<string>): boolean => face.size === 0 || [...face].every((t) => allow.has(t))
+  for (const o of pkg.objects) if (allow.has(o.id)) visible.add(o.id)
+  for (const r of [...pkg.scoreRules, ...pkg.exclusionRules]) {
+    if (faceVisible(ruleFaceById.get(r.id) ?? new Set())) visible.add(r.id)
+  }
+  for (const tpl of pkg.skillTemplates) {
+    // weights 键 → 打分规则传递闭包（同 ID 同权重的对照面）；缺规则按空类型面（全局口径）
+    const face = new Set<string>()
+    for (const ruleId of Object.keys(tpl.weights ?? {})) {
+      for (const t of ruleFaceById.get(ruleId) ?? []) face.add(t)
+    }
+    if (faceVisible(face)) visible.add(tpl.id)
+  }
+  return visible
 }
 
 /** 条件/表达式标识符 → featureSources 键（P0-1 方案A 静态面）。`tag` 是成员判断保留字。 */

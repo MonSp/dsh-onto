@@ -1,0 +1,67 @@
+kind: DerivedManifest
+package: used-car-risk
+version: 1.1.0
+domain: UCR
+generatedAt: 2026-12-10T06:03:45.667Z
+sourceDigest: 91bfe719ad83d962facc1a95f8f87ccf9b3784ae3aaec97ee252ed7aeaf6e45b
+sources:
+  - path: package.yaml
+    sha256: 21c509e6cc8520472ff187972cfcab6024bbdddb36dc3b746a47cdf727933aa8
+  - path: o1-objects/object-types.yaml
+    sha256: 6a2d3ff9f9af6c0d062d95f28a1cc50b90fdab5eb700b6a7f4258e229cbb3cc9
+  - path: o1-objects/relation-types.yaml
+    sha256: d950a5948a8072fcf1b779130c048567d35287eb4be51d7a0e3d2d93d8b1484d
+  - path: o1-objects/dictionaries/dict-ucr-buyer-type.yaml
+    sha256: a5bef9dba24d4ef677d71bda6c14f3026e68732bedfaf41e04ccc9e2eec03588
+  - path: o1-objects/dictionaries/dict-ucr-claim-type.yaml
+    sha256: 64bb9e2fb920936a977dbb130d76b401fe1c667480a44b0ea5dbda037d34ed68
+  - path: o1-objects/dictionaries/dict-ucr-doc-type.yaml
+    sha256: 9f6127bf458fd906f302d96d6aebcae8cafa093ac3542b40ec0175e2a11ede9f
+  - path: o1-objects/dictionaries/dict-ucr-emission-std.yaml
+    sha256: 76fe90b40652ffe67a91a83124b158332f7eef4aee884c912289d3868ca799ed
+  - path: o1-objects/dictionaries/dict-ucr-lien-status.yaml
+    sha256: 42b46023c4989abfc3143937144c0dd90b7a32bb04284d01a684988aa06aa7fb
+  - path: o1-objects/dictionaries/dict-ucr-seller-type.yaml
+    sha256: 8cefe6c18ef936ce913bded5f4bdd54aa30efaf23e157050512817b232b0f809
+  - path: o1-objects/dictionaries/dict-ucr-usage-nature.yaml
+    sha256: 406ce9ca553d4194fd7eb5a6f59f9d68e612473af9d0ae50617c942684fcc3b2
+  - path: o2-behavior-rules/behavior-types.yaml
+    sha256: b46e77dc4b55d1ad5d8e57d304208a9ff587eaf91823fec2f0712c6d20ed4150
+  - path: o2-behavior-rules/rules/score-rules.yaml
+    sha256: e424f42f8b81f1a9805203713d768715b692d149fa6c575788374015f4eb49d7
+  - path: o2-behavior-rules/rules/exclusion-rules.yaml
+    sha256: 1976340ceb9c8e3abe8bead69e7e03f02c5c82f110be6cf65c26c16b7f90b525
+  - path: o2-behavior-rules/skill-templates/SKL-UCR-LIEN-DOC-NARRATIVE.yaml
+    sha256: a8201f7b1bbe6877bb699b092d1d6e628cc29731446842d4afcd515b01bf4af7
+    layer: L3
+  - path: o2-behavior-rules/skill-templates/SKL-UCR-PRE-DEAL-NARRATIVE.yaml
+    sha256: 2b0254bab1b5381487701294c11d0f5a9fffa6ae22e61d183cdb28827aab13d3
+    layer: L3
+  - path: o3-scenarios/SCN-UCR-LIEN-DOC-CHECK.yaml
+    sha256: 4325fd0d4e5e47cd520854761e4c06a5040ff7ec0fc4a5c430317401ec5a7328
+  - path: o3-scenarios/SCN-UCR-PRE-DEAL-SCREEN.yaml
+    sha256: b3b461f76e4bb6227a275c4f037ecc41608e559163fc0eb1854691960306163c
+  - path: bindings/field-maps.yaml
+    sha256: 02fd93955240d5080db74bb44a2fdb752e46a89a9ad9f2e80e2fbd6df32e6d9c
+    layer: L2
+  - path: bindings/api-sources.yaml
+    sha256: 22fe005ec4f98753fa690790bf0178f563b731ad04f2789fc8d69739617e9464
+    layer: L2
+  - path: bindings/source-maps.yaml
+    sha256: 1620f1c83aa0b2dcd7b3443185533b34cf7d1ebc9e0f37e0177127828fe4ea68
+    layer: L2
+derived:
+  - path: derived/tool-contracts/tool-contracts.yaml
+    sha256: 49373e549bc5d40e9a898478571f9c2ef5ad9cd3184d55506d5d38553fc2c5d5
+    layer: L2
+  - path: derived/rule-engine-config/rule-engine-config.yaml
+    sha256: 26cfd18db194e545ae568bc40646844f1ed6d9e02053b1fbb6d83f3da7766fd9
+  - path: derived/agent-duties.yaml
+    sha256: b7acd569379bfebe1486f6a451bae62bf4462403a79d0d538b03f110fc303172
+    layer: L4
+  - path: derived/audit-checks.yaml
+    sha256: c09c00fc90a8814bced79afdf74a574a0d3f095ba7a8c79c83c965ad740b4420
+    layer: L4
+  - path: derived/scenario-orchestration.yaml
+    sha256: cb68bcf7c4edda174638cc21f04d17678dd26215c63c22f2df5f92afaf548807
+    layer: L4

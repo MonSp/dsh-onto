@@ -35,7 +35,7 @@ export function PackagesPanel(props: {
   // P2 二轮深比：版本 diff（A/B 选择 + 配对结果）
   const [diffA, setDiffA] = useState<{ name: string; version: string } | null>(null)
   const [diffB, setDiffB] = useState<{ name: string; version: string } | null>(null)
-  const [diffPairs, setDiffPairs] = useState<Array<{ kind: string; via: string; a: { id: string; name?: string } | null; b: { id: string; name?: string } | null }>>([])
+  const [diffPairs, setDiffPairs] = useState<Array<{ kind: string; via: string; a: { id: string; name?: string; lineageOf?: string } | null; b: { id: string; name?: string; lineageOf?: string } | null }>>([])
 
   const api = apis.remote['ontoWorkspace']
   const modelApi = apis.remote['ontoModel']
@@ -275,8 +275,9 @@ export function PackagesPanel(props: {
               h('tr', { key: i },
                 h('td', null, p.kind),
                 h('td', null, p.via === 'id' ? t('verDiffViaId') : p.via === 'lineage' ? t('verDiffViaLineage') : p.via === 'name' ? t('verDiffViaName') : t('verDiffUnpaired')),
-                h('td', null, p.a ? `${p.a.id}${p.a.name ? `（${p.a.name}）` : ''}` : t('verDiffUnpaired')),
-                h('td', null, p.b ? `${p.b.id}${p.b.name ? `（${p.b.name}）` : ''}` : t('verDiffUnpaired')),
+                // lineage 报告（BKN）：声明随行上墙——有声明才落标记，无声明不虚构
+                h('td', null, p.a ? `${p.a.id}${p.a.name ? `（${p.a.name}）` : ''}${p.a.lineageOf ? ` [${t('verDiffLineageOf')} ${p.a.lineageOf}]` : ''}` : t('verDiffUnpaired')),
+                h('td', null, p.b ? `${p.b.id}${p.b.name ? `（${p.b.name}）` : ''}${p.b.lineageOf ? ` [${t('verDiffLineageOf')} ${p.b.lineageOf}]` : ''}` : t('verDiffUnpaired')),
               ),
             )),
           )

@@ -24,6 +24,7 @@ import type { RemoteErrorDetailsMap } from '@deepseek-ai/dsh-typert-protocol'
 import {
   OntoRuntime,
   RuntimeRemoteService,
+  businessPolicy,
   resolveDataDir,
 } from '@dsh-onto/runtime'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -35,6 +36,7 @@ import {
   assertIssueReady,
   buildQualityReport,
   buildRunRecord,
+  certifyElement,
   compareRunRecords,
   derivePackage,
   generatePlugin,
@@ -47,6 +49,8 @@ import {
   loadRunRecord,
   listRunRecords,
   packageCertificationRollup,
+  packageCertificationStates,
+  visibleElementIdsForScope,
   pairVersionElements,
   readPackageMeta,
   reviewExperienceNote,
@@ -168,6 +172,22 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
+/**
+ * 认证徽章可见面（断链⑨，上墙时传调用方可见面）：显式 visibleIds = 显式面优先；
+ * 未给时按调用方身份切片裁剪（P1-4 授权切片：businessPolicy dataScope.objectTypes →
+ * core visibleElementIdsForScope，Auto Ontology all-or-nothing 同判）。
+ * 返回 undefined = 不限域/身份缺席（全量，现状行为不变）。
+ */
+function certVisibleFace(
+  pkg: OntologyPackage,
+  explicit: string[] | undefined,
+): ((el: { id?: string }) => boolean) | undefined {
+  if (Array.isArray(explicit)) return (el) => explicit.includes(el.id ?? '')
+  const types = businessPolicy.resolveIdentity()?.dataScope.objectTypes
+  const face = visibleElementIdsForScope(pkg, types)
+  return face === null ? undefined : (el) => face.has(el.id ?? '')
+}
+
 export class OntoWorkspace extends RuntimeRemoteService {
   readonly ws: PackageWorkspace
 
@@ -279,21 +299,112 @@ export class OntoModel extends RuntimeRemoteService {
   }
 
   /**
-   * 认证三态聚合（吸收清单 P0-3 二轮深比）：certified/partial/pending + 计数。
-   * 单点口径在 core certificationRollup（stale 计未认证）；wire 包一层防客户端双实现漂移。
+   * 认证三态聚合（吸收清单 P0-3 二轮深比）：certified/partial/pending + 计数 + 元素逐条状态面。
+   * 单点口径在 core certificationRollup / packageCertificationStates（stale 计未认证）；
+   * wire 包一层防客户端双实现漂移（客户端不得自算 digest）。
+   * 可见面（断链⑨，上墙时传调用方可见面）：显式 visibleIds = 显式面优先；未给时按调用方
+   * 身份切片裁剪（P1-4 授权切片：dataScope.objectTypes → 认证四面可见 id，Auto Ontology
+   * all-or-nothing 同判）；identity 缺席/不限域 = 全量（现状行为不变）。
    */
   @Remote('certificationSummary')
   async remoteExportCertificationSummary(request: {
     name: string
     version: string
-  }): Promise<{ status: 'certified' | 'partial' | 'pending'; certified: number; total: number }> {
-    return guard(() => packageCertificationRollup(loadPackage(this.dirOf(request.name, request.version))))
+    /** 调用方可见元素 ID 面（可选）：给出时不可见元素不计入 total/certified/elements。 */
+    visibleIds?: string[]
+  }): Promise<{
+    status: 'certified' | 'partial' | 'pending'
+    certified: number
+    total: number
+    /** 元素认证徽章面（断链⑧）：四面逐元素三态（stale 带原认证人）；随可见面同口径过滤。 */
+    elements: Array<{ id: string; status: 'none' | 'certified' | 'stale'; by?: string; at?: string; note?: string }>
+  }> {
+    return guard(() => {
+      const visibleIds = request.visibleIds
+      if (visibleIds !== undefined && visibleIds !== null) {
+        // 与 validateEntities 同口径（trim 非空）：空白串混入会静默少计 total 出误导徽章，拒收。
+        if (!Array.isArray(visibleIds) || visibleIds.some((i) => typeof i !== 'string' || i.trim() === '')) {
+          throw new AgentToolError('INVALID_ARGS', 'visibleIds 须为非空字符串数组（调用方可见元素 ID 面）')
+        }
+      }
+      const pkg = loadPackage(this.dirOf(request.name, request.version))
+      const visibleEl = certVisibleFace(pkg, Array.isArray(visibleIds) ? visibleIds : undefined)
+      const visible = visibleEl === undefined ? {} : { visible: (el: { id?: string }) => visibleEl(el) }
+      return {
+        ...packageCertificationRollup(pkg, visible),
+        elements: packageCertificationStates(pkg, visible),
+      }
+    })
+  }
+
+  /**
+   * 元素级认证（吸收清单 P0-3）：人工给单条对象/规则/模板盖「专家已审」章——digest 绑定内容
+   * （编辑即 CERT_STALE 失效）；认证人须非 agent/llm（CERT_BY_AGENT，认定在人工）。
+   * 写盘 + 重派生（防盖章即 DERIVED_DRIFT）；ISSUED 只读守卫在 savePackage 内（改须 fork 新版本）。
+   */
+  @Remote('certify')
+  async remoteExportCertify(request: {
+    name: string
+    version: string
+    elementId: string
+    by: string
+    note?: string
+  }): Promise<{
+    ok: true
+    elementId: string
+    by: string
+    at: string
+    status: 'certified' | 'partial' | 'pending'
+    certified: number
+    total: number
+  }> {
+    return guard(() => {
+      const dir = this.dirOf(request.name, request.version)
+      const pkg = loadPackage(dir)
+      const faces = ['objects', 'scoreRules', 'exclusionRules', 'skillTemplates'] as const
+      let stamped: { by: string; at: string } | undefined
+      for (const face of faces) {
+        const list = pkg[face] as unknown as Array<Record<string, unknown>>
+        const idx = list.findIndex((el) => el.id === request.elementId)
+        if (idx === -1) continue
+        const next = certifyElement(list[idx], request.by, {
+          ...(request.note !== undefined ? { note: request.note } : {}),
+        }) as { certification: { by: string; at: string } }
+        ;(pkg[face] as unknown as Array<unknown>)[idx] = next
+        stamped = { by: next.certification.by, at: next.certification.at }
+        break
+      }
+      if (stamped === undefined) {
+        throw new AgentToolError('NOT_FOUND', `元素 ${request.elementId} 不在包四面（对象/打分/排除/模板）`)
+      }
+      // 认证位写盘改源文件 → 重派生，防盖章即 DERIVED_DRIFT（与 CLI package certify 同口径）
+      savePackage(dir, pkg)
+      derivePackage(dir)
+      // 回执 rollup 同可见面口径（断链⑨）：上墙的认证进度只算调用方可见元素
+      const reloaded = loadPackage(dir)
+      const visibleEl = certVisibleFace(reloaded, undefined)
+      const rollup = packageCertificationRollup(
+        reloaded,
+        visibleEl === undefined ? {} : { visible: (el: { id?: string }) => visibleEl(el) },
+      )
+      return {
+        ok: true,
+        elementId: request.elementId,
+        by: stamped.by,
+        at: stamped.at,
+        status: rollup.status,
+        certified: rollup.certified,
+        total: rollup.total,
+      }
+    })
   }
 
   /**
    * 版本 diff（吸收清单 P2 二轮深比，BKN bkns/diff 配对语义）：
    * id 精确 → lineage 显式声明（lineageOf 唯一互指，无声明不猜）→ 按名 fallback；
    * 元素按四面（对象/打分/排除/模板）分别配对。
+   * lineage 报告重叠（BKN "lineage reports that overlap up front"）：声明随行上墙——
+   * 侧投影携带 lineageOf（有声明才落键，无声明不虚构），配对方式 via 逐行显式。
    */
   @Remote('diffVersions')
   async remoteExportDiffVersions(request: {
@@ -304,28 +415,31 @@ export class OntoModel extends RuntimeRemoteService {
     pairs: Array<{
       kind: string
       via: 'id' | 'lineage' | 'name' | 'unpaired'
-      a: { id: string; name?: string } | null
-      b: { id: string; name?: string } | null
+      a: { id: string; name?: string; lineageOf?: string } | null
+      b: { id: string; name?: string; lineageOf?: string } | null
     }>
   }> {
     return guard(() => {
       const a = loadPackage(this.dirOf(request.name, request.versionA))
       const b = loadPackage(this.dirOf(request.name, request.versionB))
-      const faces: Array<[string, Array<{ id: string; name?: string }>, Array<{ id: string; name?: string }>]> = [
+      const faces: Array<[string, Array<{ id: string; name?: string; lineageOf?: string }>, Array<{ id: string; name?: string; lineageOf?: string }>]> = [
         ['object', a.objects, b.objects],
         ['scoreRule', a.scoreRules, b.scoreRules],
         ['exclusionRule', a.exclusionRules, b.exclusionRules],
         ['skillTemplate', a.skillTemplates, b.skillTemplates],
       ]
+      const side = (el: { id: string; name?: string; lineageOf?: string } | null) =>
+        el === null
+          ? null
+          // 最小投影（契约卫生）：wire 只发 {id,name,lineageOf}——完整元素（attributes/
+          // expression/certification 等）不随 diff 面透出，与声明返回契约一致。
+          : {
+              id: el.id,
+              ...(el.name === undefined ? {} : { name: el.name }),
+              ...(el.lineageOf === undefined ? {} : { lineageOf: el.lineageOf }),
+            }
       const pairs = faces.flatMap(([kind, la, lb]) =>
-        pairVersionElements(la, lb).map((p) => ({
-          kind,
-          via: p.via,
-          // 最小投影（契约卫生）：wire 只发 {id,name}——完整元素（attributes/expression/
-          // certification/lineageOf 等）不随 diff 面透出，与声明返回契约一致。
-          a: p.a === null ? null : { id: p.a.id, ...(p.a.name === undefined ? {} : { name: p.a.name }) },
-          b: p.b === null ? null : { id: p.b.id, ...(p.b.name === undefined ? {} : { name: p.b.name }) },
-        })),
+        pairVersionElements(la, lb).map((p) => ({ kind, via: p.via, a: side(p.a), b: side(p.b) })),
       )
       return { pairs }
     })

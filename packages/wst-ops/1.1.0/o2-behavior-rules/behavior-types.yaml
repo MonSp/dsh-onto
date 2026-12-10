@@ -1,0 +1,49 @@
+kind: O2BehaviorTypes
+behaviors:
+  - id: BHV-WST-MIX
+    name: 混投事件
+    anchor: OBJ-WST-BIN
+    relations: []
+    states:
+      - 待核实
+      - 已记录
+    trigger: 桶内混投记录（mixEvents 子记录）
+    # 混投处置单（生产包动作契约，OMF ①⑥）：复核通过/打回后对桶位开整改清运处置——
+    # 载荷字段按控件映射派生表单（ref→POPUP_SELECT、date→DATEPICKER、bool→CHECKBOX、
+    # float→NUMBER、备注类 widget:textarea→TEXTAREA）+ 审批双按钮（decisionKind: both）。
+    actionContract:
+      fields:
+        - name: binRef
+          type: ref
+          required: true
+          refTypes:
+            - OBJ-WST-BIN
+        - name: dueDate
+          type: date
+          required: true
+        - name: budgetAmount
+          type: float
+          required: false
+        - name: urgent
+          type: bool
+          required: false
+        - name: note
+          type: string
+          required: false
+          widget: textarea
+      requiredRoles:
+        - analyst
+      connector:
+        capability: wst.write
+        contractVersion: "1"
+      scenarioBinding:
+        scenarioId: SCN-WST-HAZARD-MIX
+        decisionKind: both
+  - id: BHV-WST-DUMP
+    name: 清运事件
+    anchor: OBJ-WST-BIN
+    relations:
+      - REL-WST-COVERS
+    states:
+      - 已清运
+    trigger: 清运倾倒记录（dumps 行）

@@ -1,0 +1,87 @@
+kind: O2BehaviorTypes
+behaviors:
+  - id: BHV-UCR-LIST
+    name: 车源挂牌
+    anchor: OBJ-UCR-VEHICLE
+    relations:
+      - REL-UCR-VEHICLE-VALUATION
+    states:
+      - 在售
+      - 已锁定
+      - 已成交
+    trigger: 车源上架与行情估值记录登记
+  - id: BHV-UCR-INSPECT
+    name: 车辆检测
+    anchor: OBJ-UCR-VEHICLE
+    relations:
+      - REL-UCR-VEHICLE-INSPECTION
+    states:
+      - 待出报告
+      - 已出报告
+      - 复检中
+    trigger: 检测/复检报告回传
+  - id: BHV-UCR-VERIFY-OWNERSHIP
+    name: 权属核验
+    anchor: OBJ-UCR-VEHICLE
+    relations:
+      - REL-UCR-VEHICLE-OWNERSHIP
+    states:
+      - 待核验
+      - 已核验
+    trigger: 登记证与抵押/查封查询回执
+  - id: BHV-UCR-REPORT-CLAIM
+    name: 出险报案
+    anchor: OBJ-UCR-VEHICLE
+    relations:
+      - REL-UCR-VEHICLE-CLAIM
+    states:
+      - 已受理
+      - 已结案
+    trigger: 保险理赔记录同步
+  - id: BHV-UCR-MAINTAIN
+    name: 维修保养
+    anchor: OBJ-UCR-VEHICLE
+    relations:
+      - REL-UCR-VEHICLE-SERVICE
+    states:
+      - 已登记
+    trigger: 4S/维修厂维保记录回传
+  - id: BHV-UCR-SIGN-CONTRACT
+    name: 签约成交
+    anchor: OBJ-UCR-TRANSACTION
+    relations:
+      - REL-UCR-DEAL-VEHICLE
+      - REL-UCR-DEAL-SELLER
+      - REL-UCR-DEAL-BUYER
+    states:
+      - 待签约
+      - 已签约
+      - 已撤销
+    trigger: 交易合同签署
+  - id: BHV-UCR-TRANSFER
+    name: 过户交付
+    anchor: OBJ-UCR-TRANSACTION
+    relations:
+      - REL-UCR-DEAL-DOC
+    states:
+      - 待交付
+      - 已交付
+    trigger: 过户与交付单证归档
+  - id: BHV-UCR-HOLD
+    name: 交易暂缓
+    anchor: OBJ-UCR-TRANSACTION
+    relations:
+      - REL-UCR-DEAL-VEHICLE
+    states:
+      - 暂缓
+      - 已解除
+    trigger: 风险线索触发暂缓处置
+  - id: BHV-UCR-ESCALATE
+    name: 人工复核升级
+    anchor: OBJ-UCR-TRANSACTION
+    relations: []
+    states:
+      - 待复核
+      - 复核中
+      - 已复核
+    trigger: 风险线索转人工复核

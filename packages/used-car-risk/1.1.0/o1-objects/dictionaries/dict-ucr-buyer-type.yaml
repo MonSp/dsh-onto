@@ -1,0 +1,11 @@
+kind: O1Dictionary
+id: dict-ucr-buyer-type
+name: 买方类型
+values:
+  - individual
+  - enterprise
+  - leasing
+labels:
+  individual: 个人
+  enterprise: 企业
+  leasing: 租赁公司

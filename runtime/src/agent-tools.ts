@@ -32,13 +32,17 @@ import {
   checkAnswerable,
   compareRunRecords,
   deriveFeatures,
+  effectiveTokens,
   expandEntity,
   experienceFromRun,
   findReportPageForScenario,
+  goldenDigest,
   isInsideDir,
   isSafeRunId,
   isValidId,
   isSafeRelPath,
+  judgeRun,
+  listEvalLedger,
   listExperienceNotes,
   listReportPages,
   listRunRecords,
@@ -49,6 +53,7 @@ import {
   loadRunRedlines,
   MAX_EXPAND_HOPS,
   projectFeatures,
+  reportEvalMetrics,
   resolveReportSurface,
   retrieveSimilar,
   trialRuleConfigFromDrafts,
@@ -66,6 +71,9 @@ import {
   type DraftCandidate,
   type DraftItem,
   type DataBasisInput,
+  type EvalJudgmentEntry,
+  type EvalMetrics,
+  type EvalMeta,
   type ExpandResult,
   type ExperienceNote,
   type MappingEvidenceInput,
@@ -86,6 +94,7 @@ import {
 } from '@dsh-onto/core'
 import {
   AgentToolError,
+  answerabilityGate,
   assertBatchContract,
   assertDiffContract,
   assertRunContract,
@@ -99,7 +108,9 @@ import {
   rememberPhrases,
   recallPhrases,
   renderBatchText,
+  renderEvalMetricsText,
   renderExportText,
+  renderJudgeGoldenText,
   renderRunDiffText,
   renderRunText,
   requireMaskToken,
@@ -107,6 +118,7 @@ import {
   retreatRenderText,
   reviseTopHitAdvice,
   toolExecute,
+  validateEntities,
   validateTrialDraftIds,
   type BatchRunItem,
   type BatchRunOutput,
@@ -681,6 +693,7 @@ export function answerabilityForTool(
     inputs?: unknown
     question?: string
     threshold?: number
+    entities?: unknown
   },
   opts: { ws: PackageWorkspace; releases: ReleaseStore; baseDir?: string; identity?: BusinessIdentity },
 ): AnswerabilityReport {
@@ -717,11 +730,13 @@ export function answerabilityForTool(
   ) {
     throw new AgentToolError('INVALID_ARGS', 'threshold 须为 [0,1] 内有限数（coverage 阈值域）')
   }
+  const entities = validateEntities(args.entities)
   return checkAnswerable(pkg, args.scenarioId, {
     ...(dataset !== undefined ? { dataset } : {}),
     ...(inputs !== undefined ? { inputs } : {}),
     ...(typeof args.question === 'string' && args.question !== '' ? { question: args.question } : {}),
     ...(threshold !== undefined ? { threshold } : {}),
+    ...(entities !== undefined ? { entities } : {}),
   })
 }
 
@@ -826,6 +841,18 @@ function workspaceRedlines(ws: PackageWorkspace): string[] {
     /* listVersions 理论 FS 竞态：退避 getter 永不裸抛 */
   }
   return [...out]
+}
+
+/** 金标读取审计署名 = 宿主用户 id（可信身份；缺省 fail-closed——身份不来自工具参数，认定在人工）。 */
+function requireAuditHostId(): string {
+  const userId = businessPolicy.resolveIdentity()?.userId
+  if (typeof userId !== 'string' || userId === '') {
+    throw new AgentToolError(
+      'AUDITOR_UNCONFIRMED',
+      '读取审计署名不可确认（可信宿主/业务认证服务缺席）——金标读取审计须绑定宿主用户 id（fail-closed），不收工具参数自称署名',
+    )
+  }
+  return `host:${userId}`
 }
 
 /**
@@ -1165,8 +1192,8 @@ export function runScenarioBatch(input: {
   ids: readonly string[]
   seedIds?: string[]
   accessBinding?: string
-  /** 答前可答性准入闸（吸收清单 P0-1）：给出即逐场景先过 checkAnswerable（单项失败隔离）。 */
-  answerability?: { threshold?: number }
+  /** 答前可答性准入闸（吸收清单 P0-1）：给出即逐场景先过 checkAnswerable（单项失败隔离）。entities=实体轴（值级覆盖）。 */
+  answerability?: { threshold?: number; entities?: readonly string[] }
 }): BatchRunOutput {
   const { ws, pkg, versionDir, dataset, ids, seedIds } = input
   if (ids.length > BATCH_RUN_LIMIT) {
@@ -2788,7 +2815,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             // P1-4 缺口4 跨案须多案授权：对比卡触及多包（case=包名）→ authorizedCases 逐案授权
             assertCrossCaseAccess(identity, [a.package.name, b.package.name])
           }
-          const view = buildRunDiffView(a, b)
+          const view = buildRunDiffView(a, b, listEvalLedger(ws.root))
           const phrases = [...new Set([...a.redlines, ...b.redlines].filter((p) => p !== ''))]
           const value = {
             runIdA: view.head.runIdA,
@@ -3166,6 +3193,11 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
         },
         question: { type: 'string', description: '原始问题（只回显，不解析）' },
         threshold: { type: 'number', description: 'coverage 阈值（缺省 1 = 全覆盖才可答）' },
+        entities: {
+          type: 'array',
+          description: '问题中的具名常量（可选，调用方抽取后传入，如仓库名/账号名）：数据里真有该值'
+            + '（实例 ID 或属性值归一全等）也算覆盖（值级覆盖）——缺口会带最接近的候选供反问',
+        },
       },
       output: {
         schema: {
@@ -3194,6 +3226,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           inputs?: unknown
           question?: string
           threshold?: number
+          entities?: unknown
         }) => {
           // strict 态数据通道须带业务身份（与 wire checkAnswerable 同口径：仅 dataset 通道要求）
           const hasData = (typeof args.datasetPath === 'string' && args.datasetPath.length > 0)
@@ -3278,6 +3311,11 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           description: '答前可答性准入闸（吸收清单 P0-1）：true 时先过 checkAnswerable——coverage 低于阈值 → '
             + 'NEEDS_CLARIFICATION 不进 pipeline（请先反问澄清/补数）。缺省 false（现状行为不变）',
         },
+        answerabilityEntities: {
+          type: 'array',
+          description: '准入闸实体轴（可选）：问题中的具名常量（调用方抽取，如仓库名/账号名）——值级覆盖'
+            + '计入实体轴（数据里真有该值也算覆盖）；给出即启用准入闸（与 enforceAnswerability 等价 opt-in）',
+        },
       },
       output: {
         schema: {
@@ -3336,6 +3374,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             refillsRunId?: string
             trialDraftIds?: unknown
             enforceAnswerability?: boolean
+            answerabilityEntities?: unknown
           },
         ) => {
           // 入口策略（M1-B，Agent/wire/CLI 同一语义）：三通道互斥——
@@ -3416,12 +3455,14 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
                   return c
                 }),
               )
+          // 答前可答性准入闸：enforceAnswerability 或实体轴任一给出即启用（opt-in，缺省现状不变）
+          const answerabilityEntities = validateEntities(args.answerabilityEntities)
           const result = runScenario(versionDir, args.scenarioId, dataset, {
             ...(seedIds !== undefined ? { seedIds } : {}),
             analysisMode,
             ...(dataBasis !== undefined ? { dataBasis } : {}),
             ...(trialPlan !== undefined ? { ruleConfig: trialPlan.ruleConfig } : {}),
-            ...(args.enforceAnswerability === true ? { answerability: {} } : {}),
+            ...answerabilityGate(args.enforceAnswerability, answerabilityEntities),
           })
           assertRunContract(result)
           // 短语清单双源一次取定（命中 ∪ 场景红线），经注册表带给 render 闸（P2.2）。
@@ -3522,7 +3563,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             // P1-4 缺口4 跨案须多案授权：对比触及多包（case=包名）→ authorizedCases 逐案授权
             assertCrossCaseAccess(identity, [a.package.name, b.package.name])
           }
-          const diff = compareRunRecords(a, b)
+          const diff = compareRunRecords(a, b, listEvalLedger(ws.root))
           assertDiffContract(diff)
           const phrases = [...new Set([...a.redlines, ...b.redlines].filter((p) => p !== ''))]
           return toolOut(enforceOutputPolicy(diff, phrases))
@@ -3563,6 +3604,11 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           description: '答前可答性准入闸（吸收清单 P0-1）：true 时逐场景先过 checkAnswerable——'
             + 'coverage 不足的场景该项落 NEEDS_CLARIFICATION 错误（不进 pipeline），不中断批次。缺省 false',
         },
+        answerabilityEntities: {
+          type: 'array',
+          description: '准入闸实体轴（可选）：问题中的具名常量（调用方抽取）——值级覆盖计入实体轴；'
+            + '给出即启用准入闸（与 enforceAnswerability 等价 opt-in），批次内逐场景同口径',
+        },
       },
       output: {
         schema: {
@@ -3585,6 +3631,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           dataset?: unknown
           seedIds?: unknown
           enforceAnswerability?: boolean
+          answerabilityEntities?: unknown
         }) => {
           const dataset = loadDatasetFromArgs(args)
           const seedIds = validateRunSeedIds(args.seedIds)
@@ -3597,9 +3644,11 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           if (identity) assertBusinessDataset(identity, pkg, dataset)
           assertDatasetGranted(dataset, contracts)
           const ids = resolveBatchIds(args.scenarioIds, pkg)
+          // 答前可答性准入闸：enforceAnswerability 或实体轴任一给出即启用（opt-in，缺省现状不变）
+          const answerabilityEntities = validateEntities(args.answerabilityEntities)
           const out = runScenarioBatch({ ws, pkg, versionDir, dataset, ids, seedIds,
             accessBinding: identity && runAccessBinding(identity),
-            ...(args.enforceAnswerability === true ? { answerability: {} } : {}) })
+            ...answerabilityGate(args.enforceAnswerability, answerabilityEntities) })
           assertBatchContract(out)
           // 出口遮蔽基准：包内全部场景红线（覆盖假场景 ID 回显撞红线形态）。
           return toolOut(enforceOutputPolicy(out, phrasesOfPkg(pkg)))
@@ -3891,6 +3940,183 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           const exported = exportRunAuditPackage(ws.root, args.runId)
           const summary = exportSummaryOf(exported)
           return toolOut(enforceOutputPolicy(summary, exported.archive.redlines))
+        },
+        [],
+        (args) => redlinesForRuns(ws, args),
+      ),
+    }))
+
+  reg('run', () => defineTool({
+      name: 'judge_golden',
+      description:
+        '金标判定（数字链路，机械判定不作认定）：按带外金标期望判定一轮运行产出——'
+        + 'exists/not_exists/same_record 三判定词；查证所需数据缺口 = 缺数非错答（cannot_answer，不记错答）。'
+        + '金标读取即审计（golden-access 留痕）、判定逐条落评测台账（goldenSha256 锚定判的是哪一版金标）；'
+        + '同金标同版本已判定则幂等跳过（skipped=already-judged，不灌水 accuracy）。'
+        + '读取审计署名取宿主用户 id（不收工具参数自称）。判定不作认定：humanReviewRequired 恒 true，复核照走人工。',
+      parameters: {
+        runId: { type: 'string', required: true, description: '运行 ID（如 run-abc12345）' },
+        goldenId: { type: 'string', required: true, description: '金标 ID（工作区 evals/golden/ 下）' },
+        purpose: { type: 'string', description: '读取审计用途备注（可选）' },
+      },
+      output: {
+        schema: {
+          type: 'object',
+          additionalProperties: true,
+          properties: {
+            runId: { type: 'string', required: true },
+            goldenId: { type: 'string', required: true },
+            goldenSha256: { type: 'string', required: true },
+            verdict: { type: 'string', required: true },
+            satisfied: { type: 'json' },
+            expectation: { type: 'string', required: true },
+            reason: { type: 'string', required: true },
+            skipped: { type: 'string' },
+            humanReviewRequired: { type: 'boolean', required: true, const: true },
+          },
+        },
+        render: (args, value) =>
+          textBlock(renderJudgeGoldenText(value as Parameters<typeof renderJudgeGoldenText>[0], redlinesForRuns(ws, args))),
+      },
+      execute: toolExecute(
+        (args: { runId: string; goldenId: string; purpose?: string }) => {
+          // M1-C 六元组：运行历史（history）——身份/角色面（target=null 不查实例面）
+          requireBizAuth('history', null, { typeExists: () => true, instanceExists: () => true })
+          const runRec = loadRunRecord(ws.root, args.runId)
+          if (strict) assertBusinessRun(requireBusinessIdentity('history'), runRec)
+          // 读取审计署名 = 宿主用户 id（身份不来自工具参数；缺身份 fail-closed）
+          const by = requireAuditHostId()
+          // 编排幂等（同 wire/CLI 口径）：同 runId+goldenId 且金标同版本（指纹一致）→ 跳过不灌水
+          const sha = goldenDigest(ws.root, args.goldenId)
+          const prior = listEvalLedger(ws.root).filter(
+            (e): e is EvalJudgmentEntry =>
+              e.kind === 'judgment' && e.runId === args.runId && e.goldenId === args.goldenId,
+          )
+          if (sha !== undefined) {
+            const hit = prior.filter((e) => e.goldenSha256 === sha).pop()
+            if (hit !== undefined) {
+              return toolOut(enforceOutputPolicy({
+                runId: args.runId,
+                goldenId: args.goldenId,
+                goldenSha256: sha,
+                verdict: hit.result.verdict,
+                ...(typeof hit.result.satisfied === 'boolean' ? { satisfied: hit.result.satisfied } : {}),
+                expectation: hit.result.expectation,
+                reason: hit.result.reason,
+                skipped: 'already-judged（同金标同版本已判定）',
+                humanReviewRequired: true,
+              }, runRec.redlines))
+            }
+          }
+          // judgeRun：readGolden 读取即审计 → judgeAnswer（缺数非错答）→ 台账留痕
+          const out = judgeRun(ws.root, {
+            runId: args.runId,
+            goldenId: args.goldenId,
+            by,
+            ...(args.purpose === undefined ? {} : { purpose: args.purpose }),
+          })
+          return toolOut(enforceOutputPolicy({
+            runId: args.runId,
+            goldenId: args.goldenId,
+            goldenSha256: out.entry.goldenSha256,
+            verdict: out.result.verdict,
+            ...(typeof out.result.satisfied === 'boolean' ? { satisfied: out.result.satisfied } : {}),
+            expectation: out.result.expectation,
+            reason: out.result.reason,
+            humanReviewRequired: true,
+          }, runRec.redlines))
+        },
+        [],
+        (args) => redlinesForRuns(ws, args),
+      ),
+    }))
+
+  reg('run', () => defineTool({
+      name: 'report_eval_metrics',
+      description:
+        '评测报点（数字链路自报）：把一轮运行的评测指标（steps/promptTokens/cachedTokens/completionTokens）'
+        + '与评测元数据（model/environment/datasetSha256/evaluatorVersion）落评测台账（append-only，at 系统生成）。'
+        + 'run 须真实存在（悬空 runId 拒收）；指标/元数据逐项形制校验（非负有限数、非空字符串，白名单外字段拒收）。'
+        + 'token 口径 (prompt − cached) + completion。自报指标供消融表/对比面评测槽聚合；判定不作认定。',
+      parameters: {
+        runId: { type: 'string', required: true, description: '运行 ID（如 run-abc12345）' },
+        metrics: {
+          type: 'json',
+          required: true,
+          description: '评测指标对象：steps/promptTokens/cachedTokens/completionTokens 至少一项（非负有限数）',
+        },
+        meta: {
+          type: 'json',
+          description: '评测元数据（可选）：model/environment/datasetSha256/evaluatorVersion（均非空字符串）',
+        },
+      },
+      output: {
+        schema: {
+          type: 'object',
+          additionalProperties: true,
+          properties: {
+            reported: { type: 'boolean', required: true, const: true },
+            runId: { type: 'string', required: true },
+            at: { type: 'string', required: true },
+            metrics: { type: 'json', required: true },
+            effectiveTokens: { type: 'number' },
+            humanReviewRequired: { type: 'boolean', required: true, const: true },
+          },
+        },
+        render: (args, value) =>
+          textBlock(renderEvalMetricsText(value as Parameters<typeof renderEvalMetricsText>[0], redlinesForRuns(ws, args))),
+      },
+      execute: toolExecute(
+        (args: { runId: string; metrics: unknown; meta?: unknown }) => {
+          // M1-C 六元组：运行历史（history）——身份/角色面（target=null 不查实例面）
+          requireBizAuth('history', null, { typeExists: () => true, instanceExists: () => true })
+          const runRec = loadRunRecord(ws.root, args.runId)
+          if (strict) assertBusinessRun(requireBusinessIdentity('history'), runRec)
+          // 白名单形制收口（M1-C 同口径）：表外字段一律拒收（不透传任意键）；数值校验在 core 双端
+          if (!isRecord(args.metrics)) {
+            throw new AgentToolError('INVALID_ARGS', 'metrics 须为对象（steps/promptTokens/cachedTokens/completionTokens 至少一项）')
+          }
+          const metrics: EvalMetrics = {}
+          for (const k of ['steps', 'promptTokens', 'cachedTokens', 'completionTokens'] as const) {
+            const v = args.metrics[k]
+            if (v !== undefined) metrics[k] = v as number
+          }
+          const unknownMetrics = Object.keys(args.metrics).filter(
+            (k) => !['steps', 'promptTokens', 'cachedTokens', 'completionTokens'].includes(k),
+          )
+          if (unknownMetrics.length > 0) {
+            throw new AgentToolError('INVALID_ARGS', `metrics.${unknownMetrics.join('、')} 不在评测指标白名单`)
+          }
+          let meta: EvalMeta | undefined
+          if (args.meta !== undefined) {
+            if (!isRecord(args.meta)) {
+              throw new AgentToolError('INVALID_ARGS', 'meta 须为对象（model/environment/datasetSha256/evaluatorVersion）')
+            }
+            const allowed = ['model', 'environment', 'datasetSha256', 'evaluatorVersion']
+            const unknownMeta = Object.keys(args.meta).filter((k) => !allowed.includes(k))
+            if (unknownMeta.length > 0) {
+              throw new AgentToolError('INVALID_ARGS', `meta.${unknownMeta.join('、')} 不在评测元数据白名单`)
+            }
+            meta = {}
+            for (const [k, v] of Object.entries(args.meta)) {
+              if (v === undefined) continue
+              if (typeof v !== 'string' || v === '') {
+                throw new AgentToolError('INVALID_ARGS', `meta.${k} 须为非空字符串`)
+              }
+              meta[k as keyof EvalMeta] = v
+            }
+          }
+          // core reportEvalMetrics：run 须真实存在 + 指标至少一项 + 非负有限数 + at 系统生成
+          const entry = reportEvalMetrics(ws.root, args.runId, metrics, meta)
+          const eff = effectiveTokens(entry.metrics)
+          return toolOut(enforceOutputPolicy({
+            reported: true,
+            runId: args.runId,
+            at: entry.at,
+            metrics: entry.metrics,
+            ...(eff !== null ? { effectiveTokens: eff } : {}),
+            humanReviewRequired: true,
+          }, runRec.redlines))
         },
         [],
         (args) => redlinesForRuns(ws, args),
@@ -4818,7 +5044,8 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
         decision: {
           type: 'string',
           required: true,
-          description: '业务决定：approved（允许对集合内候选提案动作）/ rejected',
+          description: '业务决定（三路径）：approved（允许对集合内候选提案动作）/ rejected（驳回）'
+            + ' / returned（退回打回修改——非终局否决，不得提案，改后重新分析复核）',
         },
         reason: { type: 'string', description: '复核理由（可选，进留痕）' },
         humanApproved: {

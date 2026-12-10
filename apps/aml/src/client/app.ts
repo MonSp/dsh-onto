@@ -48,16 +48,16 @@ function statusTone(status: string): 'ok' | 'warn' | 'err' | undefined {
 
 function reviewTone(status: string): 'ok' | 'warn' | 'err' | undefined {
   if (status === 'approved') return 'ok'
-  if (status === 'pending') return 'warn'
+  if (status === 'pending' || status === 'returned') return 'warn'
   if (status === 'rejected') return 'err'
   return undefined
 }
 
-type ReviewStatus = 'pending' | 'approved' | 'rejected'
+type ReviewStatus = 'pending' | 'approved' | 'rejected' | 'returned'
 
 interface LatestDecision {
   decisionId: string
-  decision: 'approved' | 'rejected'
+  decision: 'approved' | 'rejected' | 'returned'
   createdAt: string
   reason?: string
   candidateIds: string[]
@@ -172,7 +172,7 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
   const [selectedCandidate, setSelectedCandidate] = useState('')
   // 复核表单
   const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [decision, setDecision] = useState<'approved' | 'rejected'>('approved')
+  const [decision, setDecision] = useState<'approved' | 'rejected' | 'returned'>('approved')
   const [reason, setReason] = useState('')
 
   const loadRuns = () => {
@@ -242,7 +242,8 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
     })()
   }
 
-  const reasonRequired = decision === 'approved'
+  // 批准/退回须填理由（退回必带修改意见）；拒绝可选
+  const reasonRequired = decision !== 'rejected'
   const reasonOk = !reasonRequired || reason.trim() !== ''
   const canSubmit = !busy && selectedIds.length > 0 && reasonOk
 
@@ -285,6 +286,7 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
       pending: runs.filter((r) => r.reviewStatus === 'pending').length,
       approved: runs.filter((r) => r.reviewStatus === 'approved').length,
       rejected: runs.filter((r) => r.reviewStatus === 'rejected').length,
+      returned: runs.filter((r) => r.reviewStatus === 'returned').length,
     }
     return [
       h(
@@ -303,6 +305,7 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
             ['pending', t('filterPending')],
             ['approved', t('filterApproved')],
             ['rejected', t('filterRejected')],
+            ['returned', t('filterReturned')],
           ] as Array<['all' | ReviewStatus, string]>
         ).map(([key, label]) =>
           h(
@@ -607,6 +610,16 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
               onClick: () => setDecision('rejected'),
             },
             t('decisionReject'),
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              // 三路径（OMF §6.5）：通过/驳回/退回——退回=打回修改（非终局否决），必带修改意见
+              className: decision === 'returned' ? 'amli-primary' : '',
+              onClick: () => setDecision('returned'),
+            },
+            t('decisionReturn'),
           ),
         ),
         h(

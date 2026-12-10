@@ -42,6 +42,8 @@ test('① 控件映射：属性类型→控件强制映射（§8.3）', () => {
   assert.equal(controlTypeForAttribute({ type: 'date' }), 'DATEPICKER')
   assert.equal(controlTypeForAttribute({ type: 'enum' }), 'COMBO')
   assert.equal(controlTypeForAttribute({ type: 'ref' }), 'POPUP_SELECT')
+  // 备注类建模声明（widget:'textarea'）→TEXTAREA 占整行——映射出口真实可达（非死分支）
+  assert.equal(controlTypeForAttribute({ type: 'string', widget: 'textarea' }), 'TEXTAREA')
 })
 
 test('① 控件映射：动作载荷字段同口径', () => {
@@ -51,6 +53,7 @@ test('① 控件映射：动作载荷字段同口径', () => {
   assert.equal(controlTypeForActionField({ type: 'bool' }), 'CHECKBOX')
   assert.equal(controlTypeForActionField({ type: 'date' }), 'DATEPICKER')
   assert.equal(controlTypeForActionField({ type: 'ref' }), 'POPUP_SELECT')
+  assert.equal(controlTypeForActionField({ type: 'string', widget: 'textarea' }), 'TEXTAREA')
 })
 
 /* ═══ ② 布局默认规则（§8.4） ═══ */
@@ -91,6 +94,7 @@ test('buildUiMap：控件/字典/审批契约随包派生', () => {
           { name: 'a1', type: 'string' },
           { name: 'a2', type: 'enum', enumValuesRef: 'dict-tst-k' },
           { name: 'a3', type: 'bool' },
+          { name: 'a4', type: 'string', widget: 'textarea' },
         ],
       },
     ],
@@ -104,6 +108,8 @@ test('buildUiMap：控件/字典/审批契约随包派生', () => {
           fields: [
             { name: 'amount', type: 'float', required: true },
             { name: 'flag', type: 'bool', required: false },
+            { name: 'target', type: 'ref', required: true, refTypes: ['OBJ-TST-A'] },
+            { name: 'note', type: 'string', required: false, widget: 'textarea' },
           ],
           requiredRoles: ['ops'],
           connector: { capability: 'ticket.write', contractVersion: '1' },
@@ -118,9 +124,16 @@ test('buildUiMap：控件/字典/审批契约随包派生', () => {
   assert.equal(ui.objects['OBJ-TST-A'].attributes[0].control, 'TEXTBOX')
   assert.equal(ui.objects['OBJ-TST-A'].attributes[1].control, 'COMBO')
   assert.equal(ui.objects['OBJ-TST-A'].attributes[2].control, 'CHECKBOX')
+  // 备注类 widget 声明随包冻结为 TEXTAREA（fullRowTypes 占整行可触发）
+  assert.equal(ui.objects['OBJ-TST-A'].attributes[3].control, 'TEXTAREA')
   const bh = ui.behaviors['BHV-TST-X']
   assert.equal(bh.fields[0].control, 'NUMBER')
   assert.equal(bh.fields[1].control, 'CHECKBOX')
+  // ref 字段 → POPUP_SELECT + refTypes 透传（POPUP_SELECT 选项过滤面）
+  assert.equal(bh.fields[2].control, 'POPUP_SELECT')
+  assert.deepEqual(bh.fields[2].refTypes, ['OBJ-TST-A'])
+  assert.equal(bh.fields[0].refTypes, undefined)
+  assert.equal(bh.fields[3].control, 'TEXTAREA')
   assert.deepEqual(bh.approval.buttons.map((b) => b.id), ['DRAFT', 'SUBMIT'])
   assert.deepEqual(ui.dicts['dict-tst-k'], { values: ['x'], disabled: ['y'], labels: { x: '叉' } })
   assert.equal(ui.layouts.QUERY_LIST.controlsPerRow, 3)

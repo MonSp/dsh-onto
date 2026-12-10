@@ -212,3 +212,40 @@ test('recordReviewDecision：无身份时不得用 REVIEW_* 探测 run 存在性
     f.dispose()
   }
 })
+
+test('三路径（OMF §6.5）：returned=退回打回修改——wire 落库 + 队列 reviewStatus 映射 + 词表外拒收', async () => {
+  const f = fixture()
+  try {
+    const rec = seedRun(f.wsRoot, 'run-return001')
+    const out = await f.service.remoteExportRecordReviewDecision({ ...baseArgs(rec), decision: 'returned', reason: '补数后重提' })
+    assert.equal(out.decision, 'returned')
+    assert.equal(out.humanReviewRequired, true)
+    const dec = actionStoreFor(f.wsRoot).getDecision(out.decisionId)
+    assert.equal(dec.decision, 'returned')
+    const runs = (await f.service.remoteExportListReviewQueue()).runs
+    const row = runs.find((r) => r.runId === rec.runId)
+    assert.equal(row.reviewStatus, 'returned')
+    assert.equal(row.latestDecision.decision, 'returned')
+    // 三路径词表 fail-loud：生造决定词拒收（不静默落库）
+    await expectOrigCode(
+      () => f.service.remoteExportRecordReviewDecision({ ...baseArgs(rec), decision: 'bogus' }),
+      'INVALID_ARGS',
+    )
+    // 退回必带修改意见（服务端同卡，不只 UI）：无/空白 reason 的 returned 拒收
+    for (const reason of [undefined, '  ']) {
+      await expectOrigCode(
+        () => f.service.remoteExportRecordReviewDecision({
+          runId: rec.runId,
+          candidateIds: ['CAND-001'],
+          snapshotDigest: rec.datasetDigest,
+          ruleFingerprint: 'aml-analysis@1.0.0',
+          decision: 'returned',
+          ...(reason !== undefined ? { reason } : {}),
+        }),
+        'INVALID_ARGS',
+      )
+    }
+  } finally {
+    f.dispose()
+  }
+})

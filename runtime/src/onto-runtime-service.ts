@@ -22,8 +22,11 @@ import {
   detectAuditPackageRunId,
   expandEntity,
   experienceFromRun,
+  goldenDigest,
   importAuditPackageFiles,
   isSafeRunId,
+  judgeRun,
+  listEvalLedger,
   listExperienceNotes,
   listReportPages,
   loadExperienceNote,
@@ -41,10 +44,12 @@ import {
   verifyDerived,
   writeAuditImportBinding,
   type A2uiSurfaceMessage,
+  type AnswerJudgeResult,
   type AnswerabilityReport,
   type AuditImportResult,
   type AuditReviewView,
   type DataBasisInput,
+  type EvalJudgmentEntry,
   type ExpandResult,
   type ExperienceNote,
   type MappingEvidenceInput,
@@ -59,7 +64,7 @@ import {
   type TrustRoot,
 } from '@dsh-onto/core'
 import { runtimeContextForHost } from './context.js'
-import { AgentToolError, isRecord, validateTrialDraftIds } from './agent-policy.js'
+import { AgentToolError, answerabilityGate, isRecord, validateEntities, validateTrialDraftIds } from './agent-policy.js'
 import { actionDigest } from './agent-approval.js'
 import {
   approvalContextDigest,
@@ -323,6 +328,8 @@ export class OntoRuntime extends RuntimeRemoteService {
     inputs?: Record<string, string | number>
     question?: string
     threshold?: number
+    /** 问题中的具名常量（可选，调用方抽取后传入）：值级覆盖计入实体轴（二轮深比口径）。 */
+    entities?: string[]
   }): Promise<AnswerabilityReport> {
     return guard(() => {
       // M4 活动版本绑定（审查修复）：与同族包级 remote 同口径——未激活/非活动版本不得被探测可答性
@@ -355,11 +362,13 @@ export class OntoRuntime extends RuntimeRemoteService {
         const identity = this.strict ? requireBusinessIdentity('read') : undefined
         if (identity) assertBusinessDataset(identity, pkg, dataset)
       }
+      const entities = validateEntities(request.entities)
       return checkAnswerable(pkg, request.scenarioId, {
         ...(dataset !== undefined ? { dataset } : {}),
         ...(request.inputs !== undefined && request.inputs !== null ? { inputs: request.inputs } : {}),
         ...(request.question !== undefined ? { question: request.question } : {}),
         ...(request.threshold !== undefined && request.threshold !== null ? { threshold: request.threshold } : {}),
+        ...(entities !== undefined ? { entities } : {}),
       })
     })
   }
@@ -383,6 +392,8 @@ export class OntoRuntime extends RuntimeRemoteService {
     trialDraftIds?: string[]
     /** 答前可答性准入闸（吸收清单 P0-1）：true 时先过 checkAnswerable——coverage 不足 → 不进 pipeline。 */
     enforceAnswerability?: boolean
+    /** 准入闸实体轴（二轮深比口径）：问题中的具名常量（调用方抽取），值级覆盖计入实体轴——给出即启用准入闸（与 enforceAnswerability 等价 opt-in）。 */
+    answerabilityEntities?: string[]
   }): Promise<{
     result: ScenarioRunResult
     /** 运行回写回执（学习层旁路）：缺卡/写回失败显式 skipped——RunRecord 已保存，交付不回滚。 */
@@ -450,12 +461,14 @@ export class OntoRuntime extends RuntimeRemoteService {
           }),
         )
       }
+      // 答前可答性准入闸：enforceAnswerability 或实体轴任一给出即启用（opt-in，缺省现状不变）
+      const answerabilityEntities = validateEntities(request.answerabilityEntities)
       const result = runScenario(dir, request.scenarioId, dataset, {
         ...(seedIds !== undefined ? { seedIds } : {}),
         analysisMode,
         ...(dataBasis !== undefined ? { dataBasis } : {}),
         ...(trialPlan !== undefined ? { ruleConfig: trialPlan.ruleConfig } : {}),
-        ...(request.enforceAnswerability === true ? { answerability: {} } : {}),
+        ...answerabilityGate(request.enforceAnswerability, answerabilityEntities),
       })
       // 运行留痕（run-insight S2.1）：人审面完整结果 + 双源红线落盘（wire 不脱敏，落盘面供跨进程遮蔽）。
       const meta = readPackageMeta(dir)
@@ -563,10 +576,10 @@ export class OntoRuntime extends RuntimeRemoteService {
       auditPassed: boolean
       startedAt: string
       savedAt: string
-      reviewStatus: 'pending' | 'approved' | 'rejected'
+      reviewStatus: 'pending' | 'approved' | 'rejected' | 'returned'
       latestDecision?: {
         decisionId: string
-        decision: 'approved' | 'rejected'
+        decision: 'approved' | 'rejected' | 'returned'
         createdAt: string
         reason?: string
         candidateIds: string[]
@@ -601,7 +614,7 @@ export class OntoRuntime extends RuntimeRemoteService {
           auditPassed: r.result.audit.passed === true,
           startedAt: r.startedAt,
           savedAt: r.savedAt,
-          reviewStatus: (latest?.decision ?? 'pending') as 'pending' | 'approved' | 'rejected',
+          reviewStatus: (latest?.decision ?? 'pending') as 'pending' | 'approved' | 'rejected' | 'returned',
           ...(latest
             ? {
                 latestDecision: {
@@ -692,7 +705,51 @@ export class OntoRuntime extends RuntimeRemoteService {
     return guard(() => {
       const a = this.readRun(request.runIdA)
       const b = this.readRun(request.runIdB)
-      return { diff: compareRunRecords(a, b) }
+      // 评测槽透出（断链④）：steps/token/accuracy 随对比面走（台账后报一并聚合）
+      return { diff: compareRunRecords(a, b, listEvalLedger(this.ws.root)) }
+    })
+  }
+
+  /**
+   * 金标判定（数字链路 Web 面，断链②）：与 CLI `runs judge` 同一编排——readGolden 读取即审计 →
+   * judgeAnswer 机械判定（缺数非错答）→ 评测台账留痕。同金标同版本幂等跳过（Web 重跑/按钮重点
+   * 不灌水 accuracy；force 显式重判）。判定不作认定：结果 humanReviewRequired 恒 true，
+   * 复核照走 review 面。strict 隔离面同 showRun（不得借金标判定探测他人 run）。
+   */
+  @Remote('judgeGolden')
+  async remoteExportJudgeGolden(request: {
+    runId: string
+    goldenId: string
+    by: string
+    purpose?: string
+    force?: boolean
+  }): Promise<{ result: AnswerJudgeResult; goldenSha256: string; skipped?: string }> {
+    return guard(() => {
+      const runId = requireSafeRunId(request.runId)
+      this.readRun(runId)
+      const by = typeof request.by === 'string' ? request.by.trim() : ''
+      if (by === '') throw new AgentToolError('INVALID_ARGS', 'by 必填（金标读取审计署名）')
+      const sha = goldenDigest(this.ws.root, request.goldenId)
+      const prior = listEvalLedger(this.ws.root).filter(
+        (e): e is EvalJudgmentEntry => e.kind === 'judgment' && e.runId === runId && e.goldenId === request.goldenId,
+      )
+      if (request.force !== true && sha !== undefined) {
+        const hit = prior.filter((e) => e.goldenSha256 === sha).pop()
+        if (hit !== undefined) {
+          return {
+            result: hit.result,
+            goldenSha256: sha,
+            skipped: 'already-judged（同金标同版本已判定；force 重判）',
+          }
+        }
+      }
+      const out = judgeRun(this.ws.root, {
+        runId,
+        goldenId: request.goldenId,
+        by,
+        ...(request.purpose === undefined ? {} : { purpose: request.purpose }),
+      })
+      return { result: out.result, goldenSha256: out.entry.goldenSha256 }
     })
   }
 
@@ -816,12 +873,13 @@ export class OntoRuntime extends RuntimeRemoteService {
     candidateIds: string[]
     snapshotDigest: string
     ruleFingerprint: string
-    decision: 'approved' | 'rejected'
+    /** 三路径（OMF §6.5）：approved=通过 / rejected=驳回 / returned=退回打回修改（非终局否决）。 */
+    decision: 'approved' | 'rejected' | 'returned'
     reason?: string
   }): Promise<{
     decisionId: string
     runId: string
-    decision: 'approved' | 'rejected'
+    decision: 'approved' | 'rejected' | 'returned'
     candidateIds: string[]
     reviewer: string
     createdAt: string

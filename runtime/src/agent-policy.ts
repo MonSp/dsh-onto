@@ -10,10 +10,13 @@
  */
 import {
   buildDiffTable,
+  EVIDENCE_STATES,
   requiresHumanReview,
   reviseDiff,
   type DiffLlmPort,
+  type EvidenceState,
   type RunDiff,
+  type RunEvalFace,
   type ScenarioRunResult,
   type TaskSignature,
 } from '@dsh-onto/core'
@@ -402,7 +405,11 @@ export function renderRunText(
     lines.push(`- ${idFace('candidateId', c.candidateId)}（${idFace('objectRef', c.objectRef)}）riskScore=${c.riskScore.toFixed(3)} riskLevel=${c.riskLevel ?? '—'}`)
     lines.push(`  命中规则: ${c.hitRuleIds.map((id) => idFace('hitRuleIds', id)).join(', ') || '—'}`)
     for (const e of c.evidenceChains) {
-      lines.push(`  证据[${idFace('ruleId', e.ruleId)}] ${face(e.evidence)} (score=${e.score.toFixed(3)})`)
+      // null=缺省（assertRunContract 同口径）：不渲染「证据态=null」垃圾文本。
+      lines.push(
+        `  证据[${idFace('ruleId', e.ruleId)}] ${face(e.evidence)} (score=${e.score.toFixed(3)}`
+        + `${e.evidenceState !== undefined && e.evidenceState !== null ? ` · 证据态=${evidenceStateLabel(e.evidenceState)}` : ''})`,
+      )
     }
     for (const p of c.pendingChecks) {
       const missing =
@@ -419,7 +426,11 @@ export function renderRunText(
       lines.push(`  待核实: ${face(p.note)}${missing}${refill}`)
     }
     if (c.pendingVerification) lines.push('  pendingVerification=true')
-    for (const n of c.narrative) lines.push(`  叙述: ${face(n)}`)
+    c.narrative.forEach((n, i) => {
+      // 六证据态口径（P2）：每条叙述标注是哪种证据（观测/计算/建模/预测/建议/承诺）
+      const st = c.narrativeStates?.[i]
+      lines.push(`  叙述${st !== undefined ? `[${evidenceStateLabel(st)}]` : ''}: ${face(n)}`)
+    })
   }
   for (const x of result.excluded) {
     lines.push(`排除: ${idFace('candidateId', x.candidateId)}（${idFace('ruleId', x.ruleId)}）`)
@@ -466,6 +477,16 @@ export function renderRunText(
 
 /* ───────────────────────── 输出契约断言（I5） ───────────────────────── */
 
+/** 六证据态标签（词表单点在 core EVIDENCE_STATES；未知态如实回显词面，不装懂）。 */
+function evidenceStateLabel(s: EvidenceState): string {
+  return EVIDENCE_STATES.find((e) => e.state === s)?.zh ?? s
+}
+
+/** 六证据态词表成员判定（契约验形用）。 */
+function isEvidenceState(v: unknown): v is EvidenceState {
+  return typeof v === 'string' && EVIDENCE_STATES.some((e) => e.state === v)
+}
+
 function invalidOutput(detail: string): AgentToolError {
   return new AgentToolError('INVALID_TOOL_OUTPUT', `输出契约失败: ${detail}`)
 }
@@ -501,6 +522,17 @@ export function assertRunContract(result: ScenarioRunResult): void {
     if (c.narrative.some((n) => typeof n !== 'string')) {
       throw invalidOutput(`${c.candidateId} narrative 需要字符串条目`)
     }
+    // 六证据态（P2）：narrativeStates 若在须与 narrative 等长、每项为词表内证据态——
+    // 错位/生造词会让「每句标清是哪种证据」变成摆设，出口契约拦截。
+    if (c.narrativeStates !== undefined && c.narrativeStates !== null) {
+      if (
+        !Array.isArray(c.narrativeStates)
+        || c.narrativeStates.length !== c.narrative.length
+        || c.narrativeStates.some((s) => !isEvidenceState(s))
+      ) {
+        throw invalidOutput(`${c.candidateId} narrativeStates 须与 narrative 等长且每项为六证据态`)
+      }
+    }
     // 证据链 score 同为规则引擎产物：包权重 YAML `.inf` 会让其成 Infinity（riskScore 有夹取
     // 不暴露），须在出口契约拦截，不产出非有限数证据（round-13 minor）；条目逐字段验形，
     // render 直接解引用 ruleId/evidence——错型不得裸抛 TypeError（I5）。
@@ -510,6 +542,9 @@ export function assertRunContract(result: ScenarioRunResult): void {
       }
       if (typeof e.ruleId !== 'string' || typeof e.evidence !== 'string') {
         throw invalidOutput(`${c.candidateId} evidenceChains 条目需要字符串 ruleId 与 evidence`)
+      }
+      if (e.evidenceState !== undefined && e.evidenceState !== null && !isEvidenceState(e.evidenceState)) {
+        throw invalidOutput(`${c.candidateId} evidenceChains.evidenceState 须为六证据态`)
       }
     }
     for (const p of c.pendingChecks) {
@@ -579,6 +614,13 @@ export function assertDiffContract(diff: RunDiff): void {
         throw invalidOutput(`diff ${c.candidateId} ${key} 需要字符串数组`)
       }
     }
+    // 六证据态透出（断链④）：null=缺省（候选缺席侧），在场须为词表内数组
+    for (const key of ['evidenceStatesA', 'evidenceStatesB'] as const) {
+      const v = c[key]
+      if (v !== null && (!Array.isArray(v) || v.some((s) => !isEvidenceState(s)))) {
+        throw invalidOutput(`diff ${c.candidateId} ${key} 需要六证据态数组或 null`)
+      }
+    }
   }
   for (const key of ['excludedAdded', 'excludedRemoved'] as const) {
     const list = diff[key]
@@ -593,6 +635,39 @@ export function assertDiffContract(diff: RunDiff): void {
   }
   if (typeof diff.auditPassedA !== 'boolean' || typeof diff.auditPassedB !== 'boolean') {
     throw invalidOutput('diff auditPassedA/B 需要布尔')
+  }
+  // 评测槽验形（断链④）：步数/token 非负有限或 null、digest 字符串或 null、accuracy 三计数整数
+  for (const key of ['evalA', 'evalB'] as const) {
+    const f = diff[key]
+    if (!isRecord(f)) {
+      throw invalidOutput(`diff ${key} 需要评测槽对象`)
+    }
+    for (const k of ['steps', 'tokens'] as const) {
+      const v = f[k]
+      if (v !== null && !(typeof v === 'number' && Number.isFinite(v) && v >= 0)) {
+        throw invalidOutput(`diff ${key}.${k} 需要非负有限数或 null`)
+      }
+    }
+    const digest = f.evalMetaDigest
+    if (digest !== null && (typeof digest !== 'string' || digest === '')) {
+      throw invalidOutput(`diff ${key}.evalMetaDigest 需要非空字符串或 null`)
+    }
+    const acc = f.accuracy
+    if (acc !== null) {
+      if (!isRecord(acc)) {
+        throw invalidOutput(`diff ${key}.accuracy 需要对象或 null`)
+      }
+      for (const k of ['answered', 'satisfied', 'cannotAnswer'] as const) {
+        const v = acc[k]
+        if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) {
+          throw invalidOutput(`diff ${key}.accuracy.${k} 需要非负整数`)
+        }
+      }
+      const rate = acc.rate
+      if (rate !== null && !(typeof rate === 'number' && Number.isFinite(rate))) {
+        throw invalidOutput(`diff ${key}.accuracy.rate 需要有限数或 null`)
+      }
+    }
   }
   if (diff.humanReviewRequired !== true) {
     throw invalidOutput('humanReviewRequired 必须为 true')
@@ -628,13 +703,28 @@ export function renderRunDiffText(diff: RunDiff, phrases?: readonly string[]): s
       ` → ${idFace('packageB', diff.packageB.name)}@${idFace('packageB', diff.packageB.version)}（${idFace('scenarioB', diff.scenarioB)}）`,
   )
   lines.push(`同数据: ${diff.sameDataset ? 'yes' : 'no'}`)
+  // 评测槽透出（断链④）：步数/token/accuracy 两侧对照；缺字段如实「—」，不补 0 不虚构
+  const evalFace = (f: RunEvalFace): string => {
+    const acc =
+      f.accuracy === null
+        ? '未判定'
+        : f.accuracy.rate === null
+          ? `缺数${f.accuracy.cannotAnswer}`
+          : `${(f.accuracy.rate * 100).toFixed(1)}%(${f.accuracy.satisfied}/${f.accuracy.answered})`
+    return `步${f.steps ?? '—'} · token${f.tokens ?? '—'} · 准确率${acc}`
+  }
+  lines.push(`评测 A ${evalFace(diff.evalA)} → B ${evalFace(diff.evalB)}`)
   for (const c of diff.candidates) {
     // 分数统一 3 位小数（与候选表 fmt 口径一致）：引擎全精度只留在 RunRecord/result，渲染不裸透浮点
     const score = (v: number | null): string => (v === null ? '—' : v.toFixed(3))
     const a = score(c.riskScoreA)
     const b = score(c.riskScoreB)
     const d = c.riskScoreDelta === null ? '' : `（Δ=${score(c.riskScoreDelta)}）`
-    lines.push(`- ${idFace('candidateId', c.candidateId)} riskScore ${a} → ${b}${d}`)
+    // 六证据态透出（断链④）：两侧证据链证据态对照；双侧皆空不占行
+    const stA = c.evidenceStatesA ?? []
+    const stB = c.evidenceStatesB ?? []
+    const st = stA.length === 0 && stB.length === 0 ? '' : ` · 证据态[${stA.join('|') || '—'} → ${stB.join('|') || '—'}]`
+    lines.push(`- ${idFace('candidateId', c.candidateId)} riskScore ${a} → ${b}${d}${st}`)
     if (c.hitRuleIdsAdded.length > 0) {
       lines.push(`  命中+: ${c.hitRuleIdsAdded.map((x) => idFace('hitRuleIds', x)).join(', ')}`)
     }
@@ -653,6 +743,89 @@ export function renderRunDiffText(diff: RunDiff, phrases?: readonly string[]): s
   lines.push('—— 合规 ——')
   lines.push('humanReviewRequired=true（认定出口只在人工复核）')
   lines.push(`三层闭合: A=${diff.auditPassedA ? 'passed' : 'failed'} · B=${diff.auditPassedB ? 'passed' : 'failed'}`)
+  const text = lines.join('\n')
+  return list.some((p) => text.includes(p)) ? token : text
+}
+
+/**
+ * 金标判定渲染（断链③，render 闸同口径）：禁纯序列化直出——清单缺省 recall(runId)，
+ * 片段重遮 + 整段兜底；ID 回指面（runId/goldenId）撞短语 fail-loud 不改写。
+ * 机械判定不作认定：humanReviewRequired 恒上墙。
+ */
+export function renderJudgeGoldenText(
+  out: {
+    runId: string
+    goldenId: string
+    goldenSha256: string
+    verdict: string
+    satisfied?: boolean
+    expectation: string
+    reason: string
+    skipped?: string
+  },
+  phrases?: readonly string[],
+): string {
+  const list = [
+    ...new Set(
+      [...(phrases ?? []), ...(recallPhrases(out.runId) ?? [])].filter((p) => typeof p === 'string' && p !== ''),
+    ),
+  ]
+  const token = list.length > 0 ? requireMaskToken(list) : ''
+  const face = (s: string) => (list.some((p) => s.includes(p)) ? token : s)
+  const idFace = (key: string, s: string) => {
+    if (list.some((p) => s.includes(p))) {
+      throw new AgentToolError('INVALID_TOOL_OUTPUT', `输出契约失败: 禁语短语与 ID 回指字段冲突（${key}）`)
+    }
+    return s
+  }
+  const lines: string[] = []
+  lines.push(`金标判定 运行 ${idFace('runId', out.runId)} 金标 ${idFace('goldenId', out.goldenId)}`)
+  lines.push(`判定 ${face(out.verdict)}${out.satisfied === undefined ? ' —' : out.satisfied ? ' ✓' : ' ✗'} · 期望 ${face(out.expectation)}`)
+  lines.push(face(out.reason))
+  if (out.skipped !== undefined) lines.push(face(out.skipped))
+  lines.push(`sha256=${face(out.goldenSha256)}`)
+  lines.push('—— 合规 ——')
+  lines.push('humanReviewRequired=true（机械判定不作认定，认定出口只在人工复核）')
+  const text = lines.join('\n')
+  return list.some((p) => text.includes(p)) ? token : text
+}
+
+/**
+ * 评测报点渲染（断链③，render 闸同口径）：步数/token 三段 + 有效 token 口径上墙；
+ * 清单缺省 recall(runId)，片段重遮 + 整段兜底；ID 回指面撞短语 fail-loud。
+ */
+export function renderEvalMetricsText(
+  out: {
+    runId: string
+    at: string
+    metrics: { steps?: number; promptTokens?: number; cachedTokens?: number; completionTokens?: number }
+    effectiveTokens?: number
+  },
+  phrases?: readonly string[],
+): string {
+  const list = [
+    ...new Set(
+      [...(phrases ?? []), ...(recallPhrases(out.runId) ?? [])].filter((p) => typeof p === 'string' && p !== ''),
+    ),
+  ]
+  const token = list.length > 0 ? requireMaskToken(list) : ''
+  const face = (s: string) => (list.some((p) => s.includes(p)) ? token : s)
+  const idFace = (key: string, s: string) => {
+    if (list.some((p) => s.includes(p))) {
+      throw new AgentToolError('INVALID_TOOL_OUTPUT', `输出契约失败: 禁语短语与 ID 回指字段冲突（${key}）`)
+    }
+    return s
+  }
+  const lines: string[] = []
+  lines.push(`评测报点 运行 ${idFace('runId', out.runId)}`)
+  lines.push(
+    `步数 ${out.metrics.steps ?? '—'} · prompt ${out.metrics.promptTokens ?? '—'}`
+      + ` · cached ${out.metrics.cachedTokens ?? '—'} · completion ${out.metrics.completionTokens ?? '—'}`,
+  )
+  if (out.effectiveTokens !== undefined) lines.push(`有效 token（(prompt−cached)+completion）= ${out.effectiveTokens}`)
+  lines.push(`at ${face(out.at)}`)
+  lines.push('—— 合规 ——')
+  lines.push('humanReviewRequired=true（自报指标供评测聚合，判定不作认定）')
   const text = lines.join('\n')
   return list.some((p) => text.includes(p)) ? token : text
 }
@@ -785,6 +958,31 @@ export function validateTrialDraftIds(draftIds: unknown): string[] | undefined {
     throw new AgentToolError('INVALID_ARGS', 'trialDraftIds 不得重复（同草案重复应用会虚增影响）')
   }
   return draftIds as string[]
+}
+
+/**
+ * 实体轴入参形制 fail-loud（与 inputs/threshold 同口径）：问题中的具名常量须为非空字符串数组——
+ * 形制错乱（null 混入/数字项）直透 core 会静默丢轴谎报 coverage，拒收。
+ * 工具面/wire 面共用单点（validateTrialDraftIds 同族先例）——两处各自复制会静默分叉。
+ */
+export function validateEntities(v: unknown): string[] | undefined {
+  if (v === undefined || v === null) return undefined
+  if (!Array.isArray(v) || v.some((e) => typeof e !== 'string' || e.trim() === '')) {
+    throw new AgentToolError('INVALID_ARGS', 'entities 须为非空字符串数组（问题中的具名常量）')
+  }
+  return v as string[]
+}
+
+/**
+ * 答前可答性准入闸 opt-in 装配（吸收清单 P0-1）：enforceAnswerability 或实体轴任一给出即启用
+ * （缺省现状不变）；实体轴经 validateEntities 收口后透传。run_scenario/run_scenarios/wire 同口径。
+ */
+export function answerabilityGate(
+  enforceAnswerability: boolean | undefined,
+  entities: string[] | undefined,
+): { answerability?: { threshold?: number; entities?: readonly string[] } } {
+  if (enforceAnswerability !== true && entities === undefined) return {}
+  return { answerability: entities !== undefined ? { entities } : {} }
 }
 
 /**

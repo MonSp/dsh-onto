@@ -183,3 +183,33 @@ test('C2-7 弱字段不得 0 error 放行：required 非布尔 / range 颠倒或
   bad6.behaviors[0].actionContract.fields = [{ name: 'r', type: 'ref', required: true }]
   assert.ok(issuesOf(bad6).some((i) => /须声明非空 refTypes/.test(i.message)))
 })
+
+test('生产包活契约（断链⑤）：wst-ops@1.1.0 混投处置单——校验零错 + 契约落派生 tool-contracts', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const { fileURLToPath } = await import('node:url')
+  const { loadPackage, loadYaml } = await import('../dist/index.js')
+  // 生产包（真实 packages/ 目录）：loadPackage 过派生门禁（手改派生物 DERIVED_DRIFT 随行拒载）
+  const dir = fileURLToPath(new URL('../../packages/wst-ops/1.1.0', import.meta.url))
+  const pkg = loadPackage(dir)
+  assert.deepEqual(issuesOf(pkg), [], '生产包契约校验零错')
+  const mix = pkg.behaviors.find((b) => b.id === 'BHV-WST-MIX')
+  assert.ok(mix?.actionContract, '混投处置单契约在场')
+  // 控件映射面（OMF ①）：五类控件全谱字段 + 备注类 widget:textarea 声明
+  assert.deepEqual(
+    mix.actionContract.fields.map((f) => [f.name, f.type, f.widget ?? null]),
+    [
+      ['binRef', 'ref', null],
+      ['dueDate', 'date', null],
+      ['budgetAmount', 'float', null],
+      ['urgent', 'bool', null],
+      ['note', 'string', 'textarea'],
+    ],
+  )
+  assert.equal(mix.actionContract.connector.capability, 'wst.write')
+  assert.equal(mix.actionContract.scenarioBinding.scenarioId, 'SCN-WST-HAZARD-MIX')
+  assert.equal(mix.actionContract.scenarioBinding.decisionKind, 'both', '审批双按钮绑定')
+  // 契约落派生物（C2-6 同源：tool-contracts/actionContracts）
+  const raw = loadYaml(readFileSync(join(dir, 'derived/tool-contracts/tool-contracts.yaml'), 'utf8'))
+  assert.equal(raw.actionContracts?.[0]?.behaviorId, 'BHV-WST-MIX')
+})

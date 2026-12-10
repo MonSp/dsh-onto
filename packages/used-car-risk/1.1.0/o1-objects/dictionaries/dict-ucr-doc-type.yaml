@@ -1,0 +1,17 @@
+kind: O1Dictionary
+id: dict-ucr-doc-type
+name: 单证类型
+values:
+  - registration
+  - plate
+  - id-card
+  - authorization
+  - invoice
+  - inspection
+labels:
+  registration: 登记证书
+  plate: 号牌
+  id-card: 身份证明
+  authorization: 授权委托书
+  invoice: 购车发票
+  inspection: 检测报告

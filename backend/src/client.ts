@@ -120,6 +120,7 @@ window.__ModuleLoader__.load({
       // ontoModel —— O1/O2/O3 模型读写
       desc('ontoModel', 'load', true, 'MLD', 'Load the ontology package model.'),
       desc('ontoModel', 'certificationSummary', true, 'MCS', 'Element certification rollup (certified/partial/pending + counts).'),
+      desc('ontoModel', 'certify', true, 'MCT', 'Certify one element (human stamper; edit invalidates via CERT_STALE).'),
       desc('ontoModel', 'diffVersions', true, 'MDV', 'Pair elements across two versions (id, then lineage, then name).'),
       desc('ontoModel', 'save', true, 'MSV', 'Save the model (ISSUED refuses).'),
       desc('ontoModel', 'readSources', true, 'MRS', 'Read raw source files.'),
@@ -154,6 +155,7 @@ window.__ModuleLoader__.load({
       desc('ontoRuntime', 'listReportPages', false, 'RLP', 'List saved report pages (human-review face).'),
       desc('ontoRuntime', 'getReportPage', true, 'RGP', 'Show one saved report page (human-review face).'),
       desc('ontoRuntime', 'compareRuns', true, 'RCP', 'Compare two run records.'),
+      desc('ontoRuntime', 'judgeGolden', true, 'RJG', 'Judge one run against a golden answer (mechanical; human review still required).'),
       desc('ontoRuntime', 'exportAudit', true, 'REX', 'Export run audit package (run + report + chain + manifest).'),
       desc('ontoRuntime', 'importAuditPackage', true, 'RIA', 'Import an external audit package (pure store into runs/imports).'),
       desc('ontoRuntime', 'reviewAuditPackage', true, 'RAV', 'Review projection of an imported audit package (pure read; trust root out-of-band).'),

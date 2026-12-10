@@ -23,6 +23,10 @@ export function ModelPanel(props: {
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
   const [edit, setEdit] = useState<ElemEdit | null>(null)
+  // ③ 元素级认证（P0-3）：人工盖「专家已审」章（digest 绑定内容，编辑即失效）
+  const [certifyFor, setCertifyFor] = useState<{ kind: ElemKind; idx: number; by: string; note: string } | null>(null)
+  // ⑧ 元素认证徽章（wire 单点口径：certificationSummary.elements，客户端不自算 digest）
+  const [certStates, setCertStates] = useState<Record<string, { id: string; status: string; by?: string; at?: string }>>({})
   const api = apis.remote['ontoModel']
   // 画布状态与动作在 GraphWorkbench（主区视图与右栏 tab 共用；P1 修正）
   const [view, setView] = useState<'canvas' | 'list'>('canvas')
@@ -74,6 +78,41 @@ export function ModelPanel(props: {
       alive = false
     }
   }, [apis, view, selected, draftTick])
+
+  // ⑧ 元素认证徽章：包/版本/内容变化（reload 后 pkg 换引用）即拉状态面——盖章后自动翻章
+  useEffect(() => {
+    if (!api || !selected) {
+      setCertStates({})
+      return
+    }
+    let alive = true
+    void (async () => {
+      try {
+        const out = unwrap<{ elements: Array<{ id: string; status: string; by?: string; at?: string }> }>(
+          await api.certificationSummary({ name: selected.name, version: selected.version }),
+        )
+        if (!alive) return
+        const map: Record<string, { id: string; status: string; by?: string; at?: string }> = {}
+        for (const e of out.elements ?? []) map[e.id] = e
+        setCertStates(map)
+      } catch {
+        // 旧包无认证面 → 徽章缺省不显示（零回归）
+        if (alive) setCertStates({})
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [apis, selected, pkg])
+
+  /** ⑧ 元素认证徽章（三态）：certified 带认证人、stale 显式失效、none 显式未认证。 */
+  const certBadge = (id: string): ReactNode => {
+    const st = certStates[id]
+    if (st === undefined) return null
+    if (st.status === 'certified') return h(Tag, { text: `${t('certElCertified')}·${st.by ?? ''}`, tone: 'ok' })
+    if (st.status === 'stale') return h(Tag, { text: t('certElStale'), tone: 'warn' })
+    return h(Tag, { text: t('certElNone') })
+  }
 
   const savePkg = async (mutate: (p: Record<string, unknown>) => void, label: string): Promise<boolean> => {
     if (!api || !selected || !pkg) return false
@@ -171,6 +210,35 @@ export function ModelPanel(props: {
     })
   }
 
+  function doCertify() {
+    if (!api || !selected || !certifyFor) return
+    const el = (model[certifyFor.kind] ?? [])[certifyFor.idx] as Record<string, unknown> | undefined
+    const elementId = String(el?.['id'] ?? '')
+    if (elementId === '' || certifyFor.by.trim() === '') return
+    setBusy('certify')
+    setError('')
+    void (async () => {
+      try {
+        const out = unwrap<{ by: string; at: string; status: string; certified: number; total: number }>(
+          await api.certify({
+            name: selected.name,
+            version: selected.version,
+            elementId,
+            by: certifyFor.by.trim(),
+            ...(certifyFor.note.trim() !== '' ? { note: certifyFor.note.trim() } : {}),
+          }),
+        )
+        setInfo(`${t('certifyDone')}: ${elementId} · ${out.by} · ${t('certTitle')} ${out.certified}/${out.total}`)
+        setCertifyFor(null)
+        await reload()
+      } catch (e) {
+        setError(errText(e))
+      } finally {
+        setBusy('')
+      }
+    })()
+  }
+
   function elemTable(kind: ElemKind) {
     const arr = (model[kind] ?? []) as Array<Record<string, unknown>>
     const title = t(ELEM_LABEL[kind])
@@ -200,13 +268,14 @@ export function ModelPanel(props: {
               else if (kind === 'behaviors') extra = `⚓ ${String(el['anchor'] ?? '?')}`
               else if (kind === 'scoreRules') extra = `w=${String(el['weight'] ?? 0)} ${String(el['expression'] ?? '').slice(0, 30)}`
               else if (kind === 'exclusionRules') extra = `${String(el['action'] ?? '')} ${String(el['condition'] ?? '').slice(0, 30)}`
+              else if (kind === 'skillTemplates') extra = `Σw=${Object.values((el['weights'] as Record<string, number>) ?? {}).reduce((s: number, v) => s + (typeof v === 'number' ? v : 0), 0)}`
               else if (kind === 'scenarios') extra = String(el['goal'] ?? '').slice(0, 40)
               else if (kind === 'objects') {
                 const attrs = (el['attributes'] as unknown[]) ?? []
                 extra = `${attrs.length} attrs`
               }
               return h('tr', { key: String(el['id']) + i },
-                h('td', { className: 'ow-mono' }, String(el['id'])),
+                h('td', { className: 'ow-mono' }, String(el['id']), ' ', certBadge(String(el['id']))),
                 h('td', null, String(el['name'])),
                 h('td', { className: 'ow-note' }, extra),
                 h('td', null,
@@ -221,12 +290,44 @@ export function ModelPanel(props: {
                       disabled: !!busy,
                       onClick: () => doDelete(kind, i),
                     }, t('delete')),
+                    // ③ 元素级认证（P0-3）：人工盖「专家已审」章（配对四面齐：对象/打分/排除/模板）
+                    (kind === 'objects' || kind === 'scoreRules' || kind === 'exclusionRules' || kind === 'skillTemplates')
+                      ? h('button', {
+                          className: 'ow-btn ghost',
+                          disabled: !!busy || readOnly,
+                          'data-e2e': 'certify',
+                          onClick: () => setCertifyFor({ kind, idx: i, by: '', note: '' }),
+                        }, t('certifyBtn'))
+                      : null,
                   ),
                 ),
               )
             })),
           ),
       edit && edit.kind === kind ? elemForm(kind) : null,
+      // ③ 盖章小表单：署名（须人工）+ 备注 → wire certify（写盘重派生，防盖章即 DERIVED_DRIFT）
+      certifyFor && certifyFor.kind === kind
+        ? h('div', { className: 'ow-row', 'data-e2e': 'certify-form' },
+            h('span', { className: 'ow-note' }, `${t('certifyTitle')}: ${String(arr[certifyFor.idx]?.['id'] ?? '')}`),
+            h('input', {
+              className: 'ow-in', placeholder: t('certifyBy'), value: certifyFor.by,
+              style: { maxWidth: '180px' },
+              onChange: (e: { target: { value: string } }) => setCertifyFor({ ...certifyFor, by: e.target.value }),
+            }),
+            h('input', {
+              className: 'ow-in', placeholder: t('certifyNote'), value: certifyFor.note,
+              style: { maxWidth: '220px' },
+              onChange: (e: { target: { value: string } }) => setCertifyFor({ ...certifyFor, note: e.target.value }),
+            }),
+            h('button', {
+              className: 'ow-btn primary', disabled: !!busy || certifyFor.by.trim() === '',
+              'data-e2e': 'certify-confirm', onClick: doCertify,
+            }, t('certifyConfirm')),
+            h('button', {
+              className: 'ow-btn ghost', onClick: () => setCertifyFor(null),
+            }, t('cancel')),
+          )
+        : null,
     )
   }
 
@@ -261,7 +362,7 @@ export function ModelPanel(props: {
     ]
 
     // lineage 显式声明（P2 版本 diff 配对，配对面：对象/打分/排除/模板）：fork/改名留痕入口
-    if (kind === 'objects' || kind === 'scoreRules' || kind === 'exclusionRules') {
+    if (kind === 'objects' || kind === 'scoreRules' || kind === 'exclusionRules' || kind === 'skillTemplates') {
       children.push(textField('lineageOf', t('lineageOf'), 'OBJ-OLD-CUSTOMER'))
     }
 
@@ -294,6 +395,11 @@ export function ModelPanel(props: {
       children.push(h(Field, { label: t('factor') },
         h('input', { className: 'ow-in', style: { maxWidth: 110 }, value: d['factor'] ?? '', onChange: set('factor') })))
       children.push(textField('condition', t('condition'), "tag == 'salary'"))
+      children.push(areaField('description', t('info'), '', 50))
+    } else if (kind === 'skillTemplates') {
+      children.push(areaField('weights', t('weights'), 'RULE-TST-S1: 0.6\nRULE-TST-S2: 0.4', 50))
+      children.push(areaField('steps', t('steps'), '核对流水时间线', 50))
+      children.push(areaField('outputTemplate', t('outputTemplate'), '候选 {candidateId}：风险分 {riskScore}', 50))
       children.push(areaField('description', t('info'), '', 50))
     } else if (kind === 'scenarios') {
       children.push(areaField('goal', t('goal'), '从客户/账户出发识别可疑交易线索', 50))
@@ -403,7 +509,7 @@ export function ModelPanel(props: {
         ? h('span', { className: 'ow-note' }, `… +${pendingDrafts.length - 40}`)
         : null,
     ),
-    ...(['objects', 'relations', 'behaviors', 'scoreRules', 'exclusionRules', 'scenarios'] as ElemKind[]).map(elemTable),
+    ...(['objects', 'relations', 'behaviors', 'scoreRules', 'exclusionRules', 'skillTemplates', 'scenarios'] as ElemKind[]).map(elemTable),
     h(
       Card,
       { title: t('yamlImport') },

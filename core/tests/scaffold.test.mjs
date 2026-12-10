@@ -288,6 +288,10 @@ behaviors:
           required: false
           refTypes:
             - OBJ-WST-BIN
+        - name: note
+          type: string
+          required: false
+          widget: textarea
       requiredRoles:
         - analyst
       connector:
@@ -325,9 +329,9 @@ test('plugin generate：actionContract 派生控件表单与审批双按钮冻�
     const mix = uiMap.behaviors['BHV-WST-MIX']
     assert.deepEqual(
       mix.fields.map((f) => `${f.name}:${f.control}`),
-      ['amount:NUMBER', 'urgent:CHECKBOX', 'dueDate:DATEPICKER', 'binRef:POPUP_SELECT'],
+      ['amount:NUMBER', 'urgent:CHECKBOX', 'dueDate:DATEPICKER', 'binRef:POPUP_SELECT', 'note:TEXTAREA'],
     )
-    assert.deepEqual(mix.fields.map((f) => f.required), [true, false, false, false])
+    assert.deepEqual(mix.fields.map((f) => f.required), [true, false, false, false, false])
     // ⑥ 审批双按钮 + 路径覆盖随包冻结（decisionKind: both）
     assert.deepEqual(mix.approval.buttons.map((b) => b.id), ['DRAFT', 'SUBMIT'])
     assert.deepEqual(mix.approval.outcomes, ['APPROVE', 'REJECT', 'RETURN'])
@@ -335,8 +339,12 @@ test('plugin generate：actionContract 派生控件表单与审批双按钮冻�
     assert.deepEqual(uiMap.behaviors['BHV-WST-DUMP'].fields, [])
     assert.equal(uiMap.behaviors['BHV-WST-DUMP'].approval, undefined)
     // 生成页接线在位：派生表单/双按钮/草稿键随模板落进生成物（渲染分支的编译与形态锚）
+    // ② 控件渲染补全锚：POPUP_SELECT/TEXTAREA 分支 + 属性控件面（UiMapAttr/dicts 消费）
     const appTs = readFileSync(join(outDir, 'src', 'client', 'app.ts'), 'utf8')
-    for (const anchor of ["'uimap-form'", "'save-draft'", 'action-draft', 'localStorage.removeItem']) {
+    for (const anchor of [
+      "'uimap-form'", "'save-draft'", 'action-draft', 'localStorage.removeItem',
+      "case 'POPUP_SELECT'", "case 'TEXTAREA'", "'uimap-attrs'", 'attrValueControl',
+    ]) {
       assert.ok(appTs.includes(anchor), `生成 app.ts 缺接线锚: ${anchor}`)
     }
     runGeneratedTsc(outDir)

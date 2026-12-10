@@ -7,11 +7,13 @@ import { buildDefaultReportSurface, validateReportSurface } from '@dsh-onto/core
 import { diffViewOf, type RunDiffView } from '@dsh-onto/core/diffview'
 import type { RunReport } from '@dsh-onto/core/report'
 import type { ReportPage } from '@dsh-onto/core/reportpage'
+import type { UiMapAttr, UiMapBehavior } from '@dsh-onto/core'
+import { UI_MAP } from '../uimap'
 
 const NS = 'dsh-ebc.run'
 const PANEL_ID = 'dsh-ebc-run'
 const PKG_NAME = 'ebike-charging'
-const PKG_VERSION = '1.0.0'
+const PKG_VERSION = '1.1.0'
 const DEFAULT_SCENARIO = 'SCN-EBC-CHARGE-RISK'
 /** 生成期默认源 id（部署 env 登记可不在 source-configs.json；标注 string 防 token 替换后字面量窄化）。 */
 const SOURCE_ID: string = ''
@@ -655,14 +657,14 @@ function Tag(props: { text: string; tone?: 'ok' | 'warn' | 'err' }) {
 
 function reviewTone(status: string): 'ok' | 'warn' | 'err' | undefined {
   if (status === 'approved') return 'ok'
-  if (status === 'pending') return 'warn'
+  if (status === 'pending' || status === 'returned') return 'warn'
   if (status === 'rejected') return 'err'
   return undefined
 }
 
 function chainTone(status: string): 'ok' | 'warn' | 'err' | undefined {
   if (status === 'succeeded' || status === 'approved' || status === 'consumed' || status === 'passed') return 'ok'
-  if (status === 'executing' || status === 'pending' || status === 'dispatched' || status === 'unknown') return 'warn'
+  if (status === 'executing' || status === 'pending' || status === 'dispatched' || status === 'unknown' || status === 'returned') return 'warn'
   if (status === 'failed' || status === 'rejected' || status === 'canceled') return 'err'
   return undefined
 }
@@ -681,7 +683,7 @@ function connectorSimulated(connector?: { id: string; env: string; kind?: string
   return kind !== 'formal'
 }
 
-type ReviewStatus = 'pending' | 'approved' | 'rejected'
+type ReviewStatus = 'pending' | 'approved' | 'rejected' | 'returned'
 
 interface RunRow {
   runId: string
@@ -693,7 +695,7 @@ interface RunRow {
   reviewStatus: ReviewStatus
   latestDecision?: {
     decisionId: string
-    decision: 'approved' | 'rejected'
+    decision: 'approved' | 'rejected' | 'returned'
     createdAt: string
     reason?: string
     candidateIds: string[]
@@ -832,7 +834,7 @@ function ReviewPanel(props: {
   const [okMsg, setOkMsg] = useState('')
   const [selectedCandidate, setSelectedCandidate] = useState('')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [decision, setDecision] = useState<'approved' | 'rejected'>('approved')
+  const [decision, setDecision] = useState<'approved' | 'rejected' | 'returned'>('approved')
   const [reason, setReason] = useState('')
   // 经验回填（反馈闭环②断链 A）：复核面直接衔接经验卡（新建/回填）
   const [expNote, setExpNote] = useState<ExperienceNoteView | null>(null)
@@ -932,7 +934,8 @@ function ReviewPanel(props: {
     })()
   }
 
-  const reasonRequired = decision === 'approved'
+  // 批准/退回须填理由（退回必带修改意见）；驳回可选
+  const reasonRequired = decision !== 'rejected'
   const reasonOk = !reasonRequired || reason.trim() !== ''
   const canSubmit = !busy && selectedIds.length > 0 && reasonOk
 
@@ -1048,6 +1051,7 @@ function ReviewPanel(props: {
       pending: runs.filter((r) => r.reviewStatus === 'pending').length,
       approved: runs.filter((r) => r.reviewStatus === 'approved').length,
       rejected: runs.filter((r) => r.reviewStatus === 'rejected').length,
+      returned: runs.filter((r) => r.reviewStatus === 'returned').length,
     }
     return [
       h(
@@ -1061,6 +1065,7 @@ function ReviewPanel(props: {
             ['pending', t('filterPending')],
             ['approved', t('filterApproved')],
             ['rejected', t('filterRejected')],
+            ['returned', t('filterReturned')],
           ] as Array<['all' | ReviewStatus, string]>
         ).map(([key, label]) =>
           h(
@@ -1392,6 +1397,16 @@ function ReviewPanel(props: {
               onClick: () => setDecision('rejected'),
             },
             t('decisionReject'),
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              // 三路径（OMF §6.5）：通过/驳回/退回——退回=打回修改（非终局否决），必带修改意见
+              className: decision === 'returned' ? 'txri-primary' : '',
+              onClick: () => setDecision('returned'),
+            },
+            t('decisionReturn'),
           ),
         ),
         h(
@@ -1774,6 +1789,23 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
   const [okMsg, setOkMsg] = useState('')
   const [okTone, setOkTone] = useState<'ok' | 'warn' | 'err'>('ok')
 
+  // ⑥ 草稿/提交分离（吸收 OMF §8.5）：草稿只存本地、不进审批入口；恢复在预填之前声明，
+  // 对象视图「按对象发起动作」的预填优先于本地草稿。
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(`${NS}.action-draft`)
+      if (raw !== null) {
+        const d = JSON.parse(raw) as { behaviorId?: string; objectRef?: string; payloadText?: string }
+        if (typeof d.behaviorId === 'string' && d.behaviorId !== '') setBehaviorId(d.behaviorId)
+        if (typeof d.objectRef === 'string' && d.objectRef !== '') setObjectRef(d.objectRef)
+        if (typeof d.payloadText === 'string' && d.payloadText !== '') setPayloadText(d.payloadText)
+      }
+    } catch {
+      // 草稿损坏不阻断
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // 对象视图「按对象发起动作」→ 预填锚点对象
   useEffect(() => {
     if (prefill !== undefined && prefill !== '') {
@@ -1843,6 +1875,43 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
     }
   }
 
+  // ① 控件推导（吸收 OMF §8.3）：载荷字段派生控件读写——payloadText 仍是唯一事实源。
+  const payloadObj = (): Record<string, unknown> => {
+    try {
+      const v = JSON.parse(payloadText) as unknown
+      if (v !== null && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>
+    } catch {
+      // 非法 JSON 时派生表单读空对象，不覆盖用户正在编辑的原文
+    }
+    return {}
+  }
+
+  const setPayloadField = (name: string, value: unknown): void => {
+    let base: Record<string, unknown>
+    try {
+      base = parsePayload()
+    } catch (e) {
+      // 写路径同样不覆盖用户正在编辑的非法 JSON原文
+      setError(errText(e))
+      return
+    }
+    const next = { ...base }
+    if (value === undefined) delete next[name]
+    else next[name] = value
+    setPayloadText(JSON.stringify(next, null, 2))
+  }
+
+  // ⑥ 双按钮之「保存草稿」：只存本地，不产生提案、不进审批入口（提交才接审批链）。
+  const saveDraft = (): void => {
+    try {
+      localStorage.setItem(`${NS}.action-draft`, JSON.stringify({ behaviorId, objectRef, payloadText }))
+      setOkTone('ok')
+      setOkMsg(t('draftSaved'))
+    } catch (e) {
+      setError(errText(e))
+    }
+  }
+
   const createProposal = () => {
     void (async () => {
       setError('')
@@ -1864,6 +1933,8 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
           }),
         )
         setOkMsg(`${t('proposalCreated')}: ${out.proposalId} (${t('operation')}: ${out.operationId})`)
+        // ⑥ 提交=消费草稿：立提案成功后失效本地草稿，防已提交内容被恢复成未提交草稿
+        localStorage.removeItem(`${NS}.action-draft`)
         loadChain(runId)
       } catch (e) {
         setError(errText(e))
@@ -1956,6 +2027,8 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
             + ` · ${out.externalRef ?? '—'} · ${out.connectorKind}${out.simulated ? ` (${t('simulated')})` : ''}`
             + (out.note !== undefined && out.note !== '' ? ` · ${out.note}` : ''),
         )
+        // 表单直达执行同为「提交消费草稿」（提案执行不误删另存的草稿）
+        if (prep.proposalId === undefined) localStorage.removeItem(`${NS}.action-draft`)
         setPrep(null)
         loadChain(runId)
       } catch (e) {
@@ -1990,6 +2063,137 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
   const proposals = (chain?.proposals ?? []) as ProposalRow[]
   const actions = chain?.actions ?? []
   const pendingProposals = proposals.filter((p) => p.status === 'pending')
+
+  // ①②⑥ 吸收 OMF v9 §8：派生控件表单（§8.3 类型→控件映射 + §8.4 布局默认）+ 审批双按钮（§8.5）
+  const uiBehavior = UI_MAP.behaviors[behaviorId]
+  const uiLayout = UI_MAP.layouts.SINGLE_FORM
+  const hasDraftButton = (uiBehavior?.approval?.buttons ?? []).some((b) => b.id === 'DRAFT')
+  // POPUP_SELECT 选项池（§8.3 弹窗选择）：本面板已知实例引用（主对象/提案/动作），refTypes 过滤
+  const knownRefs = [
+    ...new Set(
+      [objectRef, ...proposals.map((p) => p.objectRef), ...actions.map((a) => a.objectRef)].filter(
+        (s): s is string => typeof s === 'string' && s !== '',
+      ),
+    ),
+  ]
+
+  const fieldControl = (f: UiMapBehavior['fields'][number]): ReactNode => {
+    const v = payloadObj()[f.name]
+    const sizeStyle = f.control === 'CHECKBOX'
+      ? ({ width: 'auto' } as const)
+      : ({ width: '100%', boxSizing: 'border-box' as const })
+    switch (f.control) {
+      case 'CHECKBOX':
+        return h('input', {
+          type: 'checkbox',
+          style: sizeStyle,
+          checked: v === true,
+          disabled: busy !== '',
+          onChange: (e: { target: { checked: boolean } }) => setPayloadField(f.name, e.target.checked),
+        })
+      case 'NUMBER':
+        return h('input', {
+          type: 'number',
+          style: sizeStyle,
+          value: typeof v === 'number' ? String(v) : '',
+          disabled: busy !== '',
+          onInput: (e: { target: { value: string } }) =>
+            setPayloadField(f.name, e.target.value === '' ? undefined : Number(e.target.value)),
+        })
+      case 'DATEPICKER':
+        return h('input', {
+          type: 'date',
+          style: sizeStyle,
+          value: typeof v === 'string' ? v : '',
+          disabled: busy !== '',
+          onInput: (e: { target: { value: string } }) =>
+            setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
+        })
+      case 'TEXTAREA':
+        // 备注类占整行（§8.4 fullRowTypes）；分支不落 default 文本框——控件映射全量兑现
+        return h('textarea', {
+          style: { ...sizeStyle, minHeight: '56px', resize: 'vertical' },
+          value: typeof v === 'string' ? v : '',
+          disabled: busy !== '',
+          onInput: (e: { target: { value: string } }) =>
+            setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
+        })
+      case 'POPUP_SELECT': {
+        // 弹窗选择（§8.3 ref→POPUP_SELECT）最小实现：datalist 选已知实例引用（refTypes 过滤；
+        // 裸 id 引用无法判型放行），可手输兜底
+        const pool = knownRefs.filter(
+          (r) => f.refTypes === undefined || !r.includes(':') || f.refTypes.some((t) => r.startsWith(`${t}:`)),
+        )
+        return h(
+          'div',
+          { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
+          h('input', {
+            type: 'text',
+            list: `refs-${f.name}`,
+            style: sizeStyle,
+            value: typeof v === 'string' ? v : '',
+            disabled: busy !== '',
+            onInput: (e: { target: { value: string } }) =>
+              setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
+          }),
+          h(
+            'datalist',
+            { id: `refs-${f.name}` },
+            ...pool.map((r) => h('option', { key: r, value: r })),
+          ),
+        )
+      }
+      default:
+        return h('input', {
+          type: 'text',
+          style: sizeStyle,
+          value: typeof v === 'string' || typeof v === 'number' ? String(v) : '',
+          disabled: busy !== '',
+          onInput: (e: { target: { value: string } }) =>
+            setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
+        })
+    }
+  }
+
+  const fieldsView = (): ReactNode[] => {
+    if (uiBehavior === undefined || uiBehavior.fields.length === 0) return []
+    const cells: ReactNode[] = []
+    for (const f of uiBehavior.fields) {
+      // 备注类占整行（§8.4 fullRowTypes）：label 与控件各占整行
+      const fullRow = uiLayout.fullRowTypes.includes(f.control)
+      const spanStyle = fullRow ? ({ gridColumn: '1 / -1' } as const) : {}
+      cells.push(
+        h(
+          'label',
+          {
+            key: `l-${f.name}`,
+            style: { textAlign: uiLayout.labelAlign, alignSelf: 'center', fontSize: '12px', color: '#555', ...spanStyle },
+          },
+          `${f.name}${f.required ? ' *' : ''}`,
+        ),
+      )
+      cells.push(h('div', { key: `c-${f.name}`, style: spanStyle }, fieldControl(f)))
+    }
+    return [
+      h(
+        'div',
+        {
+          key: 'fields',
+          'data-e2e': 'uimap-form',
+          style: {
+            display: 'grid',
+            // 每字段占「label 自动宽 + 控件 1fr」两列——列对数 = controlsPerRow（兑现每行 N 控件）
+            gridTemplateColumns: `repeat(${uiLayout.controlsPerRow}, auto minmax(0, 1fr))`,
+            columnGap: '12px',
+            rowGap: '6px',
+            margin: '8px 0',
+            alignItems: 'start',
+          },
+        },
+        ...cells,
+      ),
+    ]
+  }
 
   const formView = (): ReactNode[] => [
     h('h4', { key: 'ft' }, t('actionForm')),
@@ -2045,6 +2249,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
         onInput: (e: { target: { value: string } }) => setObjectRef(e.target.value),
       }),
     ),
+    ...fieldsView(),
     h('textarea', {
       key: 'f3',
       className: 'txri-mono',
@@ -2054,9 +2259,27 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
       disabled: busy !== '',
       onChange: (e: { target: { value: string } }) => setPayloadText(e.target.value),
     }),
+    ...(hasDraftButton
+      ? [h('p', { key: 'f3n', className: 'txri-note' }, t('draftNote'))]
+      : []),
     h(
       'div',
       { key: 'f4', className: 'txri-bar' },
+      ...(hasDraftButton
+        ? [
+            h(
+              'button',
+              {
+                key: 'draft',
+                type: 'button',
+                disabled: !!busy,
+                'data-e2e': 'save-draft',
+                onClick: () => saveDraft(),
+              },
+              t('saveDraft'),
+            ),
+          ]
+        : []),
       h(
         'button',
         {
@@ -2270,6 +2493,57 @@ interface BrowseRow {
   attrs?: Record<string, unknown>
 }
 
+/* ── ① 吸收 OMF §8.3：属性控件渲染（UiMapAttr.control 消费 + ⑦ 字典显示名口径） ── */
+
+/** 属性值按控件类型只读渲染：bool=勾选、date=日期选择、enum=字典下拉（code 稳定、显示名 labels 可改）。 */
+function attrValueControl(attr: UiMapAttr, value: unknown): ReactNode {
+  const common = { disabled: true, 'data-e2e': `attr-${attr.name}` }
+  switch (attr.control) {
+    case 'CHECKBOX':
+      return h('input', { type: 'checkbox', checked: value === true, ...common })
+    case 'DATEPICKER':
+      return h('input', { type: 'date', value: typeof value === 'string' ? value.slice(0, 10) : '', ...common })
+    case 'NUMBER':
+      return h('input', { type: 'number', value: value === undefined || value === null ? '' : String(value), ...common })
+    case 'COMBO': {
+      // 字典纪律（⑦）：code 为稳定存储值、显示名可改——展示 label、title 回显 code 不动存储值
+      const dict = attr.enumValuesRef !== undefined ? UI_MAP.dicts[attr.enumValuesRef] : undefined
+      const code = value === undefined || value === null ? '' : String(value)
+      const label = dict?.labels[code] ?? code
+      return h(
+        'select',
+        { value: code, title: code, ...common },
+        code === '' ? h('option', { value: '' }, '—') : h('option', { value: code }, label),
+      )
+    }
+    case 'TEXTAREA':
+      return h('textarea', { rows: 2, value: value === undefined || value === null ? '' : String(value), ...common })
+    case 'POPUP_SELECT':
+    case 'TEXTBOX':
+    default:
+      return h('input', { type: 'text', value: value === undefined || value === null ? '' : String(value), ...common })
+  }
+}
+
+/** 对象属性面（UiMapAttr.control 逐条消费）：有值属性按控件渲染，无属性不占位。 */
+function attrCells(o: BrowseRow): ReactNode {
+  const spec = UI_MAP.objects[o.type]
+  const items = (spec?.attributes ?? []).filter((a) => o.attrs !== undefined && o.attrs[a.name] !== undefined)
+  if (items.length === 0) return null
+  return h(
+    'div',
+    { 'data-e2e': 'uimap-attrs', style: { display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '2px' } },
+    ...items.map((a) =>
+      h(
+        'span',
+        { key: a.name, style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } },
+        h('span', { style: { fontSize: '11px', color: '#777' } }, `${a.name}${a.required ? ' *' : ''}`),
+        attrValueControl(a, o.attrs?.[a.name]),
+      ),
+    ),
+  )
+}
+
 interface ExpandView {
   seedId: string
   hops: number
@@ -2468,6 +2742,7 @@ function ObjectPanel(props: {
                 },
                 t('actOnObject'),
               ),
+              attrCells(o),
             ),
           ),
         ),
@@ -2695,7 +2970,7 @@ function ObjectPanel(props: {
                 'tr',
                 { key: `${o.type}:${o.id}` },
                 h('td', { className: 'txri-mono' }, `${o.type}:${o.id}`),
-                h('td', { className: 'txri-mono' }, o.type),
+                h('td', null, h('div', { className: 'txri-mono' }, o.type), attrCells(o)),
                 h(
                   'td',
                   null,
