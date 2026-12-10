@@ -89,6 +89,10 @@ export function validateReviewDecision(
   if (input.decision !== 'approved' && input.decision !== 'rejected' && input.decision !== 'returned') {
     throw new AgentToolError('INVALID_ARGS', 'decision 必须是 approved / rejected / returned')
   }
+  // 退回必带修改意见（服务端同卡，不只 UI）：打回无意见不可复核——工具面/wire 同口径
+  if (input.decision === 'returned' && (typeof input.reason !== 'string' || input.reason.trim() === '')) {
+    throw new AgentToolError('INVALID_ARGS', '退回（returned）必带修改意见 reason——打回无意见不可复核')
+  }
   // 与 RunRecord 台账核对（D 包防伪造）：自报不核对 = 不存在的 run 也能立决定、
   // 换数据/换规则后旧决定照常套用——runId 必须真实存在，snapshotDigest/ruleFingerprint
   // 必须与运行台账一致（不匹配拒绝，不落决定）。

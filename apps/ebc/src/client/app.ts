@@ -2119,9 +2119,10 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
             setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
         })
       case 'POPUP_SELECT': {
-        // 弹窗选择（§8.3 ref→POPUP_SELECT）最小实现：datalist 选已知实例引用（refTypes 过滤），可手输兜底
+        // 弹窗选择（§8.3 ref→POPUP_SELECT）最小实现：datalist 选已知实例引用（refTypes 过滤；
+        // 裸 id 引用无法判型放行），可手输兜底
         const pool = knownRefs.filter(
-          (r) => f.refTypes === undefined || f.refTypes.some((t) => r.startsWith(`${t}:`)),
+          (r) => f.refTypes === undefined || !r.includes(':') || f.refTypes.some((t) => r.startsWith(`${t}:`)),
         )
         return h(
           'div',

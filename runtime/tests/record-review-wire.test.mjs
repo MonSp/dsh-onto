@@ -231,6 +231,20 @@ test('三路径（OMF §6.5）：returned=退回打回修改——wire 落库 + 
       () => f.service.remoteExportRecordReviewDecision({ ...baseArgs(rec), decision: 'bogus' }),
       'INVALID_ARGS',
     )
+    // 退回必带修改意见（服务端同卡，不只 UI）：无/空白 reason 的 returned 拒收
+    for (const reason of [undefined, '  ']) {
+      await expectOrigCode(
+        () => f.service.remoteExportRecordReviewDecision({
+          runId: rec.runId,
+          candidateIds: ['CAND-001'],
+          snapshotDigest: rec.datasetDigest,
+          ruleFingerprint: 'aml-analysis@1.0.0',
+          decision: 'returned',
+          ...(reason !== undefined ? { reason } : {}),
+        }),
+        'INVALID_ARGS',
+      )
+    }
   } finally {
     f.dispose()
   }

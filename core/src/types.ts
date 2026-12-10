@@ -66,6 +66,8 @@ export interface OntoAttribute {
   refObject?: string
   required?: boolean
   description?: string
+  /** 备注类建模声明（OMF §8.3 备注类→TEXTAREA 占整行）：string 属性显式标注多行文本。 */
+  widget?: 'textarea'
   /** 属性级内置规则（只依赖本属性值 `value` 或同对象属性；再往上走对象不变性/O2 规则）。 */
   refRules?: AttrRule[]
 }
@@ -138,6 +140,8 @@ export interface ActionFieldSpec {
   range?: { min?: number; max?: number }
   /** ref 字段：允许的对象类型（OBJ-*；其余拒绝）。 */
   refTypes?: string[]
+  /** 备注类建模声明（OMF §8.3 备注类→TEXTAREA 占整行）：string 字段显式标注多行文本。 */
+  widget?: 'textarea'
 }
 
 /**
