@@ -279,3 +279,27 @@ test('④ certify wire：元素级盖章——rollup 出数 + 写盘重派生；
     source.dispose()
   }
 })
+
+test('④ certify wire：ISSUED 包拒盖章（PACKAGE_READONLY——签发只读，改须 fork 新版本）', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'onto-cert-issued-'))
+  const versionDir = join(dir, 'dsh-onto', 'workspace', 'packages', 'wst-ops', '1.0.0')
+  mkdirSync(join(versionDir, '..'), { recursive: true })
+  // 示例包 wst-ops@1.0.0 是 ISSUED（签发只读口径的现成夹具）
+  cpSync(join(repo, 'packages', 'wst', '1.0.0'), versionDir, { recursive: true })
+  const ctx = new Context()
+  ctx.reflect.provide('profileContext', { dir })
+  const runtime = runtimeContextForHost(ctx.root)
+  try {
+    const pkg = loadPackage(versionDir)
+    const service = new OntoModel(ctx)
+    await assert.rejects(
+      () => service.remoteExportCertify({
+        name: 'wst-ops', version: '1.0.0', elementId: pkg.objects[0].id, by: '张专家',
+      }),
+      (e) => /PACKAGE_READONLY|read-only|只读/.test(`${e.message} ${String(e.details?.origCode ?? '')}`),
+    )
+  } finally {
+    runtime.dispose()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

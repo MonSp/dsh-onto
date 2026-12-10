@@ -288,6 +288,10 @@ behaviors:
           required: false
           refTypes:
             - OBJ-WST-BIN
+        - name: note
+          type: string
+          required: false
+          widget: textarea
       requiredRoles:
         - analyst
       connector:
@@ -325,9 +329,9 @@ test('plugin generate：actionContract 派生控件表单与审批双按钮冻�
     const mix = uiMap.behaviors['BHV-WST-MIX']
     assert.deepEqual(
       mix.fields.map((f) => `${f.name}:${f.control}`),
-      ['amount:NUMBER', 'urgent:CHECKBOX', 'dueDate:DATEPICKER', 'binRef:POPUP_SELECT'],
+      ['amount:NUMBER', 'urgent:CHECKBOX', 'dueDate:DATEPICKER', 'binRef:POPUP_SELECT', 'note:TEXTAREA'],
     )
-    assert.deepEqual(mix.fields.map((f) => f.required), [true, false, false, false])
+    assert.deepEqual(mix.fields.map((f) => f.required), [true, false, false, false, false])
     // ⑥ 审批双按钮 + 路径覆盖随包冻结（decisionKind: both）
     assert.deepEqual(mix.approval.buttons.map((b) => b.id), ['DRAFT', 'SUBMIT'])
     assert.deepEqual(mix.approval.outcomes, ['APPROVE', 'REJECT', 'RETURN'])
