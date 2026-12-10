@@ -12,10 +12,12 @@ import {
   elementDigest,
   loadPackage,
   packageCertificationRollup,
+  packageCertificationStates,
   runScenario,
   savePackage,
   ScenarioRunError,
   PackageStoreError,
+  visibleElementIdsForScope,
 } from '../dist/index.js'
 import { minimalPkg, mkWorkspaceWithPkg, rmWorkspace } from './helpers.mjs'
 
@@ -206,6 +208,61 @@ test('二轮深比：可见性感知徽章——未授权元素不计入他人�
   // 可见面全未认证 → pending
   const draftOnly = certificationRollup(els, { visible: (el) => el.visibility === 'secret' && el.certification === undefined })
   assert.equal(draftOnly.status, 'pending')
+})
+
+test('断链⑧ 元素认证状态面：四面逐元素三态（certified/stale/none，stale 带原认证人回溯）', () => {
+  const base = minimalPkg()
+  const pkg = {
+    ...base,
+    objects: [certifyElement({ id: 'OBJ-A', name: 'a' }, '张专家', { note: '复核通过' })],
+    scoreRules: [{ ...certifyElement({ id: 'RULE-B', name: 'b' }, '李专家'), weight: 0.9 }],
+    exclusionRules: [{ id: 'EXC-C', name: 'c' }],
+    skillTemplates: [],
+  }
+  const states = packageCertificationStates(pkg)
+  assert.deepEqual(states.map((s) => [s.id, s.status]), [
+    ['OBJ-A', 'certified'],
+    ['RULE-B', 'stale'],
+    ['EXC-C', 'none'],
+  ])
+  assert.equal(states[0].by, '张专家')
+  assert.equal(states[0].note, '复核通过')
+  assert.equal(states[1].by, '李专家', 'stale 带原认证人（编辑即失效不抹掉是谁审的）')
+  assert.equal(states[2].by, undefined)
+  // 可见性过滤与 rollup 同口径（可见性感知徽章）
+  const scoped = packageCertificationStates(pkg, { visible: (el) => el.id !== 'RULE-B' })
+  assert.deepEqual(scoped.map((s) => s.id), ['OBJ-A', 'EXC-C'])
+})
+
+test('断链⑨ 可见元素面推导（P1-4 身份切片，Auto Ontology all-or-nothing 同判）', () => {
+  const pkg = {
+    ...minimalPkg(),
+    relations: [{ id: 'REL-R', name: 'r', from: 'OBJ-A', to: 'OBJ-B' }],
+    objects: [{ id: 'OBJ-A', name: 'a' }, { id: 'OBJ-B', name: 'b' }],
+    scoreRules: [
+      { id: 'RULE-A', name: 'ra', weight: 0.4, expression: 'x', featureSources: { x: 'OBJ-A' } },
+      { id: 'RULE-AB', name: 'rab', weight: 0.3, expression: 'y', featureSources: { y: 'REL-R' } },
+      { id: 'RULE-G', name: 'rg', weight: 0.3, expression: 'z' },
+    ],
+    exclusionRules: [
+      { id: 'EXC-B', name: 'eb', action: 'drop', condition: 'x>1', featureSources: { x: 'OBJ-B' } },
+    ],
+    skillTemplates: [
+      { id: 'SKL-A', name: 'sa', weights: { 'RULE-A': 0.4, 'RULE-G': 0.3 } },
+      { id: 'SKL-AB', name: 'sab', weights: { 'RULE-AB': 0.3 } },
+    ],
+  }
+  // 不限域 = null（全见，现状行为不变）
+  assert.equal(visibleElementIdsForScope(pkg, undefined), null)
+  // 白名单 [] = 拒一切（两态防混淆）
+  assert.deepEqual([...visibleElementIdsForScope(pkg, [])], [])
+  // 白名单 [OBJ-A]：对象按 id；规则按引用类型 all-or-nothing（REL-* 按触碰边两端展开）；
+  // 全局规则（不触类型）随非空白名单可见；模板按 weights → 规则传递闭包同判
+  assert.deepEqual([...visibleElementIdsForScope(pkg, ['OBJ-A'])].sort(), [
+    'OBJ-A', 'RULE-A', 'RULE-G', 'SKL-A',
+  ])
+  // 白名单收全类型 = 四面全见（2 对象 + 3 规则 + 1 排除 + 2 模板）
+  assert.equal(visibleElementIdsForScope(pkg, ['OBJ-A', 'OBJ-B']).size, 8)
 })
 
 test('二轮深比：packageCertificationRollup 四面聚合（对象/打分/排除/模板）', () => {

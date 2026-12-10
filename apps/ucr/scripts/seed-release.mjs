@@ -1,5 +1,5 @@
 /**
- * 原样导入已签发的 used-car-risk@1.0.0 到 dsh-ucr profile。
+ * 原样导入已签发的 used-car-risk@1.1.0 到 dsh-ucr profile。
  * 用法：node scripts/seed-release.mjs
  * 激活：node scripts/seed-release.mjs activate "<授权部署人>"
  * 回滚：node scripts/seed-release.mjs rollback "<授权部署人>"（回到上一个活动版本，history 保留）
@@ -15,7 +15,7 @@ import { ReleaseStore, buildReleaseManifest, buildReleaseBundle } from '@dsh-ont
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // 生成时写入相对插件根的路径（正斜杠）；此处解析为绝对路径（跨机器可移植）
-const SRC_PKG_DIR = resolve(PLUGIN_ROOT, '../../packages/used-car-risk/1.0.0')
+const SRC_PKG_DIR = resolve(PLUGIN_ROOT, '../../packages/used-car-risk/1.1.0')
 const profileDir = process.env.DSH_UCR_PROFILE_DIR ?? join(homedir(), '.dsh', 'profiles', 'dsh-ucr')
 const wsRoot = join(profileDir, 'dsh-onto', 'workspace')
 const releasesRoot = join(profileDir, 'dsh-onto', 'releases')
@@ -39,7 +39,7 @@ const actor = rawActor === undefined || rawActor === ''
   ? undefined
   : /^host:/i.test(rawActor) ? `host:${rawActor.slice(5)}` : `host:${rawActor}`
 if (command === 'activate') {
-  const act = releases.activate('used-car-risk', '1.0.0', { authorizedBy: actor })
+  const act = releases.activate('used-car-risk', '1.1.0', { authorizedBy: actor })
   console.log('activate:', JSON.stringify(act))
 } else if (command === 'rollback') {
   // 版本回滚同机制（图注「激活」）：history 保留、目标不存在 fail-loud
@@ -51,7 +51,7 @@ if (command === 'activate') {
     runtimeCompat: { min: '0.2.0' },
     releasedBy: 'deploy@dsh-ucr',
   })
-  if (manifest.package.name !== 'used-car-risk' || manifest.package.version !== '1.0.0') {
+  if (manifest.package.name !== 'used-car-risk' || manifest.package.version !== '1.1.0') {
     throw new Error('Source package does not match the generated plugin binding')
   }
   const bundle = buildReleaseBundle(SRC_PKG_DIR, manifest)

@@ -53,6 +53,7 @@ import {
   buildRunRecord,
   compareRunRecords,
   exportAuditPackage,
+  goldenDigest,
   judgeRun,
   listEvalLedger,
   listGoldenAccess,
@@ -848,7 +849,7 @@ function cmdRuns(sub: string | undefined, args: Args): void {
       const a = args._[2]
       const b = args._[3]
       if (!a || !b) fail('runs compare requires <runIdA> <runIdB>')
-      print(compareRunRecords(loadRunRecord(root, a), loadRunRecord(root, b)))
+      print(compareRunRecords(loadRunRecord(root, a), loadRunRecord(root, b), listEvalLedger(root)))
       return
     }
     case 'ablation': {
@@ -875,6 +876,20 @@ function cmdRuns(sub: string | undefined, args: Args): void {
       const runId = args._[2]
       const goldenId = args._[3]
       if (!runId || !goldenId) fail('runs judge requires <runId> <goldenId>')
+      // 编排幂等（评测编排可重跑不灌水 accuracy）：同 runId+goldenId 已判定且金标同版本
+      // （文件指纹一致）→ 跳过不重复留痕；--force 显式重判（判定逐条计数语义不变）。
+      const sha = goldenDigest(root, goldenId)
+      const prior = listEvalLedger(root).filter(
+        (e) => e.kind === 'judgment' && e.runId === runId && e.goldenId === goldenId,
+      )
+      if (
+        args.flags['force'] === undefined
+        && sha !== undefined
+        && prior.some((e) => e.kind === 'judgment' && e.goldenSha256 === sha)
+      ) {
+        print({ runId, goldenId, skipped: 'already-judged（同金标同版本已判定；--force 重判）', judgments: prior.length })
+        return
+      }
       const recordsPath = flagFileArg(args, 'records')
       const dataPath = flagFileArg(args, 'data')
       const observedPath = flagFileArg(args, 'observed')

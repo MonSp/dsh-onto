@@ -1,0 +1,13 @@
+kind: O1Dictionary
+id: dict-ucr-lien-status
+name: 权属限制状态
+values:
+  - clean
+  - mortgaged
+  - pledged
+  - seized
+labels:
+  clean: 无抵押
+  mortgaged: 抵押中
+  pledged: 质押中
+  seized: 查封

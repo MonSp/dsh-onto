@@ -738,9 +738,12 @@ const diffBase = () => ({
     candidateId: 'C1', riskScoreA: 0.4, riskScoreB: 0.7, riskScoreDelta: 0.3,
     hitRuleIdsAdded: ['R2'], hitRuleIdsRemoved: [],
     pendingChecksAdded: [`疑似${PHRASE}待核实`], pendingChecksRemoved: [],
+    evidenceStatesA: ['computed'], evidenceStatesB: null,
   }],
   excludedAdded: [], excludedRemoved: [],
   auditPassedA: true, auditPassedB: true,
+  evalA: { steps: null, tokens: null, evalMetaDigest: null, accuracy: null },
+  evalB: { steps: null, tokens: null, evalMetaDigest: null, accuracy: null },
   humanReviewRequired: true,
 })
 

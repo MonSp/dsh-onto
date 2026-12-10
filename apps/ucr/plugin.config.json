@@ -1,7 +1,7 @@
 {
   "packageName": "used-car-risk",
-  "packageVersion": "1.0.0",
-  "packageDir": "../../packages/used-car-risk/1.0.0",
+  "packageVersion": "1.1.0",
+  "packageDir": "../../packages/used-car-risk/1.1.0",
   "scenarioId": "SCN-UCR-PRE-DEAL-SCREEN",
   "dataMode": "dataset",
   "sourceId": null,

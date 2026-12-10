@@ -1,0 +1,15 @@
+kind: O1Dictionary
+id: dict-ucr-claim-type
+name: 出险类型
+values:
+  - collision
+  - flood
+  - fire
+  - theft
+  - other
+labels:
+  collision: 碰撞
+  flood: 水淹
+  fire: 火烧
+  theft: 盗抢
+  other: 其他

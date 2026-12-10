@@ -3,15 +3,16 @@
  * 浏览器 E2E 测试链入口 —— 真实用户自然语言旅程（可复跑）。
  *
  * 用法：
- *   node tests/browser-e2e/run.mjs                 # 全链：重生成插件 → 重启宿主 → 全部旅程 → 报告
+ *   node tests/browser-e2e/run.mjs                 # 全链：重生成插件 → 重启双宿主 → 全部旅程 → 报告
  *   node tests/browser-e2e/run.mjs --list           # 列旅程
  *   node tests/browser-e2e/run.mjs --journey action-approval [--journey ...]
- *   node tests/browser-e2e/run.mjs --reuse-host     # 复用 3081 在跑宿主（跳过重生成与重启）
+ *   node tests/browser-e2e/run.mjs --reuse-host     # 复用 3081/3082 在跑宿主（跳过重生成与重启）
  *   node tests/browser-e2e/run.mjs --skip-regen     # 不重生成插件（仍会重启宿主）
  *   node tests/browser-e2e/run.mjs --stop-host      # 跑完停宿主（默认保留）
  *
- * 依赖：wst-api mock（3912，缺则自动拉起）、Tabbit CLI、D:\nvm\v24.22.1 node、
- * deepseek-harness（只读铁律：收尾做完整性守卫）。
+ * 宿主：dsh-wst@3081（生成业务页旅程 J1-J6）+ dsh-onto@3082（workbench 治理面旅程 J7，
+ * 金标判定/元素盖章新面）。依赖：wst-api mock（3912，缺则自动拉起）、Tabbit CLI、
+ * D:\nvm\v24.22.1 node、deepseek-harness（只读铁律：收尾做完整性守卫）。
  */
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -20,6 +21,7 @@ import {
   REPO_ROOT, OUT_DIR, NODE_EXE,
   findHostPid, stopHost, startHost, readToken, waitPortFree,
   checkMock, regeneratePlugin, assertWorkspaceIntact,
+  seedGolden, workbenchWorkspaceRoot,
 } from './lib/env.mjs'
 import { tabbitAvailable, createJourneyContext, finishTask, diagnose } from './lib/tabbit.mjs'
 import { writeReport } from './lib/report.mjs'
@@ -27,6 +29,11 @@ import { writeReport } from './lib/report.mjs'
 const PLUGIN_DIR = join(REPO_ROOT, 'apps', 'wst')
 const MOCK_URL = 'http://127.0.0.1:3912'
 const HOST_PORT = 3081
+// workbench 宿主（dsh-onto profile）：治理面旅程（金标判定/元素盖章）专用——
+// wst profile 无 backend/workbench（生成插件只挂业务页），治理面必须另起宿主。
+const WB_PORT = 3082
+const WB_PROFILE = 'dsh-onto'
+const GOLDEN_ID = 'e2e-golden-smoke'
 const HOST_ENV = {
   DSH_WST_API_URL: MOCK_URL,
   DSH_BIZ_USER_ID: 'demo-analyst',
@@ -42,6 +49,7 @@ const JOURNEYS = [
   () => import('./journeys/04-object-explore.mjs').then((m) => m.default),
   () => import('./journeys/05-report-compare.mjs').then((m) => m.default),
   () => import('./journeys/06-agent-nl.mjs').then((m) => m.default),
+  () => import('./journeys/07-workbench-gov.mjs').then((m) => m.default),
 ]
 
 function parseArgs(argv) {
@@ -71,11 +79,11 @@ async function ensureMock() {
   throw new Error('wst-api mock（3912）起不来——请检查 mock-services/wst-api')
 }
 
-async function resolveToken(reuse) {
-  for (const f of [join(OUT_DIR, `host-${HOST_PORT}.out.log`), join(PLUGIN_DIR, 'deploy-3081.out.log')]) {
+async function resolveToken(port) {
+  for (const f of [join(OUT_DIR, `host-${port}.out.log`), join(PLUGIN_DIR, `deploy-${port}.out.log`)]) {
     const token = readToken(f)
     if (token) {
-      const r = await fetch(`http://127.0.0.1:${HOST_PORT}/?token=${token}`, { redirect: 'manual' }).catch(() => null)
+      const r = await fetch(`http://127.0.0.1:${port}/?token=${token}`, { redirect: 'manual' }).catch(() => null)
       if (r && r.status !== 401) return token
     }
   }
@@ -111,7 +119,7 @@ async function main() {
   let token = null
   let hostUrl = null
   if (args.reuseHost && findHostPid(HOST_PORT) !== null) {
-    token = await resolveToken(true)
+    token = await resolveToken(HOST_PORT)
     if (token) hostUrl = `http://127.0.0.1:${HOST_PORT}/?token=${token}`
     else console.warn('在跑宿主 token 未识别——将重启宿主')
   }
@@ -132,6 +140,33 @@ async function main() {
   }
   console.log(`宿主：${hostUrl}`)
 
+  // —— workbench 宿主（治理面旅程）——
+  const needWb = picked.some((j) => j.host === 'workbench')
+  let wbUrl = null
+  if (needWb) {
+    let wbToken = null
+    if (args.reuseHost && findHostPid(WB_PORT) !== null) {
+      wbToken = await resolveToken(WB_PORT)
+      if (wbToken) console.log('复用在跑 workbench 宿主（3082）')
+      else console.warn('在跑 workbench 宿主 token 未识别——将重启')
+    }
+    if (!wbToken) {
+      console.log(`…重启 ${WB_PROFILE} 宿主（${WB_PORT}）`)
+      await stopHost(WB_PORT)
+      const wb = await startHost({ profile: WB_PROFILE, port: WB_PORT, logStem: `host-${WB_PORT}` })
+      wbToken = wb.token
+    }
+    wbUrl = `http://127.0.0.1:${WB_PORT}/?token=${wbToken}`
+    console.log(`workbench 宿主：${wbUrl}`)
+    // 金标夹具种子（J7 判定 happy path；同 id 同内容幂等覆盖，读取即审计红线不变）
+    const goldenId = seedGolden(workbenchWorkspaceRoot(), {
+      goldenId: GOLDEN_ID,
+      expectation: 'exists',
+      note: 'browser-e2e 夹具金标（断链⑪ 金标判定入口 e2e；判定不作认定）',
+    })
+    console.log(`金标夹具：${goldenId}`)
+  }
+
   // —— 旅程 ——
   // Tabbit 任务跨次复用会带上一实例的冻结/残留状态（项目记忆：长会话冻结、90s 过期落 about:blank）——
   // 每次运行用全新任务名，开跑前顺手收尾可能残留的同前缀任务。
@@ -144,20 +179,27 @@ async function main() {
     for (const j of picked) {
       console.log(`\n▶ ${j.id} — ${j.title}`)
       const c = createJourneyContext(TASK, j.id)
-      await j.run(c, { token, hostUrl, pluginDir: PLUGIN_DIR })
+      // 旅程按 host 路由：业务页旅程打 dsh-wst 宿主；治理面旅程打 workbench 宿主
+      const env = j.host === 'workbench'
+        ? { token: wbUrl?.split('token=')[1] ?? '', hostUrl: wbUrl, goldenId: GOLDEN_ID }
+        : { token, hostUrl, pluginDir: PLUGIN_DIR }
+      await j.run(c, env)
       const failed = c.failed.length
       console.log(`  步骤 ${c.steps.filter((s) => s.ok).length}/${c.steps.length} · 期望 ${c.expects.filter((e) => e.ok).length}/${c.expects.length}${failed ? ` · ❌${failed}` : ' · ✅'}`)
       results.push({ id: j.id, title: j.title, userIntents: j.userIntents, steps: c.steps, expects: c.expects })
     }
   } finally {
     try { finishTask(TASK) } catch { /* 释放失败不掩盖结果 */ }
-    if (args.stopHost) await stopHost(HOST_PORT)
+    if (args.stopHost) {
+      await stopHost(HOST_PORT)
+      if (needWb) await stopHost(WB_PORT)
+    }
   }
 
   // —— 报告与完整性守卫 ——
   const { verdict, totals } = writeReport({
     journeys: results,
-    meta: { hostUrl, pluginDir: PLUGIN_DIR, startedAt: new Date().toISOString() },
+    meta: { hostUrl, wbUrl, pluginDir: PLUGIN_DIR, startedAt: new Date().toISOString() },
   })
   const intact = assertWorkspaceIntact()
   if (intact.length > 0) {

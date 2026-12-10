@@ -8,7 +8,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:net'
-import { existsSync, mkdirSync, readFileSync, readdirSync, lstatSync, unlinkSync, openSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, lstatSync, unlinkSync, openSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -142,15 +142,22 @@ export async function checkMock(baseUrl) {
 }
 
 /**
- * 重生成业务插件（修复后的模板 → 产物），并 build + test（PR 验证口径：tsc + esbuild + e2e）。
+ * 重生成业务插件（修复后的模板 → 产物），并 build + test（PR 验证口径：tsc + esbuild + e2e），
+ * 最后同步发布线（deploy.ps1 步骤 4 同款：seed-release import + 条件激活）。
  * --force 覆盖生成物；.env / node_modules / deploy 日志不在生成集，不受影响。
+ *
+ * 生成源 = 发布线最新已签发包 wst-ops@1.1.0（含动作契约/字典 labels/控件映射——
+ * 勿退回 packages/wst/1.0.0（wst-ops@1.0.0）：那会把 OMF 新面从生成物里回退掉）。
+ * 发布线必须跟版：strict release 闸「新运行只绑活动版本」——生成物钉 1.1.0 而活动版
+ * 停在旧版时整链 RELEASE_VERSION_NOT_ACTIVE（血泪教训：只重生成不跟版 = 全链红）。
  */
 export function regeneratePlugin({ outDir, scenarioId, sourceId, fixture }) {
   mkdirSync(outDir, { recursive: true })
+  const srcDir = join(REPO_ROOT, 'packages', 'wst-ops', '1.1.0')
   const args = [
     join(REPO_ROOT, 'core', 'dist', 'cli.js'),
     'plugin', 'generate',
-    '--dir', join(REPO_ROOT, 'packages', 'wst', '1.0.0'),
+    '--dir', srcDir,
     '--scenario', scenarioId,
     '--out', outDir,
     '--force',
@@ -163,7 +170,56 @@ export function regeneratePlugin({ outDir, scenarioId, sourceId, fixture }) {
   if (build.status !== 0) throw new Error(`生成插件 build 失败：${(build.stdout || '') + (build.stderr || '')}`)
   const test = sh(PNPM, ['run', 'test'], { cwd: outDir })
   if (test.status !== 0) throw new Error(`生成插件 e2e 失败：${(test.stdout || '') + (test.stderr || '')}`)
-  return { gen: gen.stdout, build: build.stdout, test: test.stdout }
+  const release = syncRelease(outDir, srcDir)
+  return { gen: gen.stdout, build: build.stdout, test: test.stdout, release }
+}
+
+/**
+ * 发布线同步（deploy.ps1 步骤 4 同款）：seed-release import（幂等并入工作区版本目录）+
+ * 条件激活（活动版≠生成版才动指针，history 不灌水）。激活是人工授权动作——本链按验收
+ * 代办口径署名「验收主持人（人工代办）」（同 issueRecord 先例，用户已授权）。
+ */
+function syncRelease(outDir, srcDir) {
+  const script = join(outDir, 'scripts', 'seed-release.mjs')
+  const imp = sh(NODE_EXE, [script], { cwd: outDir })
+  if (imp.status !== 0) throw new Error(`seed-release import 失败：${(imp.stderr || '') + (imp.stdout || '')}`)
+  const meta = readFileSync(join(srcDir, 'package.yaml'), 'utf8')
+  const name = /^name:\s*(.+)$/m.exec(meta)?.[1]?.trim()
+  const version = /^version:\s*(.+)$/m.exec(meta)?.[1]?.trim()
+  const profileDir = process.env.DSH_WST_PROFILE_DIR
+    ?? join(process.env.USERPROFILE ?? '', '.dsh', 'profiles', 'dsh-wst')
+  let active = null
+  try {
+    active = JSON.parse(readFileSync(join(profileDir, 'dsh-onto', 'releases', 'active.json'), 'utf8'))
+  } catch {
+    /* 无活动指针 → 须激活 */
+  }
+  if (name !== undefined && active?.packages?.[name] === version) return { activated: false, name, version }
+  const act = sh(NODE_EXE, [script, 'activate', '验收主持人（人工代办）'], { cwd: outDir })
+  if (act.status !== 0) throw new Error(`seed-release activate 失败：${(act.stderr || '') + (act.stdout || '')}`)
+  return { activated: true, name, version }
+}
+
+/** dsh-onto profile 工作区根（workbench 宿主数据面：runs/reports/evals 都在其下）。 */
+export function workbenchWorkspaceRoot() {
+  return join(process.env.USERPROFILE ?? '', '.dsh', 'profiles', 'dsh-onto', 'dsh-onto', 'workspace')
+}
+
+/**
+ * 金标夹具种子（J7 金标判定 happy path）：走 CLI `runs golden save`（形状校验 + 落
+ * `evals/golden/`，读取即审计红线不变）。同 goldenId 重写 = 同内容（幂等覆盖无副作用）。
+ */
+export function seedGolden(root, golden) {
+  const tmp = join(OUT_DIR, `golden-${golden.goldenId}.json`)
+  mkdirSync(OUT_DIR, { recursive: true })
+  writeFileSync(tmp, `${JSON.stringify(golden, null, 2)}\n`, 'utf8')
+  const r = sh(
+    NODE_EXE,
+    [join(REPO_ROOT, 'core', 'dist', 'cli.js'), 'runs', 'golden', 'save', '--file', tmp, '--root', root],
+    { cwd: REPO_ROOT },
+  )
+  if (r.status !== 0) throw new Error(`金标夹具种子失败：${(r.stderr || '') + (r.stdout || '')}`)
+  return golden.goldenId
 }
 
 /**

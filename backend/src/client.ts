@@ -155,6 +155,7 @@ window.__ModuleLoader__.load({
       desc('ontoRuntime', 'listReportPages', false, 'RLP', 'List saved report pages (human-review face).'),
       desc('ontoRuntime', 'getReportPage', true, 'RGP', 'Show one saved report page (human-review face).'),
       desc('ontoRuntime', 'compareRuns', true, 'RCP', 'Compare two run records.'),
+      desc('ontoRuntime', 'judgeGolden', true, 'RJG', 'Judge one run against a golden answer (mechanical; human review still required).'),
       desc('ontoRuntime', 'exportAudit', true, 'REX', 'Export run audit package (run + report + chain + manifest).'),
       desc('ontoRuntime', 'importAuditPackage', true, 'RIA', 'Import an external audit package (pure store into runs/imports).'),
       desc('ontoRuntime', 'reviewAuditPackage', true, 'RAV', 'Review projection of an imported audit package (pure read; trust root out-of-band).'),

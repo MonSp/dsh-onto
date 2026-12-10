@@ -1,0 +1,11 @@
+kind: O1Dictionary
+id: dict-ucr-seller-type
+name: 卖方类型
+values:
+  - individual
+  - dealer
+  - broker
+labels:
+  individual: 个人
+  dealer: 经销商
+  broker: 经纪商

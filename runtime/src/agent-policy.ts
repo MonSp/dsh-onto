@@ -16,6 +16,7 @@ import {
   type DiffLlmPort,
   type EvidenceState,
   type RunDiff,
+  type RunEvalFace,
   type ScenarioRunResult,
   type TaskSignature,
 } from '@dsh-onto/core'
@@ -613,6 +614,13 @@ export function assertDiffContract(diff: RunDiff): void {
         throw invalidOutput(`diff ${c.candidateId} ${key} 需要字符串数组`)
       }
     }
+    // 六证据态透出（断链④）：null=缺省（候选缺席侧），在场须为词表内数组
+    for (const key of ['evidenceStatesA', 'evidenceStatesB'] as const) {
+      const v = c[key]
+      if (v !== null && (!Array.isArray(v) || v.some((s) => !isEvidenceState(s)))) {
+        throw invalidOutput(`diff ${c.candidateId} ${key} 需要六证据态数组或 null`)
+      }
+    }
   }
   for (const key of ['excludedAdded', 'excludedRemoved'] as const) {
     const list = diff[key]
@@ -627,6 +635,39 @@ export function assertDiffContract(diff: RunDiff): void {
   }
   if (typeof diff.auditPassedA !== 'boolean' || typeof diff.auditPassedB !== 'boolean') {
     throw invalidOutput('diff auditPassedA/B 需要布尔')
+  }
+  // 评测槽验形（断链④）：步数/token 非负有限或 null、digest 字符串或 null、accuracy 三计数整数
+  for (const key of ['evalA', 'evalB'] as const) {
+    const f = diff[key]
+    if (!isRecord(f)) {
+      throw invalidOutput(`diff ${key} 需要评测槽对象`)
+    }
+    for (const k of ['steps', 'tokens'] as const) {
+      const v = f[k]
+      if (v !== null && !(typeof v === 'number' && Number.isFinite(v) && v >= 0)) {
+        throw invalidOutput(`diff ${key}.${k} 需要非负有限数或 null`)
+      }
+    }
+    const digest = f.evalMetaDigest
+    if (digest !== null && (typeof digest !== 'string' || digest === '')) {
+      throw invalidOutput(`diff ${key}.evalMetaDigest 需要非空字符串或 null`)
+    }
+    const acc = f.accuracy
+    if (acc !== null) {
+      if (!isRecord(acc)) {
+        throw invalidOutput(`diff ${key}.accuracy 需要对象或 null`)
+      }
+      for (const k of ['answered', 'satisfied', 'cannotAnswer'] as const) {
+        const v = acc[k]
+        if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) {
+          throw invalidOutput(`diff ${key}.accuracy.${k} 需要非负整数`)
+        }
+      }
+      const rate = acc.rate
+      if (rate !== null && !(typeof rate === 'number' && Number.isFinite(rate))) {
+        throw invalidOutput(`diff ${key}.accuracy.rate 需要有限数或 null`)
+      }
+    }
   }
   if (diff.humanReviewRequired !== true) {
     throw invalidOutput('humanReviewRequired 必须为 true')
@@ -662,13 +703,28 @@ export function renderRunDiffText(diff: RunDiff, phrases?: readonly string[]): s
       ` → ${idFace('packageB', diff.packageB.name)}@${idFace('packageB', diff.packageB.version)}（${idFace('scenarioB', diff.scenarioB)}）`,
   )
   lines.push(`同数据: ${diff.sameDataset ? 'yes' : 'no'}`)
+  // 评测槽透出（断链④）：步数/token/accuracy 两侧对照；缺字段如实「—」，不补 0 不虚构
+  const evalFace = (f: RunEvalFace): string => {
+    const acc =
+      f.accuracy === null
+        ? '未判定'
+        : f.accuracy.rate === null
+          ? `缺数${f.accuracy.cannotAnswer}`
+          : `${(f.accuracy.rate * 100).toFixed(1)}%(${f.accuracy.satisfied}/${f.accuracy.answered})`
+    return `步${f.steps ?? '—'} · token${f.tokens ?? '—'} · 准确率${acc}`
+  }
+  lines.push(`评测 A ${evalFace(diff.evalA)} → B ${evalFace(diff.evalB)}`)
   for (const c of diff.candidates) {
     // 分数统一 3 位小数（与候选表 fmt 口径一致）：引擎全精度只留在 RunRecord/result，渲染不裸透浮点
     const score = (v: number | null): string => (v === null ? '—' : v.toFixed(3))
     const a = score(c.riskScoreA)
     const b = score(c.riskScoreB)
     const d = c.riskScoreDelta === null ? '' : `（Δ=${score(c.riskScoreDelta)}）`
-    lines.push(`- ${idFace('candidateId', c.candidateId)} riskScore ${a} → ${b}${d}`)
+    // 六证据态透出（断链④）：两侧证据链证据态对照；双侧皆空不占行
+    const stA = c.evidenceStatesA ?? []
+    const stB = c.evidenceStatesB ?? []
+    const st = stA.length === 0 && stB.length === 0 ? '' : ` · 证据态[${stA.join('|') || '—'} → ${stB.join('|') || '—'}]`
+    lines.push(`- ${idFace('candidateId', c.candidateId)} riskScore ${a} → ${b}${d}${st}`)
     if (c.hitRuleIdsAdded.length > 0) {
       lines.push(`  命中+: ${c.hitRuleIdsAdded.map((x) => idFace('hitRuleIds', x)).join(', ')}`)
     }
@@ -687,6 +743,89 @@ export function renderRunDiffText(diff: RunDiff, phrases?: readonly string[]): s
   lines.push('—— 合规 ——')
   lines.push('humanReviewRequired=true（认定出口只在人工复核）')
   lines.push(`三层闭合: A=${diff.auditPassedA ? 'passed' : 'failed'} · B=${diff.auditPassedB ? 'passed' : 'failed'}`)
+  const text = lines.join('\n')
+  return list.some((p) => text.includes(p)) ? token : text
+}
+
+/**
+ * 金标判定渲染（断链③，render 闸同口径）：禁纯序列化直出——清单缺省 recall(runId)，
+ * 片段重遮 + 整段兜底；ID 回指面（runId/goldenId）撞短语 fail-loud 不改写。
+ * 机械判定不作认定：humanReviewRequired 恒上墙。
+ */
+export function renderJudgeGoldenText(
+  out: {
+    runId: string
+    goldenId: string
+    goldenSha256: string
+    verdict: string
+    satisfied?: boolean
+    expectation: string
+    reason: string
+    skipped?: string
+  },
+  phrases?: readonly string[],
+): string {
+  const list = [
+    ...new Set(
+      [...(phrases ?? []), ...(recallPhrases(out.runId) ?? [])].filter((p) => typeof p === 'string' && p !== ''),
+    ),
+  ]
+  const token = list.length > 0 ? requireMaskToken(list) : ''
+  const face = (s: string) => (list.some((p) => s.includes(p)) ? token : s)
+  const idFace = (key: string, s: string) => {
+    if (list.some((p) => s.includes(p))) {
+      throw new AgentToolError('INVALID_TOOL_OUTPUT', `输出契约失败: 禁语短语与 ID 回指字段冲突（${key}）`)
+    }
+    return s
+  }
+  const lines: string[] = []
+  lines.push(`金标判定 运行 ${idFace('runId', out.runId)} 金标 ${idFace('goldenId', out.goldenId)}`)
+  lines.push(`判定 ${face(out.verdict)}${out.satisfied === undefined ? ' —' : out.satisfied ? ' ✓' : ' ✗'} · 期望 ${face(out.expectation)}`)
+  lines.push(face(out.reason))
+  if (out.skipped !== undefined) lines.push(face(out.skipped))
+  lines.push(`sha256=${face(out.goldenSha256)}`)
+  lines.push('—— 合规 ——')
+  lines.push('humanReviewRequired=true（机械判定不作认定，认定出口只在人工复核）')
+  const text = lines.join('\n')
+  return list.some((p) => text.includes(p)) ? token : text
+}
+
+/**
+ * 评测报点渲染（断链③，render 闸同口径）：步数/token 三段 + 有效 token 口径上墙；
+ * 清单缺省 recall(runId)，片段重遮 + 整段兜底；ID 回指面撞短语 fail-loud。
+ */
+export function renderEvalMetricsText(
+  out: {
+    runId: string
+    at: string
+    metrics: { steps?: number; promptTokens?: number; cachedTokens?: number; completionTokens?: number }
+    effectiveTokens?: number
+  },
+  phrases?: readonly string[],
+): string {
+  const list = [
+    ...new Set(
+      [...(phrases ?? []), ...(recallPhrases(out.runId) ?? [])].filter((p) => typeof p === 'string' && p !== ''),
+    ),
+  ]
+  const token = list.length > 0 ? requireMaskToken(list) : ''
+  const face = (s: string) => (list.some((p) => s.includes(p)) ? token : s)
+  const idFace = (key: string, s: string) => {
+    if (list.some((p) => s.includes(p))) {
+      throw new AgentToolError('INVALID_TOOL_OUTPUT', `输出契约失败: 禁语短语与 ID 回指字段冲突（${key}）`)
+    }
+    return s
+  }
+  const lines: string[] = []
+  lines.push(`评测报点 运行 ${idFace('runId', out.runId)}`)
+  lines.push(
+    `步数 ${out.metrics.steps ?? '—'} · prompt ${out.metrics.promptTokens ?? '—'}`
+      + ` · cached ${out.metrics.cachedTokens ?? '—'} · completion ${out.metrics.completionTokens ?? '—'}`,
+  )
+  if (out.effectiveTokens !== undefined) lines.push(`有效 token（(prompt−cached)+completion）= ${out.effectiveTokens}`)
+  lines.push(`at ${face(out.at)}`)
+  lines.push('—— 合规 ——')
+  lines.push('humanReviewRequired=true（自报指标供评测聚合，判定不作认定）')
   const text = lines.join('\n')
   return list.some((p) => text.includes(p)) ? token : text
 }

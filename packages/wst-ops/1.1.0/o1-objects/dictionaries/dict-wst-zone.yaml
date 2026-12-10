@@ -1,0 +1,17 @@
+kind: O1Dictionary
+id: dict-wst-zone
+name: 桶位区域
+values:
+  - canteen
+  - dorm
+  - lab
+  - teaching
+  - office
+  - sport
+labels:
+  canteen: 食堂区
+  dorm: 宿舍区
+  lab: 实验区
+  teaching: 教学区
+  office: 办公区
+  sport: 运动区
