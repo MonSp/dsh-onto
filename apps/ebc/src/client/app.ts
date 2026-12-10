@@ -13,7 +13,7 @@ import { UI_MAP } from '../uimap'
 const NS = 'dsh-ebc.run'
 const PANEL_ID = 'dsh-ebc-run'
 const PKG_NAME = 'ebike-charging'
-const PKG_VERSION = '1.0.0'
+const PKG_VERSION = '1.1.0'
 const DEFAULT_SCENARIO = 'SCN-EBC-CHARGE-RISK'
 /** 生成期默认源 id（部署 env 登记可不在 source-configs.json；标注 string 防 token 替换后字面量窄化）。 */
 const SOURCE_ID: string = ''

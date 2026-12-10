@@ -1,0 +1,246 @@
+kind: DerivedToolContracts
+llmForbidden: true
+idRules:
+  - objectId: OBJ-UCR-VEHICLE
+    idRule: <vin>
+  - objectId: OBJ-UCR-SELLER
+    idRule: <seller_id>
+  - objectId: OBJ-UCR-BUYER
+    idRule: <buyer_id>
+  - objectId: OBJ-UCR-TRANSACTION
+    idRule: <deal_id>
+  - objectId: OBJ-UCR-INSPECTION
+    idRule: <report_id>
+  - objectId: OBJ-UCR-OWNERSHIP
+    idRule: <reg_id>
+  - objectId: OBJ-UCR-CLAIM
+    idRule: <claim_id>
+  - objectId: OBJ-UCR-SERVICE
+    idRule: <record_id>
+  - objectId: OBJ-UCR-DOCUMENT
+    idRule: <doc_id>
+  - objectId: OBJ-UCR-VALUATION
+    idRule: <valuation_id>
+tools:
+  - id: TOOL-UCR-VEHICLE
+    name: 读取车辆
+    kind: object-read
+    objectId: OBJ-UCR-VEHICLE
+    grantScope: OBJ-UCR-VEHICLE
+    inputs:
+      - OBJ-UCR-VEHICLE.vin
+    outputs:
+      - OBJ-UCR-VEHICLE.vin
+      - OBJ-UCR-VEHICLE.plateNo
+      - OBJ-UCR-VEHICLE.brandModel
+      - OBJ-UCR-VEHICLE.firstRegDate
+      - OBJ-UCR-VEHICLE.mileage
+      - OBJ-UCR-VEHICLE.emissionStd
+      - OBJ-UCR-VEHICLE.usageNature
+      - OBJ-UCR-VEHICLE.transferCount
+      - OBJ-UCR-VEHICLE.listedPrice
+      - OBJ-UCR-VEHICLE.registeredOwnerName
+  - id: TOOL-UCR-SELLER
+    name: 读取卖方
+    kind: object-read
+    objectId: OBJ-UCR-SELLER
+    grantScope: OBJ-UCR-SELLER
+    inputs:
+      - OBJ-UCR-SELLER.sellerId
+    outputs:
+      - OBJ-UCR-SELLER.sellerId
+      - OBJ-UCR-SELLER.sellerName
+      - OBJ-UCR-SELLER.sellerType
+      - OBJ-UCR-SELLER.idNo
+      - OBJ-UCR-SELLER.isRegisteredOwner
+      - OBJ-UCR-SELLER.authDocProvided
+  - id: TOOL-UCR-BUYER
+    name: 读取买方
+    kind: object-read
+    objectId: OBJ-UCR-BUYER
+    grantScope: OBJ-UCR-BUYER
+    inputs:
+      - OBJ-UCR-BUYER.buyerId
+    outputs:
+      - OBJ-UCR-BUYER.buyerId
+      - OBJ-UCR-BUYER.buyerName
+      - OBJ-UCR-BUYER.buyerType
+      - OBJ-UCR-BUYER.idNo
+  - id: TOOL-UCR-TRANSACTION
+    name: 读取交易订单
+    kind: object-read
+    objectId: OBJ-UCR-TRANSACTION
+    grantScope: OBJ-UCR-TRANSACTION
+    inputs:
+      - OBJ-UCR-TRANSACTION.dealId
+    outputs:
+      - OBJ-UCR-TRANSACTION.dealId
+      - OBJ-UCR-TRANSACTION.dealPrice
+      - OBJ-UCR-TRANSACTION.depositAmount
+      - OBJ-UCR-TRANSACTION.paymentMode
+      - OBJ-UCR-TRANSACTION.signedAt
+      - OBJ-UCR-TRANSACTION.deliveryAt
+      - OBJ-UCR-TRANSACTION.status
+  - id: TOOL-UCR-INSPECTION
+    name: 读取检测报告
+    kind: object-read
+    objectId: OBJ-UCR-INSPECTION
+    grantScope: OBJ-UCR-INSPECTION
+    inputs:
+      - OBJ-UCR-INSPECTION.reportId
+    outputs:
+      - OBJ-UCR-INSPECTION.reportId
+      - OBJ-UCR-INSPECTION.inspectorOrg
+      - OBJ-UCR-INSPECTION.inspectedAt
+      - OBJ-UCR-INSPECTION.structuralDamage
+      - OBJ-UCR-INSPECTION.floodFlag
+      - OBJ-UCR-INSPECTION.fireFlag
+      - OBJ-UCR-INSPECTION.odometerRead
+      - OBJ-UCR-INSPECTION.verdict
+  - id: TOOL-UCR-OWNERSHIP
+    name: 读取权属登记
+    kind: object-read
+    objectId: OBJ-UCR-OWNERSHIP
+    grantScope: OBJ-UCR-OWNERSHIP
+    inputs:
+      - OBJ-UCR-OWNERSHIP.regId
+    outputs:
+      - OBJ-UCR-OWNERSHIP.regId
+      - OBJ-UCR-OWNERSHIP.regAuthority
+      - OBJ-UCR-OWNERSHIP.ownerName
+      - OBJ-UCR-OWNERSHIP.lienStatus
+      - OBJ-UCR-OWNERSHIP.seizureFlag
+      - OBJ-UCR-OWNERSHIP.lastTransferDate
+  - id: TOOL-UCR-CLAIM
+    name: 读取出险记录
+    kind: object-read
+    objectId: OBJ-UCR-CLAIM
+    grantScope: OBJ-UCR-CLAIM
+    inputs:
+      - OBJ-UCR-CLAIM.claimId
+    outputs:
+      - OBJ-UCR-CLAIM.claimId
+      - OBJ-UCR-CLAIM.claimType
+      - OBJ-UCR-CLAIM.claimAmount
+      - OBJ-UCR-CLAIM.claimedAt
+      - OBJ-UCR-CLAIM.repairShop
+  - id: TOOL-UCR-SERVICE
+    name: 读取维保记录
+    kind: object-read
+    objectId: OBJ-UCR-SERVICE
+    grantScope: OBJ-UCR-SERVICE
+    inputs:
+      - OBJ-UCR-SERVICE.recordId
+    outputs:
+      - OBJ-UCR-SERVICE.recordId
+      - OBJ-UCR-SERVICE.servicedAt
+      - OBJ-UCR-SERVICE.mileageAtService
+      - OBJ-UCR-SERVICE.partsReplaced
+      - OBJ-UCR-SERVICE.serviceOrg
+  - id: TOOL-UCR-DOCUMENT
+    name: 读取交易单证
+    kind: object-read
+    objectId: OBJ-UCR-DOCUMENT
+    grantScope: OBJ-UCR-DOCUMENT
+    inputs:
+      - OBJ-UCR-DOCUMENT.docId
+    outputs:
+      - OBJ-UCR-DOCUMENT.docId
+      - OBJ-UCR-DOCUMENT.docType
+      - OBJ-UCR-DOCUMENT.docNo
+      - OBJ-UCR-DOCUMENT.issuedAt
+      - OBJ-UCR-DOCUMENT.verified
+  - id: TOOL-UCR-VALUATION
+    name: 读取市场估值
+    kind: object-read
+    objectId: OBJ-UCR-VALUATION
+    grantScope: OBJ-UCR-VALUATION
+    inputs:
+      - OBJ-UCR-VALUATION.valuationId
+    outputs:
+      - OBJ-UCR-VALUATION.valuationId
+      - OBJ-UCR-VALUATION.marketPrice
+      - OBJ-UCR-VALUATION.valuationAt
+      - OBJ-UCR-VALUATION.benchmarkCount
+      - OBJ-UCR-VALUATION.valuationSource
+  - id: TOOL-UCR-DEAL-VEHICLE
+    name: 读取交易标的车辆
+    kind: relation-read
+    relationId: REL-UCR-DEAL-VEHICLE
+    grantScope: REL-UCR-DEAL-VEHICLE
+    inputs:
+      - OBJ-UCR-TRANSACTION
+      - OBJ-UCR-VEHICLE
+    outputs: []
+  - id: TOOL-UCR-DEAL-SELLER
+    name: 读取交易卖方
+    kind: relation-read
+    relationId: REL-UCR-DEAL-SELLER
+    grantScope: REL-UCR-DEAL-SELLER
+    inputs:
+      - OBJ-UCR-TRANSACTION
+      - OBJ-UCR-SELLER
+    outputs: []
+  - id: TOOL-UCR-DEAL-BUYER
+    name: 读取交易买方
+    kind: relation-read
+    relationId: REL-UCR-DEAL-BUYER
+    grantScope: REL-UCR-DEAL-BUYER
+    inputs:
+      - OBJ-UCR-TRANSACTION
+      - OBJ-UCR-BUYER
+    outputs: []
+  - id: TOOL-UCR-VEHICLE-OWNERSHIP
+    name: 读取车辆权属登记
+    kind: relation-read
+    relationId: REL-UCR-VEHICLE-OWNERSHIP
+    grantScope: REL-UCR-VEHICLE-OWNERSHIP
+    inputs:
+      - OBJ-UCR-VEHICLE
+      - OBJ-UCR-OWNERSHIP
+    outputs: []
+  - id: TOOL-UCR-VEHICLE-INSPECTION
+    name: 读取车辆检测
+    kind: relation-read
+    relationId: REL-UCR-VEHICLE-INSPECTION
+    grantScope: REL-UCR-VEHICLE-INSPECTION
+    inputs:
+      - OBJ-UCR-VEHICLE
+      - OBJ-UCR-INSPECTION
+    outputs: []
+  - id: TOOL-UCR-VEHICLE-CLAIM
+    name: 读取车辆出险
+    kind: relation-read
+    relationId: REL-UCR-VEHICLE-CLAIM
+    grantScope: REL-UCR-VEHICLE-CLAIM
+    inputs:
+      - OBJ-UCR-VEHICLE
+      - OBJ-UCR-CLAIM
+    outputs: []
+  - id: TOOL-UCR-VEHICLE-SERVICE
+    name: 读取车辆维保
+    kind: relation-read
+    relationId: REL-UCR-VEHICLE-SERVICE
+    grantScope: REL-UCR-VEHICLE-SERVICE
+    inputs:
+      - OBJ-UCR-VEHICLE
+      - OBJ-UCR-SERVICE
+    outputs: []
+  - id: TOOL-UCR-DEAL-DOC
+    name: 读取交易单证
+    kind: relation-read
+    relationId: REL-UCR-DEAL-DOC
+    grantScope: REL-UCR-DEAL-DOC
+    inputs:
+      - OBJ-UCR-TRANSACTION
+      - OBJ-UCR-DOCUMENT
+    outputs: []
+  - id: TOOL-UCR-VEHICLE-VALUATION
+    name: 读取车辆估值
+    kind: relation-read
+    relationId: REL-UCR-VEHICLE-VALUATION
+    grantScope: REL-UCR-VEHICLE-VALUATION
+    inputs:
+      - OBJ-UCR-VEHICLE
+      - OBJ-UCR-VALUATION
+    outputs: []

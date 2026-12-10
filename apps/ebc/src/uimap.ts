@@ -1,4 +1,4 @@
-/** 生成物：UI 生成契约冻结自已签发包 ebike-charging@1.0.0（吸收 OMF v9 §8：控件映射/布局默认/审批双按钮）。 */
+/** 生成物：UI 生成契约冻结自已签发包 ebike-charging@1.1.0（吸收 OMF v9 §8：控件映射/布局默认/审批双按钮）。 */
 import type { UiMap } from '@dsh-onto/core'
 
 export const UI_MAP: UiMap = {
@@ -151,7 +151,11 @@ export const UI_MAP: UiMap = {
         "selfbuilt"
       ],
       "disabled": [],
-      "labels": {}
+      "labels": {
+        "highrise": "高层住宅",
+        "multistory": "多层住宅",
+        "selfbuilt": "自建房"
+      }
     }
   }
 }

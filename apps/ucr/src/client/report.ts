@@ -1025,7 +1025,7 @@ function TabsBox(props: { node: SurfaceNode; ctx: RenderCtx; key?: string | numb
   )
 }
 
-/** 对比面（report-export-compare S2.3）：摘要 → delta 表（增删 chips）→ 排除增删清单。 */
+/** 对比面（report-export-compare S2.3）：摘要 → 评测槽 → delta 表（增删 chips + 证据态）→ 排除增删清单。 */
 function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
   const { diff, t } = props
   const chips = (d: RunDiffView['deltas'][number]) => {
@@ -1033,6 +1033,11 @@ function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
     const removed = d.hitRuleIdsRemoved.map((r) => `-${r}`)
     return [...added, ...removed].join(' ')
   }
+  // 评测槽（数字链路透出）：steps/token/accuracy 两侧对照，缺如「—」不补 0
+  const evalLine = (f: RunDiffView['head']['evalA']): string =>
+    `steps ${f.steps ?? '—'} · tokens ${f.tokens ?? '—'} · acc ${
+      f.accuracy === null || f.accuracy.rate === null ? '—' : `${(f.accuracy.rate * 100).toFixed(1)}% (${f.accuracy.satisfied}/${f.accuracy.answered})`
+    }`
   return h(
     'div',
     { className: 'txri-gov' },
@@ -1056,6 +1061,9 @@ function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
       `Δ ${diff.summary.deltaCount} · +${diff.summary.addedCount} / -${diff.summary.removedCount}`
         + ` · max|Δ| ${diff.summary.maxAbsDelta === null ? '—' : fmtValue(diff.summary.maxAbsDelta)}`,
     ),
+    // 评测槽（断链④）：accuracy/steps/token 随对比面上墙
+    h('p', { className: 'txri-note txri-mono', 'data-e2e': 'diff-eval' },
+      `A [${evalLine(diff.head.evalA)}] → B [${evalLine(diff.head.evalB)}]`),
     diff.deltas.length === 0
       ? h('p', { className: 'txri-note' }, t('noCandidates'))
       : h(
@@ -1072,6 +1080,7 @@ function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
               h('th', null, 'B'),
               h('th', null, 'Δ'),
               h('th', null, t('hitRules')),
+              h('th', null, 'evidenceStates'),
             ),
           ),
           h(
@@ -1086,6 +1095,9 @@ function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
                 h('td', { className: 'txri-num' }, fmtValue(d.riskScoreB)),
                 h('td', { className: 'txri-num' }, renderCell(d.riskScoreDelta, 'delta')),
                 h('td', { className: 'txri-mono' }, chips(d) || '—'),
+                // 六证据态（断链④）：两侧证据链证据态对照；缺席侧 —
+                h('td', { className: 'txri-mono' },
+                  `${(d.evidenceStatesA ?? []).join('|') || '—'} → ${(d.evidenceStatesB ?? []).join('|') || '—'}`),
               ),
             ),
           ),

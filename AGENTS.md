@@ -25,11 +25,11 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 
 ## 验证阶梯（改动后必跑）
 
-1. `core`：`pnpm run build` + `node --test tests/*.test.mjs`（439 项验收测试全绿）。
+1. `core`：`pnpm run build` + `node --test tests/*.test.mjs`（442 项验收测试全绿）。
 2. `backend` / `workbench`：`pnpm install`（依赖变化时）+ `pnpm run build` +
    `node --check dist/index.js dist/client.js`；backend 另跑 `pnpm run test`
-   （agent 工具/技能纯函数，367 项全绿，含 attack-surface 不变量表与声明漂移对账
-   ——防线改动必须全表重放）。`runtime` 另跑 `node --test tests/*.test.mjs`（117 项全绿）。
+   （agent 工具/技能纯函数，368 项全绿，含 attack-surface 不变量表与声明漂移对账
+   ——防线改动必须全表重放）。`runtime` 另跑 `node --test tests/*.test.mjs`（123 项全绿）。
 3. `scripts/dump-config.ps1` — 硬断言 `@dsh-onto/backend`、`@dsh-onto/workbench` 均在组合结果中。
 4. `scripts/dev-web.ps1` 启动 → 浏览器冒烟（可 Tabbit）：侧栏「dsh-onto」→ 五个 tab
    （包管理/建模/知识库/校验派生/场景运行）；选中 aml-analysis@1.0.0 → 场景运行
@@ -55,10 +55,13 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
    沙箱 onto 归类/沉淀与报表页 wire）+ 生成插件重跑 `pnpm run build && node --test
    tests/*.test.mjs`（报表投影同分、toolview/报表页注册断言）。
 9. 浏览器 E2E（真实用户自然语言旅程，page-system）：`node tests/browser-e2e/run.mjs`
-   全绿（报告 `tests/browser-e2e/.out/report.md`）——生成业务页五面（运行/复核/动作/对象/报表）
-   + Agent 自然语言对话全链；含红线回归（humanReviewRequired 上墙、批准卡回显上下文摘要、
-   演练/模拟如实标注、禁语零命中、truncated/缺失种子显式）。跑法与运维口径见
-   `tests/browser-e2e/README.md`。
+   全绿（报告 `tests/browser-e2e/.out/report.md`）——七旅程：生成业务页五面（运行/复核/
+   动作/对象/报表）+ Agent 自然语言对话全链 + workbench 治理面（金标判定/元素盖章/
+   两轮对比评测槽，dsh-onto@3082 第二宿主）；含红线回归（humanReviewRequired 上墙、
+   批准卡回显上下文摘要、演练/模拟如实标注、禁语零命中、truncated/缺失种子显式）与
+   新面断言（决定三路径、派生控件五控件/审批双按钮、diff-eval/证据态列、盖章署名必填）。
+   生成源跟发布线（wst-ops@1.1.0 + seed-release 跟版激活），勿退回 packages/wst/1.0.0。
+   跑法与运维口径见 `tests/browser-e2e/README.md`。
 
 ## 核心模块地图（core/src/）
 

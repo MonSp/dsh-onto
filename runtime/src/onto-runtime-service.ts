@@ -22,8 +22,11 @@ import {
   detectAuditPackageRunId,
   expandEntity,
   experienceFromRun,
+  goldenDigest,
   importAuditPackageFiles,
   isSafeRunId,
+  judgeRun,
+  listEvalLedger,
   listExperienceNotes,
   listReportPages,
   loadExperienceNote,
@@ -41,10 +44,12 @@ import {
   verifyDerived,
   writeAuditImportBinding,
   type A2uiSurfaceMessage,
+  type AnswerJudgeResult,
   type AnswerabilityReport,
   type AuditImportResult,
   type AuditReviewView,
   type DataBasisInput,
+  type EvalJudgmentEntry,
   type ExpandResult,
   type ExperienceNote,
   type MappingEvidenceInput,
@@ -700,7 +705,51 @@ export class OntoRuntime extends RuntimeRemoteService {
     return guard(() => {
       const a = this.readRun(request.runIdA)
       const b = this.readRun(request.runIdB)
-      return { diff: compareRunRecords(a, b) }
+      // 评测槽透出（断链④）：steps/token/accuracy 随对比面走（台账后报一并聚合）
+      return { diff: compareRunRecords(a, b, listEvalLedger(this.ws.root)) }
+    })
+  }
+
+  /**
+   * 金标判定（数字链路 Web 面，断链②）：与 CLI `runs judge` 同一编排——readGolden 读取即审计 →
+   * judgeAnswer 机械判定（缺数非错答）→ 评测台账留痕。同金标同版本幂等跳过（Web 重跑/按钮重点
+   * 不灌水 accuracy；force 显式重判）。判定不作认定：结果 humanReviewRequired 恒 true，
+   * 复核照走 review 面。strict 隔离面同 showRun（不得借金标判定探测他人 run）。
+   */
+  @Remote('judgeGolden')
+  async remoteExportJudgeGolden(request: {
+    runId: string
+    goldenId: string
+    by: string
+    purpose?: string
+    force?: boolean
+  }): Promise<{ result: AnswerJudgeResult; goldenSha256: string; skipped?: string }> {
+    return guard(() => {
+      const runId = requireSafeRunId(request.runId)
+      this.readRun(runId)
+      const by = typeof request.by === 'string' ? request.by.trim() : ''
+      if (by === '') throw new AgentToolError('INVALID_ARGS', 'by 必填（金标读取审计署名）')
+      const sha = goldenDigest(this.ws.root, request.goldenId)
+      const prior = listEvalLedger(this.ws.root).filter(
+        (e): e is EvalJudgmentEntry => e.kind === 'judgment' && e.runId === runId && e.goldenId === request.goldenId,
+      )
+      if (request.force !== true && sha !== undefined) {
+        const hit = prior.filter((e) => e.goldenSha256 === sha).pop()
+        if (hit !== undefined) {
+          return {
+            result: hit.result,
+            goldenSha256: sha,
+            skipped: 'already-judged（同金标同版本已判定；force 重判）',
+          }
+        }
+      }
+      const out = judgeRun(this.ws.root, {
+        runId,
+        goldenId: request.goldenId,
+        by,
+        ...(request.purpose === undefined ? {} : { purpose: request.purpose }),
+      })
+      return { result: out.result, goldenSha256: out.entry.goldenSha256 }
     })
   }
 

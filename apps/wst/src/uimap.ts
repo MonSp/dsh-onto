@@ -1,4 +1,4 @@
-/** 生成物：UI 生成契约冻结自已签发包 wst-ops@1.0.0（吸收 OMF v9 §8：控件映射/布局默认/审批双按钮）。 */
+/** 生成物：UI 生成契约冻结自已签发包 wst-ops@1.1.0（吸收 OMF v9 §8：控件映射/布局默认/审批双按钮）。 */
 import type { UiMap } from '@dsh-onto/core'
 
 export const UI_MAP: UiMap = {
@@ -125,7 +125,59 @@ export const UI_MAP: UiMap = {
     "BHV-WST-MIX": {
       "id": "BHV-WST-MIX",
       "name": "混投事件",
-      "fields": []
+      "fields": [
+        {
+          "name": "binRef",
+          "type": "ref",
+          "control": "POPUP_SELECT",
+          "required": true,
+          "refTypes": [
+            "OBJ-WST-BIN"
+          ]
+        },
+        {
+          "name": "dueDate",
+          "type": "date",
+          "control": "DATEPICKER",
+          "required": true
+        },
+        {
+          "name": "budgetAmount",
+          "type": "float",
+          "control": "NUMBER",
+          "required": false
+        },
+        {
+          "name": "urgent",
+          "type": "bool",
+          "control": "CHECKBOX",
+          "required": false
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "control": "TEXTAREA",
+          "required": false
+        }
+      ],
+      "approval": {
+        "decisionKind": "both",
+        "buttons": [
+          {
+            "id": "DRAFT",
+            "role": "draft"
+          },
+          {
+            "id": "SUBMIT",
+            "role": "submit"
+          }
+        ],
+        "outcomes": [
+          "APPROVE",
+          "REJECT",
+          "RETURN"
+        ]
+      }
     },
     "BHV-WST-DUMP": {
       "id": "BHV-WST-DUMP",
@@ -143,7 +195,13 @@ export const UI_MAP: UiMap = {
         "organic"
       ],
       "disabled": [],
-      "labels": {}
+      "labels": {
+        "kitchen": "厨余垃圾",
+        "recyclable": "可回收物",
+        "hazardous": "危险废物",
+        "general": "一般垃圾",
+        "organic": "园林有机垃圾"
+      }
     },
     "dict-wst-zone": {
       "values": [
@@ -155,7 +213,14 @@ export const UI_MAP: UiMap = {
         "sport"
       ],
       "disabled": [],
-      "labels": {}
+      "labels": {
+        "canteen": "食堂区",
+        "dorm": "宿舍区",
+        "lab": "实验区",
+        "teaching": "教学区",
+        "office": "办公区",
+        "sport": "运动区"
+      }
     }
   }
 }

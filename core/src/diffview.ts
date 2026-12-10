@@ -7,7 +7,17 @@
  *   零 node 依赖，供客户端渲染器直接内联。
  * @module @dsh-onto/core/diffview
  */
-import type { AblationTag, RunDiff, RunDiffCandidate } from './runstore.js'
+import type { AblationTag, RunDiff, RunDiffCandidate, RunEvalFace } from './runstore.js'
+import type { EvidenceState } from './types.js'
+
+/**
+ * delta 行（视图形）：六证据态缺席侧不落键（null=缺省，report 投影同口径）；
+ * 其余字段同 RunDiffCandidate。
+ */
+export type RunDiffViewCandidate = Omit<RunDiffCandidate, 'evidenceStatesA' | 'evidenceStatesB'> & {
+  evidenceStatesA?: EvidenceState[]
+  evidenceStatesB?: EvidenceState[]
+}
 
 export interface RunDiffView {
   head: {
@@ -23,9 +33,12 @@ export interface RunDiffView {
     /** 消融标记（吸收清单 P0-2）：缺省 = 基线（不落键）。 */
     ablationA?: AblationTag
     ablationB?: AblationTag
+    /** 评测槽（断链④ 数字链路透出）：步数/token/评测元数据/金标判定 accuracy（缺字段 null）。 */
+    evalA: RunEvalFace
+    evalB: RunEvalFace
   }
   /** 并集候选 delta 行（缺席侧 score 为 null；delta 仅两侧齐时给出）。 */
-  deltas: RunDiffCandidate[]
+  deltas: RunDiffViewCandidate[]
   excludedAdded: Array<{ candidateId: string; ruleId: string }>
   excludedRemoved: Array<{ candidateId: string; ruleId: string }>
   summary: {
@@ -55,6 +68,14 @@ export const DIFF_FIELD_REFS = [
   'head.ablationA.variant',
   'head.ablationB.axis',
   'head.ablationB.variant',
+  'head.evalA.steps',
+  'head.evalA.tokens',
+  'head.evalA.evalMetaDigest',
+  'head.evalA.accuracy',
+  'head.evalB.steps',
+  'head.evalB.tokens',
+  'head.evalB.evalMetaDigest',
+  'head.evalB.accuracy',
   'deltas[].candidateId',
   'deltas[].riskScoreA',
   'deltas[].riskScoreB',
@@ -63,6 +84,8 @@ export const DIFF_FIELD_REFS = [
   'deltas[].hitRuleIdsRemoved[]',
   'deltas[].pendingChecksAdded[]',
   'deltas[].pendingChecksRemoved[]',
+  'deltas[].evidenceStatesA[]',
+  'deltas[].evidenceStatesB[]',
   'excludedAdded[].candidateId',
   'excludedAdded[].ruleId',
   'excludedRemoved[].candidateId',
@@ -85,6 +108,9 @@ export function diffViewOf(diff: RunDiff): RunDiffView {
     hitRuleIdsRemoved: [...c.hitRuleIdsRemoved],
     pendingChecksAdded: [...c.pendingChecksAdded],
     pendingChecksRemoved: [...c.pendingChecksRemoved],
+    // 六证据态透出（断链④）：缺席侧 null 不落键，缺标注如实空数组
+    ...(c.evidenceStatesA == null ? {} : { evidenceStatesA: [...c.evidenceStatesA] }),
+    ...(c.evidenceStatesB == null ? {} : { evidenceStatesB: [...c.evidenceStatesB] }),
   }))
   const withDelta = deltas.filter((d) => d.riskScoreDelta !== null)
   const addedCount = deltas.reduce((s, d) => s + d.hitRuleIdsAdded.length, 0)
@@ -102,6 +128,8 @@ export function diffViewOf(diff: RunDiff): RunDiffView {
       auditPassedB: diff.auditPassedB,
       ...(diff.ablationA === undefined ? {} : { ablationA: diff.ablationA }),
       ...(diff.ablationB === undefined ? {} : { ablationB: diff.ablationB }),
+      evalA: { ...diff.evalA },
+      evalB: { ...diff.evalB },
     },
     deltas,
     excludedAdded: diff.excludedAdded.map((x) => ({ ...x })),

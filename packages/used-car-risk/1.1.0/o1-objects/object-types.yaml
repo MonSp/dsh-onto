@@ -1,0 +1,196 @@
+kind: O1ObjectTypes
+objects:
+  - id: OBJ-UCR-VEHICLE
+    name: 车辆
+    idRule: <vin>
+    attributes:
+      - name: vin
+        type: string
+        required: true
+      - name: plateNo
+        type: string
+      - name: brandModel
+        type: string
+      - name: firstRegDate
+        type: date
+      - name: mileage
+        type: int
+      - name: emissionStd
+        type: enum
+        enumValuesRef: dict-ucr-emission-std
+      - name: usageNature
+        type: enum
+        enumValuesRef: dict-ucr-usage-nature
+      - name: transferCount
+        type: int
+      - name: listedPrice
+        type: float
+      - name: registeredOwnerName
+        type: string
+    lifecycle:
+      - 在售
+      - 已锁定
+      - 已成交
+  - id: OBJ-UCR-SELLER
+    name: 卖方
+    idRule: <seller_id>
+    attributes:
+      - name: sellerId
+        type: string
+        required: true
+      - name: sellerName
+        type: string
+      - name: sellerType
+        type: enum
+        enumValuesRef: dict-ucr-seller-type
+      - name: idNo
+        type: string
+      - name: isRegisteredOwner
+        type: bool
+      - name: authDocProvided
+        type: bool
+    lifecycle:
+      - 在册
+      - 已核验
+  - id: OBJ-UCR-BUYER
+    name: 买方
+    idRule: <buyer_id>
+    attributes:
+      - name: buyerId
+        type: string
+        required: true
+      - name: buyerName
+        type: string
+      - name: buyerType
+        type: enum
+        enumValuesRef: dict-ucr-buyer-type
+      - name: idNo
+        type: string
+  - id: OBJ-UCR-TRANSACTION
+    name: 交易订单
+    idRule: <deal_id>
+    attributes:
+      - name: dealId
+        type: string
+        required: true
+      - name: dealPrice
+        type: float
+      - name: depositAmount
+        type: float
+      - name: paymentMode
+        type: string
+      - name: signedAt
+        type: date
+      - name: deliveryAt
+        type: date
+      - name: status
+        type: string
+    lifecycle:
+      - 待签约
+      - 履约中
+      - 已交付
+      - 已暂缓
+      - 已撤销
+  - id: OBJ-UCR-INSPECTION
+    name: 检测报告
+    idRule: <report_id>
+    attributes:
+      - name: reportId
+        type: string
+        required: true
+      - name: inspectorOrg
+        type: string
+      - name: inspectedAt
+        type: date
+      - name: structuralDamage
+        type: bool
+      - name: floodFlag
+        type: bool
+      - name: fireFlag
+        type: bool
+      - name: odometerRead
+        type: int
+      - name: verdict
+        type: string
+        # 检测结论（评语类长文本）：备注类字段显式声明多行（OMF ① 控件映射 → TEXTAREA）
+        widget: textarea
+  - id: OBJ-UCR-OWNERSHIP
+    name: 权属登记
+    idRule: <reg_id>
+    attributes:
+      - name: regId
+        type: string
+        required: true
+      - name: regAuthority
+        type: string
+      - name: ownerName
+        type: string
+      - name: lienStatus
+        type: enum
+        enumValuesRef: dict-ucr-lien-status
+      - name: seizureFlag
+        type: bool
+      - name: lastTransferDate
+        type: date
+  - id: OBJ-UCR-CLAIM
+    name: 出险记录
+    idRule: <claim_id>
+    attributes:
+      - name: claimId
+        type: string
+        required: true
+      - name: claimType
+        type: enum
+        enumValuesRef: dict-ucr-claim-type
+      - name: claimAmount
+        type: float
+      - name: claimedAt
+        type: date
+      - name: repairShop
+        type: string
+  - id: OBJ-UCR-SERVICE
+    name: 维保记录
+    idRule: <record_id>
+    attributes:
+      - name: recordId
+        type: string
+        required: true
+      - name: servicedAt
+        type: date
+      - name: mileageAtService
+        type: int
+      - name: partsReplaced
+        type: string
+      - name: serviceOrg
+        type: string
+  - id: OBJ-UCR-DOCUMENT
+    name: 交易单证
+    idRule: <doc_id>
+    attributes:
+      - name: docId
+        type: string
+        required: true
+      - name: docType
+        type: enum
+        enumValuesRef: dict-ucr-doc-type
+      - name: docNo
+        type: string
+      - name: issuedAt
+        type: date
+      - name: verified
+        type: bool
+  - id: OBJ-UCR-VALUATION
+    name: 市场估值
+    idRule: <valuation_id>
+    attributes:
+      - name: valuationId
+        type: string
+        required: true
+      - name: marketPrice
+        type: float
+      - name: valuationAt
+        type: date
+      - name: benchmarkCount
+        type: int
+      - name: valuationSource
+        type: string

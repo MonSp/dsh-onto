@@ -20,7 +20,7 @@ export default {
     await openBusinessPage(c, env.token)
     await switchTab(c, TABS.action)
 
-    await c.step('用户选已批准决定与候选，填写行为/对象/载荷，立提案', async () => {
+    const s3 = await c.step('用户选已批准决定与候选，按派生控件表单填处置单，立提案', async () => {
       const r = await c.program(`
         ${PANEL_JS}
         // 运行下拉：选第一条（已批准 run）
@@ -38,24 +38,60 @@ export default {
         const candOpts = await candSel.locator('option').count()
         if (candOpts === 0) return { fatal: '候选下拉为空', decOpts, candOpts }
         await candSel.selectOption({ index: 0 })
-        // 行为 / 对象（面板内文本框，勿打到外壳搜索框）
+        // 行为 / 对象（面板内文本框，勿打到外壳搜索框）——行为填上即派生出控件表单
         const inputs = panel.locator('input[type="text"]')
         await inputs.nth(0).fill('BHV-WST-MIX')
         await inputs.nth(1).fill('OBJ-WST-BIN:BIN-01')
-        await panel.locator('textarea').first().fill(JSON.stringify({ note: 'browser-e2e', amount: 1 }))
-        // 等按钮变可用再点
+        // ⑤⑥ OMF §8.3 控件映射（断链⑪）：五控件全谱在场（ref→POPUP_SELECT、date→DATEPICKER、
+        // float→NUMBER、bool→CHECKBOX、widget:textarea→TEXTAREA）
+        const form = panel.locator('[data-e2e="uimap-form"]')
+        await form.waitFor({ timeout: 5000 })
+        const controls = {
+          popup: await form.locator('input[list]').count(),
+          date: await form.locator('input[type="date"]').count(),
+          number: await form.locator('input[type="number"]').count(),
+          checkbox: await form.locator('input[type="checkbox"]').count(),
+          textarea: await form.locator('textarea').count(),
+        }
+        // 载荷事实源合一（payloadText）：默认载荷含非契约键 amount（会被动作契约白名单拒绝）——
+        // 先清空再经控件写字段，原始载荷框（txri-mono）须同步回显
+        await panel.locator('textarea.txri-mono').first().fill('{}')
+        await form.locator('input[list]').first().fill('OBJ-WST-BIN:BIN-01')
+        await form.locator('input[type="date"]').first().fill('2026-12-31')
+        await form.locator('input[type="number"]').first().fill('500')
+        await form.locator('input[type="checkbox"]').first().check()
+        await form.locator('textarea').first().fill('browser-e2e 混投处置')
+        const payloadMirror = await panel.locator('textarea.txri-mono').first().inputValue()
+        const payloadSynced = payloadMirror.includes('binRef') && payloadMirror.includes('dueDate')
+        // ⑥ 审批双按钮（断链⑪）：「保存草稿」（本地、不进审批链）+「立提案」（提交入口）
+        const draftBtn = panel.locator('button[data-e2e="save-draft"]')
         const createBtn = panel.getByRole('button', { name: '立提案', exact: true })
+        const buttons = { draft: await draftBtn.count(), submit: await createBtn.count() }
+        if (buttons.draft > 0) {
+          await draftBtn.click()
+          await page.waitForTimeout(300)
+        }
+        const draftNote = (await panel.innerText()).includes('草稿已保存')
+        // 等按钮变可用再点
         for (let i = 0; i < 20 && await createBtn.isDisabled(); i++) await page.waitForTimeout(300)
         await createBtn.click()
         await page.waitForTimeout(2500)
-        return { decOpts, candOpts, panelTail: (await panel.innerText()).slice(-400) }
+        return { decOpts, candOpts, controls, buttons, payloadSynced, draftNote, panelTail: (await panel.innerText()).slice(-400) }
       `, { fatal: true, timeoutMs: 60000 })
       await c.shot('proposal-created')
       return r
     })
-
     const text1 = await panelText(c)
     c.expect('提案回执可见（PROP-/操作）', /PROP-|操作/.test(text1), text1.slice(-300))
+    // —— 断链⑪ 新面：派生控件表单 + 审批双按钮 ——
+    c.expect('派生控件表单五控件全谱在场（POPUP_SELECT/DATEPICKER/NUMBER/CHECKBOX/TEXTAREA）',
+      !!s3?.controls && s3.controls.popup > 0 && s3.controls.date > 0 && s3.controls.number > 0
+        && s3.controls.checkbox > 0 && s3.controls.textarea > 0,
+      JSON.stringify(s3?.controls ?? {}))
+    c.expect('审批双按钮在场（保存草稿=本地 / 立提案=提交入口）',
+      !!s3?.buttons && s3.buttons.draft > 0 && s3.buttons.submit > 0, JSON.stringify(s3?.buttons ?? {}))
+    c.expect('控件写入同步回载荷事实源（binRef/dueDate 上屏）', s3?.payloadSynced === true, '')
+    c.expect('保存草稿回执本地口径（草稿已保存，不进审批链）', s3?.draftNote === true, '')
 
     await c.step('用户对新提案点「批准执行」，打开批准卡核对摘要', async () => {
       await c.program(`

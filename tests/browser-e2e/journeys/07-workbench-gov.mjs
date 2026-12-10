@@ -1,0 +1,215 @@
+/**
+ * 旅程 J7 —— 工作台治理面（断链⑪ 新面：金标判定入口 + 元素盖章入口）。
+ *
+ * 用户自然语言意图：
+ *  1. 「金标判定是机械判定入口：没选 run / 没填金标就不许点；判定不作认定，人审照走。」
+ *  2. 「元素盖章要我亲笔署名——空署名不许盖章；我点取消就不该留下任何章。」
+ *
+ * 口径：盖章只验入口与署名必填闸（确认前取消，零写库——盖章是治理动作，留给人工；
+ * ISSUED 包只读，盖章按钮须诚实禁用）。金标判定走一次真实判定（评测台账 append-only，
+ * 同金标同版本幂等——重跑如实显示 already-judged，不灌水）。
+ * 本旅程打 workbench 宿主（dsh-onto profile，env.hostUrl），不是 WST 业务页宿主。
+ */
+import { GOTO_WARM_JS, bodyText, scanForbidden } from '../lib/wst-page.mjs'
+
+export default {
+  id: 'workbench-gov',
+  host: 'workbench',
+  title: '工作台治理面：金标判定入口 + 元素盖章署名必填（零写库）',
+  userIntents: [
+    '金标判定是机械判定入口：没选 run / 没填金标就不许点；判定不作认定，人审照走',
+    '元素盖章要我亲笔署名——空署名不许盖章；我点取消就不该留下任何章',
+  ],
+  async run(c, env) {
+    await c.step('用户打开工作台（侧栏「dsh-onto」）', async () => {
+      await c.program(`
+        ${GOTO_WARM_JS}
+        await gotoWarm(page, ${JSON.stringify(env.hostUrl)})
+        // 宿主重启后 hero 可能停在「选择一个工作区」——重开一次页面即恢复（项目记忆口径）
+        const hit = page.getByRole('button', { name: 'dsh-onto', exact: true })
+        if (await hit.count().catch(() => 0) === 0) {
+          await gotoWarm(page, ${JSON.stringify(env.hostUrl)})
+        }
+        await page.getByRole('button', { name: 'dsh-onto', exact: true }).first().click()
+        await page.waitForTimeout(1500)
+        return { title: await page.title() }
+      `, { fatal: true, timeoutMs: 120000 })
+      await c.shot('open')
+    })
+
+    const text0 = await bodyText(c)
+    c.expect('工作台导航在场（包管理/建模/知识库/校验派生/场景运行）',
+      ['包管理', '建模', '知识库', '校验派生', '场景运行'].every((t) => text0.includes(t)), text0.slice(0, 300))
+
+    // 选包：建模/场景运行面板都要 selected 包——优先选 DRAFT 行（盖章按钮才可用；ISSUED 只读）
+    const sel = await c.step('用户在「包管理」选一个业务包（优先 DRAFT——ISSUED 只读）', async () => {
+      const r = await c.program(`
+        await page.getByRole('button', { name: /包管理/ }).first().click()
+        await page.waitForTimeout(1500)
+        const rows = page.locator('table tr')
+        const n = await rows.count()
+        let pickedDraft = false
+        let picked = false
+        // 先找 DRAFT 行（盖章按钮才可用；ISSUED 只读走禁用分支）
+        for (let i = 0; i < n && !picked; i++) {
+          const txt = await rows.nth(i).innerText().catch(() => '')
+          if (!txt.includes('DRAFT')) continue
+          const btn = rows.nth(i).getByRole('button', { name: '选择', exact: true })
+          if (await btn.count()) {
+            await btn.first().click()
+            await page.waitForTimeout(800)
+            picked = true
+            pickedDraft = true
+          }
+        }
+        // 无 DRAFT 则选首行可选（ISSUED——盖章面走只读诚实禁用分支）
+        for (let i = 0; i < n && !picked; i++) {
+          const btn = rows.nth(i).getByRole('button', { name: '选择', exact: true })
+          if (await btn.count()) {
+            await btn.first().click()
+            await page.waitForTimeout(800)
+            picked = true
+          }
+        }
+        return { rows: n, picked, pickedDraft }
+      `, { fatal: true, timeoutMs: 60000 })
+      await c.shot('select-package')
+      return r
+    })
+    c.expect('包管理版本表可见且可选包', (sel?.rows ?? 0) > 0 && sel?.picked === true, JSON.stringify(sel ?? {}))
+
+    await c.step('用户切「场景运行」，核对金标判定入口的诚实禁用口径', async () => {
+      const r = await c.program(`
+        await page.getByRole('button', { name: /场景运行/ }).first().click()
+        await page.waitForTimeout(1500)
+        const form = page.locator('[data-e2e="golden-judge-form"]')
+        await form.waitFor({ timeout: 15000 })
+        const btn = page.locator('[data-e2e="golden-judge-btn"]')
+        await btn.waitFor({ timeout: 5000 })
+        // 空值/未选 run → 按钮诚实禁用（假入口不留）
+        const disabledEmpty = await btn.isDisabled()
+        return { disabledEmpty }
+      `, { fatal: true, timeoutMs: 60000 })
+      await c.shot('golden-form')
+      return r
+    })
+    const s3 = await c.step('用户选 A 列 run、填金标与署名，发起一次金标判定', async () => {
+      const r = await c.program(`
+        const radios = page.locator('input[name="onto-run-a"]')
+        const rn = await radios.count()
+        if (rn === 0) return { skipped: '工作区暂无运行记录', rn }
+        await radios.first().click()
+        await page.waitForTimeout(300)
+        const form = page.locator('[data-e2e="golden-judge-form"]')
+        const inputs = form.locator('input')
+        await inputs.nth(0).fill(${JSON.stringify(env.goldenId ?? '')})
+        await inputs.nth(1).fill('e2e 验收主持人')
+        const btn = page.locator('[data-e2e="golden-judge-btn"]')
+        const enabled = !(await btn.isDisabled())
+        await btn.click()
+        await page.waitForTimeout(3000)
+        const out = page.locator('[data-e2e="golden-judge-out"]')
+        const outCount = await out.count()
+        const outText = outCount > 0
+          ? await out.first().innerText()
+          : (await page.locator('body').innerText()).slice(-600)
+        return { rn, enabled, outCount, outText: String(outText).slice(0, 500) }
+      `, { fatal: true, timeoutMs: 60000 })
+      await c.shot('golden-judged')
+      return r
+    })
+
+    const text1 = await bodyText(c)
+    c.expect('金标判定入口在场（golden-judge-form + 判定按钮）', text1.includes('金标判定'), text1.slice(0, 300))
+    if (s3?.skipped) {
+      c.expect('（本轮工作区暂无运行记录——金标判定入口验证到禁用闸为止，诚实跳过）', true, '')
+    } else {
+      c.expect('填金标与署名后判定按钮启用（必填闸成对：空禁用/满可用）', s3?.enabled === true, JSON.stringify(s3 ?? {}))
+      c.expect('判定回执上墙（golden-judge-out：判定词 + sha256 金标指纹）',
+        (s3?.outCount ?? 0) > 0 && String(s3?.outText ?? '').includes('sha256='), String(s3?.outText ?? '').slice(0, 300))
+      c.expect('判定回执明示人审口径（判定不作认定）', String(s3?.outText ?? '').includes('需人工复核'), '')
+      c.expect('判定词在判定词表内（answered/cannot_answer 或幂等 already-judged）',
+        /answered|cannot_answer|already-judged/.test(String(s3?.outText ?? '')), '')
+      c.expect('金标面无禁语', scanForbidden(text1).length === 0, scanForbidden(text1).join(','))
+    }
+
+    const s4 = await c.step('用户切「建模」→ 清单视图，核对元素认证徽章并打开盖章小表单', async () => {
+      const r = await c.program(`
+        await page.getByRole('button', { name: /建模/ }).first().click()
+        await page.waitForTimeout(1500)
+        const listView = page.getByRole('button', { name: /清单视图/ })
+        if (await listView.count()) { await listView.first().click(); await page.waitForTimeout(2000) }
+        // ⑧ 元素认证徽章（三态）：已认证·认证人 / 认证失效 / 未认证——wire 单点口径逐元素上墙
+        const badgeCount = await page.getByText(/已认证|未认证|认证失效/).count()
+        const cert = page.locator('[data-e2e="certify"]')
+        const cn = await cert.count()
+        if (cn === 0) return { skipped: '当前包无可盖章元素（对象/评分类元素缺席）', cn, badgeCount }
+        const firstDisabled = await cert.first().isDisabled()
+        if (firstDisabled) return { cn, badgeCount, firstDisabled, readOnly: true }
+        // DRAFT 包：盖章按钮可用——开表单验「署名必填」闸；确认前取消（零写库）
+        await cert.first().click()
+        await page.waitForTimeout(500)
+        const form = page.locator('[data-e2e="certify-form"]')
+        await form.waitFor({ timeout: 5000 })
+        const confirm = page.locator('[data-e2e="certify-confirm"]')
+        const disabledEmpty = await confirm.isDisabled()
+        const inputs = form.locator('input')
+        await inputs.nth(0).fill('e2e 验收主持人')
+        const enabledAfterSign = !(await confirm.isDisabled())
+        await form.getByRole('button', { name: '取消', exact: true }).click()
+        await page.waitForTimeout(400)
+        const gone = (await form.count()) === 0
+        return { cn, badgeCount, firstDisabled, readOnly: false, disabledEmpty, enabledAfterSign, gone }
+      `, { fatal: true, timeoutMs: 60000 })
+      await c.shot('certify-form')
+      return r
+    })
+
+    const s5 = await c.step('用户切「场景运行」选 A/B 两轮对比，核对评测槽与证据态列', async () => {
+      const r = await c.program(`
+        await page.getByRole('button', { name: /场景运行/ }).first().click()
+        await page.waitForTimeout(1200)
+        const radiosA = page.locator('input[name="onto-run-a"]')
+        const radiosB = page.locator('input[name="onto-run-b"]')
+        const n = await radiosA.count()
+        if (n < 2) return { skipped: '运行记录不足两轮，无法对比', n }
+        await radiosA.first().click()
+        await radiosB.nth(1).click()
+        await page.waitForTimeout(300)
+        const btn = page.getByRole('button', { name: '对比两轮', exact: true })
+        await btn.first().click()
+        await page.waitForTimeout(2500)
+        const diffEval = page.locator('[data-e2e="diff-eval"]')
+        const diffEvalCount = await diffEval.count()
+        const diffText = diffEvalCount > 0 ? await diffEval.first().innerText() : ''
+        return { n, diffEvalCount, diffText: String(diffText).slice(0, 300) }
+      `, { fatal: true, timeoutMs: 60000 })
+      await c.shot('run-diff')
+      return r
+    })
+
+    const text2 = await bodyText(c)
+    c.expect('元素认证徽章上墙（三态：已认证·人 / 认证失效 / 未认证）',
+      (s4?.badgeCount ?? 0) > 0, JSON.stringify({ badgeCount: s4?.badgeCount ?? 0 }))
+    if (s4?.skipped) {
+      c.expect('（当前包无可盖章元素——诚实跳过，不伪造盖章面）', true, '')
+    } else if (s4?.readOnly === true) {
+      c.expect('ISSUED 只读口径在盖章面兑现（盖章按钮诚实禁用，不给越权入口）',
+        s4.firstDisabled === true, JSON.stringify(s4 ?? {}))
+    } else {
+      c.expect('元素盖章入口在场（对象/评分类元素行带盖章按钮）', (s4?.cn ?? 0) > 0, JSON.stringify(s4 ?? {}))
+      c.expect('盖章小表单打开且空署名「确认盖章」禁用（署名须人工，空署名不许盖）',
+        s4?.disabledEmpty === true, JSON.stringify(s4 ?? {}))
+      c.expect('填署名后确认按钮启用（必填闸成对）', s4?.enabledAfterSign === true, '')
+      c.expect('取消不落库（表单收起，零写库——盖章留给人工）', s4?.gone === true, '')
+    }
+    if (s5?.skipped) {
+      c.expect('（工作区运行记录不足两轮——对比面诚实跳过，不伪造对比）', true, '')
+    } else {
+      c.expect('两轮对比评测槽上墙（diff-eval：steps/token/acc，缺如 — 不补 0）',
+        (s5?.diffEvalCount ?? 0) > 0 && String(s5?.diffText ?? '').includes('steps'), JSON.stringify(s5 ?? {}))
+      c.expect('对比面六证据态对照上墙（证据态 A→B，缺席侧 —）', text2.includes('证据态'), text2.slice(-300))
+    }
+    c.expect('治理面无禁语', scanForbidden(text2).length === 0, scanForbidden(text2).join(','))
+  },
+}

@@ -5,12 +5,14 @@
 驱动真实 Chromium（Tabbit/Playwright）走完 查询 → 分析 → 动作（批准卡）→ 复核 → 报表
 与「开口要分析」的自然语言对话全链，并对红线口径做回归断言
 （humanReviewRequired 上墙、批准卡回显上下文摘要、演练/模拟如实标注、禁语零命中、
-missingSeedIds/truncated 显式）。
+missingSeedIds/truncated 显式）。治理面旅程（J7）另打 workbench 宿主，覆盖数字链路与
+元素认证新面（金标判定入口、盖章署名必填、对比面评测槽/证据态列、决定三路径、
+派生控件表单/审批双按钮）。
 
 ## 运行
 
 ```powershell
-node tests/browser-e2e/run.mjs                # 全链：重生成 apps/wst → 重启宿主(3081) → 六旅程 → 报告
+node tests/browser-e2e/run.mjs                # 全链：重生成 apps/wst → 重启双宿主(3081/3082) → 七旅程 → 报告
 node tests/browser-e2e/run.mjs --list          # 列旅程
 node tests/browser-e2e/run.mjs --journey action-approval
 node tests/browser-e2e/run.mjs --reuse-host    # 复用在跑宿主（死则拉起，不重生成）
@@ -27,8 +29,12 @@ node tests/browser-e2e/run.mjs --stop-host     # 跑完停宿主（默认保留�
   `deepseek-harness/node_modules/.bin`。
 - **Tabbit CLI**：`%LOCALAPPDATA%\Tabbit\LocalAgent\bin\tabbit-cli.exe`；每次运行用**全新任务名**
   （跨次复用会带上一实例的冻结/残留状态），结束 `finish` 释放。
-- **宿主**：`deepseek-harness` 下 `node --import tsx/esm apps/cli/src/bin.ts --profile dsh-wst --no-open --port 3081`；
+- **宿主**：`deepseek-harness` 下 `node --import tsx/esm apps/cli/src/bin.ts --profile dsh-wst --no-open --port 3081`
+  （生成业务页旅程）；治理面旅程另起 `--profile dsh-onto --port 3082`（workbench，金标/盖章面；
+  金标夹具经 `runs golden save` 种入工作区 `evals/golden/`，同金标同版本判定幂等）。
   启动用**文件 fd 直落日志**（pipe 会在父进程退出后 EPIPE 拖死宿主）；token 从本次日志解析。
+- **生成源**：`packages/wst-ops/1.1.0`（发布线最新已签发包）——勿退回 `packages/wst/1.0.0`
+  （wst-ops@1.0.0 无动作契约，重生成会把 OMF 新面回退掉）。
 - **mock**：`mock-services/wst-api/server.mjs --port 3912`（缺失自动拉起）。
 - **导航**：`127.0.0.1`（`localhost` 有卡死史，以实测为准）；宿主重启后 hero 若停在
   「选择工作区」，重开页面即恢复。
@@ -36,12 +42,12 @@ node tests/browser-e2e/run.mjs --stop-host     # 跑完停宿主（默认保留�
 ## 结构
 
 ```
-run.mjs                  # 编排入口（预检 → 插件/宿主 → 旅程 → 报告 → 完整性守卫）
-lib/env.mjs              # 插件重生成/宿主起停/token/mock/工作区完整性守卫
+run.mjs                  # 编排入口（预检 → 插件/双宿主 → 旅程 → 报告 → 完整性守卫）
+lib/env.mjs              # 插件重生成/宿主起停/token/mock/金标种子/工作区完整性守卫
 lib/tabbit.mjs           # Tabbit 驱动（program/截图/旅程上下文 step·expect）
 lib/wst-page.mjs         # 业务页公共操作（开面板/切页签/面板内文本/禁语扫描）
 lib/report.mjs           # 报告落盘
-journeys/01..06-*.mjs    # 六段旅程（意图 → 步骤 → 期望）
+journeys/01..07-*.mjs    # 七段旅程（意图 → 步骤 → 期望；J7 打 workbench 宿主）
 ```
 
 ## 完整性守卫（铁律）

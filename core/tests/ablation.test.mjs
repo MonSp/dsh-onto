@@ -1,12 +1,15 @@
 /** 消融评测验收（吸收清单 P0-2）：三轴内存消融 + RunRecord ablation 留痕 + 对比/出表透出。 */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import {
   buildAblationTable,
   buildRunRecord,
   compareRunRecords,
   derivePackage,
   diffViewOf,
+  goldenDigest,
   isDiffFieldRef,
   judgeAnswer,
   judgeRun,
@@ -360,6 +363,114 @@ test('数字链路：judgeRun requiredData 缺口推导（缺数非错答）+ �
     assert.throws(() => judgeRun(root, { runId: '../evil', goldenId: 'g-exists2', by: 'x' }), (e) => e.code === 'INVALID_ARGS')
     assert.throws(() => judgeRun(root, { runId: 'run-ghost0001', goldenId: 'g-exists2', by: 'x' }), (e) => e.code === 'NOT_FOUND')
     assert.throws(() => judgeRun(root, { runId: 'run-req000001', goldenId: 'nope', by: 'x' }), (e) => e.code === 'NOT_FOUND')
+  } finally {
+    rmWorkspace(root)
+  }
+})
+
+test('断链⑫：judgeRun 缺数推导接 run 真实缺数（留痕 × requiredData 相交，含已 drop 候选；无关缺数不误伤，显式 missing 优先）', () => {
+  const { dir, root } = mkWorkspaceWithPkg({
+    scoreRules: [
+      {
+        id: 'RULE-TST-S1',
+        name: '规则一',
+        weight: 1,
+        expression: 'min(1, f1 + f2)',
+        threshold: 0.5,
+        evidenceTemplate: '特征 f1 = {f1}',
+        featureSources: { f1: 'OBJ-TST-A', f2: 'OBJ-TST-B' },
+      },
+    ],
+    exclusionRules: [
+      { id: 'RULE-TST-E1', name: '排除缺口', action: 'downweight', factor: 0.5, condition: "zone2 == 'x'", featureSources: { zone2: 'OBJ-TST-A' } },
+      { id: 'RULE-TST-E2', name: '排除剔除', action: 'drop', condition: "tag == 't'" },
+    ],
+  })
+  try {
+    derivePackage(dir)
+    // C1 缺 f2（打分待核实）且自带 zone2；C2 缺 zone2 且被 drop——其缺口只活在 exclusionFeatureGaps
+    const ds = {
+      objects: [{ id: 'a1', type: 'OBJ-TST-A', attrs: {} }, { id: 'a2', type: 'OBJ-TST-A', attrs: {} }],
+      relations: [],
+      candidates: [
+        { candidateId: 'C1', objectRef: 'a1', features: { f1: 0.2, zone2: 'x' }, tags: [] },
+        { candidateId: 'C2', objectRef: 'a2', features: { f1: 0.9 }, tags: ['t'] },
+      ],
+    }
+    const result = runScenario(dir, 'SCN-TST-1', ds)
+    assert.deepEqual(result.excluded.map((e) => e.candidateId), ['C2'], '前置：C2 被 drop')
+    assert.ok(result.candidates[0].pendingChecks.some((p) => (p.missing ?? []).includes('f2')), '前置：run 留痕含 f2')
+    assert.ok(
+      result.exclusionFeatureGaps.some((g) => g.candidateId === 'C2' && g.missing.includes('zone2')),
+      '前置：已 drop 候选缺口含 zone2',
+    )
+    saveRunRecord(root, buildRunRecord({
+      package: { name: 'test-pkg', version: '1.0.0' },
+      dataset: ds,
+      result: { ...result, runId: 'run-gap000001' },
+      redlines: [],
+    }))
+    // 金标查 f2/zone2（这轮真缺）→ 缺数非错答
+    saveGolden(root, { goldenId: 'g-gap', expectation: 'exists', requiredData: ['f1', 'f2', 'zone2'] })
+    const gap = judgeRun(root, { runId: 'run-gap000001', goldenId: 'g-gap', by: '评测员' })
+    assert.equal(gap.result.verdict, 'cannot_answer')
+    assert.equal(gap.result.satisfied, null)
+    // 已 drop 候选缺口单独上墙：金标只查 zone2（C1 自带 zone2，缺口只能来自 C2 留痕）→ 仍缺数非错答
+    saveGolden(root, { goldenId: 'g-drop', expectation: 'exists', requiredData: ['zone2'] })
+    const drop = judgeRun(root, { runId: 'run-gap000001', goldenId: 'g-drop', by: '评测员' })
+    assert.equal(drop.result.verdict, 'cannot_answer')
+    // 无关缺数不误伤：金标只查 f1（run 缺的是 f2/zone2）→ 正常判定命中
+    saveGolden(root, { goldenId: 'g-nogap', expectation: 'exists', requiredData: ['f1'] })
+    const clean = judgeRun(root, { runId: 'run-gap000001', goldenId: 'g-nogap', by: '评测员' })
+    assert.equal(clean.result.verdict, 'answered')
+    assert.equal(clean.result.satisfied, true)
+    // 显式 missing 优先口径不变：显式 [] 不被留痕回流污染；显式非空照旧缺数非错答
+    const explicit = judgeRun(root, { runId: 'run-gap000001', goldenId: 'g-gap', by: '评测员', observed: { missing: [] } })
+    assert.equal(explicit.result.verdict, 'answered')
+    const explicitGap = judgeRun(root, { runId: 'run-gap000001', goldenId: 'g-nogap', by: '评测员', observed: { missing: ['other'] } })
+    assert.equal(explicitGap.result.verdict, 'cannot_answer')
+  } finally {
+    rmWorkspace(root)
+  }
+})
+
+test('数字链路：CLI runs judge 编排幂等——同金标同版本跳过（--force 重判），金标改版自动重判', () => {
+  const { dir, root } = mkWorkspaceWithPkg()
+  try {
+    derivePackage(dir)
+    const result = runScenario(dir, 'SCN-TST-1', datasetFull())
+    saveRunRecord(root, buildRunRecord({
+      package: { name: 'test-pkg', version: '1.0.0' },
+      dataset: datasetFull(),
+      result: { ...result, runId: 'run-idem00001' },
+      redlines: [],
+    }))
+    saveGolden(root, { goldenId: 'g-idem', expectation: 'exists' })
+    const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url))
+    const judge = (extra = []) => JSON.parse(execFileSync(
+      process.execPath,
+      [cli, 'runs', 'judge', 'run-idem00001', 'g-idem', '--by', '评测员', '--root', root, ...extra],
+      { encoding: 'utf8' },
+    ))
+    const first = judge()
+    assert.equal(first.satisfied, true)
+    // 编排重跑不灌水 accuracy：同 runId+goldenId 同版本跳过
+    const second = judge()
+    assert.match(second.skipped ?? '', /already-judged/)
+    assert.equal(listEvalLedger(root).filter((e) => e.kind === 'judgment').length, 1, '跳过不重复留痕')
+    // --force 显式重判照常留痕（判定逐条计数语义不变）
+    const forced = judge(['--force'])
+    assert.equal(forced.satisfied, true)
+    assert.equal(listEvalLedger(root).filter((e) => e.kind === 'judgment').length, 2)
+    // 金标改版（同 id 新内容）→ 指纹变，重判照常
+    saveGolden(root, { goldenId: 'g-idem', expectation: 'not_exists' })
+    const revised = judge()
+    assert.equal(revised.satisfied, false)
+    const judgments = listEvalLedger(root).filter((e) => e.kind === 'judgment')
+    assert.equal(judgments.length, 3)
+    // goldenDigest 免审计指纹与判定留痕锚定同 sha；未知金标 undefined
+    assert.equal(goldenDigest(root, 'g-idem'), judgments[2].goldenSha256)
+    assert.equal(goldenDigest(root, 'nope'), undefined)
   } finally {
     rmWorkspace(root)
   }

@@ -102,16 +102,71 @@ test('diffViewOf：全单侧时 maxAbsDelta 为 null（不展示为 0）', () =>
         hitRuleIdsRemoved: [],
         pendingChecksAdded: [],
         pendingChecksRemoved: [],
+        evidenceStatesA: null,
+        evidenceStatesB: null,
       },
     ],
     excludedAdded: [],
     excludedRemoved: [],
     auditPassedA: true,
     auditPassedB: true,
+    evalA: { steps: null, tokens: null, evalMetaDigest: null, accuracy: null },
+    evalB: { steps: null, tokens: null, evalMetaDigest: null, accuracy: null },
     humanReviewRequired: true,
   })
   assert.equal(view.summary.maxAbsDelta, null)
   assert.equal(view.summary.deltaCount, 0)
+})
+
+test('断链④ 对比面透出：评测槽（accuracy/steps/token/digest）+ 六证据态（缺席侧不落键）', () => {
+  // 证据链带证据态的候选（computed/modeled）；A 侧 C2 单侧缺席
+  const a = recordOf('run-eval-a', [
+    { ...cand('C1', 0.5, ['R1']), evidenceChains: [{ ruleId: 'R1', score: 0.5, evidence: 'e', evidenceState: 'computed' }] },
+    cand('C2', 0.3, []),
+  ], {})
+  const b = recordOf('run-eval-b', [
+    {
+      ...cand('C1', 0.7, ['R1']),
+      evidenceChains: [
+        { ruleId: 'R1', score: 0.4, evidence: 'e', evidenceState: 'computed' },
+        { ruleId: 'R2', score: 0.3, evidence: 'e', evidenceState: 'modeled' },
+      ],
+    },
+  ], {})
+  // 台账后报（评测编排/judgeRun 落账同构）：A 有 steps/token + 判定；B 全缺
+  const ledger = [
+    { kind: 'metrics', at: '2026-12-10T00:00:00.000Z', runId: 'run-eval-a', metrics: { steps: 3, promptTokens: 100, cachedTokens: 20, completionTokens: 10 } },
+    {
+      kind: 'judgment',
+      at: '2026-12-10T00:00:00.000Z',
+      runId: 'run-eval-a',
+      goldenId: 'g-1',
+      goldenSha256: 'f'.repeat(64),
+      result: { verdict: 'answered', satisfied: true, expectation: 'exists', reason: '', humanReviewRequired: true },
+    },
+  ]
+  const view = buildRunDiffView(a, b, ledger)
+  // 评测槽：A 出真数（token = (prompt − cached) + completion = 90；accuracy 聚合），B 缺席 null 不补 0
+  assert.deepEqual(view.head.evalA, {
+    steps: 3,
+    tokens: 90,
+    evalMetaDigest: null,
+    accuracy: { answered: 1, satisfied: 1, cannotAnswer: 0, rate: 1 },
+  })
+  assert.deepEqual(view.head.evalB, { steps: null, tokens: null, evalMetaDigest: null, accuracy: null })
+  const byId = Object.fromEntries(view.deltas.map((d) => [d.candidateId, d]))
+  // 六证据态：链序透出；缺标注如实空数组；候选缺席侧不落键（null=缺省）
+  assert.deepEqual(byId.C1.evidenceStatesA, ['computed'])
+  assert.deepEqual(byId.C1.evidenceStatesB, ['computed', 'modeled'])
+  assert.deepEqual(byId.C2.evidenceStatesA, [])
+  assert.ok(!('evidenceStatesB' in byId.C2), '缺席侧不落键（report 投影同口径）')
+  // 引用表覆盖新槽位（绑定面可用）
+  for (const ref of [
+    'head.evalA.steps', 'head.evalA.tokens', 'head.evalA.evalMetaDigest', 'head.evalA.accuracy',
+    'head.evalB.steps', 'deltas[].evidenceStatesA[]', 'deltas[].evidenceStatesB[]',
+  ]) {
+    assert.ok(isDiffFieldRef(ref), ref)
+  }
 })
 
 test('buildRunDiffView：双侧空候选 run 对比——不崩溃，摘要全零、maxAbsDelta 为 null', () => {

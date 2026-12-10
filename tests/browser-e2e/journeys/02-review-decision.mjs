@@ -87,7 +87,7 @@ export default {
       c.expect('本轮缺数项无补数回指（诚实跳过，不伪造回指）', true, '')
     }
 
-    await c.step('用户勾选候选、填写理由并提交复核', async () => {
+    const s5 = await c.step('用户核对决定三路径（批准/驳回/退回），勾选候选、填写理由并提交复核', async () => {
       const r = await c.program(`
         ${PANEL_JS}
         // 上一步补数预填可能已切到对象/运行页——先回「复核」并重新打开含候选的运行明细（页签按钮页面级定位）
@@ -103,6 +103,19 @@ export default {
         // 候选勾选框按模板 data-e2e 稳定定位（经验回填反例框同为 checkbox，位置选择器会漂移）
         const cb = panel.locator('input[data-e2e="cand-check"]').first()
         await cb.waitFor({ timeout: 10000 })
+        // 决定三路径（OMF §6.5，断链⑪）：批准/驳回/退回三按钮在场且可点选——
+        // 驳回试切换后必须切回批准（本轮要交的是批准决定；切换不落库，提交才留痕）
+        const three = {}
+        for (const name of ['批准', '驳回', '退回']) {
+          three[name] = await panel.getByRole('button', { name, exact: true }).count()
+        }
+        const rejectBtn = panel.getByRole('button', { name: '驳回', exact: true })
+        if (three['驳回'] > 0) { await rejectBtn.first().click(); await page.waitForTimeout(200) }
+        // 三路径理由口径：驳回免理由 → 「批准/退回须填理由」提示撤下；批准恢复
+        const hintOff = !(await panel.innerText()).includes('批准/退回须填理由')
+        const approveBtn = panel.getByRole('button', { name: '批准', exact: true })
+        if (three['批准'] > 0) { await approveBtn.first().click(); await page.waitForTimeout(200) }
+        const hintBack = (await panel.innerText()).includes('批准/退回须填理由')
         await cb.check()
         // 理由框按 data-e2e 定位（placeholder 与 zh 文案耦合，换语言/改文案即失效）
         const reason = panel.locator('input[data-e2e="review-reason"]')
@@ -111,13 +124,19 @@ export default {
         await page.waitForTimeout(2500)
         const t = await panel.innerText()
         const lines = t.split('\\n').filter((l) => /已提交|REVIEW_|DEC-|错误/.test(l)).slice(-3)
-        return { feedback: lines.join(' | ') }
+        return { feedback: lines.join(' | '), three, hintOff, hintBack }
       `, { fatal: true, timeoutMs: 45000 })
       await c.shot('submitted')
       return r
     })
 
     const text2 = await panelText(c)
+    // —— 断链⑪ 新面：决定三路径按钮（APPROVE/REJECT/RETURN）+ 理由随决定切换 ——
+    c.expect('决定三路径按钮在场（批准/驳回/退回 = APPROVE/REJECT/RETURN）',
+      !!s5?.three && s5.three['批准'] > 0 && s5.three['驳回'] > 0 && s5.three['退回'] > 0,
+      JSON.stringify(s5?.three ?? {}))
+    c.expect('理由必填口径随决定切换（驳回撤提示 / 批准恢复「批准/退回须填理由」）',
+      s5?.hintOff === true && s5?.hintBack === true, `hintOff=${s5?.hintOff} hintBack=${s5?.hintBack}`)
     c.expect('提交回执可见（已提交/DEC-）', /已提交|DEC-/.test(text2), text2.slice(-300))
     c.expect('治理链出现决定行（approved + 复核人）', text2.includes('治理链') && text2.includes('approved'), '')
     c.expect('人审提示仍在', text2.includes('humanReviewRequired=true'), '')

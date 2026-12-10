@@ -1,4 +1,4 @@
-/** 生成物：UI 生成契约冻结自已签发包 used-car-risk@1.0.0（吸收 OMF v9 §8：控件映射/布局默认/审批双按钮）。 */
+/** 生成物：UI 生成契约冻结自已签发包 used-car-risk@1.1.0（吸收 OMF v9 §8：控件映射/布局默认/审批双按钮）。 */
 import type { UiMap } from '@dsh-onto/core'
 
 export const UI_MAP: UiMap = {
@@ -285,7 +285,7 @@ export const UI_MAP: UiMap = {
         {
           "name": "verdict",
           "type": "string",
-          "control": "TEXTBOX",
+          "control": "TEXTAREA",
           "required": false
         }
       ]
@@ -535,7 +535,11 @@ export const UI_MAP: UiMap = {
         "leasing"
       ],
       "disabled": [],
-      "labels": {}
+      "labels": {
+        "individual": "个人",
+        "enterprise": "企业",
+        "leasing": "租赁公司"
+      }
     },
     "dict-ucr-claim-type": {
       "values": [
@@ -546,7 +550,13 @@ export const UI_MAP: UiMap = {
         "other"
       ],
       "disabled": [],
-      "labels": {}
+      "labels": {
+        "collision": "碰撞",
+        "flood": "水淹",
+        "fire": "火烧",
+        "theft": "盗抢",
+        "other": "其他"
+      }
     },
     "dict-ucr-doc-type": {
       "values": [
@@ -558,7 +568,14 @@ export const UI_MAP: UiMap = {
         "inspection"
       ],
       "disabled": [],
-      "labels": {}
+      "labels": {
+        "registration": "登记证书",
+        "plate": "号牌",
+        "id-card": "身份证明",
+        "authorization": "授权委托书",
+        "invoice": "购车发票",
+        "inspection": "检测报告"
+      }
     },
     "dict-ucr-emission-std": {
       "values": [
@@ -568,7 +585,12 @@ export const UI_MAP: UiMap = {
         "china6"
       ],
       "disabled": [],
-      "labels": {}
+      "labels": {
+        "china3": "国三",
+        "china4": "国四",
+        "china5": "国五",
+        "china6": "国六"
+      }
     },
     "dict-ucr-lien-status": {
       "values": [
@@ -578,7 +600,12 @@ export const UI_MAP: UiMap = {
         "seized"
       ],
       "disabled": [],
-      "labels": {}
+      "labels": {
+        "clean": "无抵押",
+        "mortgaged": "抵押中",
+        "pledged": "质押中",
+        "seized": "查封"
+      }
     },
     "dict-ucr-seller-type": {
       "values": [
@@ -587,7 +614,11 @@ export const UI_MAP: UiMap = {
         "broker"
       ],
       "disabled": [],
-      "labels": {}
+      "labels": {
+        "individual": "个人",
+        "dealer": "经销商",
+        "broker": "经纪商"
+      }
     },
     "dict-ucr-usage-nature": {
       "values": [
@@ -597,7 +628,12 @@ export const UI_MAP: UiMap = {
         "rental"
       ],
       "disabled": [],
-      "labels": {}
+      "labels": {
+        "non-commercial": "非营运",
+        "ride-hailing": "网约车",
+        "taxi": "出租车",
+        "rental": "租赁"
+      }
     }
   }
 }
