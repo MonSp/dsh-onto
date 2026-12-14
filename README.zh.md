@@ -87,18 +87,20 @@
 scripts\ablation-matrix.ps1 -VersionDir packages\aml\1.0.0 -Scenario SCN-AML-FIND-CLUES -Data examples\aml-run.json
 ```
 
-| runId | 变体 | 候选 | 命中规则 | 排除 | 待核实 | 审计 | 步数 | token | 评测元数据 digest | 命中规则准确率（人工金标） |
+| runId | 变体 | 候选 | 命中规则 | 排除 | 待核实 | 审计 | 步数 | token | 评测元数据 digest | 命中规则准确率（金标判定） |
 |---|---|---|---|---|---|---|---|---|---|---|
-| run-b30cb7db | baseline:baseline | 3 | 4 | 1 | 4 | 过 | — | — | — | 待人工金标 |
-| run-dab7beed | rules:no-rules | 4 | 0 | 0 | 0 | 过 | — | — | — | 待人工金标 |
-| run-3540b3d1 | skills:no-skills | 3 | 4 | 1 | 4 | 过 | — | — | — | 待人工金标 |
-| run-641d21a7 | features:no-features | 3 | 4 | 1 | 4 | 过 | — | — | — | 待人工金标 |
+| run-b30cb7db | baseline:baseline | 3 | 4 | 1 | 4 | 过 | — | — | — | 未判定 |
+| run-dab7beed | rules:no-rules | 4 | 0 | 0 | 0 | 过 | — | — | — | 未判定 |
+| run-3540b3d1 | skills:no-skills | 3 | 4 | 1 | 4 | 过 | — | — | — | 未判定 |
+| run-641d21a7 | features:no-features | 3 | 4 | 1 | 4 | 过 | — | — | — | 未判定 |
 
 以上为 `packages/aml/1.0.0` × `SCN-AML-FIND-CLUES` × `examples/aml-run.json` 的**实跑**结果
 （runId 每次运行变化，仅示形）；**无规则**轴命中规则掉到 0、排除归零——本体规则的贡献可量化。
-3–7 列由跑批脚本按运行记录复算；**步数 / token / 评测元数据 digest** 从 `RunRecord.eval`
-透出（评测编排自报，CLI 直跑不自报则 `—`；token 计法 `(prompt − cached) + completion`，
-缺省 `—` 不补 0）。**命中规则准确率须人工金标**（逐候选标注，按 runId 对照外补）。
+3–7 列由跑批脚本按运行记录复算；**步数 / token / 评测元数据 digest** 优先 `RunRecord.eval`
+（in-band 自报）、缺席取评测台账后报（`runs eval` 字段级合并，出处分级 measured > in-band >
+self-reported），仍缺则 `—` 不补 0；token 计法 `(prompt − cached) + completion`。
+**命中规则准确率**由 `runs judge` 金标判定台账聚合（缺数非错答不进分母；无判定如实「未判定」
+不虚构；`-JudgeGolden <goldenId>` 可随跑批判定留痕）。
 未核验数字如实标注——不贴估值。
 
 ## 目录
