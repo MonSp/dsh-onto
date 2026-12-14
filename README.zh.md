@@ -87,18 +87,20 @@
 scripts\ablation-matrix.ps1 -VersionDir packages\aml\1.0.0 -Scenario SCN-AML-FIND-CLUES -Data examples\aml-run.json
 ```
 
-| runId | 变体 | 候选 | 命中规则 | 排除 | 待核实 | 审计 | 步数 | token | 评测元数据 digest | 命中规则准确率（人工金标） |
+| runId | 变体 | 候选 | 命中规则 | 排除 | 待核实 | 审计 | 步数 | token | 评测元数据 digest | 命中规则准确率（金标判定） |
 |---|---|---|---|---|---|---|---|---|---|---|
-| run-b30cb7db | baseline:baseline | 3 | 4 | 1 | 4 | 过 | — | — | — | 待人工金标 |
-| run-dab7beed | rules:no-rules | 4 | 0 | 0 | 0 | 过 | — | — | — | 待人工金标 |
-| run-3540b3d1 | skills:no-skills | 3 | 4 | 1 | 4 | 过 | — | — | — | 待人工金标 |
-| run-641d21a7 | features:no-features | 3 | 4 | 1 | 4 | 过 | — | — | — | 待人工金标 |
+| run-b30cb7db | baseline:baseline | 3 | 4 | 1 | 4 | 过 | — | — | — | 未判定 |
+| run-dab7beed | rules:no-rules | 4 | 0 | 0 | 0 | 过 | — | — | — | 未判定 |
+| run-3540b3d1 | skills:no-skills | 3 | 4 | 1 | 4 | 过 | — | — | — | 未判定 |
+| run-641d21a7 | features:no-features | 3 | 4 | 1 | 4 | 过 | — | — | — | 未判定 |
 
 以上为 `packages/aml/1.0.0` × `SCN-AML-FIND-CLUES` × `examples/aml-run.json` 的**实跑**结果
 （runId 每次运行变化，仅示形）；**无规则**轴命中规则掉到 0、排除归零——本体规则的贡献可量化。
-3–7 列由跑批脚本按运行记录复算；**步数 / token / 评测元数据 digest** 从 `RunRecord.eval`
-透出（评测编排自报，CLI 直跑不自报则 `—`；token 计法 `(prompt − cached) + completion`，
-缺省 `—` 不补 0）。**命中规则准确率须人工金标**（逐候选标注，按 runId 对照外补）。
+3–7 列由跑批脚本按运行记录复算；**步数 / token / 评测元数据 digest** 优先 `RunRecord.eval`
+（in-band 自报）、缺席取评测台账后报（`runs eval` 字段级合并，出处分级 measured > in-band >
+self-reported），仍缺则 `—` 不补 0；token 计法 `(prompt − cached) + completion`。
+**命中规则准确率**由 `runs judge` 金标判定台账聚合（缺数非错答不进分母；无判定如实「未判定」
+不虚构；`-JudgeGolden <goldenId>` 可随跑批判定留痕）。
 未核验数字如实标注——不贴估值。
 
 ## 目录
@@ -108,12 +110,12 @@ scripts\ablation-matrix.ps1 -VersionDir packages\aml\1.0.0 -Scenario SCN-AML-FIN
 
 ```
 dsh-onto/
-  core/       @dsh-onto/core — 纯引擎库 + CLI（零 harness 依赖，434 项 node --test 验收测试）
+  core/       @dsh-onto/core — 纯引擎库 + CLI（零 harness 依赖，454 项 node --test 验收测试）
   runtime/    @dsh-onto/runtime — 公共运行与治理库：数据连接器、身份权限、运行留痕、
               复核/批准、动作台账与对账、发布台账与受控数据源（无 dsh 自动装配；backend 与业务插件
               依赖它，禁止反向依赖）
   backend/    @dsh-onto/backend — dsh bundle：开发面 wire（建模/知识/签发/发布）+
-              对 @dsh-onto/runtime 的装配外壳（onto* 落点，363 项测试）
+              对 @dsh-onto/runtime 的装配外壳（onto* 落点，383 项测试）
   workbench/  @dsh-onto/workbench — dsh bundle：Web UI 七 tab + 右栏常驻本体图谱
   apps/       业务插件（独立 dsh bundle）：
                 aml/  @dsh-aml/app  — 治理工作台（复核队列、动作）

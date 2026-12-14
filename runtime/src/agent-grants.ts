@@ -31,6 +31,9 @@ export const ONTOOL_NAMES: ReadonlySet<string> = new Set([
   'compare_runs',
   'export_audit',
   'list_runs',
+  // 评测链路会话入口（断链③）：金标判定（机械判定不作认定）+ 评测报点（指标自报落台账）
+  'judge_golden',
+  'report_eval_metrics',
   // 对话报表（chat-run-report S2.3/S2.7）：打开交互报表、沉淀/列出报表页
   // （save 写面仅工作区 reports/ 工件，不进包不触发激活）
   'show_run_report',

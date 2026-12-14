@@ -288,6 +288,10 @@ behaviors:
           required: false
           refTypes:
             - OBJ-WST-BIN
+        - name: note
+          type: string
+          required: false
+          widget: textarea
       requiredRoles:
         - analyst
       connector:
@@ -325,9 +329,9 @@ test('plugin generate：actionContract 派生控件表单与审批双按钮冻�
     const mix = uiMap.behaviors['BHV-WST-MIX']
     assert.deepEqual(
       mix.fields.map((f) => `${f.name}:${f.control}`),
-      ['amount:NUMBER', 'urgent:CHECKBOX', 'dueDate:DATEPICKER', 'binRef:POPUP_SELECT'],
+      ['amount:NUMBER', 'urgent:CHECKBOX', 'dueDate:DATEPICKER', 'binRef:POPUP_SELECT', 'note:TEXTAREA'],
     )
-    assert.deepEqual(mix.fields.map((f) => f.required), [true, false, false, false])
+    assert.deepEqual(mix.fields.map((f) => f.required), [true, false, false, false, false])
     // ⑥ 审批双按钮 + 路径覆盖随包冻结（decisionKind: both）
     assert.deepEqual(mix.approval.buttons.map((b) => b.id), ['DRAFT', 'SUBMIT'])
     assert.deepEqual(mix.approval.outcomes, ['APPROVE', 'REJECT', 'RETURN'])
@@ -335,8 +339,12 @@ test('plugin generate：actionContract 派生控件表单与审批双按钮冻�
     assert.deepEqual(uiMap.behaviors['BHV-WST-DUMP'].fields, [])
     assert.equal(uiMap.behaviors['BHV-WST-DUMP'].approval, undefined)
     // 生成页接线在位：派生表单/双按钮/草稿键随模板落进生成物（渲染分支的编译与形态锚）
+    // ② 控件渲染补全锚：POPUP_SELECT/TEXTAREA 分支 + 属性控件面（UiMapAttr/dicts 消费）
     const appTs = readFileSync(join(outDir, 'src', 'client', 'app.ts'), 'utf8')
-    for (const anchor of ["'uimap-form'", "'save-draft'", 'action-draft', 'localStorage.removeItem']) {
+    for (const anchor of [
+      "'uimap-form'", "'save-draft'", 'action-draft', 'localStorage.removeItem',
+      "case 'POPUP_SELECT'", "case 'TEXTAREA'", "'uimap-attrs'", 'attrValueControl',
+    ]) {
       assert.ok(appTs.includes(anchor), `生成 app.ts 缺接线锚: ${anchor}`)
     }
     runGeneratedTsc(outDir)
@@ -409,6 +417,11 @@ test('plugin generate dataset 模式：纯内容包出业务页（无 bindings�
     assert.equal(config.shape, null)
     const bindings = readFileSync(join(outDir, 'src', 'bindings.ts'), 'utf8')
     assert.ok(bindings.includes("mode: 'dataset'"), 'bindings 须标注 dataset 模式')
+    // .env.example 数据范围白名单带值出厂（dataset 模式退到包 O1 对象类型）：
+    // 空串=空白名单=拒一切，照抄部署即全量拒绝——开箱即拒陷阱不得复现
+    const envScope = readFileSync(join(outDir, '.env.example'), 'utf8')
+      .split('\n').find((l) => l.trim().startsWith('DSH_BIZ_SCOPE_TYPES='))
+    assert.ok(envScope !== undefined && /^DSH_BIZ_SCOPE_TYPES=OBJ-/.test(envScope.trim()), `scope 白名单须带对象类型出厂: ${envScope}`)
     // 运行夹具 = 数据集本体（对象/关系/行为/候选）
     const fixture = JSON.parse(readFileSync(join(outDir, 'tests', 'fixtures', 'replay.json'), 'utf8'))
     assert.ok(Array.isArray(fixture.objects) && fixture.objects.length > 0, '夹具须含对象')

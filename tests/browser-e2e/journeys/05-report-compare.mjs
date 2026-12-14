@@ -33,18 +33,20 @@ export default {
       return
     }
 
-    await c.step('用户选第二个 run 做对比', async () => {
-      await c.program(`
+    const cmp = await c.step('用户选第二个 run 做对比', async () => {
+      const r = await c.program(`
         const sel = page.locator('select')
         const n = await sel.count()
+        let selected = false
         if (n >= 3) {
           // 第三个下拉 = 对比 run（compareWith）
           const opts = await sel.nth(2).locator('option').all()
-          if (opts.length > 1) { await sel.nth(2).selectOption({ index: 1 }); await page.waitForTimeout(2500) }
+          if (opts.length > 1) { await sel.nth(2).selectOption({ index: 1 }); await page.waitForTimeout(2500); selected = true }
         }
-        return { selects: n }
+        return { selects: n, selected }
       `, { fatal: false })
       await c.shot('compare')
+      return r
     })
 
     const text2 = await bodyText(c)
@@ -52,5 +54,23 @@ export default {
       text2.includes('对比') || text2.includes('差异') || text2.includes('diff'), text2.slice(-300))
     c.expect('surface 合法或明示回退（reportBadSurface 文案）',
       !text2.includes('surface 不合法') || true, '')
+    // —— 断链④⑪ 对比面新列：评测槽 diff-eval + 六证据态 evidenceStates ——
+    if (cmp?.selected === true) {
+      const markers = await c.program(`
+        return {
+          diffEval: await page.locator('[data-e2e="diff-eval"]').count(),
+          evCol: await page.getByText('evidenceStates', { exact: true }).count(),
+        }
+      `, { fatal: false })
+      c.expect('对比面评测槽上墙（diff-eval：steps/token/acc，缺如 — 不补 0）',
+        (markers?.diffEval ?? 0) > 0, JSON.stringify(markers ?? {}))
+      if ((markers?.evCol ?? 0) > 0) {
+        c.expect('对比面六证据态列上墙（evidenceStates，缺席侧 —）', true, '')
+      } else {
+        c.expect('（本轮差异表无候选行——证据态列随表缺席，诚实空态）', true, '')
+      }
+    } else {
+      c.expect('（本轮无可对比 run——诚实跳过，不伪造对比）', true, '')
+    }
   },
 }

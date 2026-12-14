@@ -11,14 +11,16 @@
  */
 import type { ActionFieldSpec, AttributeType, OntologyPackage, OntoAttribute } from './types.js'
 
-/** v9 §8 控件枚举（10 类收敛为生成面用到的 7 类；TEXTAREA 为备注类占整行的保留位）。 */
+/** v9 §8 控件枚举（10 类收敛为生成面用到的 7 类；TEXTAREA=备注类，经 widget 建模声明产出）。 */
 export type FormControlType = 'TEXTBOX' | 'TEXTAREA' | 'NUMBER' | 'CHECKBOX' | 'DATEPICKER' | 'COMBO' | 'POPUP_SELECT'
 
 /**
  * v9 §8.3 属性类型 → 控件类型强制映射：
- * Date→DATEPICKER、Enum/DictionaryRef→COMBO、AggregateRootRef→POPUP_SELECT、Boolean→CHECKBOX。
+ * 备注类（widget:'textarea' 建模声明）→TEXTAREA、Date→DATEPICKER、Enum/DictionaryRef→COMBO、
+ * AggregateRootRef→POPUP_SELECT、Boolean→CHECKBOX。
  */
-export function controlTypeForAttribute(attr: Pick<OntoAttribute, 'type'>): FormControlType {
+export function controlTypeForAttribute(attr: Pick<OntoAttribute, 'type' | 'widget'>): FormControlType {
+  if (attr.widget === 'textarea') return 'TEXTAREA'
   switch (attr.type) {
     case 'bool':
       return 'CHECKBOX'
@@ -36,8 +38,9 @@ export function controlTypeForAttribute(attr: Pick<OntoAttribute, 'type'>): Form
   }
 }
 
-/** 动作载荷字段（ActionFieldSpec）同口径控件推导。 */
-export function controlTypeForActionField(field: Pick<ActionFieldSpec, 'type'>): FormControlType {
+/** 动作载荷字段（ActionFieldSpec）同口径控件推导（备注类 widget 同样优先）。 */
+export function controlTypeForActionField(field: Pick<ActionFieldSpec, 'type' | 'widget'>): FormControlType {
+  if (field.widget === 'textarea') return 'TEXTAREA'
   switch (field.type) {
     case 'bool':
       return 'CHECKBOX'
@@ -142,7 +145,14 @@ export interface UiMapBehavior {
   id: string
   name: string
   /** 动作载荷字段 → 控件（无 actionContract = 空表，走自由 JSON）。 */
-  fields: Array<{ name: string; type: ActionFieldSpec['type']; control: FormControlType; required: boolean }>
+  fields: Array<{
+    name: string
+    type: ActionFieldSpec['type']
+    control: FormControlType
+    required: boolean
+    /** ref 字段允许的对象类型（POPUP_SELECT 选项过滤面；其余类型缺省）。 */
+    refTypes?: string[]
+  }>
   /** 审批双按钮 + 路径覆盖（仅 actionContract 声明的动作）。 */
   approval?: ApprovalButtonSpec
 }
@@ -185,6 +195,7 @@ export function buildUiMap(pkg: OntologyPackage, scenarioId: string): UiMap {
         type: f.type,
         control: controlTypeForActionField(f),
         required: f.required === true,
+        ...(f.refTypes !== undefined ? { refTypes: [...f.refTypes] } : {}),
       })),
       ...(ac !== undefined ? { approval: approvalButtonSpec(ac.scenarioBinding.decisionKind) } : {}),
     }

@@ -27,6 +27,36 @@ import { diffViewOf, type RunDiffView } from '@dsh-onto/core/diffview'
 
 type T = (key: string) => string
 
+/* ── 六证据态标签（吸收清单 P2，单点口径）：业务页证据链/叙述行与对比格共用 ── */
+
+/** 证据态值 → locale 键；词表单点在 core EvidenceState（观测/计算/建模/预测/建议/承诺）。 */
+const EVIDENCE_STATE_KEY: Record<string, string> = {
+  observed: 'evObserved',
+  computed: 'evComputed',
+  modeled: 'evModeled',
+  predicted: 'evPredicted',
+  recommended: 'evRecommended',
+  committed: 'evCommitted',
+}
+
+/** 证据态前缀标签：缺失（旧记录）/null=缺省 → [未标注] 显式；未知态如实回显词面，不装懂。 */
+export function evidenceStateTag(t: T, state: string | null | undefined): string {
+  if (state === undefined || state === null || state === '') return `[${t('evUnmarked')}]`
+  const key = EVIDENCE_STATE_KEY[state]
+  return key === undefined ? `[${state}]` : `[${t(key)}]`
+}
+
+/**
+ * 对比面证据态格（断链④）：标注本地化短词 `|` 拼接（不裸显英文枚举）；
+ * 候选缺席侧「—」与在场未标注（显式「未标注」）两义分列，不合并。
+ */
+export function evidenceStatesCell(t: T, states: readonly (string | null | undefined)[] | null | undefined): string {
+  if (states === undefined || states === null) return '—'
+  return states
+    .map((s) => (s === undefined || s === null || s === '' ? t('evUnmarked') : (EVIDENCE_STATE_KEY[s] === undefined ? String(s) : t(EVIDENCE_STATE_KEY[s]))))
+    .join('|') || t('evUnmarked')
+}
+
 export interface ToolResultContentBlock {
   type: string
   text?: string
@@ -1025,7 +1055,7 @@ function TabsBox(props: { node: SurfaceNode; ctx: RenderCtx; key?: string | numb
   )
 }
 
-/** 对比面（report-export-compare S2.3）：摘要 → delta 表（增删 chips）→ 排除增删清单。 */
+/** 对比面（report-export-compare S2.3）：摘要 → 评测槽 → delta 表（增删 chips + 证据态）→ 排除增删清单。 */
 function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
   const { diff, t } = props
   const chips = (d: RunDiffView['deltas'][number]) => {
@@ -1033,6 +1063,11 @@ function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
     const removed = d.hitRuleIdsRemoved.map((r) => `-${r}`)
     return [...added, ...removed].join(' ')
   }
+  // 评测槽（数字链路透出）：steps/token/accuracy 两侧对照，缺如「—」不补 0
+  const evalLine = (f: RunDiffView['head']['evalA']): string =>
+    `steps ${f.steps ?? '—'} · tokens ${f.tokens ?? '—'} · acc ${
+      f.accuracy === null || f.accuracy.rate === null ? '—' : `${(f.accuracy.rate * 100).toFixed(1)}% (${f.accuracy.satisfied}/${f.accuracy.answered})`
+    }`
   return h(
     'div',
     { className: 'txri-gov' },
@@ -1056,6 +1091,9 @@ function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
       `Δ ${diff.summary.deltaCount} · +${diff.summary.addedCount} / -${diff.summary.removedCount}`
         + ` · max|Δ| ${diff.summary.maxAbsDelta === null ? '—' : fmtValue(diff.summary.maxAbsDelta)}`,
     ),
+    // 评测槽（断链④）：accuracy/steps/token 随对比面上墙
+    h('p', { className: 'txri-note txri-mono', 'data-e2e': 'diff-eval' },
+      `A [${evalLine(diff.head.evalA)}] → B [${evalLine(diff.head.evalB)}]`),
     diff.deltas.length === 0
       ? h('p', { className: 'txri-note' }, t('noCandidates'))
       : h(
@@ -1072,6 +1110,7 @@ function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
               h('th', null, 'B'),
               h('th', null, 'Δ'),
               h('th', null, t('hitRules')),
+              h('th', null, 'evidenceStates'),
             ),
           ),
           h(
@@ -1086,6 +1125,9 @@ function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
                 h('td', { className: 'txri-num' }, fmtValue(d.riskScoreB)),
                 h('td', { className: 'txri-num' }, renderCell(d.riskScoreDelta, 'delta')),
                 h('td', { className: 'txri-mono' }, chips(d) || '—'),
+                // 六证据态（断链④）：两侧证据链证据态对照（本地化；缺席侧 —，未标注显式）
+                h('td', { className: 'txri-mono' },
+                  `${evidenceStatesCell(t, d.evidenceStatesA)} → ${evidenceStatesCell(t, d.evidenceStatesB)}`),
               ),
             ),
           ),

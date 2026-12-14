@@ -1,0 +1,100 @@
+kind: DerivedRuleEngineConfig
+llmForbidden: true
+weightSum: 0.9999999999999999
+exclusion:
+  - id: RULE-UCR-EXCL-ILLEGAL
+    name: 非法车辆排除
+    action: drop
+    factor: null
+    condition: tag == 'illegal-vehicle'
+    order: before-scoring
+  - id: RULE-UCR-EXCL-EMISSION
+    name: 迁入排放不达标排除
+    action: drop
+    factor: null
+    condition: tag == 'emission-blocked'
+    order: before-scoring
+  - id: RULE-UCR-EXCL-VERIFIED
+    name: 已第三方核验降权
+    action: downweight
+    factor: 0.5
+    condition: tag == 'verified-clean'
+    order: before-scoring
+  - id: RULE-UCR-EXCL-FAMILY
+    name: 亲属间过户降权
+    action: downweight
+    factor: 0.5
+    condition: tag == 'family-transfer'
+    order: before-scoring
+scoring:
+  - id: RULE-UCR-SCORE-STRUCTURAL
+    name: 结构件损伤与泡水火烧
+    weight: 0.18
+    expression: min(1, structuralDamageFlag + floodFlag + fireFlag)
+    threshold: 0.5
+    evidenceTemplate: 结构件损伤 {structuralDamageFlag}、泡水 {floodFlag}、火烧 {fireFlag}
+  - id: RULE-UCR-SCORE-ODOMETER
+    name: 里程异常
+    weight: 0.15
+    expression: min(1, mileageGapRatio)
+    threshold: 0.5
+    evidenceTemplate: 表显里程 {odometerRead} km，维保最高里程 {maxServiceMileage} km，偏差比 {mileageGapRatio}
+  - id: RULE-UCR-SCORE-LIEN
+    name: 权属限制未解除
+    weight: 0.2
+    expression: min(1, lienFlag + seizureFlag)
+    threshold: 0.5
+    evidenceTemplate: 权属限制 {lienStatus}、查封 {seizureFlag}
+  - id: RULE-UCR-SCORE-OWNER-AUTH
+    name: 卖方授权不足
+    weight: 0.1
+    expression: min(1, nonOwnerSellerFlag + authMissingFlag)
+    threshold: 0.5
+    evidenceTemplate: 卖方是否登记车主 {isRegisteredOwner}、授权材料 {authDocProvided}
+  - id: RULE-UCR-SCORE-PRICE
+    name: 价格偏离行情
+    weight: 0.12
+    expression: min(1, priceDeviationRatio / 0.3)
+    threshold: 0.5
+    evidenceTemplate: 报价相对行情偏离 {priceDeviationRatio}
+  - id: RULE-UCR-SCORE-TRANSFER
+    name: 过户频繁
+    weight: 0.08
+    expression: min(1, transferCount / 4)
+    threshold: 0.5
+    evidenceTemplate: 近 {windowDays} 日过户 {transferCount} 次
+  - id: RULE-UCR-SCORE-CLAIM
+    name: 出险频繁
+    weight: 0.09
+    expression: min(1, claimCount / 3)
+    threshold: 0.5
+    evidenceTemplate: 观察期出险 {claimCount} 次，累计理赔 {claimAmount} 元
+  - id: RULE-UCR-SCORE-USAGE
+    name: 营运属性伪装
+    weight: 0.08
+    expression: min(1, commercialUsageFlag)
+    threshold: 0.5
+    evidenceTemplate: 使用性质 {usageNature}
+skillTemplates:
+  - id: SKL-UCR-LIEN-DOC-NARRATIVE
+    name: 权属单证核验叙述
+    weights:
+      RULE-UCR-SCORE-CLAIM: 0.09
+      RULE-UCR-SCORE-LIEN: 0.2
+      RULE-UCR-SCORE-ODOMETER: 0.15
+      RULE-UCR-SCORE-OWNER-AUTH: 0.1
+      RULE-UCR-SCORE-PRICE: 0.12
+      RULE-UCR-SCORE-STRUCTURAL: 0.18
+      RULE-UCR-SCORE-TRANSFER: 0.08
+      RULE-UCR-SCORE-USAGE: 0.08
+  - id: SKL-UCR-PRE-DEAL-NARRATIVE
+    name: 交易前风险筛查叙述
+    weights:
+      RULE-UCR-SCORE-CLAIM: 0.09
+      RULE-UCR-SCORE-LIEN: 0.2
+      RULE-UCR-SCORE-ODOMETER: 0.15
+      RULE-UCR-SCORE-OWNER-AUTH: 0.1
+      RULE-UCR-SCORE-PRICE: 0.12
+      RULE-UCR-SCORE-STRUCTURAL: 0.18
+      RULE-UCR-SCORE-TRANSFER: 0.08
+      RULE-UCR-SCORE-USAGE: 0.08

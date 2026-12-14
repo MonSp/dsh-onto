@@ -66,6 +66,8 @@ export interface OntoAttribute {
   refObject?: string
   required?: boolean
   description?: string
+  /** 备注类建模声明（OMF §8.3 备注类→TEXTAREA 占整行）：string 属性显式标注多行文本。 */
+  widget?: 'textarea'
   /** 属性级内置规则（只依赖本属性值 `value` 或同对象属性；再往上走对象不变性/O2 规则）。 */
   refRules?: AttrRule[]
 }
@@ -138,6 +140,8 @@ export interface ActionFieldSpec {
   range?: { min?: number; max?: number }
   /** ref 字段：允许的对象类型（OBJ-*；其余拒绝）。 */
   refTypes?: string[]
+  /** 备注类建模声明（OMF §8.3 备注类→TEXTAREA 占整行）：string 字段显式标注多行文本。 */
+  widget?: 'textarea'
 }
 
 /**
@@ -720,10 +724,25 @@ export interface RuntimeDataset {
   provenance?: 'inline' | 'file' | 'connector'
 }
 
+/**
+ * 六证据态（吸收清单 P2 二轮深比，Auto Ontology query-validation 同判）：
+ * 回答里每条陈述标注证据态——观测/计算/建模/预测/建议/承诺，说不清标 `modeled`
+ * （最弱假设），不得把 modeled/predicted 说成 observed/committed（认定红线的细粒度形态）。
+ */
+export type EvidenceState =
+  | 'observed'      // 观测：数据/运行记录里直接看到
+  | 'computed'      // 计算：规则引擎/特征派生算出
+  | 'modeled'       // 建模：本体假设/模板推断
+  | 'predicted'     // 预测：模型外推
+  | 'recommended'   // 建议：处置推荐（非决定）
+  | 'committed'     // 承诺：已批准/已执行的动作
+
 export interface EvidenceChainEntry {
   ruleId: string
   score: number
   evidence: string
+  /** 六证据态标注（P2 口径，出口装配层）：规则引擎产出=计算。旧记录/直调路径缺此键。 */
+  evidenceState?: EvidenceState
 }
 
 export interface PendingCheck {
@@ -755,6 +774,12 @@ export interface CandidateResult {
   hitRuleIds: string[]
   evidenceChains: EvidenceChainEntry[]
   narrative: string[]
+  /**
+   * 六证据态标注（P2 口径，出口装配层）：与 narrative 同序同长——每条叙述标注
+   * 观测/计算/建模/预测/建议/承诺（模板行=建模，证据链兜底行=计算，推荐措辞=建议）。
+   * 旧记录/直调路径缺此键。
+   */
+  narrativeStates?: EvidenceState[]
   pendingChecks: PendingCheck[]
   pendingVerification: boolean
   /**
@@ -890,8 +915,9 @@ export type DataStatus = 'verified' | 'conditional' | 'insufficient' | 'unverifi
 /**
  * 人工复核状态（方案 §7；实体由 D 包 ReviewDecision 落，B 包先占位字段位）。
  * 与 humanReviewRequired 恒真声明分离——恒真字段不替代真实复核状态。
+ * 三路径（OMF §6.5）：approved=通过 / rejected=驳回 / returned=退回打回修改（非终局否决）。
  */
-export type ReviewStatus = 'pending' | 'approved' | 'rejected'
+export type ReviewStatus = 'pending' | 'approved' | 'rejected' | 'returned'
 
 /**
  * 映射校验回执（audit-package P1a）：过程层「数据映射正确」的可指认凭据。
