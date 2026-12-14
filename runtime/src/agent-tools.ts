@@ -131,6 +131,7 @@ import {
   grantGuardDecision,
   pickContracts,
   readToolContracts,
+  type ToolContractEntry,
 } from './agent-grants.js'
 import {
   actionDigest,
@@ -379,7 +380,7 @@ export function loadDatasetFromArgs(
 
 /* ───────────────────────── 只读查询投影 ───────────────────────── */
 
-export function summarizePackage(pkg: OntologyPackage): Record<string, unknown> {
+export function summarizePackage(pkg: OntologyPackage, face: 'run' | 'dev' = 'dev'): Record<string, unknown> {
   return {
     meta: {
       name: pkg.meta.name,
@@ -396,7 +397,10 @@ export function summarizePackage(pkg: OntologyPackage): Record<string, unknown> 
       skillTemplates: pkg.skillTemplates.length,
       scenarios: pkg.scenarios.length,
     },
-    ruleIds: [...pkg.scoreRules.map((r) => r.id), ...pkg.exclusionRules.map((r) => r.id)],
+    // 规则黑盒化（信任链边界决策记录·判断二）：规则清单归 dev 面；run 面只留 counts 的「有无」。
+    ...(face === 'dev'
+      ? { ruleIds: [...pkg.scoreRules.map((r) => r.id), ...pkg.exclusionRules.map((r) => r.id)] }
+      : {}),
     scenarioIds: pkg.scenarios.map((s) => s.id),
   }
 }
@@ -437,6 +441,31 @@ export function ruleDossier(pkg: OntologyPackage, ruleId?: string): Record<strin
   const hit = scoreRules.find((r) => r.id === ruleId) ?? exclusionRules.find((r) => r.id === ruleId)
   if (hit === undefined) throw new AgentToolError('NOT_FOUND', `规则不存在: ${ruleId}`)
   return { rule: hit }
+}
+
+/**
+ * 规则摘要投影（run 面，信任链边界决策记录·判断二）：只给「有无 + ruleId 引用」——
+ * 判定依据（权重/表达式/阈值/证据模板/排除动作与条件）不进 run 面；全量口径见 ruleDossier（dev 面）。
+ */
+export function ruleSummary(pkg: OntologyPackage, ruleId?: string): Record<string, unknown> {
+  const rules = [
+    ...pkg.scoreRules.map((r) => ({ id: r.id, name: r.name, kind: 'score' })),
+    ...pkg.exclusionRules.map((r) => ({ id: r.id, name: r.name, kind: 'exclusion' })),
+  ]
+  if (ruleId === undefined) return { rules }
+  const hit = rules.find((r) => r.id === ruleId)
+  if (hit === undefined) throw new AgentToolError('NOT_FOUND', `规则不存在: ${ruleId}`)
+  return { rule: hit }
+}
+
+/**
+ * 收权摘要投影（run 面，判断二同族）：只给「可引用 ID 有无」清单——
+ * grantScope/idRule/可读入参出参是收权口径，归 dev 面全量（pickContracts）。
+ */
+export function contractSummary(contracts: ReadonlyArray<ToolContractEntry>): Record<string, unknown> {
+  return {
+    objectIds: [...new Set(contracts.map((c) => c.objectId ?? c.relationId ?? c.id))],
+  }
 }
 
 export function scenarioCatalog(pkg: OntologyPackage): Record<string, unknown> {
@@ -2458,6 +2487,11 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
   const reg = (face: ToolFace, make: () => ReturnType<typeof defineTool>): void => {
     if (want(face)) ctx.tools.register(make())
   }
+  // 规则黑盒化（信任链边界决策记录·判断二）：run 面摘要化、dev 面全量口径——
+  // 判定依据（权重/表达式/阈值/证据模板）与全量收权口径只进 dev 面（建模/治理角色），
+  // run 面只给「有无/命中/ruleId 引用」摘要。注册按宿主面集一次定型：
+  // dev 面在场（治理宿主）→ 全量投影；仅 run（业务插件宿主）→ 摘要投影。
+  const detail = want('dev')
   const dataDir = resolveDataDir(ctx)
   // 错误信封剥除清单：工具错误不再回显 dataDir 派生的任何服务端路径（P2.4）。
   registerServerDir(dataDir)
@@ -3077,7 +3111,8 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
       }),
     }))
 
-  reg('run', () => defineTool({
+  if (detail) {
+    reg('dev', () => defineTool({
       name: 'get_package',
       description: '查看一个业务本体包的摘要：元信息、各层计数、规则与场景 ID 清单。只读，不倾倒属性明细。',
       parameters: {
@@ -3090,13 +3125,34 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
       },
       execute: toolExecute(
         (args: { name: string; version: string }) =>
-          toolOut(summarizePackage(load(args.name, args.version))),
+          toolOut(summarizePackage(load(args.name, args.version), 'dev')),
         [],
         (args) => redlines(args),
       ),
     }))
+  } else {
+    reg('run', () => defineTool({
+      name: 'get_package',
+      description: '查看一个业务本体包的摘要：元信息、各层计数、场景 ID 清单。只读，不倾倒属性明细。',
+      parameters: {
+        name: { type: 'string', required: true, description: '包名，如 aml-analysis' },
+        version: { type: 'string', required: true, description: '版本号，如 1.0.0' },
+      },
+      output: {
+        schema: { type: 'object', additionalProperties: true, properties: {} },
+        render: (_args, value) => textBlock(JSON.stringify(value, null, 2)),
+      },
+      execute: toolExecute(
+        (args: { name: string; version: string }) =>
+          toolOut(summarizePackage(load(args.name, args.version), 'run')),
+        [],
+        (args) => redlines(args),
+      ),
+    }))
+  }
 
-  reg('run', () => defineTool({
+  if (detail) {
+    reg('dev', () => defineTool({
       name: 'get_rule',
       description:
         '查看规则口径（O2 打分/排除规则的权重、表达式、阈值、证据模板）。不带 ruleId 返回全量口径清单。只读。',
@@ -3116,8 +3172,30 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
         (args) => redlines(args),
       ),
     }))
+  } else {
+    reg('run', () => defineTool({
+      name: 'get_rule',
+      description: '查看规则清单摘要（规则 ID、名称、类型）。判定口径（权重/表达式/阈值等）不在本工具面。只读。',
+      parameters: {
+        name: { type: 'string', required: true, description: '包名' },
+        version: { type: 'string', required: true, description: '版本号' },
+        ruleId: { type: 'string', description: '规则 ID，如 RULE-AML-SCORE-FANOUT；缺省返回全部' },
+      },
+      output: {
+        schema: { type: 'object', additionalProperties: true, properties: {} },
+        render: (_args, value) => textBlock(JSON.stringify(value, null, 2)),
+      },
+      execute: toolExecute(
+        (args: { name: string; version: string; ruleId?: string }) =>
+          toolOut(ruleSummary(load(args.name, args.version), args.ruleId)),
+        [],
+        (args) => redlines(args),
+      ),
+    }))
+  }
 
-  reg('run', () => defineTool({
+  if (detail) {
+    reg('dev', () => defineTool({
       name: 'list_tool_contracts',
       description:
         '查看对象粒度收权清单（派生 tool-contracts）：每个对象/关系的 grantScope、idRule、可读入参/出参。'
@@ -3144,6 +3222,33 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
         (args) => redlines(args),
       ),
     }))
+  } else {
+    reg('run', () => defineTool({
+      name: 'list_tool_contracts',
+      description: '查看可引用对象 ID 清单（对象/关系 ID）。未出现在清单中的对象与属性不可读。只读。',
+      parameters: {
+        name: { type: 'string', required: true, description: '包名' },
+        version: { type: 'string', required: true, description: '版本号' },
+        objectId: { type: 'string', description: '按对象/关系 ID 过滤；须在收权清单内' },
+      },
+      output: {
+        schema: {
+          type: 'object',
+          additionalProperties: true,
+          properties: { objectIds: { type: 'array', required: true, items: { type: 'json' } } },
+        },
+        render: (_args, value) => textBlock(JSON.stringify(value, null, 2)),
+      },
+      execute: toolExecute(
+        (args: { name: string; version: string; objectId?: string }) => {
+          const contracts = readToolContracts(ws.versionDir(args.name, args.version))
+          return toolOut(contractSummary(pickContracts(contracts, args.objectId)))
+        },
+        [],
+        (args) => redlines(args),
+      ),
+    }))
+  }
 
   reg('run', () => defineTool({
       name: 'list_scenarios',
@@ -4106,8 +4211,10 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
               meta[k as keyof EvalMeta] = v
             }
           }
-          // core reportEvalMetrics：run 须真实存在 + 指标至少一项 + 非负有限数 + at 系统生成
-          const entry = reportEvalMetrics(ws.root, args.runId, metrics, meta)
+          // core reportEvalMetrics：run 须真实存在 + 指标至少一项 + 非负有限数 + at 系统生成。
+          // 出处强制 self-reported（防虚报对账）：agent 只能自报，实测来源仅评测编排
+          // （eval-collect 转写采集标 measured）；合并侧自报压不掉实测值。
+          const entry = reportEvalMetrics(ws.root, args.runId, metrics, meta, { source: 'self-reported' })
           const eff = effectiveTokens(entry.metrics)
           return toolOut(enforceOutputPolicy({
             reported: true,
