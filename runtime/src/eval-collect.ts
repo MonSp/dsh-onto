@@ -111,7 +111,10 @@ function resultTextOf(data: Record<string, unknown> | undefined): string {
 interface TurnBucket {
   steps: number
   toolCalls: number
-  usageSeen: boolean
+  /** usage 分段如实缺键（不补 0）：各段只在真实上报过才落键——部分上报轮次不虚构 0 段。 */
+  promptSeen: boolean
+  cachedSeen: boolean
+  completionSeen: boolean
   prompt: number
   cached: number
   completion: number
@@ -130,7 +133,9 @@ function addUsage(b: TurnBucket, usage: unknown): void {
   const cacheWrite = num('cacheWriteTokens')
   const output = num('outputTokens')
   if (input === undefined && cacheRead === undefined && cacheWrite === undefined && output === undefined) return
-  b.usageSeen = true
+  if (input !== undefined || cacheRead !== undefined || cacheWrite !== undefined) b.promptSeen = true
+  if (cacheRead !== undefined) b.cachedSeen = true
+  if (output !== undefined) b.completionSeen = true
   b.prompt += (input ?? 0) + (cacheRead ?? 0) + (cacheWrite ?? 0)
   b.cached += cacheRead ?? 0
   b.completion += output ?? 0
@@ -151,7 +156,7 @@ export function collectRunEvalReports(
     if (typeof turn !== 'number' || !Number.isFinite(turn)) return undefined
     let b = buckets.get(turn)
     if (b === undefined) {
-      b = { steps: 0, toolCalls: 0, usageSeen: false, prompt: 0, cached: 0, completion: 0, runIds: [] }
+      b = { steps: 0, toolCalls: 0, promptSeen: false, cachedSeen: false, completionSeen: false, prompt: 0, cached: 0, completion: 0, runIds: [] }
       buckets.set(turn, b)
     }
     return b
@@ -204,11 +209,10 @@ export function collectRunEvalReports(
       if (seen.has(runId)) continue
       seen.add(runId)
       const metrics: EvalMetrics = { steps: b.steps }
-      if (b.usageSeen) {
-        metrics.promptTokens = b.prompt
-        metrics.cachedTokens = b.cached
-        metrics.completionTokens = b.completion
-      }
+      // usage 分段如实缺键（不补 0）：只落真实上报过的段——部分上报轮次不虚构 0 token 段
+      if (b.promptSeen) metrics.promptTokens = b.prompt
+      if (b.cachedSeen) metrics.cachedTokens = b.cached
+      if (b.completionSeen) metrics.completionTokens = b.completion
       reports.push({
         runId,
         steps: b.steps,

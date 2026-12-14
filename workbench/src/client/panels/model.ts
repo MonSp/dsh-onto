@@ -24,7 +24,8 @@ export function ModelPanel(props: {
   const [info, setInfo] = useState('')
   const [edit, setEdit] = useState<ElemEdit | null>(null)
   // ③ 元素级认证（P0-3）：人工盖「专家已审」章（digest 绑定内容，编辑即失效）
-  const [certifyFor, setCertifyFor] = useState<{ kind: ElemKind; idx: number; by: string; note: string } | null>(null)
+  // elementId = 表单打开时锁定的盖章目标（防 reload 移位错盖章：下标漂移即拒盖）
+  const [certifyFor, setCertifyFor] = useState<{ kind: ElemKind; idx: number; elementId: string; by: string; note: string } | null>(null)
   // ⑧ 元素认证徽章（wire 单点口径：certificationSummary.elements，客户端不自算 digest）
   const [certStates, setCertStates] = useState<Record<string, { id: string; status: string; by?: string; at?: string }>>({})
   const api = apis.remote['ontoModel']
@@ -214,6 +215,11 @@ export function ModelPanel(props: {
     if (!api || !selected || !certifyFor) return
     const el = (model[certifyFor.kind] ?? [])[certifyFor.idx] as Record<string, unknown> | undefined
     const elementId = String(el?.['id'] ?? '')
+    // 目标锁定（防 reload 移位错盖章）：当前下标处元素 ≠ 打开表单时锁定的 id → 拒盖并如实报
+    if (elementId !== '' && elementId !== certifyFor.elementId) {
+      setError(`${t('certifyTargetMoved')}: ${certifyFor.elementId} → ${elementId}`)
+      return
+    }
     if (elementId === '' || certifyFor.by.trim() === '') return
     setBusy('certify')
     setError('')
@@ -291,12 +297,13 @@ export function ModelPanel(props: {
                       onClick: () => doDelete(kind, i),
                     }, t('delete')),
                     // ③ 元素级认证（P0-3）：人工盖「专家已审」章（配对四面齐：对象/打分/排除/模板）
+                    // elementId 打开即锁定（防表单期间 reload 移位错盖章）
                     (kind === 'objects' || kind === 'scoreRules' || kind === 'exclusionRules' || kind === 'skillTemplates')
                       ? h('button', {
                           className: 'ow-btn ghost',
                           disabled: !!busy || readOnly,
                           'data-e2e': 'certify',
-                          onClick: () => setCertifyFor({ kind, idx: i, by: '', note: '' }),
+                          onClick: () => setCertifyFor({ kind, idx: i, elementId: String(arr[i]?.['id'] ?? ''), by: '', note: '' }),
                         }, t('certifyBtn'))
                       : null,
                   ),
@@ -308,7 +315,8 @@ export function ModelPanel(props: {
       // ③ 盖章小表单：署名（须人工）+ 备注 → wire certify（写盘重派生，防盖章即 DERIVED_DRIFT）
       certifyFor && certifyFor.kind === kind
         ? h('div', { className: 'ow-row', 'data-e2e': 'certify-form' },
-            h('span', { className: 'ow-note' }, `${t('certifyTitle')}: ${String(arr[certifyFor.idx]?.['id'] ?? '')}`),
+            // 表头回显锁定目标（非当前下标——移位后仍如实显示将要盖的元素，配合拒盖闸）
+            h('span', { className: 'ow-note' }, `${t('certifyTitle')}: ${certifyFor.elementId}`),
             h('input', {
               className: 'ow-in', placeholder: t('certifyBy'), value: certifyFor.by,
               style: { maxWidth: '180px' },
@@ -320,7 +328,9 @@ export function ModelPanel(props: {
               onChange: (e: { target: { value: string } }) => setCertifyFor({ ...certifyFor, note: e.target.value }),
             }),
             h('button', {
-              className: 'ow-btn primary', disabled: !!busy || certifyFor.by.trim() === '',
+              className: 'ow-btn primary',
+              disabled: !!busy || certifyFor.by.trim() === ''
+                || String(arr[certifyFor.idx]?.['id'] ?? '') !== certifyFor.elementId,
               'data-e2e': 'certify-confirm', onClick: doCertify,
             }, t('certifyConfirm')),
             h('button', {

@@ -182,11 +182,12 @@ export interface VersionPair<A extends PairableElement, B extends PairableElemen
   a: A | null
   b: B | null
   /**
-   * lineage 声明未兑现（断链显式化）：一侧声明了 `lineageOf` 但未由 lineage 轮配上
+   * lineage 声明未兑现（断链显式化）：声明了 `lineageOf` 却未由 lineage 轮配上
    * ——声明目标在对方版本不存在（悬空）、声明歧义、或被其他轮配走。悬空声明不得
-   * 静默降级（同源意图失真进人审面零提示）：透出声明目标 id 供诊断/上墙。
+   * 静默降级（同源意图失真进人审面零提示）：透出声明目标 id 供诊断/上墙；
+   * 双侧都未兑现时两侧声明都列（不静默丢一侧）。
    */
-  lineageUnfulfilled?: string
+  lineageUnfulfilled?: string[]
 }
 
 /**
@@ -273,11 +274,12 @@ export function pairVersionElements<A extends PairableElement, B extends Pairabl
     if (!usedB.has(b.id)) pairs.push({ via: 'unpaired', a: null, b })
   }
   // lineage 声明未兑现显式化（断链①）：声明了 lineageOf 却没配上对方 id 的元素
-  // （悬空/歧义/被其他轮配走），标注声明目标供诊断——不得静默降级成 name/unpaired。
+  // （悬空/歧义/被其他轮配走），标注声明目标供诊断——不得静默降级成 name/unpaired；
+  // 双侧未兑现两侧声明都进表（la ?? lb 会静默丢一侧）
   return pairs.map((p) => {
     const la = p.a?.lineageOf !== undefined && (p.b === null || p.a.lineageOf !== p.b.id) ? p.a.lineageOf : undefined
     const lb = p.b?.lineageOf !== undefined && (p.a === null || p.b.lineageOf !== p.a.id) ? p.b.lineageOf : undefined
-    const lineageUnfulfilled = la ?? lb
-    return lineageUnfulfilled === undefined ? p : { ...p, lineageUnfulfilled }
+    const lineageUnfulfilled = [...(la === undefined ? [] : [la]), ...(lb === undefined ? [] : [lb])]
+    return lineageUnfulfilled.length === 0 ? p : { ...p, lineageUnfulfilled }
   })
 }

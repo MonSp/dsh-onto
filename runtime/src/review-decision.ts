@@ -162,6 +162,22 @@ export function requireReviewerHostId(): string {
 }
 
 /**
+ * 金标读取审计署名 = 宿主用户 id（可信身份；缺省 fail-closed——身份不来自调用方自报，
+ * 认定在人工）。工具面（judge_golden）与 wire 面（judgeGolden）同源共用：审计署名不得
+ * 自称 agent/llm、不得冒名他人——与 {@link requireReviewerHostId} 同族防线。
+ */
+export function requireAuditHostId(): string {
+  const userId = businessPolicy.resolveIdentity()?.userId
+  if (typeof userId !== 'string' || userId === '') {
+    throw new AgentToolError(
+      'AUDITOR_UNCONFIRMED',
+      '读取审计署名不可确认（可信宿主/业务认证服务缺席）——金标读取审计须绑定宿主用户 id（fail-closed），不收自称署名',
+    )
+  }
+  return `host:${userId}`
+}
+
+/**
  * 校验通过后落库（唯一 createDecision 入口；调用方已负责身份，工具面另过批准卡）。
  */
 export function persistReviewDecision(

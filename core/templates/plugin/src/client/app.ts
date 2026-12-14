@@ -2,7 +2,10 @@ import { h, useState, useEffect, setReact } from './react'
 import type { ReactNode, Ctx, PluginModule } from './types'
 import { zh, en } from './locale'
 import { CSS } from './styles'
-import { createDiffToolView, createReportToolView, ComparePanel, ReportSurface, reportTextSummary } from './report'
+import {
+  createDiffToolView, createReportToolView, ComparePanel, ReportSurface, reportTextSummary,
+  evidenceStateTag,
+} from './report'
 import { buildDefaultReportSurface, validateReportSurface } from '@dsh-onto/core/surface'
 import { diffViewOf, type RunDiffView } from '@dsh-onto/core/diffview'
 import type { RunReport } from '@dsh-onto/core/report'
@@ -59,24 +62,8 @@ function outcomeText(t: (k: string) => string, token: string): string {
   return key === undefined ? token : t(key)
 }
 
-/* ── 六证据态标签（吸收清单 P2）：证据链行/叙述行前缀显式，缺标不冒充 ── */
-
-/** 证据态值 → locale 键；词表单点在 core EvidenceState（观测/计算/建模/预测/建议/承诺）。 */
-const EVIDENCE_STATE_KEY: Record<string, string> = {
-  observed: 'evObserved',
-  computed: 'evComputed',
-  modeled: 'evModeled',
-  predicted: 'evPredicted',
-  recommended: 'evRecommended',
-  committed: 'evCommitted',
-}
-
-/** 证据态前缀标签：缺失（旧记录）→ [未标注] 显式；未知态如实回显词面，不装懂。 */
-function evidenceStateTag(t: (k: string) => string, state: string | undefined): string {
-  if (state === undefined || state === '') return `[${t('evUnmarked')}]`
-  const key = EVIDENCE_STATE_KEY[state]
-  return key === undefined ? `[${state}]` : `[${t(key)}]`
-}
+/* ── 六证据态标签（吸收清单 P2）：证据链行/叙述行前缀显式，缺标不冒充——
+ *   单点口径在 report.ts evidenceStateTag（对比格 evidenceStatesCell 同键表）。 ── */
 
 /* ── 决定路径（outcomes 消费，OMF §6.5）：批准/驳回/退回/提交按 UI_MAP 声明生成 ── */
 

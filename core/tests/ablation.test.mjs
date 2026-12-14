@@ -371,6 +371,30 @@ test('数字链路：judgeRun 金标判定留痕 → 消融表 accuracy 聚合�
   }
 })
 
+test('数字链路：金标改版重判不双计（accuracy 按现行版本聚合；旧版判定留痕在台账不进分母）', () => {
+  const { dir, root } = mkWorkspaceWithPkg()
+  try {
+    derivePackage(dir)
+    const result = runScenario(dir, 'SCN-TST-1', datasetFull())
+    saveRunRecord(root, buildRunRecord({
+      package: { name: 'test-pkg', version: '1.0.0' },
+      dataset: datasetFull(),
+      result: { ...result, runId: 'run-rev000001' },
+      redlines: [],
+    }))
+    saveGolden(root, { goldenId: 'g-rev', expectation: 'exists' })
+    judgeRun(root, { runId: 'run-rev000001', goldenId: 'g-rev', by: '评测员' })
+    // 金标改版（同 id 新内容）→ 重判：v1 satisfied 旧版行不得与 v2 双计进同一 rate
+    saveGolden(root, { goldenId: 'g-rev', expectation: 'not_exists' })
+    judgeRun(root, { runId: 'run-rev000001', goldenId: 'g-rev', by: '评测员' })
+    const table = buildAblationTable([loadRunRecord(root, 'run-rev000001')], listEvalLedger(root))
+    assert.deepEqual(table[0].accuracy, { answered: 1, satisfied: 0, cannotAnswer: 0, rate: 0 })
+    assert.equal(listEvalLedger(root).filter((e) => e.kind === 'judgment').length, 2, '改版两行判定留痕都在台账（审计可见）')
+  } finally {
+    rmWorkspace(root)
+  }
+})
+
 test('数字链路：judgeRun requiredData 缺口推导（缺数非错答）+ 缺省记录投影 + fail-loud 边界', () => {
   const { dir, root } = mkWorkspaceWithPkg()
   try {

@@ -131,7 +131,7 @@ test('断链① lineage 声明悬空不得静默降级：wire diffVersions 透�
     const renamed = pairs.find((p) => p.kind === 'skillTemplate' && p.b?.id === 'SKL-EBC-NARR-V2')
     assert.ok(renamed, '改名元素应出现在 diff 行')
     assert.equal(renamed.via, 'name', '悬空声明 → name 轮兜底（配对行为不变，宁可漏配不可错配）')
-    assert.equal(renamed.lineageUnfulfilled, 'SKL-EBC-GONE', '声明未兑现必须显式透出，不得静默降级')
+    assert.deepEqual(renamed.lineageUnfulfilled, ['SKL-EBC-GONE'], '声明未兑现必须显式透出，不得静默降级')
     // 兑现/无声明行不落键（无未兑现 → 字段缺席，与 lineageOf 无声明不落键同纪律）
     const rest = pairs.filter((p) => p !== renamed)
     assert.ok(rest.every((p) => !('lineageUnfulfilled' in p)), `无未兑现不落键：${JSON.stringify(rest.filter((p) => 'lineageUnfulfilled' in p))}`)

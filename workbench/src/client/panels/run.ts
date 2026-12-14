@@ -8,13 +8,23 @@ import { unwrap, errText, fmt } from '../helpers'
  * 场景运行
  * ═══════════════════════════════════════════════════════════════ */
 
-/** 六证据态标签（断链显式化）：值→本地化短词；缺失显式「未标注」——不裸显冒充观测。 */
-function evLabel(t: (k: string) => string, s: string | undefined): string {
+/** 六证据态标签（断链显式化）：值→本地化短词；缺失（旧记录/null=缺省）显式「未标注」；
+ * 未知态如实回显词面不装懂（与业务页 evidenceStateTag 同口径——同一数据两面不得两义）。 */
+function evLabel(t: (k: string) => string, s: string | null | undefined): string {
   const keys: Record<string, string> = {
     observed: 'evObserved', computed: 'evComputed', modeled: 'evModeled',
     predicted: 'evPredicted', recommended: 'evRecommended', committed: 'evCommitted',
   }
-  return s !== undefined && keys[s] !== undefined ? t(keys[s]) : t('evUnmarked')
+  if (s === undefined || s === null || s === '') return t('evUnmarked')
+  const key = keys[s]
+  return key === undefined ? s : t(key)
+}
+
+/** 对比面证据态格：标注本地化短词拼接（不裸显英文枚举）；候选缺席侧「—」与在场未标注
+ *（显式「未标注」）两义分列，不合并。 */
+function evStatesCell(t: (k: string) => string, states: readonly (string | null | undefined)[] | null | undefined): string {
+  if (states === undefined || states === null) return '—'
+  return states.map((s) => evLabel(t, s)).join('|') || t('evUnmarked')
 }
 
 export function RunPanel(props: {
@@ -65,7 +75,6 @@ export function RunPanel(props: {
   const [chainRunId, setChainRunId] = useState('')
   // 金标判定（数字链路 Web 面）：机械判定 + 读取审计 + 台账留痕；判定不作认定（人审照走复核面）
   const [goldenId, setGoldenId] = useState('')
-  const [judgeBy, setJudgeBy] = useState('')
   const [judgeOut, setJudgeOut] = useState<Record<string, unknown> | null>(null)
   const api = apis.remote['ontoRuntime']
 
@@ -496,6 +505,7 @@ export function RunPanel(props: {
       ? h('p', { className: 'ow-note ow-mono' }, `${t('locator')}: ${exportInfo}`)
       : null,
     // 金标判定（数字链路 Web 面）：作用于 A 列 run；同金标同版本幂等不灌水 accuracy
+    // 署名 = 宿主身份（wire 面 requireAuditHostId 绑定，不收自称/冒名）——无署名输入框
     h('h4', { className: 'ow-h2' }, t('goldenJudge')),
     h(
       'div',
@@ -506,14 +516,10 @@ export function RunPanel(props: {
         style: { maxWidth: '180px' },
         onChange: (e: { target: { value: string } }) => setGoldenId(e.target.value),
       }),
-      h('input', {
-        className: 'ow-in', placeholder: t('judgeBy'), value: judgeBy,
-        style: { maxWidth: '160px' },
-        onChange: (e: { target: { value: string } }) => setJudgeBy(e.target.value),
-      }),
+      h('span', { className: 'ow-note', 'data-e2e': 'golden-judge-by' }, t('judgeByHost')),
       h('button', {
         className: 'ow-btn primary', 'data-e2e': 'golden-judge-btn',
-        disabled: !!busy || !selA || goldenId.trim() === '' || judgeBy.trim() === '',
+        disabled: !!busy || !selA || goldenId.trim() === '',
         onClick: () =>
           void (async () => {
             setBusy('judge')
@@ -524,7 +530,7 @@ export function RunPanel(props: {
                 result: { verdict: string; satisfied: boolean | null; expectation: string; reason: string; humanReviewRequired: boolean }
                 goldenSha256: string
                 skipped?: string
-              }>(await api!.judgeGolden({ runId: selA, goldenId: goldenId.trim(), by: judgeBy.trim() }))
+              }>(await api!.judgeGolden({ runId: selA, goldenId: goldenId.trim() }))
               setJudgeOut({ runId: selA, ...out })
             } catch (e) {
               setError(errText(e))
@@ -724,9 +730,9 @@ export function RunPanel(props: {
                 [...c.hitRuleIdsAdded.map((x) => `+${x}`), ...c.hitRuleIdsRemoved.map((x) => `-${x}`)].join('\n') || '—'),
               h('td', { className: 'ow-mono' },
                 [...c.pendingChecksAdded.map((x) => `+${x}`), ...c.pendingChecksRemoved.map((x) => `-${x}`)].join('\n') || '—'),
-              // 六证据态（断链④）：两侧证据链证据态对照；缺席侧 —
+              // 六证据态（断链④）：两侧证据链证据态对照（本地化；缺席侧 —，未标注显式）
               h('td', { className: 'ow-mono' },
-                `${(c.evidenceStatesA ?? []).join('|') || '—'} → ${(c.evidenceStatesB ?? []).join('|') || '—'}`),
+                `${evStatesCell(t, c.evidenceStatesA)} → ${evStatesCell(t, c.evidenceStatesB)}`),
             ),
           ),
         ),

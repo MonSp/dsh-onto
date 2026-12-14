@@ -141,7 +141,7 @@ test('断链① lineage 声明未兑现显式化：悬空/歧义/被其他轮配
     [{ id: 'RULE-TST-A', name: '甲', lineageOf: 'RULE-TST-GONE' }],
     [{ id: 'RULE-OTH-B', name: '乙' }],
   )
-  assert.equal(dangling.find((p) => p.a?.id === 'RULE-TST-A')?.lineageUnfulfilled, 'RULE-TST-GONE')
+  assert.deepEqual(dangling.find((p) => p.a?.id === 'RULE-TST-A')?.lineageUnfulfilled, ['RULE-TST-GONE'])
   // 歧义：两 B 争一 A → 不配对，未兑现声明随单侧项可见
   const ambiguous = pairVersionElements(
     [{ id: 'RULE-TST-A', name: '甲' }],
@@ -150,7 +150,7 @@ test('断链① lineage 声明未兑现显式化：悬空/歧义/被其他轮配
       { id: 'RULE-N2', name: '丙', lineageOf: 'RULE-TST-A' },
     ],
   )
-  assert.ok(ambiguous.some((p) => p.lineageUnfulfilled === 'RULE-TST-A'), '歧义声明必须显式标注，不得静默丢弃')
+  assert.ok(ambiguous.some((p) => (p.lineageUnfulfilled ?? []).includes('RULE-TST-A')), '歧义声明必须显式标注，不得静默丢弃')
   // 兑现：lineage 唯一互指配上 → 无标注
   const fulfilled = pairVersionElements(
     [{ id: 'RULE-TST-A', name: '甲' }],
@@ -163,7 +163,13 @@ test('断链① lineage 声明未兑现显式化：悬空/歧义/被其他轮配
     [{ id: 'RULE-TST-A', name: '甲' }],
   )
   assert.equal(overridden[0].via, 'id')
-  assert.equal(overridden[0].lineageUnfulfilled, 'RULE-TST-OLD')
+  assert.deepEqual(overridden[0].lineageUnfulfilled, ['RULE-TST-OLD'])
+  // 双侧未兑现：同 id 配上但双方 lineageOf 都指向别处 → 两侧声明都列（不静默丢一侧）
+  const bothSides = pairVersionElements(
+    [{ id: 'RULE-TST-A', name: '甲', lineageOf: 'RULE-TST-GONE-A' }],
+    [{ id: 'RULE-TST-A', name: '甲改', lineageOf: 'RULE-TST-GONE-B' }],
+  )
+  assert.deepEqual(bothSides[0].lineageUnfulfilled, ['RULE-TST-GONE-A', 'RULE-TST-GONE-B'], '双侧未兑现两侧声明都透出')
 })
 
 test('P2 变更影响面：featureSources 反向索引 → 引用规则 + 已签发/未签发包分流', () => {

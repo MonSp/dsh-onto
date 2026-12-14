@@ -417,6 +417,11 @@ test('plugin generate dataset 模式：纯内容包出业务页（无 bindings�
     assert.equal(config.shape, null)
     const bindings = readFileSync(join(outDir, 'src', 'bindings.ts'), 'utf8')
     assert.ok(bindings.includes("mode: 'dataset'"), 'bindings 须标注 dataset 模式')
+    // .env.example 数据范围白名单带值出厂（dataset 模式退到包 O1 对象类型）：
+    // 空串=空白名单=拒一切，照抄部署即全量拒绝——开箱即拒陷阱不得复现
+    const envScope = readFileSync(join(outDir, '.env.example'), 'utf8')
+      .split('\n').find((l) => l.trim().startsWith('DSH_BIZ_SCOPE_TYPES='))
+    assert.ok(envScope !== undefined && /^DSH_BIZ_SCOPE_TYPES=OBJ-/.test(envScope.trim()), `scope 白名单须带对象类型出厂: ${envScope}`)
     // 运行夹具 = 数据集本体（对象/关系/行为/候选）
     const fixture = JSON.parse(readFileSync(join(outDir, 'tests', 'fixtures', 'replay.json'), 'utf8'))
     assert.ok(Array.isArray(fixture.objects) && fixture.objects.length > 0, '夹具须含对象')
