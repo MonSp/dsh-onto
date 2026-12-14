@@ -8,6 +8,15 @@ import { unwrap, errText, fmt } from '../helpers'
  * 场景运行
  * ═══════════════════════════════════════════════════════════════ */
 
+/** 六证据态标签（断链显式化）：值→本地化短词；缺失显式「未标注」——不裸显冒充观测。 */
+function evLabel(t: (k: string) => string, s: string | undefined): string {
+  const keys: Record<string, string> = {
+    observed: 'evObserved', computed: 'evComputed', modeled: 'evModeled',
+    predicted: 'evPredicted', recommended: 'evRecommended', committed: 'evCommitted',
+  }
+  return s !== undefined && keys[s] !== undefined ? t(keys[s]) : t('evUnmarked')
+}
+
 export function RunPanel(props: {
   t: (k: string) => string
   apis: Ctx
@@ -325,9 +334,16 @@ export function RunPanel(props: {
                   h('td', null, c.candidateId),
                   h('td', null, h(Tag, { text: fmt(c.riskScore), tone: c.riskScore >= 0.75 ? 'err' : undefined })),
                   h('td', { className: 'ow-mono' }, (c.hitRuleIds ?? []).join('\n') || '—'),
-                  h('td', { className: 'ow-mono' }, (c.evidenceChains ?? []).map((e) => `${e.ruleId}: ${e.evidence}`).join('\n') || '—'),
+                  h('td', { className: 'ow-mono' }, (c.evidenceChains ?? []).map((e) => {
+                    // 六证据态上墙（断链显式化）：每条证据链标证据态；缺标显式「未标注」不裸显
+                    const s = (e as { evidenceState?: string }).evidenceState
+                    return `[${evLabel(t, s)}] ${e.ruleId}: ${e.evidence}`
+                  }).join('\n') || '—'),
                   h('td', { className: 'ow-mono' }, (c.pendingChecks ?? []).map((p) => p.note).join('\n') || '—'),
-                  h('td', { className: 'ow-mono' }, (c.narrative ?? []).join('\n')),
+                  h('td', { className: 'ow-mono' }, (c.narrative ?? []).map((n, i) => {
+                    const states = (c as { narrativeStates?: string[] }).narrativeStates
+                    return `[${evLabel(t, states?.[i])}] ${n}`
+                  }).join('\n')),
                 ),
               ),
             ),
@@ -649,8 +665,8 @@ export function RunPanel(props: {
       auditPassedA: boolean
       auditPassedB: boolean
       // 评测槽（断链④ 数字链路透出）：缺字段 —，不补 0
-      evalA: { steps: number | null; tokens: number | null; accuracy: { satisfied: number; answered: number; rate: number | null } | null }
-      evalB: { steps: number | null; tokens: number | null; accuracy: { satisfied: number; answered: number; rate: number | null } | null }
+      evalA: { steps: number | null; tokens: number | null; accuracy: { satisfied: number; answered: number; rate: number | null } | null; source?: string | null }
+      evalB: { steps: number | null; tokens: number | null; accuracy: { satisfied: number; answered: number; rate: number | null } | null; source?: string | null }
       candidates: Array<{
         candidateId: string
         riskScoreA: number | null
@@ -666,9 +682,11 @@ export function RunPanel(props: {
       excludedAdded: Array<{ candidateId: string; ruleId: string }>
       excludedRemoved: Array<{ candidateId: string; ruleId: string }>
     }
-    // 评测槽行（数字链路真数）：steps/tokens/accuracy 两侧对照，缺如「—」
-    const evalLine = (f: { steps: number | null; tokens: number | null; accuracy: { satisfied: number; answered: number; rate: number | null } | null }): string =>
+    // 评测槽行（数字链路真数）：steps/tokens/accuracy 两侧对照，缺如「—」。
+    // 数字出处随行（防虚报对账）：measured=实测/self-reported=自报/mixed=混合，无数字不落。
+    const evalLine = (f: { steps: number | null; tokens: number | null; accuracy: { satisfied: number; answered: number; rate: number | null } | null; source?: string | null }): string =>
       `steps ${f.steps ?? '—'} · tokens ${f.tokens ?? '—'} · acc ${f.accuracy === null || f.accuracy.rate === null ? '—' : `${(f.accuracy.rate * 100).toFixed(1)}% (${f.accuracy.satisfied}/${f.accuracy.answered})`}`
+      + (f.source == null ? '' : ` · ${t('evalSrc')}${f.source === 'measured' ? t('srcMeasured') : f.source === 'mixed' ? t('srcMixed') : t('srcSelf')}`)
     return [
       h('h4', { className: 'ow-h2' }, t('diffTitle')),
       h(

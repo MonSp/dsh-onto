@@ -344,7 +344,9 @@ export function goldenDigest(root: string, goldenId: string): string | undefined
 
 export const EVAL_LEDGER_LOG = 'eval-ledger.jsonl'
 
-/** 步数/token 自报条目（评测编排一行一报；同 runId 分次自报按字段合并，后报覆盖同名字段）。 */
+/** 步数/token 报点条目（评测编排一行一报；同 runId 分次报按字段合并，同源后报覆盖同名字段）。
+ * source 出处（防虚报对账）：measured=会话转写实测采集（eval-collect）；self-reported=自报
+ * （CLI/agent 工具）。agent 只能自报（工具面强制 self-reported），实测来源仅评测编排。 */
 export interface EvalMetricsEntry {
   kind: 'metrics'
   /** 系统生成（不接受回填——可回填的 at 使台账可被伪造，golden-access 同口径）。 */
@@ -352,6 +354,8 @@ export interface EvalMetricsEntry {
   runId: string
   metrics: EvalMetrics
   meta?: EvalMeta
+  /** 数字出处；旧台账行缺键 = self-reported（自报口径）。 */
+  source: 'measured' | 'self-reported'
 }
 
 /** 金标判定留痕条目（judgeRun 落一行；goldenSha256 锚定判的是哪一版金标）。 */
@@ -386,16 +390,22 @@ export function listEvalLedger(root: string): EvalLedgerEntry[] {
 }
 
 /**
- * 步数/token 自报（评测编排 → 台账）：run 派生面无步数/token，只能自报；run 须真实存在
- * （悬空 runId 的指标行会污染消融表，拒收）。at 系统生成。
+ * 步数/token 报点（评测编排/自报 → 台账）：run 派生面无步数/token；run 须真实存在
+ * （悬空 runId 的指标行会污染消融表，拒收）。at 系统生成。source 缺省 self-reported
+ * （防虚报对账：measured 仅实测采集通道标注；合并侧 measured 不被自报覆盖）。
  */
 export function reportEvalMetrics(
   root: string,
   runId: string,
   metrics: EvalMetrics,
   meta?: EvalMeta,
+  opts?: { source?: 'measured' | 'self-reported' },
 ): EvalMetricsEntry {
   if (!isSafeRunId(runId)) throw new PackageStoreError('INVALID_ARGS', `invalid runId: ${String(runId)}`)
+  const source = opts?.source ?? 'self-reported'
+  if (source !== 'measured' && source !== 'self-reported') {
+    throw new PackageStoreError('INVALID_ARGS', `invalid source: ${String(source)}`)
+  }
   loadRunRecord(root, runId)
   const entries = Object.entries(metrics).filter(([, v]) => v !== undefined)
   if (entries.length === 0) {
@@ -412,6 +422,7 @@ export function reportEvalMetrics(
     runId,
     metrics,
     ...(meta === undefined ? {} : { meta }),
+    source,
   }
   appendEvalLedger(root, entry)
   return entry
@@ -1056,6 +1067,8 @@ export interface RunEvalFace {
   tokens: number | null
   evalMetaDigest: string | null
   accuracy: AblationAccuracy | null
+  /** 数字出处（防虚报对账）：measured=实测采集 / self-reported=自报（含 in-band）/ mixed=字段混合。 */
+  source: 'measured' | 'self-reported' | 'mixed' | null
 }
 
 export interface RunDiffCandidate {
@@ -1117,30 +1130,56 @@ function evidenceStatesOf(
 }
 
 /**
- * 评测槽提取（消融表/对比面同口径，断链④）：步数/token/评测元数据优先 RunRecord.eval
- * （in-band 自报），缺席取评测台账后报（同 runId 字段级合并）；accuracy 由 judgeRun 判定
- * 台账聚合（缺数非错答不进分母），无判定 null——面内不虚构。
+ * 评测槽提取（消融表/对比面同口径，断链④）：步数/token/评测元数据按**出处分级**合并
+ * （防虚报对账）——measured（实测采集）> in-band（RunRecord.eval，agent 不可写）>
+ * self-reported（自报），字段级裁决（同源后报覆盖同名字段；跨源低优先不得覆盖高优先，
+ * 自报虚数压不掉实测值）；accuracy 由 judgeRun 判定台账聚合（缺数非错答不进分母），
+ * 无判定 null——面内不虚构。source=胜出字段出处聚合（in-band 计自报口径）。
  */
 function evalFaceOf(record: RunRecord, ledger: readonly EvalLedgerEntry[]): RunEvalFace {
-  let ledgerMetrics: EvalMetrics | undefined
-  let ledgerMeta: EvalMeta | undefined
+  const selfM: EvalMetrics = {}
+  const measuredM: EvalMetrics = {}
+  let selfMeta: EvalMeta | undefined
+  let measuredMeta: EvalMeta | undefined
   const judgments: AnswerJudgeResult[] = []
   for (const e of ledger) {
     if (e.runId !== record.runId) continue
     if (e.kind === 'metrics') {
-      ledgerMetrics = { ...(ledgerMetrics ?? {}), ...e.metrics }
-      if (e.meta !== undefined) ledgerMeta = { ...(ledgerMeta ?? {}), ...e.meta }
+      const target = e.source === 'measured' ? measuredM : selfM
+      Object.assign(target, e.metrics)
+      if (e.meta !== undefined) {
+        if (e.source === 'measured') measuredMeta = { ...(measuredMeta ?? {}), ...e.meta }
+        else selfMeta = { ...(selfMeta ?? {}), ...e.meta }
+      }
     } else {
       judgments.push(e.result)
     }
   }
-  const metrics = record.eval?.metrics ?? ledgerMetrics
-  const meta = record.eval?.meta ?? ledgerMeta
+  // 出处分级落位（后放覆盖）：自报 → in-band → 实测
+  const win = new Map<string, { v: number; src: 'measured' | 'in-band' | 'self-reported' }>()
+  const put = (m: EvalMetrics | undefined, src: 'measured' | 'in-band' | 'self-reported'): void => {
+    for (const [k, v] of Object.entries(m ?? {})) {
+      if (typeof v === 'number' && Number.isFinite(v)) win.set(k, { v, src })
+    }
+  }
+  put(selfM, 'self-reported')
+  put(record.eval?.metrics, 'in-band')
+  put(measuredM, 'measured')
+  const metrics: EvalMetrics = {}
+  for (const [k, { v }] of win) (metrics as unknown as Record<string, number>)[k] = v
+  const meta = measuredMeta ?? record.eval?.meta ?? selfMeta
+  const srcs = new Set([...win.values()].map((x) => x.src))
+  const source: RunEvalFace['source'] =
+    srcs.size === 0 ? null
+      : [...srcs].every((s) => s === 'measured') ? 'measured'
+        : [...srcs].every((s) => s !== 'measured') ? 'self-reported'
+          : 'mixed'
   return {
-    steps: metrics?.steps ?? null,
-    tokens: metrics === undefined ? null : effectiveTokens(metrics),
+    steps: win.get('steps')?.v ?? null,
+    tokens: Object.keys(metrics).length === 0 ? null : effectiveTokens(metrics),
     evalMetaDigest: meta === undefined ? null : evalMetaDigest(meta),
     accuracy: summarizeJudgments(judgments),
+    source,
   }
 }
 
@@ -1235,6 +1274,8 @@ export interface AblationTableRow {
   evalMetaDigest: string | null
   /** 金标判定聚合（judgeRun 台账；无判定 null——不虚构准确率）。 */
   accuracy: AblationAccuracy | null
+  /** 数字出处（防虚报对账）：measured=实测采集 / self-reported=自报 / mixed=字段混合；无数字 null。 */
+  evalSource: 'measured' | 'self-reported' | 'mixed' | null
 }
 
 /** 判定聚合（纯函数）：answered = 非缺数判定；rate = satisfied/answered（4 位确定性小数）。 */
@@ -1277,7 +1318,8 @@ export function buildAblationTable(
       for (const h of c.hitRuleIds ?? []) hits.add(h)
       pendingCheckCount += (c.pendingChecks ?? []).length
     }
-    // 评测槽与对比面同口径（evalFaceOf 单点）：in-band 优先、台账字段级合并、accuracy 聚合
+    // 评测槽与对比面同口径（evalFaceOf 单点）：出处分级合并（measured 不被自报覆盖）、
+    // 台账字段级合并、accuracy 聚合
     const face = evalFaceOf(r, ledger)
     return {
       runId: r.runId,
@@ -1292,6 +1334,7 @@ export function buildAblationTable(
       tokens: face.tokens,
       evalMetaDigest: face.evalMetaDigest,
       accuracy: face.accuracy,
+      evalSource: face.source,
     }
   })
 }

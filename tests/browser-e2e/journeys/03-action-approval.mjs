@@ -63,6 +63,29 @@ export default {
         await form.locator('textarea').first().fill('browser-e2e 混投处置')
         const payloadMirror = await panel.locator('textarea.txri-mono').first().inputValue()
         const payloadSynced = payloadMirror.includes('binRef') && payloadMirror.includes('dueDate')
+        // 真弹窗选择器（POPUP_SELECT 升级）：「选择」按钮弹浮层，点候选项写回字段；
+        // 空池分支显式提示（popupPoolEmpty）——按池态二选一断言，不静默空池
+        const pickBtn = form.locator('button[data-e2e="popup-pick-binRef"]')
+        const popup = { pick: await pickBtn.count(), panel: 0, items: 0, hint: false, wrote: false, closed: true }
+        if (popup.pick > 0) {
+          await pickBtn.click()
+          await page.waitForTimeout(300)
+          const popupPanel = panel.locator('[data-e2e="popup-panel-binRef"]')
+          popup.panel = await popupPanel.count()
+          if (popup.panel > 0) {
+            popup.items = await popupPanel.locator('button[data-e2e="popup-item-binRef"]').count()
+            popup.hint = (await popupPanel.innerText()).includes('暂无匹配类型')
+            if (popup.items > 0) {
+              await popupPanel.locator('button[data-e2e="popup-item-binRef"]').first().click()
+              await page.waitForTimeout(200)
+              popup.wrote = (await form.locator('input[list]').first().inputValue()) !== ''
+              popup.closed = (await panel.locator('[data-e2e="popup-panel-binRef"]').count()) === 0
+            } else {
+              await panel.locator('button[data-e2e="popup-close-binRef"]').click()
+              popup.closed = (await panel.locator('[data-e2e="popup-panel-binRef"]').count()) === 0
+            }
+          }
+        }
         // ⑥ 审批双按钮（断链⑪）：「保存草稿」（本地、不进审批链）+「立提案」（提交入口）
         const draftBtn = panel.locator('button[data-e2e="save-draft"]')
         const createBtn = panel.getByRole('button', { name: '立提案', exact: true })
@@ -76,7 +99,7 @@ export default {
         for (let i = 0; i < 20 && await createBtn.isDisabled(); i++) await page.waitForTimeout(300)
         await createBtn.click()
         await page.waitForTimeout(2500)
-        return { decOpts, candOpts, controls, buttons, payloadSynced, draftNote, panelTail: (await panel.innerText()).slice(-400) }
+        return { decOpts, candOpts, controls, buttons, payloadSynced, draftNote, popup, panelTail: (await panel.innerText()).slice(-400) }
       `, { fatal: true, timeoutMs: 60000 })
       await c.shot('proposal-created')
       return r
@@ -92,6 +115,11 @@ export default {
       !!s3?.buttons && s3.buttons.draft > 0 && s3.buttons.submit > 0, JSON.stringify(s3?.buttons ?? {}))
     c.expect('控件写入同步回载荷事实源（binRef/dueDate 上屏）', s3?.payloadSynced === true, '')
     c.expect('保存草稿回执本地口径（草稿已保存，不进审批链）', s3?.draftNote === true, '')
+    // —— 真弹窗选择器（POPUP_SELECT 升级）：选择按钮→浮层→点选写回/空池显式提示，收起不留残影 ——
+    c.expect('POPUP_SELECT 真弹窗链路（点选写回或空池显式提示，收起干净）',
+      !!s3?.popup && s3.popup.pick > 0 && s3.popup.panel > 0 && s3.popup.closed
+        && (s3.popup.items > 0 ? s3.popup.wrote : s3.popup.hint),
+      JSON.stringify(s3?.popup ?? {}))
 
     await c.step('用户对新提案点「批准执行」，打开批准卡核对摘要', async () => {
       await c.program(`

@@ -265,6 +265,36 @@ test('断链⑨ 可见元素面推导（P1-4 身份切片，Auto Ontology all-or
   assert.equal(visibleElementIdsForScope(pkg, ['OBJ-A', 'OBJ-B']).size, 8)
 })
 
+test('断链⑨ 外部引用 fail-closed：external REL/悬空规则键不可判 → 不放行可见（授权切片宁拒不放）', () => {
+  const base = minimalPkg()
+  const pkg = {
+    ...base,
+    meta: { ...base.meta, externalRefs: ['REL-EXT-EXT'] },
+    objects: [{ id: 'OBJ-A', name: 'a' }],
+    relations: [],
+    scoreRules: [
+      { id: 'RULE-EXT', name: 're', weight: 1, expression: 'x', featureSources: { x: 'REL-EXT-EXT' } },
+    ],
+    exclusionRules: [],
+    skillTemplates: [{ id: 'SKL-EXT', name: 'se', weights: { 'RULE-EXT': 1 } }],
+  }
+  // 外部 REL-* 触碰边不可展开 → 以自身 id 入面 → 不可见（不得回退空面冒充「不触类型」全局规则）
+  const visible = visibleElementIdsForScope(pkg, ['OBJ-A'])
+  assert.ok(visible.has('OBJ-A'))
+  assert.ok(!visible.has('RULE-EXT'), '外部 REL 规则不得 fail-open 可见')
+  assert.ok(!visible.has('SKL-EXT'), '同面模板不得 fail-open 可见')
+  // 悬空 weights 键（外部/缺失规则）→ 类型面不可判 → 模板不可见
+  const danglingTpl = {
+    ...base,
+    objects: [{ id: 'OBJ-A', name: 'a' }],
+    relations: [],
+    scoreRules: [],
+    exclusionRules: [],
+    skillTemplates: [{ id: 'SKL-D', name: 'sd', weights: { 'RULE-GONE': 1 } }],
+  }
+  assert.ok(!visibleElementIdsForScope(danglingTpl, ['OBJ-A']).has('SKL-D'))
+})
+
 test('二轮深比：packageCertificationRollup 四面聚合（对象/打分/排除/模板）', () => {
   const pkg = minimalPkg()
   assert.equal(packageCertificationRollup(pkg).status, 'pending', '无认证位旧包 → pending')

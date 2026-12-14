@@ -59,6 +59,63 @@ function outcomeText(t: (k: string) => string, token: string): string {
   return key === undefined ? token : t(key)
 }
 
+/* ── 六证据态标签（吸收清单 P2）：证据链行/叙述行前缀显式，缺标不冒充 ── */
+
+/** 证据态值 → locale 键；词表单点在 core EvidenceState（观测/计算/建模/预测/建议/承诺）。 */
+const EVIDENCE_STATE_KEY: Record<string, string> = {
+  observed: 'evObserved',
+  computed: 'evComputed',
+  modeled: 'evModeled',
+  predicted: 'evPredicted',
+  recommended: 'evRecommended',
+  committed: 'evCommitted',
+}
+
+/** 证据态前缀标签：缺失（旧记录）→ [未标注] 显式；未知态如实回显词面，不装懂。 */
+function evidenceStateTag(t: (k: string) => string, state: string | undefined): string {
+  if (state === undefined || state === '') return `[${t('evUnmarked')}]`
+  const key = EVIDENCE_STATE_KEY[state]
+  return key === undefined ? `[${state}]` : `[${t(key)}]`
+}
+
+/* ── 决定路径（outcomes 消费，OMF §6.5）：批准/驳回/退回/提交按 UI_MAP 声明生成 ── */
+
+interface DecisionPath {
+  token: string
+  value: 'approved' | 'rejected' | 'returned' | 'submitted'
+  key: string
+  cls: string
+}
+
+const DECISION_PATHS: DecisionPath[] = [
+  { token: 'APPROVE', value: 'approved', key: 'decisionApprove', cls: 'txri-primary' },
+  { token: 'REJECT', value: 'rejected', key: 'decisionReject', cls: 'txri-danger' },
+  { token: 'RETURN', value: 'returned', key: 'decisionReturn', cls: 'txri-primary' },
+  { token: 'SUBMIT', value: 'submitted', key: 'decisionSubmit', cls: 'txri-primary' },
+]
+
+/** 决定路径按钮面：UI_MAP.behaviors[..].approval.outcomes 消费；缺省/未知 → 三路径全量（向后兼容）。 */
+function decisionPaths(): DecisionPath[] {
+  const full = DECISION_PATHS.filter((p) => p.token !== 'SUBMIT')
+  const declared = Object.values(UI_MAP.behaviors)
+    .map((b): string[] | undefined => b.approval?.outcomes)
+    .find((o) => Array.isArray(o) && o.length > 0)
+  if (declared === undefined) return full
+  const paths = declared
+    .map((token) => DECISION_PATHS.find((p) => p.token === token))
+    .filter((p): p is DecisionPath => p !== undefined)
+  return paths.length > 0 ? paths : full
+}
+
+/* ── 认证状态条（P0-3 元素认证上墙）：wire certificationSummary 单点口径，宽松形状 ── */
+
+interface CertSummary {
+  status: string
+  certified: number
+  total: number
+  elements: Array<{ id: string; status: string; by?: string; at?: string }>
+}
+
 interface ScenarioRow {
   id: string
   name: string
@@ -708,8 +765,10 @@ interface CandidateDetail {
   riskScore: number
   riskLevel?: string
   hitRuleIds: string[]
-  evidenceChains: Array<{ ruleId: string; score: number; evidence: string }>
+  evidenceChains: Array<{ ruleId: string; score: number; evidence: string; evidenceState?: string }>
   narrative: string[]
+  /** 六证据态（与 narrative 同序同长）：旧记录缺此键 → 行前缀显式 [未标注]。 */
+  narrativeStates?: string[]
   pendingChecks: Array<{
     ruleId?: string
     missing?: string[]
@@ -834,7 +893,7 @@ function ReviewPanel(props: {
   const [okMsg, setOkMsg] = useState('')
   const [selectedCandidate, setSelectedCandidate] = useState('')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [decision, setDecision] = useState<'approved' | 'rejected' | 'returned'>('approved')
+  const [decision, setDecision] = useState<'approved' | 'rejected' | 'returned' | 'submitted'>('approved')
   const [reason, setReason] = useState('')
   // 经验回填（反馈闭环②断链 A）：复核面直接衔接经验卡（新建/回填）
   const [expNote, setExpNote] = useState<ExperienceNoteView | null>(null)
@@ -1207,6 +1266,8 @@ function ReviewPanel(props: {
                 h(
                   'li',
                   { key: `${e.ruleId}-${i}` },
+                  // 六证据态标签前缀（缺标显式 [未标注]，不裸显冒充）
+                  h('span', { className: 'txri-mono' }, `${evidenceStateTag(t, e.evidenceState)} `),
                   h('span', { className: 'txri-mono' }, `[${e.ruleId} score=${e.score.toFixed(3)}] `),
                   e.evidence,
                 ),
@@ -1275,7 +1336,15 @@ function ReviewPanel(props: {
       if (current.narrative?.length) {
         nodes.push(h('h4', { key: 'nch' }, t('narrative')))
         nodes.push(
-          h('ul', { key: 'ncl' }, ...current.narrative.map((n, i) => h('li', { key: i }, n))),
+          // 叙述行同口径前缀六证据态标签（narrativeStates 同序同长；缺失显式 [未标注]）
+          h('ul', { key: 'ncl' }, ...current.narrative.map((n, i) =>
+            h(
+              'li',
+              { key: i },
+              h('span', { className: 'txri-mono' }, `${evidenceStateTag(t, current.narrativeStates?.[i])} `),
+              n,
+            ),
+          )),
         )
       }
     }
@@ -1380,33 +1449,19 @@ function ReviewPanel(props: {
           'div',
           { className: 'txri-cand-row' },
           h('span', { className: 'txri-note' }, `${t('decision')}:`),
-          h(
-            'button',
-            {
-              type: 'button',
-              className: decision === 'approved' ? 'txri-primary' : '',
-              onClick: () => setDecision('approved'),
-            },
-            t('decisionApprove'),
-          ),
-          h(
-            'button',
-            {
-              type: 'button',
-              className: decision === 'rejected' ? 'txri-danger' : '',
-              onClick: () => setDecision('rejected'),
-            },
-            t('decisionReject'),
-          ),
-          h(
-            'button',
-            {
-              type: 'button',
-              // 三路径（OMF §6.5）：通过/驳回/退回——退回=打回修改（非终局否决），必带修改意见
-              className: decision === 'returned' ? 'txri-primary' : '',
-              onClick: () => setDecision('returned'),
-            },
-            t('decisionReturn'),
+          // outcomes 消费（OMF §6.5）：按 UI_MAP.approval.outcomes 生成决定路径按钮；缺省=三路径全量（向后兼容）
+          ...decisionPaths().map((p) =>
+            h(
+              'button',
+              {
+                key: p.token,
+                type: 'button',
+                // 三路径（OMF §6.5）：通过/驳回/退回——退回=打回修改（非终局否决），必带修改意见
+                className: decision === p.value ? p.cls : '',
+                onClick: () => setDecision(p.value),
+              },
+              t(p.key),
+            ),
           ),
         ),
         h(
@@ -1788,6 +1843,8 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
   const [error, setError] = useState('')
   const [okMsg, setOkMsg] = useState('')
   const [okTone, setOkTone] = useState<'ok' | 'warn' | 'err'>('ok')
+  // POPUP_SELECT 真弹窗（§8.3）：当前打开选择器的字段名（''=全部关闭）
+  const [popupField, setPopupField] = useState('')
 
   // ⑥ 草稿/提交分离（吸收 OMF §8.5）：草稿只存本地、不进审批入口；恢复在预填之前声明，
   // 对象视图「按对象发起动作」的预填优先于本地草稿。
@@ -2119,28 +2176,119 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
             setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
         })
       case 'POPUP_SELECT': {
-        // 弹窗选择（§8.3 ref→POPUP_SELECT）最小实现：datalist 选已知实例引用（refTypes 过滤；
-        // 裸 id 引用无法判型放行），可手输兜底
+        // 弹窗选择（§8.3 ref→POPUP_SELECT）：input 手输兜底不动（语义/交互零变化），
+        // 「选择」按钮弹真浮层点选已知实例引用（refTypes 过滤；裸 id 引用无法判型放行）
         const pool = knownRefs.filter(
           (r) => f.refTypes === undefined || !r.includes(':') || f.refTypes.some((t) => r.startsWith(`${t}:`)),
         )
+        const open = popupField === f.name
         return h(
           'div',
           { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
-          h('input', {
-            type: 'text',
-            list: `refs-${f.name}`,
-            style: sizeStyle,
-            value: typeof v === 'string' ? v : '',
-            disabled: busy !== '',
-            onInput: (e: { target: { value: string } }) =>
-              setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
-          }),
+          h(
+            'div',
+            { style: { display: 'flex', gap: '4px' } },
+            h('input', {
+              type: 'text',
+              list: `refs-${f.name}`,
+              style: { ...sizeStyle, flex: '1', minWidth: '0' },
+              value: typeof v === 'string' ? v : '',
+              disabled: busy !== '',
+              onInput: (e: { target: { value: string } }) =>
+                setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
+            }),
+            h(
+              'button',
+              {
+                type: 'button',
+                disabled: busy !== '',
+                'data-e2e': `popup-pick-${f.name}`,
+                onClick: () => setPopupField(open ? '' : f.name),
+              },
+              t('popupPick'),
+            ),
+          ),
           h(
             'datalist',
             { id: `refs-${f.name}` },
             ...pool.map((r) => h('option', { key: r, value: r })),
           ),
+          // 选项池空态显式化（断链显式化）：refTypes 过滤后无可选实例（类型暂无实例/外部类型）
+          // 不得静默空池——出提示，手输兜底照旧
+          f.refTypes !== undefined && pool.length === 0
+            ? h('span', { style: { fontSize: '10px', color: '#b26a00' } }, `${t('popupPoolEmpty')} [${f.refTypes.join(', ')}]`)
+            : null,
+          // 真弹窗选择器：点遮罩/关闭按钮收起；点项写入字段值并关闭；空池浮层内同样显式提示
+          open
+            ? h(
+                'div',
+                {
+                  'data-e2e': `popup-mask-${f.name}`,
+                  style: { position: 'fixed', inset: '0', background: 'rgba(0,0,0,0.25)', zIndex: 60 },
+                  onClick: () => setPopupField(''),
+                },
+                h(
+                  'div',
+                  {
+                    'data-e2e': `popup-panel-${f.name}`,
+                    style: {
+                      position: 'absolute',
+                      top: '15%',
+                      left: '50%',
+                      transform: 'translateX(-50%)',
+                      background: '#fff',
+                      border: '1px solid #ccc',
+                      borderRadius: '6px',
+                      padding: '10px',
+                      minWidth: '240px',
+                      maxHeight: '60vh',
+                      overflow: 'auto',
+                      boxShadow: '0 4px 16px rgba(0,0,0,0.2)',
+                    },
+                    onClick: (e: { stopPropagation(): void }) => e.stopPropagation(),
+                  },
+                  h(
+                    'div',
+                    { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '6px' } },
+                    h('span', { style: { fontWeight: '600', fontSize: '12px' } }, t('popupPick')),
+                    h(
+                      'button',
+                      { type: 'button', 'data-e2e': `popup-close-${f.name}`, onClick: () => setPopupField('') },
+                      t('popupClose'),
+                    ),
+                  ),
+                  pool.length === 0
+                    ? h(
+                        'p',
+                        { style: { fontSize: '11px', color: '#b26a00', margin: '0' } },
+                        `${t('popupPoolEmpty')}${f.refTypes !== undefined ? ` [${f.refTypes.join(', ')}]` : ''}`,
+                      )
+                    : h(
+                        'ul',
+                        { style: { listStyle: 'none', margin: '0', padding: '0' } },
+                        ...pool.map((r) =>
+                          h(
+                            'li',
+                            { key: r },
+                            h(
+                              'button',
+                              {
+                                type: 'button',
+                                'data-e2e': `popup-item-${f.name}`,
+                                style: { width: '100%', textAlign: 'left', cursor: 'pointer' },
+                                onClick: () => {
+                                  setPayloadField(f.name, r)
+                                  setPopupField('')
+                                },
+                              },
+                              r,
+                            ),
+                          ),
+                        ),
+                      ),
+                ),
+              )
+            : null,
         )
       }
       default:
@@ -2506,14 +2654,27 @@ function attrValueControl(attr: UiMapAttr, value: unknown): ReactNode {
     case 'NUMBER':
       return h('input', { type: 'number', value: value === undefined || value === null ? '' : String(value), ...common })
     case 'COMBO': {
-      // 字典纪律（⑦）：code 为稳定存储值、显示名可改——展示 label、title 回显 code 不动存储值
+      // 字典纪律（⑦）：code 为稳定存储值、显示名可改——展示 label、title 回显 code 不动存储值；
+      // 字典全选项只读列出（values+labels），当前值 selected；字典缺失/外部字典退化显示当前值
       const dict = attr.enumValuesRef !== undefined ? UI_MAP.dicts[attr.enumValuesRef] : undefined
       const code = value === undefined || value === null ? '' : String(value)
-      const label = dict?.labels[code] ?? code
+      if (dict === undefined) {
+        const label = code
+        return h(
+          'select',
+          { value: code, title: code, ...common },
+          code === '' ? h('option', { value: '' }, '—') : h('option', { value: code }, label),
+        )
+      }
       return h(
         'select',
         { value: code, title: code, ...common },
-        code === '' ? h('option', { value: '' }, '—') : h('option', { value: code }, label),
+        code === '' ? h('option', { value: '' }, '—') : null,
+        ...dict.values.map((v) => h('option', { key: v, value: v }, dict.labels[v] ?? v)),
+        // 当前值不在字典 values（外部/退役值）：补 option 保住 selected 回显，不丢值
+        code !== '' && !dict.values.includes(code)
+          ? h('option', { key: code, value: code }, dict.labels[code] ?? code)
+          : null,
       )
     }
     case 'TEXTAREA':
@@ -2588,6 +2749,8 @@ function ObjectPanel(props: {
   const [hops, setHops] = useState(1)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  // 认证状态条（P0-3 元素认证上墙）：certificationSummary 单点口径（服务端已按调用方身份裁剪可见面）
+  const [cert, setCert] = useState<CertSummary | null>(null)
   const pageSize = 50
 
   useEffect(() => {
@@ -2620,6 +2783,26 @@ function ObjectPanel(props: {
     setPrefillHint(p.missingHint ?? '')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.prefill?.nonce])
+
+  // 认证状态条（元素认证上墙）：guarded 取数——ontoModel 命名空间缺席/旧包无认证面 → 整条静默不渲染，不报错
+  useEffect(() => {
+    const modelApi = ctx.remote['ontoModel']
+    const fn = modelApi?.certificationSummary
+    if (typeof fn !== 'function') return
+    let alive = true
+    void (async () => {
+      try {
+        const out = unwrap<CertSummary>(await fn({ name: PKG_NAME, version: PKG_VERSION }))
+        if (alive) setCert(out)
+      } catch {
+        if (alive) setCert(null)
+      }
+    })()
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   if (!api) {
     return h('div', { className: 'txri-gov' }, h('p', { className: 'txri-err' }, 'remote.ontoRuntime missing'))
@@ -2851,11 +3034,32 @@ function ObjectPanel(props: {
     ]
   }
 
+  // 认证状态条（对象/模型展示面板头部）：rollup 徽章 + 可见元素逐条三态（stale 带原认证人）
+  const certView = (): ReactNode => {
+    if (!cert) return null
+    const rollupKey = cert.status === 'certified' ? 'certCertified' : cert.status === 'partial' ? 'certPartial' : 'certPending'
+    const rollupTone = cert.status === 'certified' ? 'ok' : cert.status === 'partial' ? 'warn' : undefined
+    return h(
+      'div',
+      { key: 'cert', 'data-e2e': 'cert-bar', className: 'txri-bar' },
+      h('span', { className: 'txri-note' }, `${t('certTitle')}:`),
+      h(Tag, { text: `${t(rollupKey)} ${cert.certified}/${cert.total}`, tone: rollupTone }),
+      ...cert.elements.map((el) =>
+        el.status === 'certified'
+          ? h(Tag, { key: el.id, text: `✓ ${el.id} · ${t('certBy')} ${el.by ?? '—'}`, tone: 'ok' })
+          : el.status === 'stale'
+            ? h(Tag, { key: el.id, text: `${el.id} · ${t('certStale')}·${el.by ?? '—'}`, tone: 'warn' })
+            : h(Tag, { key: el.id, text: `${el.id} · ${t('certPending')}` }),
+      ),
+    )
+  }
+
   return h(
     'div',
     { className: 'txri-gov' },
     h('h3', null, t('objectsTitle')),
     h('p', { className: 'txri-sub' }, t('objectsSubtitle')),
+    certView(),
     error ? h('p', { className: 'txri-err' }, `${t('error')}: ${error}`) : null,
     // 缺口1：回查询预填提示（复核面「回查询补数」带出的缺失特征提示）
     prefillHint !== '' ? h('p', { key: 'pht', className: 'txri-note' }, prefillHint) : null,

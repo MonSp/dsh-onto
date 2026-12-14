@@ -215,6 +215,27 @@ test('静态闭合：idTemplate 经 fields 归一后与 idRule 同构 → 无 SM
   assert.ok(!issues2.some((i) => i.code === 'SM_IDRULE_MISMATCH'))
 })
 
+test('静态闭合：relation targetCollection 悬空 → SM_REL_ENDPOINT（对端判型不得静默跳过）', () => {
+  const pkg = minimalPkg()
+  pkg.sourceMaps = [
+    { id: 'SM-TST-O', collection: 'rows', objectType: 'OBJ-TST-A', idTemplate: '<x>' },
+    {
+      id: 'SM-TST-R',
+      kind: 'relation',
+      collection: 'rows',
+      relationType: 'REL-TST-AB',
+      from: 'self',
+      to: { field: 'bs' },
+      targetCollection: 'ghosts',
+    },
+  ]
+  const issues = checkSourceMapsStatic(pkg)
+  assert.ok(issues.some((i) => i.code === 'SM_REL_ENDPOINT' && i.message.includes('ghosts')))
+  // 闭合的 targetCollection（rows 有对象映射）→ 不误报
+  pkg.sourceMaps[1].targetCollection = 'rows'
+  assert.deepEqual(checkSourceMapsStatic(pkg).filter((i) => i.code === 'SM_REL_ENDPOINT' && i.message.includes('targetCollection')), [])
+})
+
 test('预览：缺字段 / 类型不符 / 必填未覆盖 + 计数', () => {
   const pkg = minimalPkg()
   pkg.objects[0].attributes.push({ name: 'a3', type: 'float', required: true })

@@ -135,6 +135,37 @@ test('P2 版本 diff 配对：删+增不得冒充同源改名——无声明不�
   assert.ok(ambiguous.every((p) => p.via === 'unpaired'), '声明歧义不猜，宁可漏配不可错配')
 })
 
+test('断链① lineage 声明未兑现显式化：悬空/歧义/被其他轮配走 → lineageUnfulfilled，不得静默降级', () => {
+  // 悬空：声明目标在对方版本不存在 → 未配对且显式标注声明目标
+  const dangling = pairVersionElements(
+    [{ id: 'RULE-TST-A', name: '甲', lineageOf: 'RULE-TST-GONE' }],
+    [{ id: 'RULE-OTH-B', name: '乙' }],
+  )
+  assert.equal(dangling.find((p) => p.a?.id === 'RULE-TST-A')?.lineageUnfulfilled, 'RULE-TST-GONE')
+  // 歧义：两 B 争一 A → 不配对，未兑现声明随单侧项可见
+  const ambiguous = pairVersionElements(
+    [{ id: 'RULE-TST-A', name: '甲' }],
+    [
+      { id: 'RULE-N1', name: '乙', lineageOf: 'RULE-TST-A' },
+      { id: 'RULE-N2', name: '丙', lineageOf: 'RULE-TST-A' },
+    ],
+  )
+  assert.ok(ambiguous.some((p) => p.lineageUnfulfilled === 'RULE-TST-A'), '歧义声明必须显式标注，不得静默丢弃')
+  // 兑现：lineage 唯一互指配上 → 无标注
+  const fulfilled = pairVersionElements(
+    [{ id: 'RULE-TST-A', name: '甲' }],
+    [{ id: 'RULE-N1', name: '甲改', lineageOf: 'RULE-TST-A' }],
+  )
+  assert.equal(fulfilled.find((p) => p.via === 'lineage')?.lineageUnfulfilled, undefined)
+  // 声明被其他轮配走（同 id 直配但声明指向别处）→ 同源意图失真，同样显式标注
+  const overridden = pairVersionElements(
+    [{ id: 'RULE-TST-A', name: '甲', lineageOf: 'RULE-TST-OLD' }],
+    [{ id: 'RULE-TST-A', name: '甲' }],
+  )
+  assert.equal(overridden[0].via, 'id')
+  assert.equal(overridden[0].lineageUnfulfilled, 'RULE-TST-OLD')
+})
+
 test('P2 变更影响面：featureSources 反向索引 → 引用规则 + 已签发/未签发包分流', () => {
   const mk = (name, version, status, scoreRules, exclusionRules) => ({
     meta: { name, version, status },

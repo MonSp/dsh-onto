@@ -260,7 +260,7 @@ test('接线② certificationSummary wire 可见性：visibleIds 只聚合可见
   }
 })
 
-test('断链⑨ certificationSummary 身份切片：dataScope.objectTypes 裁剪可见面（显式 visibleIds 优先）', async () => {
+test('断链⑨ certificationSummary 身份切片：dataScope.objectTypes 裁剪可见面（显式 visibleIds 求交不越权）', async () => {
   const source = fixture()
   const ctx = new Context()
   ctx.reflect.provide('profileContext', { dir: source.dir })
@@ -287,11 +287,19 @@ test('断链⑨ certificationSummary 身份切片：dataScope.objectTypes 裁剪
       assert.ok(scoped.elements.some((e) => e.id === objId), '白名单内对象在面')
       assert.ok(!scoped.elements.some((e) => e.id.startsWith('OBJ-') && e.id !== objId), '越权对象元素不进徽章')
       assert.equal(scoped.total, expected.length, 'rollup 分母同面')
-      // 显式 visibleIds = 显式面优先（身份切片让位调用方声明面）
+      // 显式 visibleIds 与身份面求交（fail-closed）：显式面只能收窄不得放宽——
+      // 身份面外的元素即使显式声明也不放行（调用方声明不得越权）
+      const requested = [ruleId, ...pkg.objects.map((o) => o.id)]
       const explicit = await service.remoteExportCertificationSummary({
-        name: 'aml-analysis', version: '1.0.0', visibleIds: [ruleId],
+        name: 'aml-analysis', version: '1.0.0', visibleIds: requested,
       })
-      assert.deepEqual(explicit.elements.map((e) => e.id), [ruleId])
+      const allowed = new Set(expected)
+      assert.deepEqual(
+        explicit.elements.map((e) => e.id).sort(),
+        requested.filter((id) => allowed.has(id)).sort(),
+        '显式面 ∩ 身份面',
+      )
+      assert.ok(explicit.elements.every((e) => allowed.has(e.id)), '显式声明也放不进身份面外元素')
       // 白名单 [] = 拒一切（两态防混淆，与 BusinessDataScope 同判）
       runtime.run(() => businessPolicy.setIdentityProvider(() => ({
         userId: 'u1', tenant: 't1', roles: ['analyst'], dataScope: { objectTypes: [] },

@@ -110,8 +110,8 @@ test('diffViewOf：全单侧时 maxAbsDelta 为 null（不展示为 0）', () =>
     excludedRemoved: [],
     auditPassedA: true,
     auditPassedB: true,
-    evalA: { steps: null, tokens: null, evalMetaDigest: null, accuracy: null },
-    evalB: { steps: null, tokens: null, evalMetaDigest: null, accuracy: null },
+    evalA: { steps: null, tokens: null, evalMetaDigest: null, accuracy: null, source: null },
+    evalB: { steps: null, tokens: null, evalMetaDigest: null, accuracy: null, source: null },
     humanReviewRequired: true,
   })
   assert.equal(view.summary.maxAbsDelta, null)
@@ -152,8 +152,9 @@ test('断链④ 对比面透出：评测槽（accuracy/steps/token/digest）+ �
     tokens: 90,
     evalMetaDigest: null,
     accuracy: { answered: 1, satisfied: 1, cannotAnswer: 0, rate: 1 },
+    source: 'self-reported',
   })
-  assert.deepEqual(view.head.evalB, { steps: null, tokens: null, evalMetaDigest: null, accuracy: null })
+  assert.deepEqual(view.head.evalB, { steps: null, tokens: null, evalMetaDigest: null, accuracy: null, source: null })
   const byId = Object.fromEntries(view.deltas.map((d) => [d.candidateId, d]))
   // 六证据态：链序透出；缺标注如实空数组；候选缺席侧不落键（null=缺省）
   assert.deepEqual(byId.C1.evidenceStatesA, ['computed'])
@@ -162,7 +163,7 @@ test('断链④ 对比面透出：评测槽（accuracy/steps/token/digest）+ �
   assert.ok(!('evidenceStatesB' in byId.C2), '缺席侧不落键（report 投影同口径）')
   // 引用表覆盖新槽位（绑定面可用）
   for (const ref of [
-    'head.evalA.steps', 'head.evalA.tokens', 'head.evalA.evalMetaDigest', 'head.evalA.accuracy',
+    'head.evalA.steps', 'head.evalA.tokens', 'head.evalA.evalMetaDigest', 'head.evalA.accuracy', 'head.evalA.source',
     'head.evalB.steps', 'deltas[].evidenceStatesA[]', 'deltas[].evidenceStatesB[]',
   ]) {
     assert.ok(isDiffFieldRef(ref), ref)

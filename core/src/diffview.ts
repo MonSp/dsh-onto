@@ -72,10 +72,12 @@ export const DIFF_FIELD_REFS = [
   'head.evalA.tokens',
   'head.evalA.evalMetaDigest',
   'head.evalA.accuracy',
+  'head.evalA.source',
   'head.evalB.steps',
   'head.evalB.tokens',
   'head.evalB.evalMetaDigest',
   'head.evalB.accuracy',
+  'head.evalB.source',
   'deltas[].candidateId',
   'deltas[].riskScoreA',
   'deltas[].riskScoreB',
@@ -179,6 +181,12 @@ export interface VersionPair<A extends PairableElement, B extends PairableElemen
   via: 'id' | 'lineage' | 'name' | 'unpaired'
   a: A | null
   b: B | null
+  /**
+   * lineage 声明未兑现（断链显式化）：一侧声明了 `lineageOf` 但未由 lineage 轮配上
+   * ——声明目标在对方版本不存在（悬空）、声明歧义、或被其他轮配走。悬空声明不得
+   * 静默降级（同源意图失真进人审面零提示）：透出声明目标 id 供诊断/上墙。
+   */
+  lineageUnfulfilled?: string
 }
 
 /**
@@ -260,9 +268,16 @@ export function pairVersionElements<A extends PairableElement, B extends Pairabl
       pairs.push({ via: 'unpaired', a, b: null })
     }
   }
-  // B 侧剩余 → 单侧项（未配对：via='unpaired'，不冒充同 ID 配对）
+  // B 侧剩余 → 单侧项（未配对：via='unpaired'，不冒充任何配对方式）
   for (const b of [...listB].sort((x, y) => (x.id < y.id ? -1 : 1))) {
     if (!usedB.has(b.id)) pairs.push({ via: 'unpaired', a: null, b })
   }
-  return pairs
+  // lineage 声明未兑现显式化（断链①）：声明了 lineageOf 却没配上对方 id 的元素
+  // （悬空/歧义/被其他轮配走），标注声明目标供诊断——不得静默降级成 name/unpaired。
+  return pairs.map((p) => {
+    const la = p.a?.lineageOf !== undefined && (p.b === null || p.a.lineageOf !== p.b.id) ? p.a.lineageOf : undefined
+    const lb = p.b?.lineageOf !== undefined && (p.a === null || p.b.lineageOf !== p.a.id) ? p.b.lineageOf : undefined
+    const lineageUnfulfilled = la ?? lb
+    return lineageUnfulfilled === undefined ? p : { ...p, lineageUnfulfilled }
+  })
 }

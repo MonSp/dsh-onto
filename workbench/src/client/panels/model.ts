@@ -105,12 +105,12 @@ export function ModelPanel(props: {
     }
   }, [apis, selected, pkg])
 
-  /** ⑧ 元素认证徽章（三态）：certified 带认证人、stale 显式失效、none 显式未认证。 */
+  /** ⑧ 元素认证徽章（三态）：certified 带认证人、stale 显式失效带原认证人（回溯是谁审的）、none 显式未认证。 */
   const certBadge = (id: string): ReactNode => {
     const st = certStates[id]
     if (st === undefined) return null
     if (st.status === 'certified') return h(Tag, { text: `${t('certElCertified')}·${st.by ?? ''}`, tone: 'ok' })
-    if (st.status === 'stale') return h(Tag, { text: t('certElStale'), tone: 'warn' })
+    if (st.status === 'stale') return h(Tag, { text: `${t('certElStale')}${st.by ? `·${st.by}` : ''}`, tone: 'warn' })
     return h(Tag, { text: t('certElNone') })
   }
 

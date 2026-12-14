@@ -424,6 +424,8 @@ export async function runEvalCollectCli(argv: readonly string[]): Promise<EvalCo
         const dup = existing.some(
           (e) =>
             e.runId === r.runId
+            // 同源去重（防虚报对账）：自报行不得吞掉实测行的出处——按 source 分槽比对
+            && (e.source ?? 'self-reported') === 'measured'
             && canonicalJson(e.metrics) === canonicalJson(r.metrics)
             && canonicalJson(e.meta ?? {}) === canonicalJson(r.meta ?? {}),
         )
@@ -432,7 +434,8 @@ export async function runEvalCollectCli(argv: readonly string[]): Promise<EvalCo
           continue
         }
         try {
-          reportEvalMetrics(root, r.runId, r.metrics, r.meta)
+          // 转写实测采集 = measured 出处（防虚报对账：自报压不掉实测值）
+          reportEvalMetrics(root, r.runId, r.metrics, r.meta, { source: 'measured' })
           reported.push(r.runId)
         } catch (e) {
           failed.push({

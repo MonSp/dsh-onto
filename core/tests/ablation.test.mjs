@@ -296,6 +296,42 @@ test('数字链路：reportEvalMetrics 后报台账 → 消融表 steps/token �
   }
 })
 
+test('防虚报对账：measured 不被自报覆盖；evalSource 出处随表透出；source 词表外拒收', () => {
+  const { dir, root } = mkWorkspaceWithPkg()
+  try {
+    derivePackage(dir)
+    const result = runScenario(dir, 'SCN-TST-1', datasetFull())
+    saveRunRecord(root, buildRunRecord({
+      package: { name: 'test-pkg', version: '1.0.0' },
+      dataset: datasetFull(),
+      result: { ...result, runId: 'run-eval00001' },
+      redlines: [],
+    }))
+    // 实测先报、自报后报虚数——实测不被覆盖（同源后报覆盖；跨源低优先不覆盖）
+    reportEvalMetrics(root, 'run-eval00001', { steps: 5 }, undefined, { source: 'measured' })
+    reportEvalMetrics(root, 'run-eval00001', { steps: 999 })
+    let table = buildAblationTable([loadRunRecord(root, 'run-eval00001')], listEvalLedger(root))
+    assert.equal(table[0].steps, 5, '自报虚数不得覆盖实测值')
+    assert.equal(table[0].evalSource, 'measured')
+    // 高优先后到仍胜：实测报点晚于自报也照胜
+    reportEvalMetrics(root, 'run-eval00001', { promptTokens: 100 })
+    reportEvalMetrics(root, 'run-eval00001', { promptTokens: 500, cachedTokens: 100 }, undefined, { source: 'measured' })
+    table = buildAblationTable([loadRunRecord(root, 'run-eval00001')], listEvalLedger(root))
+    assert.equal(table[0].tokens, 400, '实测 (500 − 100) + 0 胜出自报 100')
+    // 字段混合出处如实标 mixed（steps/promptTokens=实测、completionTokens=自报）
+    reportEvalMetrics(root, 'run-eval00001', { completionTokens: 7 })
+    table = buildAblationTable([loadRunRecord(root, 'run-eval00001')], listEvalLedger(root))
+    assert.equal(table[0].evalSource, 'mixed')
+    // source 词表外拒收
+    assert.throws(
+      () => reportEvalMetrics(root, 'run-eval00001', { steps: 1 }, undefined, { source: 'measured-x' }),
+      (e) => e.code === 'INVALID_ARGS',
+    )
+  } finally {
+    rmWorkspace(root)
+  }
+})
+
 test('数字链路：judgeRun 金标判定留痕 → 消融表 accuracy 聚合（缺数非错答不进分母）', () => {
   const { dir, root } = mkWorkspaceWithPkg()
   try {
