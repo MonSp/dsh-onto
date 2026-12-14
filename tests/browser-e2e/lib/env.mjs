@@ -184,8 +184,15 @@ function syncRelease(outDir, srcDir) {
   const imp = sh(NODE_EXE, [script], { cwd: outDir })
   if (imp.status !== 0) throw new Error(`seed-release import 失败：${(imp.stderr || '') + (imp.stdout || '')}`)
   const meta = readFileSync(join(srcDir, 'package.yaml'), 'utf8')
-  const name = /^name:\s*(.+)$/m.exec(meta)?.[1]?.trim()
-  const version = /^version:\s*(.+)$/m.exec(meta)?.[1]?.trim()
+  // yaml 标量去引号（name/version 带引号时裸 trim 会判成不等 → 恒激活、history 灌水）
+  const scalarOf = (m) => {
+    const v = m?.[1]?.trim()
+    if (v === undefined || v === '') return undefined
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) return v.slice(1, -1)
+    return v
+  }
+  const name = scalarOf(/^name:\s*(.+)$/m.exec(meta))
+  const version = scalarOf(/^version:\s*(.+)$/m.exec(meta))
   const profileDir = process.env.DSH_WST_PROFILE_DIR
     ?? join(process.env.USERPROFILE ?? '', '.dsh', 'profiles', 'dsh-wst')
   let active = null
