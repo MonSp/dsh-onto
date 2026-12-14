@@ -179,9 +179,12 @@ function parseEvalAttachment(args: Args): EvalAttachment | undefined {
   str('eval-dataset-sha', 'datasetSha256')
   str('evaluator-version', 'evaluatorVersion')
   for (const [k, v] of Object.entries(metrics)) {
+    // 键白名单双端收口（core reportEvalMetrics 同表）：表外键拒收，不落 in-band/台账
+    if (!['steps', 'promptTokens', 'cachedTokens', 'completionTokens'].includes(k)) fail(`eval metrics 表外键拒收: ${k}`)
     if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) fail(`eval metrics ${k} 须为非负有限数`)
   }
   for (const [k, v] of Object.entries(meta)) {
+    if (!['model', 'environment', 'datasetSha256', 'evaluatorVersion'].includes(k)) fail(`eval meta 表外键拒收: ${k}`)
     if (typeof v !== 'string' || v === '') fail(`eval meta ${k} 须为非空字符串`)
   }
   const out: EvalAttachment = {}

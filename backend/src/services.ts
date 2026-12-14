@@ -416,8 +416,8 @@ export class OntoModel extends RuntimeRemoteService {
     pairs: Array<{
       kind: string
       via: 'id' | 'lineage' | 'name' | 'unpaired'
-      /** lineage 声明未兑现（断链显式化）：声明目标 id——悬空/歧义/被其他轮配走。 */
-      lineageUnfulfilled?: string
+      /** lineage 声明未兑现（断链显式化）：声明目标 id 列表——悬空/歧义/被其他轮配走（双侧都列）。 */
+      lineageUnfulfilled?: string[]
       a: { id: string; name?: string; lineageOf?: string } | null
       b: { id: string; name?: string; lineageOf?: string } | null
     }>

@@ -92,6 +92,7 @@ import {
   bridgeExperienceFromDecision,
   exportRunAuditPackage,
   persistReviewDecision,
+  requireAuditHostId,
   requireReviewerHostId,
   validateReviewDecision,
   type ExperienceBridgeResult,
@@ -715,20 +716,21 @@ export class OntoRuntime extends RuntimeRemoteService {
    * judgeAnswer 机械判定（缺数非错答）→ 评测台账留痕。同金标同版本幂等跳过（Web 重跑/按钮重点
    * 不灌水 accuracy；force 显式重判）。判定不作认定：结果 humanReviewRequired 恒 true，
    * 复核照走 review 面。strict 隔离面同 showRun（不得借金标判定探测他人 run）。
+   * 署名 = 宿主身份（requireAuditHostId 与工具面同源，fail-closed）：读取审计不收调用方
+   * 自报/冒名（by 不是 wire 入参——与 recordReviewDecision 复核人同族防线）。
    */
   @Remote('judgeGolden')
   async remoteExportJudgeGolden(request: {
     runId: string
     goldenId: string
-    by: string
     purpose?: string
     force?: boolean
   }): Promise<{ result: AnswerJudgeResult; goldenSha256: string; skipped?: string }> {
     return guard(() => {
+      // 身份顺序（防探测，同 recordReviewDecision）：先署名 fail-closed，再做 run 隔离校验
+      const by = requireAuditHostId()
       const runId = requireSafeRunId(request.runId)
       this.readRun(runId)
-      const by = typeof request.by === 'string' ? request.by.trim() : ''
-      if (by === '') throw new AgentToolError('INVALID_ARGS', 'by 必填（金标读取审计署名）')
       const sha = goldenDigest(this.ws.root, request.goldenId)
       const prior = listEvalLedger(this.ws.root).filter(
         (e): e is EvalJudgmentEntry => e.kind === 'judgment' && e.runId === runId && e.goldenId === request.goldenId,

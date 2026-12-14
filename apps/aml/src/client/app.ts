@@ -65,9 +65,9 @@ const EVIDENCE_STATE_KEY: Record<string, string> = {
   committed: 'evCommitted',
 }
 
-/** 证据态前缀标签：缺失（旧记录）→ [未标注] 显式；未知态如实回显词面，不装懂。 */
-function evidenceStateTag(t: (k: string) => string, state: string | undefined): string {
-  if (state === undefined || state === '') return `[${t('evUnmarked')}]`
+/** 证据态前缀标签：缺失（旧记录）/null=缺省 → [未标注] 显式；未知态如实回显词面，不装懂。 */
+function evidenceStateTag(t: (k: string) => string, state: string | null | undefined): string {
+  if (state === undefined || state === null || state === '') return `[${t('evUnmarked')}]`
   const key = EVIDENCE_STATE_KEY[state]
   return key === undefined ? `[${state}]` : `[${t(key)}]`
 }

@@ -589,7 +589,8 @@ export function assertAuthorizedActor(authorizedBy: unknown): string {
     throw new ReleaseError('RELEASE_UNAUTHORIZED', 'authorizedBy required (human/deployment operator)')
   }
   const t = authorizedBy.trim()
-  // 词边界（与签发/认证同源）：llm-bot / agent-x 等复合自称同拒，不误伤含词段完整人名
+  // 词边界（与签发/认证同源）：llm-bot / agent-x 等复合自称同拒；连续词段人名（aimei）
+  // 不误伤，独立词段人名（Ai）仍拒——宁拒不放（fail-closed）
   if (/\b(agent|llm|ai|bot|system)\b/i.test(t)) {
     throw new ReleaseError('RELEASE_UNAUTHORIZED', 'agent/LLM may not authorize release activation')
   }

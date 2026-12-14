@@ -169,6 +169,7 @@ import {
   bridgeExperienceFromDecision,
   exportRunAuditPackage,
   persistReviewDecision,
+  requireAuditHostId,
   requireReviewerHostId,
   validateReviewDecision,
 } from './review-decision.js'
@@ -870,18 +871,6 @@ function workspaceRedlines(ws: PackageWorkspace): string[] {
     /* listVersions 理论 FS 竞态：退避 getter 永不裸抛 */
   }
   return [...out]
-}
-
-/** 金标读取审计署名 = 宿主用户 id（可信身份；缺省 fail-closed——身份不来自工具参数，认定在人工）。 */
-function requireAuditHostId(): string {
-  const userId = businessPolicy.resolveIdentity()?.userId
-  if (typeof userId !== 'string' || userId === '') {
-    throw new AgentToolError(
-      'AUDITOR_UNCONFIRMED',
-      '读取审计署名不可确认（可信宿主/业务认证服务缺席）——金标读取审计须绑定宿主用户 id（fail-closed），不收工具参数自称署名',
-    )
-  }
-  return `host:${userId}`
 }
 
 /**

@@ -41,6 +41,14 @@ const HOST_ENV = {
   DSH_BIZ_ROLES: 'analyst',
   DSH_BIZ_SCOPE_TYPES: 'OBJ-WST-BIN,OBJ-WST-ROUTE',
 }
+// workbench 宿主身份（部署断言六元组）：金标读取审计署名 = 宿主身份（requireAuditHostId
+// fail-closed，不收自称）——宿主缺身份即判不了金标。不设 DSH_BIZ_SCOPE_TYPES（不限域）：
+// J7 元素认证面须全量可见（白名单会把认证徽章面裁剪掉）。
+const WB_ENV = {
+  DSH_BIZ_USER_ID: 'demo-ops',
+  DSH_BIZ_TENANT: 'demo-tenant',
+  DSH_BIZ_ROLES: 'analyst',
+}
 
 const JOURNEYS = [
   () => import('./journeys/01-run-analysis.mjs').then((m) => m.default),
@@ -153,7 +161,7 @@ async function main() {
     if (!wbToken) {
       console.log(`…重启 ${WB_PROFILE} 宿主（${WB_PORT}）`)
       await stopHost(WB_PORT)
-      const wb = await startHost({ profile: WB_PROFILE, port: WB_PORT, logStem: `host-${WB_PORT}` })
+      const wb = await startHost({ profile: WB_PROFILE, port: WB_PORT, env: WB_ENV, logStem: `host-${WB_PORT}` })
       wbToken = wb.token
     }
     wbUrl = `http://127.0.0.1:${WB_PORT}/?token=${wbToken}`

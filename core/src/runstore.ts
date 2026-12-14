@@ -393,7 +393,12 @@ export function listEvalLedger(root: string): EvalLedgerEntry[] {
  * 步数/token 报点（评测编排/自报 → 台账）：run 派生面无步数/token；run 须真实存在
  * （悬空 runId 的指标行会污染消融表，拒收）。at 系统生成。source 缺省 self-reported
  * （防虚报对账：measured 仅实测采集通道标注；合并侧 measured 不被自报覆盖）。
+ * 键白名单双端收口（工具面同表）：metrics 四键（steps/token 三段）、meta 四键——
+ * 表外键拒收（evalFaceOf/evalMetaDigest 消费面不认表外键，混入即污染出处/digest）。
  */
+const EVAL_METRIC_KEYS = new Set(['steps', 'promptTokens', 'cachedTokens', 'completionTokens'])
+const EVAL_META_KEYS = new Set(['model', 'environment', 'datasetSha256', 'evaluatorVersion'])
+
 export function reportEvalMetrics(
   root: string,
   runId: string,
@@ -412,8 +417,16 @@ export function reportEvalMetrics(
     throw new PackageStoreError('INVALID_ARGS', 'eval metrics 至少一项（steps 或 token 三段）')
   }
   for (const [k, v] of entries) {
+    if (!EVAL_METRIC_KEYS.has(k)) {
+      throw new PackageStoreError('INVALID_ARGS', `eval metrics 表外键拒收: ${k}`)
+    }
     if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) {
       throw new PackageStoreError('INVALID_ARGS', `eval metrics ${k} 须为非负有限数`)
+    }
+  }
+  for (const k of Object.keys(meta ?? {})) {
+    if (!EVAL_META_KEYS.has(k)) {
+      throw new PackageStoreError('INVALID_ARGS', `eval meta 表外键拒收: ${k}`)
     }
   }
   const entry: EvalMetricsEntry = {
@@ -1141,7 +1154,7 @@ function evalFaceOf(record: RunRecord, ledger: readonly EvalLedgerEntry[]): RunE
   const measuredM: EvalMetrics = {}
   let selfMeta: EvalMeta | undefined
   let measuredMeta: EvalMeta | undefined
-  const judgments: AnswerJudgeResult[] = []
+  const judgments: EvalJudgmentEntry[] = []
   for (const e of ledger) {
     if (e.runId !== record.runId) continue
     if (e.kind === 'metrics') {
@@ -1152,7 +1165,7 @@ function evalFaceOf(record: RunRecord, ledger: readonly EvalLedgerEntry[]): RunE
         else selfMeta = { ...(selfMeta ?? {}), ...e.meta }
       }
     } else {
-      judgments.push(e.result)
+      judgments.push(e)
     }
   }
   // 出处分级落位（后放覆盖）：自报 → in-band → 实测
@@ -1278,19 +1291,28 @@ export interface AblationTableRow {
   evalSource: 'measured' | 'self-reported' | 'mixed' | null
 }
 
-/** 判定聚合（纯函数）：answered = 非缺数判定；rate = satisfied/answered（4 位确定性小数）。 */
-function summarizeJudgments(judgments: readonly AnswerJudgeResult[]): AblationAccuracy | null {
+/**
+ * 判定聚合（纯函数）：answered = 非缺数判定；rate = satisfied/answered（4 位确定性小数）。
+ * 同金标多版本（金标改版重判）按**现行版本**聚合——台账序最新 goldenSha256 为现行版，
+ * 旧版判定行留痕在台账（审计可见）但不进分母（防 stale+fresh 双计灌水 accuracy）；
+ * 同版多判定逐条计数（`--force`「判定逐条计数」语义不变）。
+ */
+function summarizeJudgments(judgments: readonly EvalJudgmentEntry[]): AblationAccuracy | null {
   if (judgments.length === 0) return null
+  // 每个金标的现行版本 = 台账序最后一行的指纹（judgeRun 总判当前金标内容，后判即新版）
+  const activeSha = new Map<string, string>()
+  for (const j of judgments) activeSha.set(j.goldenId, j.goldenSha256)
   let answered = 0
   let satisfied = 0
   let cannotAnswer = 0
   for (const j of judgments) {
-    if (j.verdict === 'cannot_answer') {
+    if (activeSha.get(j.goldenId) !== j.goldenSha256) continue
+    if (j.result.verdict === 'cannot_answer') {
       cannotAnswer++
       continue
     }
     answered++
-    if (j.satisfied === true) satisfied++
+    if (j.result.satisfied === true) satisfied++
   }
   return {
     answered,

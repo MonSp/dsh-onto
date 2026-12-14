@@ -120,7 +120,8 @@ test('纯采集：run_scenarios 批量同轮共享成本（同值不均摊）；
   assert.deepEqual(reports.map((r) => r.runId), ['run-aaaa0001', 'run-bbbb0002', 'run-cccc0003'], 'refillsRunId/对比面 runId 一概不采')
   const [a, b] = reports
   assert.deepEqual(a.metrics, b.metrics, '批量同轮共享成本：如实同值，不做均摊虚构')
-  assert.deepEqual(a.metrics, { steps: 1, promptTokens: 1, cachedTokens: 0, completionTokens: 1 })
+  // usage 分段如实缺键：本轮只报 input/output，无缓存读上报 → cachedTokens 不落键（不补 0）
+  assert.deepEqual(a.metrics, { steps: 1, promptTokens: 1, completionTokens: 1 })
   // run-cccc0003 所在轮无 assistant/message usage → 不补 0，如实只报步数
   assert.deepEqual(reports[2].metrics, { steps: 0 })
   assert.equal(reports[2].meta.environment, undefined, '无 sessionId 不落 environment 键')

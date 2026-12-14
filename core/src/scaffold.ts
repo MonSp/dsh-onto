@@ -116,13 +116,19 @@ export function generatePlugin(input: GeneratePluginInput): GeneratePluginResult
 
   const slug = slugOf(pkg)
   const tag = slug.toUpperCase().replace(/[^A-Z0-9]/g, '')
-  const scopeTypes = [
+  // 数据范围白名单（.env.example 两态语义：键在=白名单，空值=拒一切）：connector 模式取
+  // 映射对象面；dataset 模式（无 source-maps）退到包 O1 对象类型——空串会成空白名单照抄
+  // 部署即全量拒绝（开箱即拒陷阱），带值出厂与 connector 模式同口径
+  const mappedTypes = [
     ...new Set(
       maps
         .filter((m) => m.kind === undefined || m.kind === 'object')
         .map((m) => (m as { objectType: string }).objectType),
     ),
   ].sort()
+  const scopeTypes = mappedTypes.length > 0
+    ? mappedTypes
+    : [...new Set(pkg.objects.map((o) => o.id))].sort()
 
   const tokens: Record<string, string> = {
     __PKG_ID__: `@dsh-${slug}/app`,

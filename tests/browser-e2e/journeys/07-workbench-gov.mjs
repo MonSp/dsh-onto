@@ -93,7 +93,7 @@ export default {
       await c.shot('golden-form')
       return r
     })
-    const s3 = await c.step('用户选 A 列 run、填金标与署名，发起一次金标判定', async () => {
+    const s3 = await c.step('用户选 A 列 run、填金标 ID 发起一次金标判定（署名=宿主身份自动绑定）', async () => {
       const r = await c.program(`
         const radios = page.locator('input[name="onto-run-a"]')
         const rn = await radios.count()
@@ -103,7 +103,7 @@ export default {
         const form = page.locator('[data-e2e="golden-judge-form"]')
         const inputs = form.locator('input')
         await inputs.nth(0).fill(${JSON.stringify(env.goldenId ?? '')})
-        await inputs.nth(1).fill('e2e 验收主持人')
+        const byNote = await page.locator('[data-e2e="golden-judge-by"]').count()
         const btn = page.locator('[data-e2e="golden-judge-btn"]')
         const enabled = !(await btn.isDisabled())
         await btn.click()
@@ -113,7 +113,7 @@ export default {
         const outText = outCount > 0
           ? await out.first().innerText()
           : (await page.locator('body').innerText()).slice(-600)
-        return { rn, enabled, outCount, outText: String(outText).slice(0, 500) }
+        return { rn, enabled, byNote, outCount, outText: String(outText).slice(0, 500) }
       `, { fatal: true, timeoutMs: 60000 })
       await c.shot('golden-judged')
       return r
@@ -124,7 +124,8 @@ export default {
     if (s3?.skipped) {
       c.expect('（本轮工作区暂无运行记录——金标判定入口验证到禁用闸为止，诚实跳过）', true, '')
     } else {
-      c.expect('填金标与署名后判定按钮启用（必填闸成对：空禁用/满可用）', s3?.enabled === true, JSON.stringify(s3 ?? {}))
+      c.expect('填金标后判定按钮启用（必填闸成对：空禁用/满可用；署名=宿主身份无输入框）',
+        s3?.enabled === true && (s3?.byNote ?? 0) > 0, JSON.stringify(s3 ?? {}))
       c.expect('判定回执上墙（golden-judge-out：判定词 + sha256 金标指纹）',
         (s3?.outCount ?? 0) > 0 && String(s3?.outText ?? '').includes('sha256='), String(s3?.outText ?? '').slice(0, 300))
       c.expect('判定回执明示人审口径（判定不作认定）', String(s3?.outText ?? '').includes('需人工复核'), '')
