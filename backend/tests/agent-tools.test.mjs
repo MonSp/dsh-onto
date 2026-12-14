@@ -46,7 +46,9 @@ import {
   createPackageForPkg,
   requireExistingPackage,
   saveSkeletonForPkg,
+  contractSummary,
   ruleDossier,
+  ruleSummary,
   scenarioCatalog,
   sourceSummary,
   summarizePackage,
@@ -284,6 +286,33 @@ test('只读查询投影：摘要/口径/场景清单字段齐全', () => {
   assert.ok(catalog.scenarios.length > 0)
   assert.ok(Array.isArray(catalog.scenarios[0].outputFields))
   assert.match(renderScenarioList(catalog.scenarios), /SCN-AML-FIND-CLUES/)
+})
+
+test('规则黑盒化（判断二）：run 面摘要投影无判定依据，dev 面全量', () => {
+  const pkg = loadPackage(AML_DIR)
+  // run 面 get_package：无规则清单（ruleIds 归 dev），counts 仍见「有无」
+  const runSummary = summarizePackage(pkg, 'run')
+  assert.equal('ruleIds' in runSummary, false, 'run 面摘要不得带规则清单')
+  assert.ok(runSummary.counts.scoreRules > 0, 'counts 保留「有无规则」')
+  assert.ok(runSummary.scenarioIds.includes('SCN-AML-FIND-CLUES'))
+  assert.ok(summarizePackage(pkg, 'dev').ruleIds.length > 0)
+
+  // run 面 get_rule：只有 id/name/kind（ruleId 引用），无权重/表达式/阈值/证据模板
+  const rules = ruleSummary(pkg)
+  assert.ok(rules.rules.length > 0)
+  for (const r of rules.rules) {
+    assert.deepEqual(Object.keys(r).sort(), ['id', 'kind', 'name'])
+  }
+  const one = ruleSummary(pkg, rules.rules[0].id)
+  assert.equal(one.rule.id, rules.rules[0].id)
+  expectCode(() => ruleSummary(pkg, 'RULE-NOPE'), 'NOT_FOUND')
+
+  // run 面 list_tool_contracts：只有可引用 ID，无 grantScope/idRule/可读入参出参
+  const summary = contractSummary([
+    { id: 'T-1', objectId: 'OBJ-AML-ACCOUNT', grantScope: 'read', idRule: 'ACCT-*', inputs: ['x'], outputs: ['y'] },
+    { id: 'T-2', objectId: 'OBJ-AML-ACCOUNT', grantScope: 'read', idRule: 'ACCT-*', inputs: ['x'], outputs: ['y'] },
+  ])
+  assert.deepEqual(summary, { objectIds: ['OBJ-AML-ACCOUNT'] })
 })
 
 test('recall_experience 渲染（N4/P4-5/E1-2）：字段级对照；冷启动不硬迁；差异转人工；reviewFocus 上墙', () => {
@@ -929,6 +958,46 @@ test('装配断言：null/错型字段拒绝，不产出残缺结果', () => {
       'INVALID_TOOL_OUTPUT',
     )
   }
+})
+
+test('认定红线：无背书强证据态（observed/committed）出口契约拒出；证据链恒 computed', () => {
+  const dataset = loadDatasetFromArgs({ datasetPath: AML_RUN }, BASE)
+  const good = runScenario(AML_DIR, 'SCN-AML-FIND-CLUES', dataset)
+  // 产线出口（computed/modeled/recommended）照常放行
+  assert.doesNotThrow(() => assertRunContract(good))
+  // narrativeStates 把说不清的话说成观测/承诺 → 红线拒出（说不清→modeled）
+  for (const s of ['observed', 'committed']) {
+    const bad = {
+      ...good,
+      candidates: [{ ...good.candidates[0], narrativeStates: good.candidates[0].narrative.map(() => s) }],
+    }
+    assert.throws(
+      () => assertRunContract(bad),
+      (e) => e.code === 'INVALID_TOOL_OUTPUT' && /红线/.test(e.message),
+    )
+  }
+  // 证据链是规则引擎产出 = 计算；标其他态即错标
+  const badChain = {
+    ...good,
+    candidates: [{
+      ...good.candidates[0],
+      evidenceChains: [{ ...good.candidates[0].evidenceChains[0], evidenceState: 'observed' }],
+    }],
+  }
+  assert.throws(
+    () => assertRunContract(badChain),
+    (e) => e.code === 'INVALID_TOOL_OUTPUT' && /computed/.test(e.message),
+  )
+  // 旧记录缺 narrativeStates/evidenceState 不拦截（缺标如实降级，不冒充）
+  const legacy = {
+    ...good,
+    candidates: [{
+      ...good.candidates[0],
+      narrativeStates: undefined,
+      evidenceChains: [{ ruleId: 'R1', score: 0.5, evidence: 'e' }],
+    }],
+  }
+  assert.doesNotThrow(() => assertRunContract(legacy))
 })
 
 test('知识上传回执：仅 S2.2 规范字段，不回显 content/packageId/uploadedAt', () => {

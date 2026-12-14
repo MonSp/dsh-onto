@@ -238,10 +238,12 @@ export function renderSkillBody(
   }
   const weights = Object.entries(template.weights)
   if (weights.length > 0) {
+    // 规则黑盒化（信任链边界决策记录·判断二，五通道④技能正文）：权重值是判定依据不进 LLM 面，
+    // 正文只留 ruleId 引用；权重全量在包源（人审面）与 get_rule dev 面。
     lines.push('')
-    lines.push('## 权重集合')
-    for (const [ruleId, weight] of weights) {
-      lines.push(`- ${ruleId}: ${weight}`)
+    lines.push('## 规则引用')
+    for (const [ruleId] of weights) {
+      lines.push(`- ${ruleId}`)
     }
   }
   if (template.outputTemplate) {

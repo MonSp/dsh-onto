@@ -47,7 +47,7 @@ test('版本去重：ISSUED 优先，同状态版本号降序', () => {
   assert.equal(pickSkillSources([d1, d2]).get('SKL-MED-N').version, '1.1.0')
 })
 
-test('正文渲染：红线段与权重集合在场', () => {
+test('正文渲染：红线段与规则引用在场（权重值不进 LLM 面，黑盒化判断二）', () => {
   const body = renderSkillBody(
     {
       id: 'SKL-AML-NARRATIVE',
@@ -61,7 +61,10 @@ test('正文渲染：红线段与权重集合在场', () => {
   )
   assert.match(body, /## 红线/)
   assert.match(body, /禁止认定性表述/)
-  assert.match(body, /RULE-AML-SCORE-FANOUT: 0\.25/)
+  assert.match(body, /## 规则引用/)
+  assert.match(body, /RULE-AML-SCORE-FANOUT/)
+  assert.doesNotMatch(body, /RULE-AML-SCORE-FANOUT: 0\.25/, '权重值不得进技能正文（LLM 面）')
+  assert.doesNotMatch(body, /0\.25/, '权重数值不得进技能正文')
   assert.match(body, /线索叙述模板/)
   assert.match(body, /SKL-AML-NARRATIVE/)
 })
