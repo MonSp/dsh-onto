@@ -8,6 +8,25 @@ import { unwrap, errText, fmt } from '../helpers'
  * 场景运行
  * ═══════════════════════════════════════════════════════════════ */
 
+/** 六证据态标签（断链显式化）：值→本地化短词；缺失（旧记录/null=缺省）显式「未标注」；
+ * 未知态如实回显词面不装懂（与业务页 evidenceStateTag 同口径——同一数据两面不得两义）。 */
+function evLabel(t: (k: string) => string, s: string | null | undefined): string {
+  const keys: Record<string, string> = {
+    observed: 'evObserved', computed: 'evComputed', modeled: 'evModeled',
+    predicted: 'evPredicted', recommended: 'evRecommended', committed: 'evCommitted',
+  }
+  if (s === undefined || s === null || s === '') return t('evUnmarked')
+  const key = keys[s]
+  return key === undefined ? s : t(key)
+}
+
+/** 对比面证据态格：标注本地化短词拼接（不裸显英文枚举）；候选缺席侧「—」与在场未标注
+ *（显式「未标注」）两义分列，不合并。 */
+function evStatesCell(t: (k: string) => string, states: readonly (string | null | undefined)[] | null | undefined): string {
+  if (states === undefined || states === null) return '—'
+  return states.map((s) => evLabel(t, s)).join('|') || t('evUnmarked')
+}
+
 export function RunPanel(props: {
   t: (k: string) => string
   apis: Ctx
@@ -54,6 +73,9 @@ export function RunPanel(props: {
   // D 包治理链（M2/D）：decision → proposal → action → externalRef
   const [chain, setChain] = useState<Record<string, unknown> | null>(null)
   const [chainRunId, setChainRunId] = useState('')
+  // 金标判定（数字链路 Web 面）：机械判定 + 读取审计 + 台账留痕；判定不作认定（人审照走复核面）
+  const [goldenId, setGoldenId] = useState('')
+  const [judgeOut, setJudgeOut] = useState<Record<string, unknown> | null>(null)
   const api = apis.remote['ontoRuntime']
 
   const loadRuns = () => {
@@ -321,9 +343,16 @@ export function RunPanel(props: {
                   h('td', null, c.candidateId),
                   h('td', null, h(Tag, { text: fmt(c.riskScore), tone: c.riskScore >= 0.75 ? 'err' : undefined })),
                   h('td', { className: 'ow-mono' }, (c.hitRuleIds ?? []).join('\n') || '—'),
-                  h('td', { className: 'ow-mono' }, (c.evidenceChains ?? []).map((e) => `${e.ruleId}: ${e.evidence}`).join('\n') || '—'),
+                  h('td', { className: 'ow-mono' }, (c.evidenceChains ?? []).map((e) => {
+                    // 六证据态上墙（断链显式化）：每条证据链标证据态；缺标显式「未标注」不裸显
+                    const s = (e as { evidenceState?: string }).evidenceState
+                    return `[${evLabel(t, s)}] ${e.ruleId}: ${e.evidence}`
+                  }).join('\n') || '—'),
                   h('td', { className: 'ow-mono' }, (c.pendingChecks ?? []).map((p) => p.note).join('\n') || '—'),
-                  h('td', { className: 'ow-mono' }, (c.narrative ?? []).join('\n')),
+                  h('td', { className: 'ow-mono' }, (c.narrative ?? []).map((n, i) => {
+                    const states = (c as { narrativeStates?: string[] }).narrativeStates
+                    return `[${evLabel(t, states?.[i])}] ${n}`
+                  }).join('\n')),
                 ),
               ),
             ),
@@ -475,9 +504,71 @@ export function RunPanel(props: {
     exportInfo
       ? h('p', { className: 'ow-note ow-mono' }, `${t('locator')}: ${exportInfo}`)
       : null,
+    // 金标判定（数字链路 Web 面）：作用于 A 列 run；同金标同版本幂等不灌水 accuracy
+    // 署名 = 宿主身份（wire 面 requireAuditHostId 绑定，不收自称/冒名）——无署名输入框
+    h('h4', { className: 'ow-h2' }, t('goldenJudge')),
+    h(
+      'div',
+      { className: 'ow-row', 'data-e2e': 'golden-judge-form' },
+      h('span', { className: 'ow-note' }, t('goldenJudgeHint')),
+      h('input', {
+        className: 'ow-in', placeholder: t('goldenId'), value: goldenId,
+        style: { maxWidth: '180px' },
+        onChange: (e: { target: { value: string } }) => setGoldenId(e.target.value),
+      }),
+      h('span', { className: 'ow-note', 'data-e2e': 'golden-judge-by' }, t('judgeByHost')),
+      h('button', {
+        className: 'ow-btn primary', 'data-e2e': 'golden-judge-btn',
+        disabled: !!busy || !selA || goldenId.trim() === '',
+        onClick: () =>
+          void (async () => {
+            setBusy('judge')
+            setError('')
+            setJudgeOut(null)
+            try {
+              const out = unwrap<{
+                result: { verdict: string; satisfied: boolean | null; expectation: string; reason: string; humanReviewRequired: boolean }
+                goldenSha256: string
+                skipped?: string
+              }>(await api!.judgeGolden({ runId: selA, goldenId: goldenId.trim() }))
+              setJudgeOut({ runId: selA, ...out })
+            } catch (e) {
+              setError(errText(e))
+            } finally {
+              setBusy('')
+            }
+          })(),
+      }, busy === 'judge' ? t('busy') : t('judgeBtn')),
+    ),
+    ...judgeView(),
     ...diffView(),
     ...chainView(),
   )
+
+  /** 金标判定回执（人审口径：humanReviewRequired 恒上墙；skipped=同金标同版本幂等不灌水）。 */
+  function judgeView(): ReactNode[] {
+    if (!judgeOut) return []
+    const r = judgeOut as unknown as {
+      runId: string
+      goldenSha256: string
+      skipped?: string
+      result: { verdict: string; satisfied: boolean | null; expectation: string; reason: string; humanReviewRequired: boolean }
+    }
+    return [
+      h(
+        'div',
+        { className: 'ow-note ow-mono', 'data-e2e': 'golden-judge-out' },
+        h(Tag, {
+          text: `${r.result.verdict}${r.result.satisfied === null ? ' —' : r.result.satisfied ? ' ✓' : ' ✗'}`,
+          tone: r.result.satisfied === true ? 'ok' : r.result.satisfied === false ? 'err' : 'warn',
+        }),
+        ` ${r.runId} · ${r.result.expectation} · ${r.result.reason} · sha256=${r.goldenSha256.slice(0, 12)}`,
+        r.skipped !== undefined ? ` · ${r.skipped}` : '',
+        r.result.humanReviewRequired ? ' ' : '',
+        r.result.humanReviewRequired ? h(Tag, { text: t('humanReview'), tone: 'warn' }) : null,
+      ),
+    ]
+  }
 
   /** D 包治理链视图：复核决定 → 动作提案 → 动作台账（含批准摘要与外部回执）。 */
   function chainView(): ReactNode[] {
@@ -524,7 +615,7 @@ export function RunPanel(props: {
               h('th', null, t('chainCandidates')), h('th', null, t('chainReviewer')), h('th', null, t('chainSnapshot')))),
             h('tbody', null, ...c.decisions.map((d) =>
               h('tr', { key: d.decisionId },
-                h('td', null, h(Tag, { text: d.decision, tone: d.decision === 'approved' ? 'ok' : 'err' })),
+                h('td', null, h(Tag, { text: d.decision, tone: d.decision === 'approved' ? 'ok' : d.decision === 'returned' ? 'warn' : 'err' })),
                 h('td', { className: 'ow-mono' }, d.decisionId),
                 h('td', null, d.reason ?? '—'),
                 h('td', { className: 'ow-mono' }, d.candidateIds.join(', ')),
@@ -579,6 +670,9 @@ export function RunPanel(props: {
       sameDataset: boolean
       auditPassedA: boolean
       auditPassedB: boolean
+      // 评测槽（断链④ 数字链路透出）：缺字段 —，不补 0
+      evalA: { steps: number | null; tokens: number | null; accuracy: { satisfied: number; answered: number; rate: number | null } | null; source?: string | null }
+      evalB: { steps: number | null; tokens: number | null; accuracy: { satisfied: number; answered: number; rate: number | null } | null; source?: string | null }
       candidates: Array<{
         candidateId: string
         riskScoreA: number | null
@@ -588,10 +682,17 @@ export function RunPanel(props: {
         hitRuleIdsRemoved: string[]
         pendingChecksAdded: string[]
         pendingChecksRemoved: string[]
+        evidenceStatesA?: string[]
+        evidenceStatesB?: string[]
       }>
       excludedAdded: Array<{ candidateId: string; ruleId: string }>
       excludedRemoved: Array<{ candidateId: string; ruleId: string }>
     }
+    // 评测槽行（数字链路真数）：steps/tokens/accuracy 两侧对照，缺如「—」。
+    // 数字出处随行（防虚报对账）：measured=实测/self-reported=自报/mixed=混合，无数字不落。
+    const evalLine = (f: { steps: number | null; tokens: number | null; accuracy: { satisfied: number; answered: number; rate: number | null } | null; source?: string | null }): string =>
+      `steps ${f.steps ?? '—'} · tokens ${f.tokens ?? '—'} · acc ${f.accuracy === null || f.accuracy.rate === null ? '—' : `${(f.accuracy.rate * 100).toFixed(1)}% (${f.accuracy.satisfied}/${f.accuracy.answered})`}`
+      + (f.source == null ? '' : ` · ${t('evalSrc')}${f.source === 'measured' ? t('srcMeasured') : f.source === 'mixed' ? t('srcMixed') : t('srcSelf')}`)
     return [
       h('h4', { className: 'ow-h2' }, t('diffTitle')),
       h(
@@ -606,11 +707,15 @@ export function RunPanel(props: {
         h(Tag, { text: `B ${d.auditPassedB ? t('passed') : t('failed')}`, tone: d.auditPassedB ? 'ok' : 'err' }),
         h(Tag, { text: t('humanReview'), tone: 'warn' }),
       ),
+      // 评测槽（断链④）：accuracy/steps/token 随对比面上墙
+      h('p', { className: 'ow-note ow-mono', 'data-e2e': 'diff-eval' },
+        `A [${evalLine(d.evalA)}] → B [${evalLine(d.evalB)}]`),
       h(
         'table',
         { className: 'ow-table' },
         h('thead', null, h('tr', null,
-          h('th', null, t('chainCandidateId')), h('th', null, t('scoreAB')), h('th', null, t('hits')), h('th', null, t('pending')))),
+          h('th', null, t('chainCandidateId')), h('th', null, t('scoreAB')), h('th', null, t('hits')), h('th', null, t('pending')),
+          h('th', null, t('evidenceStates')))),
         h(
           'tbody',
           null,
@@ -625,6 +730,9 @@ export function RunPanel(props: {
                 [...c.hitRuleIdsAdded.map((x) => `+${x}`), ...c.hitRuleIdsRemoved.map((x) => `-${x}`)].join('\n') || '—'),
               h('td', { className: 'ow-mono' },
                 [...c.pendingChecksAdded.map((x) => `+${x}`), ...c.pendingChecksRemoved.map((x) => `-${x}`)].join('\n') || '—'),
+              // 六证据态（断链④）：两侧证据链证据态对照（本地化；缺席侧 —，未标注显式）
+              h('td', { className: 'ow-mono' },
+                `${evStatesCell(t, c.evidenceStatesA)} → ${evStatesCell(t, c.evidenceStatesB)}`),
             ),
           ),
         ),

@@ -14,7 +14,9 @@ import { Context } from '@deepseek-ai/cordis'
 import {
   OntoRuntime,
   ReleaseStore,
+  currentRuntimeContext,
   enableStrictReleaseMode,
+  provideRuntimeContext,
   runAccessBinding,
   runtimeContextForHost,
 } from '@dsh-onto/runtime'
@@ -56,10 +58,12 @@ import {
   runScenarioBatch,
   validateDatasetShape,
   validateRunSeedIds,
+  apply as applyTools,
+  applyRun,
 } from '../dist/agent-tools.js'
-import { dedupeSkillNames, isCurrentWinner, pickSkillSources, renderModelingGuideBody } from '../dist/agent-skills.js'
+import { dedupeSkillNames, isCurrentWinner, pickSkillSources, renderModelingGuideBody, renderSkillBody } from '../dist/agent-skills.js'
 import { actionDigest, digestDraftBatch, requestHostApproval } from '../dist/agent-approval.js'
-import { businessPolicy, requireBizAuth } from '../dist/business-policy.js'
+import { businessPolicy, clipDatasetForScope, requireBizAuth } from '../dist/business-policy.js'
 import {
   digestAction,
   executeBehaviorAction,
@@ -738,9 +742,12 @@ const diffBase = () => ({
     candidateId: 'C1', riskScoreA: 0.4, riskScoreB: 0.7, riskScoreDelta: 0.3,
     hitRuleIdsAdded: ['R2'], hitRuleIdsRemoved: [],
     pendingChecksAdded: [`疑似${PHRASE}待核实`], pendingChecksRemoved: [],
+    evidenceStatesA: ['computed'], evidenceStatesB: null,
   }],
   excludedAdded: [], excludedRemoved: [],
   auditPassedA: true, auditPassedB: true,
+  evalA: { steps: null, tokens: null, evalMetaDigest: null, accuracy: null, source: null },
+  evalB: { steps: null, tokens: null, evalMetaDigest: null, accuracy: null, source: null },
   humanReviewRequired: true,
 })
 
@@ -1912,4 +1919,157 @@ test('G8-RBR rollbackRelease：无身份 REVIEWER_UNCONFIRMED；humanReviewRequi
   } finally {
     f.dispose()
   }
+})
+
+/* ── 裁剪面不变量表（信任链边界决策记录 §5 口径三件套，全表重放） ──────────────
+ * 口径：不可见=不存在 / 留痕全量·出口裁剪 / 拒 vs 扣留；五通道 = 工具返回值 /
+ * render 产物 / 错误消息 / 技能正文 / 导出·生成物。防线改动必须全表重放。 */
+
+const CLP_DIALECT = ['weight', 'expression', 'threshold', 'evidenceTemplate', 'condition', 'factor']
+const CLP_GRANT = ['grantScope', 'idRule', '"inputs"', '"outputs"']
+const EXEC = { agent: { session: { id: 's-clp' } }, callId: 'c-clp' }
+
+/** 面注册夹具：run-only（业务插件 applyRun）或双面（治理宿主 apply），AML 包进工作区。 */
+function setupFaces(faces) {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-onto-clp-'))
+  const ws = new PackageWorkspace(join(root, 'dsh-onto', 'workspace'))
+  cpSync(AML_DIR, ws.versionDir('aml-analysis', '1.0.0'), { recursive: true })
+  const services = new Map()
+  services.set('profileContext', { dir: root })
+  const tools = new Map()
+  const ctx = {
+    on: () => undefined,
+    root: { get: (k) => services.get(k) },
+    tools: {
+      guard: () => () => undefined,
+      register: (d) => {
+        tools.set(d.name, d)
+      },
+    },
+  }
+  provideRuntimeContext(ctx.root, currentRuntimeContext())
+  if (faces === 'run') applyRun(ctx)
+  else applyTools(ctx)
+  return {
+    root,
+    ws,
+    tools,
+    dispose() {
+      rmSync(root, { recursive: true, force: true })
+    },
+  }
+}
+
+test('CLP-1 不可见=不存在：run 面只见摘要（无判定依据/无全量收权口径），dev 面在场才全量', async () => {
+  // run-only 宿主（AML/TAX/WST 等业务插件 applyRun）：规则黑盒化（判断二）
+  const run = setupFaces('run')
+  try {
+    const args = { name: 'aml-analysis', version: '1.0.0' }
+    const pkgOut = await run.tools.get('get_package').execute(args, EXEC)
+    assert.equal('ruleIds' in pkgOut, false, 'run 面 get_package 不得带规则清单')
+    assert.ok(pkgOut.counts.scoreRules > 0, 'counts 保留「有无规则」')
+    const ruleOut = await run.tools.get('get_rule').execute(args, EXEC)
+    const ruleRaw = JSON.stringify(ruleOut)
+    for (const key of CLP_DIALECT) {
+      assert.ok(!ruleRaw.includes(`"${key}"`), `run 面 get_rule 不得含判定依据字段 ${key}`)
+    }
+    assert.ok(ruleOut.rules.length > 0, '有无规则 + ruleId 引用仍可见')
+    const conOut = await run.tools.get('list_tool_contracts').execute(args, EXEC)
+    const conRaw = JSON.stringify(conOut)
+    for (const key of CLP_GRANT) {
+      assert.ok(!conRaw.includes(key), `run 面 list_tool_contracts 不得含收权口径 ${key}`)
+    }
+    assert.ok(Array.isArray(conOut.objectIds) && conOut.objectIds.length > 0, '可引用 ID 有无仍可见')
+    // 五通道⑤ 描述面：run 面不得邀约全量口径（规则外带提示收口）
+    assert.ok(!run.tools.get('get_rule').description.includes('全量口径清单'))
+  } finally {
+    run.dispose()
+  }
+
+  // 双面治理宿主（backend apply，dev 面=建模/治理角色）：全量口径可见
+  const dev = setupFaces('both')
+  try {
+    const args = { name: 'aml-analysis', version: '1.0.0' }
+    const ruleOut = await dev.tools.get('get_rule').execute(args, EXEC)
+    assert.ok('weight' in ruleOut.scoreRules[0], 'dev 面全量口径在场')
+    const pkgOut = await dev.tools.get('get_package').execute(args, EXEC)
+    assert.ok(pkgOut.ruleIds.length > 0, 'dev 面规则清单在场')
+    const conOut = await dev.tools.get('list_tool_contracts').execute(args, EXEC)
+    assert.ok('grantScope' in conOut.contracts[0], 'dev 面收权口径在场')
+  } finally {
+    dev.dispose()
+  }
+})
+
+test('CLP-2 留痕全量·出口裁剪：归档/留痕保全量，run 面出口（工具返回值/技能正文）裁掉判定依据', async () => {
+  const run = setupFaces('run')
+  try {
+    const args = { name: 'aml-analysis', version: '1.0.0' }
+    // 留痕全量：包归档（exportVersion，人审/留痕面）保留规则源全量（权重在场）
+    const archive = run.ws.exportVersion('aml-analysis', '1.0.0')
+    const ruleFiles = Object.entries(archive.files).filter(([p]) => p.includes('o2-behavior-rules'))
+    assert.ok(ruleFiles.length > 0, '归档含 O2 源（留痕全量）')
+    assert.ok(ruleFiles.some(([, c]) => /weight:/.test(c)), '规则源含权重（留痕面不裁剪判定依据）')
+    // 出口裁剪①工具返回值：run 面 get_rule 摘要无判定依据
+    const out = await run.tools.get('get_rule').execute(args, EXEC)
+    const raw = JSON.stringify(out)
+    for (const key of CLP_DIALECT) assert.ok(!raw.includes(`"${key}"`), `出口不得含 ${key}`)
+    // 出口裁剪④技能正文：权重值不进 LLM 面，只留 ruleId 引用
+    const body = renderSkillBody(
+      { id: 'SKL-TST-N', name: 'n', weights: { 'RULE-TST-X': 0.25 }, steps: [], outputTemplate: 't' },
+      { name: 'aml-analysis', version: '1.0.0', domain: 'AML' },
+    )
+    assert.match(body, /RULE-TST-X/)
+    assert.doesNotMatch(body, /0\.25/, '技能正文不得携带权重值')
+    // 出口裁剪②render 产物：与返回值同口径
+    const rendered = run.tools.get('get_rule').output.render(args, out)
+    for (const key of CLP_DIALECT) assert.ok(!String(rendered).includes(`"${key}"`), `render 不得含 ${key}`)
+    // ③错误消息面由 I1/I2 穷举覆盖；⑤导出/生成物属人审/留痕面（全量，见上归档断言）
+  } finally {
+    run.dispose()
+  }
+})
+
+test('CLP-3 拒 vs 扣留：拒=OBJECT_NOT_GRANTED 码回执；扣留=计数上墙不伪造缺席；悬空引用≠越权', () => {
+  // 拒（deny，访问控制语义）：未收权 objectId 明确拒绝并带机器码回执
+  const contracts = readToolContracts(AML_DIR)
+  assert.match(
+    String(grantGuardDecision('list_tool_contracts', { name: 'aml-analysis', version: '1.0.0', objectId: 'OBJ-NOPE' }, () => contracts)),
+    /OBJECT_NOT_GRANTED/,
+    '拒必须显式（码 + 回执），不是静默裁掉',
+  )
+  // 扣留（withheld，数据面语义）：进上下文当刻扣留 + 计数上墙
+  const identity = {
+    userId: 'u-clp',
+    tenant: 't1',
+    roles: ['analyst'],
+    dataScope: { objectTypes: ['OBJ-AML-ACCOUNT'] },
+  }
+  const dataset = {
+    objects: [
+      { id: 'ACCT-1', type: 'OBJ-AML-ACCOUNT' },
+      { id: 'TXN-1', type: 'OBJ-AML-TXN' },
+    ],
+    relations: [{ id: 'R1', from: 'ACCT-1', to: 'TXN-1' }],
+    behaviors: [],
+    candidates: [
+      { candidateId: 'C1', objectRef: 'ACCT-1', features: {} },
+      { candidateId: 'C2', objectRef: 'TXN-1', features: {} },
+    ],
+  }
+  const { dataset: clipped, withheld } = clipDatasetForScope(identity, dataset)
+  assert.equal(withheld.objects, 1)
+  assert.equal(withheld.relations, 1, '触碰越权端点的关系整条扣留')
+  assert.equal(withheld.candidates, 1)
+  assert.equal(clipped.objects.length, 1, '扣留是移出上下文，计数上墙（不静默缩小、不伪造缺席）')
+  // 两态防混淆：悬空引用（端点不在数据集）≠ 越权——不扣留不计数
+  const dangling = {
+    objects: [{ id: 'ACCT-1', type: 'OBJ-AML-ACCOUNT' }],
+    relations: [{ id: 'R2', from: 'ACCT-1', to: 'GHOST' }],
+    behaviors: [],
+    candidates: [],
+  }
+  const out2 = clipDatasetForScope(identity, dangling)
+  assert.equal(out2.withheld.relations, 0, '缺席 ≠ 越权')
+  assert.equal(out2.dataset.relations.length, 1)
 })

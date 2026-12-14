@@ -46,7 +46,9 @@ import {
   createPackageForPkg,
   requireExistingPackage,
   saveSkeletonForPkg,
+  contractSummary,
   ruleDossier,
+  ruleSummary,
   scenarioCatalog,
   sourceSummary,
   summarizePackage,
@@ -286,6 +288,33 @@ test('只读查询投影：摘要/口径/场景清单字段齐全', () => {
   assert.match(renderScenarioList(catalog.scenarios), /SCN-AML-FIND-CLUES/)
 })
 
+test('规则黑盒化（判断二）：run 面摘要投影无判定依据，dev 面全量', () => {
+  const pkg = loadPackage(AML_DIR)
+  // run 面 get_package：无规则清单（ruleIds 归 dev），counts 仍见「有无」
+  const runSummary = summarizePackage(pkg, 'run')
+  assert.equal('ruleIds' in runSummary, false, 'run 面摘要不得带规则清单')
+  assert.ok(runSummary.counts.scoreRules > 0, 'counts 保留「有无规则」')
+  assert.ok(runSummary.scenarioIds.includes('SCN-AML-FIND-CLUES'))
+  assert.ok(summarizePackage(pkg, 'dev').ruleIds.length > 0)
+
+  // run 面 get_rule：只有 id/name/kind（ruleId 引用），无权重/表达式/阈值/证据模板
+  const rules = ruleSummary(pkg)
+  assert.ok(rules.rules.length > 0)
+  for (const r of rules.rules) {
+    assert.deepEqual(Object.keys(r).sort(), ['id', 'kind', 'name'])
+  }
+  const one = ruleSummary(pkg, rules.rules[0].id)
+  assert.equal(one.rule.id, rules.rules[0].id)
+  expectCode(() => ruleSummary(pkg, 'RULE-NOPE'), 'NOT_FOUND')
+
+  // run 面 list_tool_contracts：只有可引用 ID，无 grantScope/idRule/可读入参出参
+  const summary = contractSummary([
+    { id: 'T-1', objectId: 'OBJ-AML-ACCOUNT', grantScope: 'read', idRule: 'ACCT-*', inputs: ['x'], outputs: ['y'] },
+    { id: 'T-2', objectId: 'OBJ-AML-ACCOUNT', grantScope: 'read', idRule: 'ACCT-*', inputs: ['x'], outputs: ['y'] },
+  ])
+  assert.deepEqual(summary, { objectIds: ['OBJ-AML-ACCOUNT'] })
+})
+
 test('recall_experience 渲染（N4/P4-5/E1-2）：字段级对照；冷启动不硬迁；差异转人工；reviewFocus 上墙', () => {
   // 冷启动：不硬迁移话术
   const cold = renderRecallText({ coldStart: true, hits: [], advice: 'x' })
@@ -465,6 +494,27 @@ test('P0-1 check_answerable 工具面：answerabilityForTool 三轴判定 + rend
       ),
       'OBJECT_NOT_GRANTED',
     )
+    // 接线① 实体轴：问题中的具名常量传入——数据里真有该值（实例 ID/属性值归一全等）也算覆盖
+    const entity = ds.objects[0].id
+    const covered = answerabilityForTool(
+      { name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES', dataset: ds, entities: [entity] },
+      { ws, releases },
+    )
+    assert.equal(covered.answerable, true, `值级覆盖应命中数据实例 ${entity}`)
+    assert.equal(covered.uncoveredEntities, undefined)
+    const ghost = answerabilityForTool(
+      { name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES', dataset: ds, entities: ['__ghost-entity__'] },
+      { ws, releases },
+    )
+    assert.equal(ghost.answerable, false)
+    assert.deepEqual(ghost.uncoveredEntities, ['__ghost-entity__'])
+    // 实体轴入参形制 fail-loud（与 inputs/threshold 同口径）：须为非空字符串数组
+    for (const entities of [[''], [1], 'x']) {
+      expectCode(
+        () => answerabilityForTool({ name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES', dataset: ds, entities }, { ws, releases }),
+        'INVALID_ARGS',
+      )
+    }
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -489,6 +539,17 @@ test('P0-1 准入闸：runScenarioBatch answerability 缺数场景落 NEEDS_CLAR
     const ds = JSON.parse(readFileSync(AML_RUN, 'utf8'))
     const legacy = runScenarioBatch({ ws, pkg, versionDir: dir, dataset: ds, ids: ['SCN-AML-FIND-CLUES'] })
     assert.equal(legacy.results[0].status, 'ok')
+    // 接线① 实体轴经批量准入闸：未覆盖实体 → NEEDS_CLARIFICATION（单项失败隔离）；覆盖实体照常 ok
+    const entity = ds.objects[0].id
+    const gatedEntity = runScenarioBatch({
+      ws, pkg, versionDir: dir, dataset: ds, ids: ['SCN-AML-FIND-CLUES'], answerability: { entities: ['__ghost-entity__'] },
+    })
+    assert.equal(gatedEntity.results[0].status, 'error')
+    assert.equal(gatedEntity.results[0].error.code, 'NEEDS_CLARIFICATION')
+    const okEntity = runScenarioBatch({
+      ws, pkg, versionDir: dir, dataset: ds, ids: ['SCN-AML-FIND-CLUES'], answerability: { entities: [entity] },
+    })
+    assert.equal(okEntity.results[0].status, 'ok')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -509,6 +570,12 @@ test('P0-1 源断言：check_answerable 注册 + wire checkAnswerable 登记 + �
   assert.ok(atSrc.slice(batchIdx).includes('enforceAnswerability'), 'run_scenarios 须带 enforceAnswerability 准入闸')
   const svcSrc = readFileSync(join(REPO, 'runtime', 'src', 'onto-runtime-service.ts'), 'utf8')
   assert.ok(svcSrc.includes("@Remote('checkAnswerable')"), 'wire 须登记 checkAnswerable')
+  // 接线① 实体轴（值级覆盖）：工具/wire/准入闸三处都到得了判定，不许只活在 core 直调里
+  assert.ok(toolBlock.includes('entities'), 'check_answerable 须带 entities 实体轴')
+  assert.ok(atSrc.slice(runIdx, batchIdx).includes('answerabilityEntities'), 'run_scenario 须带 answerabilityEntities 实体轴')
+  assert.ok(atSrc.slice(batchIdx).includes('answerabilityEntities'), 'run_scenarios 须带 answerabilityEntities 实体轴')
+  assert.ok(svcSrc.includes('answerabilityEntities'), 'wire runScenario 须带 answerabilityEntities（实体轴到得了准入闸）')
+  assert.ok(svcSrc.includes('validateEntities'), 'wire checkAnswerable 须经 validateEntities 收口透传 entities')
   const clientSrc = readFileSync(join(REPO, 'backend', 'src', 'client.ts'), 'utf8')
   assert.ok(clientSrc.includes("desc('ontoRuntime', 'checkAnswerable'"), 'allDescriptors 须登记 checkAnswerable（否则 api.X is not a function）')
 })
@@ -891,6 +958,46 @@ test('装配断言：null/错型字段拒绝，不产出残缺结果', () => {
       'INVALID_TOOL_OUTPUT',
     )
   }
+})
+
+test('认定红线：无背书强证据态（observed/committed）出口契约拒出；证据链恒 computed', () => {
+  const dataset = loadDatasetFromArgs({ datasetPath: AML_RUN }, BASE)
+  const good = runScenario(AML_DIR, 'SCN-AML-FIND-CLUES', dataset)
+  // 产线出口（computed/modeled/recommended）照常放行
+  assert.doesNotThrow(() => assertRunContract(good))
+  // narrativeStates 把说不清的话说成观测/承诺 → 红线拒出（说不清→modeled）
+  for (const s of ['observed', 'committed']) {
+    const bad = {
+      ...good,
+      candidates: [{ ...good.candidates[0], narrativeStates: good.candidates[0].narrative.map(() => s) }],
+    }
+    assert.throws(
+      () => assertRunContract(bad),
+      (e) => e.code === 'INVALID_TOOL_OUTPUT' && /红线/.test(e.message),
+    )
+  }
+  // 证据链是规则引擎产出 = 计算；标其他态即错标
+  const badChain = {
+    ...good,
+    candidates: [{
+      ...good.candidates[0],
+      evidenceChains: [{ ...good.candidates[0].evidenceChains[0], evidenceState: 'observed' }],
+    }],
+  }
+  assert.throws(
+    () => assertRunContract(badChain),
+    (e) => e.code === 'INVALID_TOOL_OUTPUT' && /computed/.test(e.message),
+  )
+  // 旧记录缺 narrativeStates/evidenceState 不拦截（缺标如实降级，不冒充）
+  const legacy = {
+    ...good,
+    candidates: [{
+      ...good.candidates[0],
+      narrativeStates: undefined,
+      evidenceChains: [{ ruleId: 'R1', score: 0.5, evidence: 'e' }],
+    }],
+  }
+  assert.doesNotThrow(() => assertRunContract(legacy))
 })
 
 test('知识上传回执：仅 S2.2 规范字段，不回显 content/packageId/uploadedAt', () => {

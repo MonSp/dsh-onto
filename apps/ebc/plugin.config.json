@@ -1,7 +1,7 @@
 {
   "packageName": "ebike-charging",
-  "packageVersion": "1.0.0",
-  "packageDir": "../../packages/ebike-charging/1.0.0",
+  "packageVersion": "1.1.0",
+  "packageDir": "../../packages/ebike-charging/1.1.0",
   "scenarioId": "SCN-EBC-CHARGE-RISK",
   "dataMode": "dataset",
   "sourceId": null,

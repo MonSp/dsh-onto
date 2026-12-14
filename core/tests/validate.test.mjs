@@ -127,6 +127,67 @@ test('场景 skillRefs 悬空 → REF_UNCLOSED error', () => {
   }
 })
 
+test('断链② featureRecipes.filter.type 悬空 → FEATURE_RECIPE_INVALID（count/sum 静默恒 0 伪装算出值即拒）', () => {
+  const bad = minimalPkg()
+  bad.featureRecipes = [{ name: 'f2', kind: 'count', source: 'behaviors', filter: { type: 'BHV-TST-NOPE' } }]
+  assert.ok(validatePackage(bad).errors.some((e) => e.code === 'FEATURE_RECIPE_INVALID' && e.message.includes('filter.type')))
+  // 闭合引用（BHV-TST-X 在包内）→ 不误报
+  const ok = minimalPkg()
+  ok.featureRecipes = [{ name: 'f2', kind: 'count', source: 'behaviors', filter: { type: 'BHV-TST-X' } }]
+  assert.deepEqual(validatePackage(ok).errors.filter((e) => e.code === 'FEATURE_RECIPE_INVALID'), [])
+})
+
+test('断链④ prep.expand.relationTypes 悬空 → REF_UNCLOSED（悬空类型名不得静默过滤邻域）', () => {
+  const bad = minimalPkg()
+  bad.scenarios[0].prep = { expand: { hops: 1, relationTypes: ['REL-TST-NOPE'] } }
+  assert.ok(validatePackage(bad).errors.some((e) => e.code === 'REF_UNCLOSED' && e.message.includes('REL-TST-NOPE')))
+  // 闭合引用（REL-TST-AB 在包内）→ 不误报
+  const ok = minimalPkg()
+  ok.scenarios[0].prep = { expand: { hops: 1, relationTypes: ['REL-TST-AB'] } }
+  assert.deepEqual(validatePackage(ok).errors.filter((e) => e.code === 'REF_UNCLOSED'), [])
+})
+
+test('断链⑥ actionContract 条件 attr 悬空 → REF_UNCLOSED（锚点对象属性表闭合，含值对象字段）', () => {
+  const mkAc = (attr) => ({
+    fields: [{ name: 'note', type: 'string', required: false }],
+    requiredRoles: ['analyst'],
+    connector: { capability: 'tst.write', contractVersion: '1' },
+    scenarioBinding: { scenarioId: 'SCN-TST-1', decisionKind: 'both' },
+    requires: { states: [{ attr, op: '=', value: 1 }] },
+  })
+  const bad = minimalPkg()
+  bad.behaviors[0].actionContract = mkAc('nope')
+  assert.ok(validatePackage(bad).errors.some((e) => e.code === 'REF_UNCLOSED' && e.message.includes('nope')))
+  // 有效 attr（a1 在锚点 OBJ-TST-A 属性表）→ 不误报
+  const ok = minimalPkg()
+  ok.behaviors[0].actionContract = mkAc('a1')
+  assert.deepEqual(validatePackage(ok).errors.filter((e) => e.code === 'REF_UNCLOSED'), [])
+})
+
+test('断链⑦ widget 仅 textarea 且仅 string 属性/字段可用 → WIDGET_INVALID', () => {
+  // string + textarea 合法；enum 误挂即拒
+  const badAttr = minimalPkg()
+  badAttr.objects[0].attributes[0].widget = 'textarea' // a1 string → 合法
+  badAttr.objects[0].attributes[1].widget = 'textarea' // a2 enum → 拒
+  assert.deepEqual(
+    validatePackage(badAttr).errors.filter((e) => e.code === 'WIDGET_INVALID').map((e) => e.where),
+    ['OBJ OBJ-TST-A.a2'],
+  )
+  // 动作字段同判：date 误挂即拒，string 合法
+  const mkAc = (field) => ({
+    fields: [field],
+    requiredRoles: ['analyst'],
+    connector: { capability: 'tst.write', contractVersion: '1' },
+    scenarioBinding: { scenarioId: 'SCN-TST-1', decisionKind: 'both' },
+  })
+  const badField = minimalPkg()
+  badField.behaviors[0].actionContract = mkAc({ name: 'due', type: 'date', required: true, widget: 'textarea' })
+  assert.ok(validatePackage(badField).errors.some((e) => e.code === 'WIDGET_INVALID'))
+  const okField = minimalPkg()
+  okField.behaviors[0].actionContract = mkAc({ name: 'note', type: 'string', required: false, widget: 'textarea' })
+  assert.deepEqual(validatePackage(okField).errors.filter((e) => e.code === 'WIDGET_INVALID'), [])
+})
+
 test('质量分 = clamp(0,100, 100-10E-2W)', () => {
   const pkg = minimalPkg()
   pkg.scoreRules[0].weight = 0.5 // 1 error

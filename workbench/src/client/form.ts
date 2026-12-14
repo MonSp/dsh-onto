@@ -10,6 +10,7 @@ export type ElemKind =
   | 'behaviors'
   | 'scoreRules'
   | 'exclusionRules'
+  | 'skillTemplates'
   | 'scenarios'
 
 export const ELEM_LABEL: Record<ElemKind, string> = {
@@ -18,6 +19,7 @@ export const ELEM_LABEL: Record<ElemKind, string> = {
   behaviors: 'behaviors',
   scoreRules: 'scoreRules',
   exclusionRules: 'exclusionRules',
+  skillTemplates: 'skillTemplates',
   scenarios: 'scenarios',
 }
 
@@ -137,6 +139,13 @@ export function toFormData(kind: ElemKind, el: Record<string, unknown>): Record<
     d['factor'] = el['factor'] === undefined || el['factor'] === null ? '' : String(el['factor'])
     d['condition'] = String(el['condition'] ?? '')
     d['description'] = String(el['description'] ?? '')
+  } else if (kind === 'skillTemplates') {
+    d['weights'] = Object.entries((el['weights'] as Record<string, number>) ?? {})
+      .map(([k, v]) => `${k}: ${v}`)
+      .join('\n')
+    d['steps'] = ((el['steps'] as string[]) ?? []).join('\n')
+    d['outputTemplate'] = String(el['outputTemplate'] ?? '')
+    d['description'] = String(el['description'] ?? '')
   } else if (kind === 'scenarios') {
     d['goal'] = String(el['goal'] ?? '')
     d['boundary'] = String(el['boundary'] ?? '')
@@ -210,6 +219,19 @@ export function fromFormData(kind: ElemKind, d: Record<string, string>): Record<
     }
     el['condition'] = d['condition'] ?? ''
     if (d['description']?.trim()) el['description'] = d['description'].trim()
+  } else if (kind === 'skillTemplates') {
+    const weights: Record<string, number> = {}
+    for (const line of lines(d['weights'] ?? '')) {
+      const m = /^([^:]+):\s*(.+)$/.exec(line)
+      const w = m === null ? null : numOrNull(m[2])
+      if (m === null || w === null) throw new Error(`${t('weights')} ${t('errFinite')}: ${line.slice(0, 60)}`)
+      weights[m[1].trim()] = w
+    }
+    el['weights'] = weights
+    const steps = lines(d['steps'] ?? '')
+    if (steps.length > 0) el['steps'] = steps
+    if (d['outputTemplate']?.trim()) el['outputTemplate'] = d['outputTemplate'].trim()
+    if (d['description']?.trim()) el['description'] = d['description'].trim()
   } else if (kind === 'scenarios') {
     el['goal'] = d['goal'] ?? ''
     el['boundary'] = d['boundary'] ?? ''
@@ -259,7 +281,7 @@ export function collectAllIds(model: Record<string, Array<Record<string, unknown
 export function emptyFormData(kind: ElemKind, taken: Set<string>): Record<string, string> {
   const prefix = {
     objects: 'OBJ', relations: 'REL', behaviors: 'BHV',
-    scoreRules: 'RULE', exclusionRules: 'RULE', scenarios: 'SCN',
+    scoreRules: 'RULE', exclusionRules: 'RULE', skillTemplates: 'SKL', scenarios: 'SCN',
   }[kind]
   let n = 1
   while (taken.has(`${prefix}-GEN-${n}`)) n++
@@ -269,6 +291,7 @@ export function emptyFormData(kind: ElemKind, taken: Set<string>): Record<string
   if (kind === 'behaviors') return { ...base, anchor: '', relations: '', states: '', trigger: '', description: '' }
   if (kind === 'scoreRules') return { ...base, weight: '0.25', expression: 'min(1, f1)', threshold: '0.5', evidenceTemplate: '', description: '' }
   if (kind === 'exclusionRules') return { ...base, action: 'drop', factor: '', condition: "tag == 'unknown'", description: '' }
+  if (kind === 'skillTemplates') return { ...base, weights: '', steps: '', outputTemplate: '', description: '' }
   return {
     ...base,
     goal: '', boundary: '',

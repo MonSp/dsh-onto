@@ -519,6 +519,11 @@ export function checkSourceMapsStatic(pkg: OntologyPackage): ValidationIssue[] {
       if (selfType === undefined) {
         err('SM_REL_ENDPOINT', where, `关系集合无对象映射（self 端无法渲染）: ${m.collection}`)
       }
+      // targetCollection 闭合（断链显式化）：悬空集合键会让 targetType=undefined、端点类型
+      // 核验被 !== undefined 守卫静默跳过——声明了就必须指向同文件对象映射集合
+      if (m.targetCollection !== undefined && !objTypeOfCollection.has(m.targetCollection)) {
+        err('SM_REL_ENDPOINT', where, `targetCollection 无对象映射（对端无法判型）: ${m.targetCollection}`)
+      }
       const targetType =
         m.targetCollection !== undefined ? objTypeOfCollection.get(m.targetCollection) : undefined
       if (rel !== undefined && selfType !== undefined) {

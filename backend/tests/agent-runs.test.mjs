@@ -147,12 +147,16 @@ function fakeDiff(overrides = {}) {
         hitRuleIdsRemoved: [],
         pendingChecksAdded: ['缺流水'],
         pendingChecksRemoved: [],
+        evidenceStatesA: ['computed'],
+        evidenceStatesB: null,
       },
     ],
     excludedAdded: [],
     excludedRemoved: [{ candidateId: 'CAND-003', ruleId: 'RULE-TST-E1' }],
     auditPassedA: true,
     auditPassedB: true,
+    evalA: { steps: 2, tokens: 90, evalMetaDigest: null, accuracy: null, source: 'self-reported' },
+    evalB: { steps: null, tokens: null, evalMetaDigest: null, accuracy: null, source: null },
     humanReviewRequired: true,
     ...overrides,
   }
@@ -172,6 +176,56 @@ test('assertDiffContract：分数 NaN/错型落 INVALID_TOOL_OUTPUT（I5）', ()
     () => assertDiffContract(fakeDiff({ humanReviewRequired: false })),
     (e) => e.code === 'INVALID_TOOL_OUTPUT',
   )
+})
+
+test('assertDiffContract 断链④：评测槽/六证据态缺或错型落 INVALID_TOOL_OUTPUT（不产出残缺对比）', () => {
+  const nullFace = { steps: null, tokens: null, evalMetaDigest: null, accuracy: null, source: null }
+  // 缺评测槽（残缺产出拒收）
+  assert.throws(
+    () => assertDiffContract({ ...fakeDiff(), evalA: undefined }),
+    (e) => e.code === 'INVALID_TOOL_OUTPUT',
+  )
+  // steps 负数 / NaN
+  assert.throws(
+    () => assertDiffContract(fakeDiff({ evalA: { ...nullFace, steps: -1 } })),
+    (e) => e.code === 'INVALID_TOOL_OUTPUT',
+  )
+  assert.throws(
+    () => assertDiffContract(fakeDiff({ evalB: { ...nullFace, steps: NaN } })),
+    (e) => e.code === 'INVALID_TOOL_OUTPUT',
+  )
+  // accuracy 计数错型（负数/非整数）
+  assert.throws(
+    () => assertDiffContract(fakeDiff({ evalA: { ...nullFace, accuracy: { answered: -1, satisfied: 0, cannotAnswer: 0, rate: null } } })),
+    (e) => e.code === 'INVALID_TOOL_OUTPUT',
+  )
+  assert.throws(
+    () => assertDiffContract(fakeDiff({ evalA: { ...nullFace, accuracy: { answered: 1.5, satisfied: 0, cannotAnswer: 0, rate: null } } })),
+    (e) => e.code === 'INVALID_TOOL_OUTPUT',
+  )
+  // 六证据态：词表外拒收、缺键=残缺产出拒收（null=缺省合法）
+  assert.throws(
+    () => assertDiffContract(fakeDiff({ candidates: [{ ...fakeDiff().candidates[0], evidenceStatesA: ['bogus'] }] })),
+    (e) => e.code === 'INVALID_TOOL_OUTPUT',
+  )
+  assert.throws(
+    () => assertDiffContract(fakeDiff({ candidates: [{ ...fakeDiff().candidates[0], evidenceStatesA: undefined }] })),
+    (e) => e.code === 'INVALID_TOOL_OUTPUT',
+  )
+  assert.doesNotThrow(() =>
+    assertDiffContract(fakeDiff({ candidates: [{ ...fakeDiff().candidates[0], evidenceStatesA: null, evidenceStatesB: [] }] })))
+})
+
+test('认定红线：无背书强证据态（observed/committed）不得经对比面透出', () => {
+  for (const s of ['observed', 'committed']) {
+    assert.throws(
+      () => assertDiffContract(fakeDiff({ candidates: [{ ...fakeDiff().candidates[0], evidenceStatesA: [s] }] })),
+      (e) => e.code === 'INVALID_TOOL_OUTPUT' && /红线/.test(e.message),
+    )
+  }
+  // 产线词表（computed/modeled 等）照常放行
+  assert.doesNotThrow(() =>
+    assertDiffContract(fakeDiff({ candidates: [{ ...fakeDiff().candidates[0], evidenceStatesA: ['computed', 'modeled'] }] })))
 })
 
 test('compare 出口：禁语整值重遮、ID 面 fail-loud、render 零短语（I1）', () => {

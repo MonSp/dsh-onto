@@ -3,11 +3,16 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   adjudicateExperiences,
+  buildRunRecord,
+  buildRunReport,
   changeImpact,
+  derivePackage,
   EVIDENCE_STATES,
   pairVersionElements,
+  runScenario,
   tagEvidenceState,
 } from '../dist/index.js'
+import { mkWorkspaceWithPkg, rmWorkspace } from './helpers.mjs'
 
 test('P2 六证据态口径：词表六态齐 + 标注优先级（committed>observed>computed>predicted>recommended>modeled）', () => {
   assert.deepEqual(
@@ -130,6 +135,43 @@ test('P2 版本 diff 配对：删+增不得冒充同源改名——无声明不�
   assert.ok(ambiguous.every((p) => p.via === 'unpaired'), '声明歧义不猜，宁可漏配不可错配')
 })
 
+test('断链① lineage 声明未兑现显式化：悬空/歧义/被其他轮配走 → lineageUnfulfilled，不得静默降级', () => {
+  // 悬空：声明目标在对方版本不存在 → 未配对且显式标注声明目标
+  const dangling = pairVersionElements(
+    [{ id: 'RULE-TST-A', name: '甲', lineageOf: 'RULE-TST-GONE' }],
+    [{ id: 'RULE-OTH-B', name: '乙' }],
+  )
+  assert.deepEqual(dangling.find((p) => p.a?.id === 'RULE-TST-A')?.lineageUnfulfilled, ['RULE-TST-GONE'])
+  // 歧义：两 B 争一 A → 不配对，未兑现声明随单侧项可见
+  const ambiguous = pairVersionElements(
+    [{ id: 'RULE-TST-A', name: '甲' }],
+    [
+      { id: 'RULE-N1', name: '乙', lineageOf: 'RULE-TST-A' },
+      { id: 'RULE-N2', name: '丙', lineageOf: 'RULE-TST-A' },
+    ],
+  )
+  assert.ok(ambiguous.some((p) => (p.lineageUnfulfilled ?? []).includes('RULE-TST-A')), '歧义声明必须显式标注，不得静默丢弃')
+  // 兑现：lineage 唯一互指配上 → 无标注
+  const fulfilled = pairVersionElements(
+    [{ id: 'RULE-TST-A', name: '甲' }],
+    [{ id: 'RULE-N1', name: '甲改', lineageOf: 'RULE-TST-A' }],
+  )
+  assert.equal(fulfilled.find((p) => p.via === 'lineage')?.lineageUnfulfilled, undefined)
+  // 声明被其他轮配走（同 id 直配但声明指向别处）→ 同源意图失真，同样显式标注
+  const overridden = pairVersionElements(
+    [{ id: 'RULE-TST-A', name: '甲', lineageOf: 'RULE-TST-OLD' }],
+    [{ id: 'RULE-TST-A', name: '甲' }],
+  )
+  assert.equal(overridden[0].via, 'id')
+  assert.deepEqual(overridden[0].lineageUnfulfilled, ['RULE-TST-OLD'])
+  // 双侧未兑现：同 id 配上但双方 lineageOf 都指向别处 → 两侧声明都列（不静默丢一侧）
+  const bothSides = pairVersionElements(
+    [{ id: 'RULE-TST-A', name: '甲', lineageOf: 'RULE-TST-GONE-A' }],
+    [{ id: 'RULE-TST-A', name: '甲改', lineageOf: 'RULE-TST-GONE-B' }],
+  )
+  assert.deepEqual(bothSides[0].lineageUnfulfilled, ['RULE-TST-GONE-A', 'RULE-TST-GONE-B'], '双侧未兑现两侧声明都透出')
+})
+
 test('P2 变更影响面：featureSources 反向索引 → 引用规则 + 已签发/未签发包分流', () => {
   const mk = (name, version, status, scoreRules, exclusionRules) => ({
     meta: { name, version, status },
@@ -195,4 +237,51 @@ test('P2 变更影响面：featureSources 反向索引 → 引用规则 + 已签
   // ⑥ 空 target 显式拒绝（空串正则会误命中全部含运算符表达式——不做"空查询=查全部"）
   assert.throws(() => changeImpact('', pkgs), (e) => e.code === 'INVALID_ARGS')
   assert.throws(() => changeImpact('   ', pkgs), (e) => e.code === 'INVALID_ARGS')
+})
+
+test('接线③ 六证据态：runScenario 输出逐条标注 + report 投影透传（模板行=建模/建议，证据链=计算）', () => {
+  const { dir, root } = mkWorkspaceWithPkg({
+    skillTemplates: [
+      {
+        id: 'SKL-TST-N',
+        name: '叙述',
+        weights: { 'RULE-TST-S1': 1 },
+        steps: ['建议进一步核查', '候选 {candidateId}'],
+        outputTemplate: '摘要：{riskScore}',
+      },
+    ],
+  })
+  try {
+    derivePackage(dir)
+    const dataset = {
+      objects: [{ id: 'a1', type: 'OBJ-TST-A', attrs: { a1: 'x', a2: 'x' } }],
+      relations: [],
+      behaviors: [],
+      candidates: [{ candidateId: 'c1', objectRef: 'a1', features: { f1: 0.5 }, tags: [] }],
+    }
+    const result = runScenario(dir, 'SCN-TST-1', dataset)
+    const c = result.candidates[0]
+    // 证据链 = 规则引擎产出（计算）
+    assert.ok(c.evidenceChains.length > 0)
+    for (const e of c.evidenceChains) assert.equal(e.evidenceState, 'computed')
+    // narrativeStates 与 narrative 同序同长，逐条标注（说不清标 modeled）
+    assert.equal(c.narrativeStates.length, c.narrative.length)
+    const stateOf = (text) => c.narrativeStates[c.narrative.indexOf(text)]
+    assert.equal(stateOf('建议进一步核查'), 'recommended', '推荐措辞=建议')
+    assert.equal(stateOf('候选 c1'), 'modeled', '模板行=建模')
+    assert.equal(stateOf(c.evidenceChains[0].evidence), 'computed', '证据链兜底行=计算')
+    // report 投影透传（固定页/对话报表共用同一投影）
+    const rec = buildRunRecord({
+      package: { name: 'test-pkg', version: '1.0.0' },
+      dataset: result.effectiveDataset ?? dataset,
+      inputDataset: dataset,
+      result,
+      redlines: [],
+    })
+    const report = buildRunReport(rec)
+    assert.deepEqual(report.candidates[0].narrativeStates, c.narrativeStates)
+    assert.equal(report.candidates[0].evidenceChains[0].evidenceState, 'computed')
+  } finally {
+    rmWorkspace(root)
+  }
 })

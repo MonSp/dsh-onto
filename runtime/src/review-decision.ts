@@ -68,7 +68,8 @@ export interface ReviewDecisionInput {
 export interface ValidatedReviewDecision {
   runRec: RunRecord
   candidateIds: string[]
-  decision: 'approved' | 'rejected'
+  /** 三路径（OMF §6.5）：approved=通过 / rejected=驳回 / returned=退回打回修改（非终局否决）。 */
+  decision: 'approved' | 'rejected' | 'returned'
   snapshotDigest: string
   ruleFingerprint: string
   reason?: string
@@ -85,8 +86,12 @@ export function validateReviewDecision(
   opts: { requireCandidateSubset?: boolean } = {},
 ): ValidatedReviewDecision {
   const candidateIds = normalizeCandidateIds(input.candidateIds)
-  if (input.decision !== 'approved' && input.decision !== 'rejected') {
-    throw new AgentToolError('INVALID_ARGS', 'decision 必须是 approved / rejected')
+  if (input.decision !== 'approved' && input.decision !== 'rejected' && input.decision !== 'returned') {
+    throw new AgentToolError('INVALID_ARGS', 'decision 必须是 approved / rejected / returned')
+  }
+  // 退回必带修改意见（服务端同卡，不只 UI）：打回无意见不可复核——工具面/wire 同口径
+  if (input.decision === 'returned' && (typeof input.reason !== 'string' || input.reason.trim() === '')) {
+    throw new AgentToolError('INVALID_ARGS', '退回（returned）必带修改意见 reason——打回无意见不可复核')
   }
   // 与 RunRecord 台账核对（D 包防伪造）：自报不核对 = 不存在的 run 也能立决定、
   // 换数据/换规则后旧决定照常套用——runId 必须真实存在，snapshotDigest/ruleFingerprint
@@ -154,6 +159,22 @@ export function requireReviewerHostId(): string {
     )
   }
   return `host:${reviewerId}`
+}
+
+/**
+ * 金标读取审计署名 = 宿主用户 id（可信身份；缺省 fail-closed——身份不来自调用方自报，
+ * 认定在人工）。工具面（judge_golden）与 wire 面（judgeGolden）同源共用：审计署名不得
+ * 自称 agent/llm、不得冒名他人——与 {@link requireReviewerHostId} 同族防线。
+ */
+export function requireAuditHostId(): string {
+  const userId = businessPolicy.resolveIdentity()?.userId
+  if (typeof userId !== 'string' || userId === '') {
+    throw new AgentToolError(
+      'AUDITOR_UNCONFIRMED',
+      '读取审计署名不可确认（可信宿主/业务认证服务缺席）——金标读取审计须绑定宿主用户 id（fail-closed），不收自称署名',
+    )
+  }
+  return `host:${userId}`
 }
 
 /**

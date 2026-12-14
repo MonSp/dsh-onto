@@ -1,0 +1,11 @@
+kind: O1Dictionary
+id: dict-ebc-area-type
+name: 楼栋类型
+values:
+  - highrise
+  - multistory
+  - selfbuilt
+labels:
+  highrise: 高层住宅
+  multistory: 多层住宅
+  selfbuilt: 自建房

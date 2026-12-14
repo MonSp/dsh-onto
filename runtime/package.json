@@ -13,13 +13,15 @@
     "./agent-tools": "./dist/agent-tools.js",
     "./agent-skills": "./dist/agent-skills.js",
     "./agent-experts": "./dist/agent-experts.js",
-    "./release-cli": "./dist/release-cli.js"
+    "./release-cli": "./dist/release-cli.js",
+    "./eval-collect": "./dist/eval-collect.js"
   },
   "files": ["dist"],
   "dependencies": {
     "@dsh-onto/core": "link:../core",
     "@deepseek-ai/cordis": "link:../../deepseek-harness/vendor/cordis",
     "@deepseek-ai/dsh-llm": "link:../../deepseek-harness/packages/llm/llm",
+    "@deepseek-ai/dsh-session-persistence-jsonl": "link:../../deepseek-harness/packages/session/session-persistence-jsonl",
     "@deepseek-ai/dsh-skill": "link:../../deepseek-harness/packages/skill/skill",
     "@deepseek-ai/dsh-tools": "link:../../deepseek-harness/packages/core/tools",
     "@deepseek-ai/dsh-typert-protocol": "link:../../deepseek-harness/packages/typert/protocol"

@@ -1,0 +1,133 @@
+kind: DerivedAgentDuties
+duties:
+  - id: AGT-UCR-LIEN-DOC-CHECK-s1
+    scenario: SCN-UCR-LIEN-DOC-CHECK
+    stepId: s1
+    stepType: DATA_INGEST
+    stageDuty: 数据归一、建图
+    toolRefs: &a1
+      - TOOL-UCR-VEHICLE
+      - TOOL-UCR-SELLER
+      - TOOL-UCR-BUYER
+      - TOOL-UCR-TRANSACTION
+      - TOOL-UCR-INSPECTION
+      - TOOL-UCR-OWNERSHIP
+      - TOOL-UCR-CLAIM
+      - TOOL-UCR-SERVICE
+      - TOOL-UCR-DOCUMENT
+      - TOOL-UCR-VALUATION
+      - TOOL-UCR-DEAL-VEHICLE
+      - TOOL-UCR-DEAL-SELLER
+      - TOOL-UCR-DEAL-BUYER
+      - TOOL-UCR-VEHICLE-OWNERSHIP
+      - TOOL-UCR-VEHICLE-INSPECTION
+      - TOOL-UCR-VEHICLE-CLAIM
+      - TOOL-UCR-VEHICLE-SERVICE
+      - TOOL-UCR-DEAL-DOC
+      - TOOL-UCR-VEHICLE-VALUATION
+    llm: allowed
+    humanGate: false
+  - id: AGT-UCR-LIEN-DOC-CHECK-s2
+    scenario: SCN-UCR-LIEN-DOC-CHECK
+    stepId: s2
+    stepType: BEHAVIOR_CALL
+    stageDuty: 行为实例生成与关系聚合
+    toolRefs: *a1
+    llm: allowed
+    humanGate: false
+  - id: AGT-UCR-LIEN-DOC-CHECK-s3
+    scenario: SCN-UCR-LIEN-DOC-CHECK
+    stepId: s3
+    stepType: RULE_EVALUATE
+    stageDuty: 排除段（before-scoring，drop/downweight）
+    toolRefs: []
+    llm: forbidden
+    humanGate: false
+  - id: AGT-UCR-LIEN-DOC-CHECK-s4
+    scenario: SCN-UCR-LIEN-DOC-CHECK
+    stepId: s4
+    stepType: RULE_EVALUATE
+    stageDuty: 打分段（加权汇总 riskScore）
+    toolRefs: []
+    llm: forbidden
+    humanGate: false
+  - id: AGT-UCR-LIEN-DOC-CHECK-s5
+    scenario: SCN-UCR-LIEN-DOC-CHECK
+    stepId: s5
+    stepType: SKILL_RUN
+    stageDuty: 方法论模板叙述（证据摘要）
+    toolRefs: *a1
+    llm: allowed
+    humanGate: false
+  - id: AGT-UCR-LIEN-DOC-CHECK-s6
+    scenario: SCN-UCR-LIEN-DOC-CHECK
+    stepId: s6
+    stepType: AUDIT_CHECK
+    stageDuty: 三层闭合审计闸门
+    toolRefs: []
+    llm: forbidden
+    humanGate: false
+  - id: AGT-UCR-LIEN-DOC-CHECK-s7
+    scenario: SCN-UCR-LIEN-DOC-CHECK
+    stepId: s7
+    stepType: HUMAN_REVIEW
+    stageDuty: 人工复核（认定唯一出口）
+    toolRefs: []
+    llm: forbidden
+    humanGate: true
+  - id: AGT-UCR-PRE-DEAL-SCREEN-s1
+    scenario: SCN-UCR-PRE-DEAL-SCREEN
+    stepId: s1
+    stepType: DATA_INGEST
+    stageDuty: 数据归一、建图
+    toolRefs: *a1
+    llm: allowed
+    humanGate: false
+  - id: AGT-UCR-PRE-DEAL-SCREEN-s2
+    scenario: SCN-UCR-PRE-DEAL-SCREEN
+    stepId: s2
+    stepType: BEHAVIOR_CALL
+    stageDuty: 行为实例生成与关系聚合
+    toolRefs: *a1
+    llm: allowed
+    humanGate: false
+  - id: AGT-UCR-PRE-DEAL-SCREEN-s3
+    scenario: SCN-UCR-PRE-DEAL-SCREEN
+    stepId: s3
+    stepType: RULE_EVALUATE
+    stageDuty: 排除段（before-scoring，drop/downweight）
+    toolRefs: []
+    llm: forbidden
+    humanGate: false
+  - id: AGT-UCR-PRE-DEAL-SCREEN-s4
+    scenario: SCN-UCR-PRE-DEAL-SCREEN
+    stepId: s4
+    stepType: RULE_EVALUATE
+    stageDuty: 打分段（加权汇总 riskScore）
+    toolRefs: []
+    llm: forbidden
+    humanGate: false
+  - id: AGT-UCR-PRE-DEAL-SCREEN-s5
+    scenario: SCN-UCR-PRE-DEAL-SCREEN
+    stepId: s5
+    stepType: SKILL_RUN
+    stageDuty: 方法论模板叙述（证据摘要）
+    toolRefs: *a1
+    llm: allowed
+    humanGate: false
+  - id: AGT-UCR-PRE-DEAL-SCREEN-s6
+    scenario: SCN-UCR-PRE-DEAL-SCREEN
+    stepId: s6
+    stepType: AUDIT_CHECK
+    stageDuty: 三层闭合审计闸门
+    toolRefs: []
+    llm: forbidden
+    humanGate: false
+  - id: AGT-UCR-PRE-DEAL-SCREEN-s7
+    scenario: SCN-UCR-PRE-DEAL-SCREEN
+    stepId: s7
+    stepType: HUMAN_REVIEW
+    stageDuty: 人工复核（认定唯一出口）
+    toolRefs: []
+    llm: forbidden
+    humanGate: true

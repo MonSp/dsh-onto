@@ -48,16 +48,44 @@ function statusTone(status: string): 'ok' | 'warn' | 'err' | undefined {
 
 function reviewTone(status: string): 'ok' | 'warn' | 'err' | undefined {
   if (status === 'approved') return 'ok'
-  if (status === 'pending') return 'warn'
+  if (status === 'pending' || status === 'returned') return 'warn'
   if (status === 'rejected') return 'err'
   return undefined
 }
 
-type ReviewStatus = 'pending' | 'approved' | 'rejected'
+/* ── 六证据态标签（吸收清单 P2）：证据链行/叙述行前缀显式，缺标不冒充 ── */
+
+/** 证据态值 → locale 键；词表单点在 core EvidenceState（观测/计算/建模/预测/建议/承诺）。 */
+const EVIDENCE_STATE_KEY: Record<string, string> = {
+  observed: 'evObserved',
+  computed: 'evComputed',
+  modeled: 'evModeled',
+  predicted: 'evPredicted',
+  recommended: 'evRecommended',
+  committed: 'evCommitted',
+}
+
+/** 证据态前缀标签：缺失（旧记录）/null=缺省 → [未标注] 显式；未知态如实回显词面，不装懂。 */
+function evidenceStateTag(t: (k: string) => string, state: string | null | undefined): string {
+  if (state === undefined || state === null || state === '') return `[${t('evUnmarked')}]`
+  const key = EVIDENCE_STATE_KEY[state]
+  return key === undefined ? `[${state}]` : `[${t(key)}]`
+}
+
+/* ── 认证状态条（P0-3 元素认证上墙）：wire certificationSummary 单点口径，宽松形状 ── */
+
+interface CertSummary {
+  status: string
+  certified: number
+  total: number
+  elements: Array<{ id: string; status: string; by?: string; at?: string }>
+}
+
+type ReviewStatus = 'pending' | 'approved' | 'rejected' | 'returned'
 
 interface LatestDecision {
   decisionId: string
-  decision: 'approved' | 'rejected'
+  decision: 'approved' | 'rejected' | 'returned'
   createdAt: string
   reason?: string
   candidateIds: string[]
@@ -78,6 +106,7 @@ interface EvidenceEntry {
   ruleId: string
   score: number
   evidence: string
+  evidenceState?: string
 }
 
 interface PendingCheck {
@@ -94,6 +123,8 @@ interface CandidateDetail {
   hitRuleIds: string[]
   evidenceChains: EvidenceEntry[]
   narrative: string[]
+  /** 六证据态（与 narrative 同序同长）：旧记录缺此键 → 行前缀显式 [未标注]。 */
+  narrativeStates?: string[]
   pendingChecks: PendingCheck[]
   pendingVerification: boolean
 }
@@ -172,8 +203,10 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
   const [selectedCandidate, setSelectedCandidate] = useState('')
   // 复核表单
   const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [decision, setDecision] = useState<'approved' | 'rejected'>('approved')
+  const [decision, setDecision] = useState<'approved' | 'rejected' | 'returned'>('approved')
   const [reason, setReason] = useState('')
+  // 认证状态条（P0-3 元素认证上墙）：certificationSummary 单点口径（服务端已按调用方身份裁剪可见面）
+  const [cert, setCert] = useState<CertSummary | null>(null)
 
   const loadRuns = () => {
     if (!api) return
@@ -196,6 +229,31 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
     loadRuns()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // 认证状态条（元素认证上墙）：guarded 取数——ontoModel 命名空间缺席/旧包无认证面 → 整条静默不渲染，不报错；
+  // aml 无固定包常量，包名/版本取当前打开 run 的本体（结构适配）
+  const certPkg = detail?.record.package
+  useEffect(() => {
+    const modelApi = ctx.remote['ontoModel']
+    const fn = modelApi?.certificationSummary
+    if (typeof fn !== 'function' || certPkg === undefined) {
+      setCert(null)
+      return
+    }
+    let alive = true
+    void (async () => {
+      try {
+        const out = unwrap<CertSummary>(await fn({ name: certPkg.name, version: certPkg.version }))
+        if (alive) setCert(out)
+      } catch {
+        if (alive) setCert(null)
+      }
+    })()
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [certPkg?.name, certPkg?.version])
 
   if (!api) {
     return h('div', { className: 'amli-gov' }, h('p', { className: 'amli-err' }, 'remote.ontoRuntime missing'))
@@ -242,7 +300,8 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
     })()
   }
 
-  const reasonRequired = decision === 'approved'
+  // 批准/退回须填理由（退回必带修改意见）；拒绝可选
+  const reasonRequired = decision !== 'rejected'
   const reasonOk = !reasonRequired || reason.trim() !== ''
   const canSubmit = !busy && selectedIds.length > 0 && reasonOk
 
@@ -285,6 +344,7 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
       pending: runs.filter((r) => r.reviewStatus === 'pending').length,
       approved: runs.filter((r) => r.reviewStatus === 'approved').length,
       rejected: runs.filter((r) => r.reviewStatus === 'rejected').length,
+      returned: runs.filter((r) => r.reviewStatus === 'returned').length,
     }
     return [
       h(
@@ -303,6 +363,7 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
             ['pending', t('filterPending')],
             ['approved', t('filterApproved')],
             ['rejected', t('filterRejected')],
+            ['returned', t('filterReturned')],
           ] as Array<['all' | ReviewStatus, string]>
         ).map(([key, label]) =>
           h(
@@ -381,6 +442,26 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
     ]
   }
 
+  // 认证状态条（模型展示面板头部，aml 结构适配）：rollup 徽章 + 可见元素逐条三态（stale 带原认证人）
+  const certView = (): ReactNode => {
+    if (!cert) return null
+    const rollupKey = cert.status === 'certified' ? 'certCertified' : cert.status === 'partial' ? 'certPartial' : 'certPending'
+    const rollupTone = cert.status === 'certified' ? 'ok' : cert.status === 'partial' ? 'warn' : undefined
+    return h(
+      'div',
+      { key: 'cert', 'data-e2e': 'cert-bar', className: 'amli-bar' },
+      h('span', { className: 'amli-note' }, `${t('certTitle')}:`),
+      h(Tag, { text: `${t(rollupKey)} ${cert.certified}/${cert.total}`, tone: rollupTone }),
+      ...cert.elements.map((el) =>
+        el.status === 'certified'
+          ? h(Tag, { key: el.id, text: `✓ ${el.id} · ${t('certBy')} ${el.by ?? '—'}`, tone: 'ok' })
+          : el.status === 'stale'
+            ? h(Tag, { key: el.id, text: `${el.id} · ${t('certStale')}·${el.by ?? '—'}`, tone: 'warn' })
+            : h(Tag, { key: el.id, text: `${el.id} · ${t('certPending')}` }),
+      ),
+    )
+  }
+
   const evidenceView = (): ReactNode[] => {
     if (!detail) return [h('p', { key: 'ne', className: 'amli-note' }, t('noDetail'))]
     const rec = detail.record
@@ -399,6 +480,7 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
         `${t('audit')}: `,
         h(Tag, { text: res.audit?.passed ? 'passed' : 'failed', tone: res.audit?.passed ? 'ok' : 'err' }),
       ),
+      certView(),
     ]
     if (cands.length === 0) {
       nodes.push(h('p', { key: 'nc', className: 'amli-note' }, t('evidenceEmpty')))
@@ -456,6 +538,8 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
                 h(
                   'li',
                   { key: `${e.ruleId}-${i}` },
+                  // 六证据态标签前缀（缺标显式 [未标注]，不裸显冒充）
+                  h('span', { className: 'amli-mono' }, `${evidenceStateTag(t, e.evidenceState)} `),
                   h('span', { className: 'amli-mono' }, `[${e.ruleId} score=${e.score.toFixed(3)}] `),
                   e.evidence,
                 ),
@@ -484,10 +568,18 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
       if (current.narrative?.length) {
         nodes.push(h('h4', { key: 'nch' }, t('narrative')))
         nodes.push(
+          // 叙述行同口径前缀六证据态标签（narrativeStates 同序同长；缺失显式 [未标注]）
           h(
             'ul',
             { key: 'ncl' },
-            ...current.narrative.map((n, i) => h('li', { key: i }, n)),
+            ...current.narrative.map((n, i) =>
+              h(
+                'li',
+                { key: i },
+                h('span', { className: 'amli-mono' }, `${evidenceStateTag(t, current.narrativeStates?.[i])} `),
+                n,
+              ),
+            ),
           ),
         )
       }
@@ -607,6 +699,16 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
               onClick: () => setDecision('rejected'),
             },
             t('decisionReject'),
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              // 三路径（OMF §6.5）：通过/驳回/退回——退回=打回修改（非终局否决），必带修改意见
+              className: decision === 'returned' ? 'amli-primary' : '',
+              onClick: () => setDecision('returned'),
+            },
+            t('decisionReturn'),
           ),
         ),
         h(
