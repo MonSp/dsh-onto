@@ -266,6 +266,7 @@ test('存储往返 + 报点：harness 转写落盘读回 → 采集报点落台�
     assert.equal(ledger.length, 1)
     assert.equal(ledger[0].runId, rec.runId)
     assert.deepEqual(ledger[0].metrics, { steps: 2, promptTokens: 150, cachedTokens: 40, completionTokens: 25 })
+    assert.equal(ledger[0].source, 'measured', '转写实测采集 = measured 出处（防虚报对账）')
     assert.equal(loadRunRecord(wsRoot, rec.runId).runId, rec.runId)
 
     // 重复报点去重：编排重跑不刷台账噪声，如实 skipped

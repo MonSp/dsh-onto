@@ -532,6 +532,13 @@ export function assertRunContract(result: ScenarioRunResult): void {
       ) {
         throw invalidOutput(`${c.candidateId} narrativeStates 须与 narrative 等长且每项为六证据态`)
       }
+      // 认定红线（细粒度）：observed/committed 是强证据态，需记录/动作背书——产线出口
+      // 永不自产（模板行=建模/兜底行=计算/推荐措辞=建议），出现即错标，fail-loud 拒出。
+      for (const s of c.narrativeStates) {
+        if (s === 'observed' || s === 'committed') {
+          throw invalidOutput(`${c.candidateId} narrativeStates 含无背书强证据态 ${s}（红线：说不清→modeled，不得说成观测/承诺）`)
+        }
+      }
     }
     // 证据链 score 同为规则引擎产物：包权重 YAML `.inf` 会让其成 Infinity（riskScore 有夹取
     // 不暴露），须在出口契约拦截，不产出非有限数证据（round-13 minor）；条目逐字段验形，
@@ -545,6 +552,11 @@ export function assertRunContract(result: ScenarioRunResult): void {
       }
       if (e.evidenceState !== undefined && e.evidenceState !== null && !isEvidenceState(e.evidenceState)) {
         throw invalidOutput(`${c.candidateId} evidenceChains.evidenceState 须为六证据态`)
+      }
+      // 认定红线（细粒度）：证据链是规则引擎产出 = 计算（computed）——标成其他态即错标
+      // （尤其不得说成 observed/committed），出口契约 fail-loud 拒出。
+      if (e.evidenceState !== undefined && e.evidenceState !== null && e.evidenceState !== 'computed') {
+        throw invalidOutput(`${c.candidateId} evidenceChains.evidenceState 须为 computed（规则引擎产出=计算，错标红线）`)
       }
     }
     for (const p of c.pendingChecks) {
@@ -614,11 +626,15 @@ export function assertDiffContract(diff: RunDiff): void {
         throw invalidOutput(`diff ${c.candidateId} ${key} 需要字符串数组`)
       }
     }
-    // 六证据态透出（断链④）：null=缺省（候选缺席侧），在场须为词表内数组
+    // 六证据态透出（断链④）：null=缺省（候选缺席侧），在场须为词表内数组；
+    // 认定红线同口径：无背书强证据态（observed/committed）不得经对比面透出。
     for (const key of ['evidenceStatesA', 'evidenceStatesB'] as const) {
       const v = c[key]
       if (v !== null && (!Array.isArray(v) || v.some((s) => !isEvidenceState(s)))) {
         throw invalidOutput(`diff ${c.candidateId} ${key} 需要六证据态数组或 null`)
+      }
+      if (Array.isArray(v) && v.some((s) => s === 'observed' || s === 'committed')) {
+        throw invalidOutput(`diff ${c.candidateId} ${key} 含无背书强证据态（红线：不得说成观测/承诺）`)
       }
     }
   }
@@ -651,6 +667,11 @@ export function assertDiffContract(diff: RunDiff): void {
     const digest = f.evalMetaDigest
     if (digest !== null && (typeof digest !== 'string' || digest === '')) {
       throw invalidOutput(`diff ${key}.evalMetaDigest 需要非空字符串或 null`)
+    }
+    // 数字出处（防虚报对账）：缺键=残缺产出拒收（null=缺省合法）；词表外拒收
+    const src = f.source
+    if (src !== null && src !== 'measured' && src !== 'self-reported' && src !== 'mixed') {
+      throw invalidOutput(`diff ${key}.source 需要 measured/self-reported/mixed 或 null`)
     }
     const acc = f.accuracy
     if (acc !== null) {
@@ -703,7 +724,8 @@ export function renderRunDiffText(diff: RunDiff, phrases?: readonly string[]): s
       ` → ${idFace('packageB', diff.packageB.name)}@${idFace('packageB', diff.packageB.version)}（${idFace('scenarioB', diff.scenarioB)}）`,
   )
   lines.push(`同数据: ${diff.sameDataset ? 'yes' : 'no'}`)
-  // 评测槽透出（断链④）：步数/token/accuracy 两侧对照；缺字段如实「—」，不补 0 不虚构
+  // 评测槽透出（断链④）：步数/token/accuracy 两侧对照；缺字段如实「—」，不补 0 不虚构。
+  // 出处随行（防虚报对账）：实测/自报/混合如实标注，无数字不落。
   const evalFace = (f: RunEvalFace): string => {
     const acc =
       f.accuracy === null
@@ -711,7 +733,8 @@ export function renderRunDiffText(diff: RunDiff, phrases?: readonly string[]): s
         : f.accuracy.rate === null
           ? `缺数${f.accuracy.cannotAnswer}`
           : `${(f.accuracy.rate * 100).toFixed(1)}%(${f.accuracy.satisfied}/${f.accuracy.answered})`
-    return `步${f.steps ?? '—'} · token${f.tokens ?? '—'} · 准确率${acc}`
+    const src = f.source == null ? '' : ` · 出处${f.source === 'measured' ? '实测' : f.source === 'mixed' ? '混合' : '自报'}`
+    return `步${f.steps ?? '—'} · token${f.tokens ?? '—'} · 准确率${acc}${src}`
   }
   lines.push(`评测 A ${evalFace(diff.evalA)} → B ${evalFace(diff.evalB)}`)
   for (const c of diff.candidates) {

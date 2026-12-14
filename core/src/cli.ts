@@ -861,14 +861,20 @@ function cmdRuns(sub: string | undefined, args: Args): void {
       return
     }
     case 'eval': {
-      // 步数/token 自报（数字链路补环）：评测编排后报 → 评测台账（同 runId 后报取最新）
+      // 步数/token 报点（数字链路补环）：评测编排后报 → 评测台账（同 runId 同源后报取最新）。
+      // --source measured|self-reported（缺省 self-reported）：实测来源仅评测编排标注，
+      // 合并侧 measured 不被自报覆盖（防虚报对账）。
       const runId = args._[2]
       if (!runId) fail('runs eval requires <runId>')
       const att = parseEvalAttachment(args)
       if (att === undefined || att.metrics === undefined) {
         fail('runs eval requires metrics（--metrics <file> 或 --eval-steps/--eval-*-tokens）')
       }
-      print(reportEvalMetrics(root, runId, att.metrics, att.meta))
+      const source = args.flags['source'] ?? 'self-reported'
+      if (source !== 'measured' && source !== 'self-reported') {
+        fail('runs eval --source 须为 measured | self-reported')
+      }
+      print(reportEvalMetrics(root, runId, att.metrics, att.meta, { source }))
       return
     }
     case 'judge': {

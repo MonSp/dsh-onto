@@ -155,6 +155,7 @@ test('断链③ report_eval_metrics：指标落台账 + 有效 token 口径；�
     assert.equal(entries.length, 1)
     assert.equal(entries[0].runId, 'run-eval00003')
     assert.equal(entries[0].meta.model, 'test-model')
+    assert.equal(entries[0].source, 'self-reported', 'agent 工具恒自报（实测来源仅评测编排，防虚报对账）')
     // 白名单外字段一律拒收（M1-C 同口径：不透传任意键）
     await assert.rejects(
       () => call(tool, { runId: 'run-eval00003', metrics: { steps: 1, bogus: 2 } }),

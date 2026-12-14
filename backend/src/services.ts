@@ -173,19 +173,20 @@ declare module '@deepseek-ai/cordis' {
 }
 
 /**
- * 认证徽章可见面（断链⑨，上墙时传调用方可见面）：显式 visibleIds = 显式面优先；
- * 未给时按调用方身份切片裁剪（P1-4 授权切片：businessPolicy dataScope.objectTypes →
- * core visibleElementIdsForScope，Auto Ontology all-or-nothing 同判）。
+ * 认证徽章可见面（断链⑨，上墙时传调用方可见面）：按调用方身份切片裁剪（P1-4 授权切片：
+ * businessPolicy dataScope.objectTypes → core visibleElementIdsForScope，Auto Ontology
+ * all-or-nothing 同判）。显式 visibleIds 只能**收窄**不得放宽——与身份面求交（fail-closed，
+ * 调用方声明不得越权放行身份外元素）；身份缺席/不限域时显式面独立生效。
  * 返回 undefined = 不限域/身份缺席（全量，现状行为不变）。
  */
 function certVisibleFace(
   pkg: OntologyPackage,
   explicit: string[] | undefined,
 ): ((el: { id?: string }) => boolean) | undefined {
-  if (Array.isArray(explicit)) return (el) => explicit.includes(el.id ?? '')
   const types = businessPolicy.resolveIdentity()?.dataScope.objectTypes
   const face = visibleElementIdsForScope(pkg, types)
-  return face === null ? undefined : (el) => face.has(el.id ?? '')
+  if (!Array.isArray(explicit)) return face === null ? undefined : (el) => face.has(el.id ?? '')
+  return (el) => explicit.includes(el.id ?? '') && (face === null || face.has(el.id ?? ''))
 }
 
 export class OntoWorkspace extends RuntimeRemoteService {
@@ -415,6 +416,8 @@ export class OntoModel extends RuntimeRemoteService {
     pairs: Array<{
       kind: string
       via: 'id' | 'lineage' | 'name' | 'unpaired'
+      /** lineage 声明未兑现（断链显式化）：声明目标 id——悬空/歧义/被其他轮配走。 */
+      lineageUnfulfilled?: string
       a: { id: string; name?: string; lineageOf?: string } | null
       b: { id: string; name?: string; lineageOf?: string } | null
     }>
@@ -439,7 +442,13 @@ export class OntoModel extends RuntimeRemoteService {
               ...(el.lineageOf === undefined ? {} : { lineageOf: el.lineageOf }),
             }
       const pairs = faces.flatMap(([kind, la, lb]) =>
-        pairVersionElements(la, lb).map((p) => ({ kind, via: p.via, a: side(p.a), b: side(p.b) })),
+        pairVersionElements(la, lb).map((p) => ({
+          kind,
+          via: p.via,
+          ...(p.lineageUnfulfilled === undefined ? {} : { lineageUnfulfilled: p.lineageUnfulfilled }),
+          a: side(p.a),
+          b: side(p.b),
+        })),
       )
       return { pairs }
     })

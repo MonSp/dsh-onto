@@ -104,3 +104,38 @@ test('断链⑬ fork 改名演练：真实包 fork 出 DRAFT 改 id 补 lineageO
     f.dispose()
   }
 })
+
+test('断链① lineage 声明悬空不得静默降级：wire diffVersions 透出 lineageUnfulfilled（声明未兑现）', async () => {
+  const f = fixture()
+  try {
+    const ws = new PackageWorkspace(f.workspace)
+    const dir = ws.forkVersion('ebike-charging', '1.1.0', '1.2.0')
+    const pkg = loadPackage(dir)
+    const oldId = pkg.skillTemplates[0].id
+    // 改 id 且声明指向不存在的来源（悬空）；名字不变会落 name 轮——配对行为不变，
+    // 但同源声明未兑现不得被静默吞掉（失真进人审面零提示）
+    pkg.skillTemplates[0] = { ...pkg.skillTemplates[0], id: 'SKL-EBC-NARR-V2', lineageOf: 'SKL-EBC-GONE' }
+    for (const sc of pkg.scenarios) {
+      sc.pipeline = sc.pipeline.map((step) => ({
+        ...step,
+        ...(step.skillRefs === undefined
+          ? {}
+          : { skillRefs: step.skillRefs.map((r) => (r === oldId ? 'SKL-EBC-NARR-V2' : r)) }),
+      }))
+    }
+    savePackage(dir, pkg)
+    derivePackage(dir)
+    const { pairs } = await f.service.remoteExportDiffVersions({
+      name: 'ebike-charging', versionA: '1.1.0', versionB: '1.2.0',
+    })
+    const renamed = pairs.find((p) => p.kind === 'skillTemplate' && p.b?.id === 'SKL-EBC-NARR-V2')
+    assert.ok(renamed, '改名元素应出现在 diff 行')
+    assert.equal(renamed.via, 'name', '悬空声明 → name 轮兜底（配对行为不变，宁可漏配不可错配）')
+    assert.equal(renamed.lineageUnfulfilled, 'SKL-EBC-GONE', '声明未兑现必须显式透出，不得静默降级')
+    // 兑现/无声明行不落键（无未兑现 → 字段缺席，与 lineageOf 无声明不落键同纪律）
+    const rest = pairs.filter((p) => p !== renamed)
+    assert.ok(rest.every((p) => !('lineageUnfulfilled' in p)), `无未兑现不落键：${JSON.stringify(rest.filter((p) => 'lineageUnfulfilled' in p))}`)
+  } finally {
+    f.dispose()
+  }
+})

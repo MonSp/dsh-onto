@@ -47,6 +47,9 @@ export default {
       text.includes('证据链') && text.includes('规则命中') && text.includes('审计项'), text.slice(0, 300))
     c.expect('候选区可见', text.includes('候选'), '')
     c.expect('证据面无禁语', scanForbidden(text).length === 0, scanForbidden(text).join(','))
+    // 六证据态逐条上墙（缺标显式 [未标注]，不裸显冒充）——证据链/叙述行标签前缀
+    c.expect('六证据态逐条上墙（缺标显式「未标注」，不裸显冒充）',
+      /\[(计算|建模|建议|观测|预测|承诺|未标注)\]/.test(text), text.slice(0, 300))
 
     await c.step('缺数项若带补数回指：「补数重算 / 回查询补数」一键预填（issue #33 缺口1）', async () => {
       const r = await c.program(`

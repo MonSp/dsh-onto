@@ -165,7 +165,9 @@ export function packageCertificationStates(
  * - 对象元素：id 即类型 id，白名单内才可见；
  * - 打分/排除规则：featureSources 引用类型 all-or-nothing——引用类型（REL-* 按触碰边两端
  *   展开，P1-4「触碰边」同判）全部在白名单内才可见；不触类型的全局规则在白名单非空时可见；
- * - 技能模板：weights 键 → 打分规则传递闭包，按其类型面同判；
+ *   外部/不可判引用（externalRefs 声明的 REL-*、悬空键）**不可判不放行**——fail-closed
+ *   判不可见（授权切片宁拒不放，与外部 OBJ-* 分支同口径）；
+ * - 技能模板：weights 键 → 打分规则传递闭包，按其类型面同判；外部/悬空规则键同 fail-closed；
  * - 白名单 `[]` = 拒一切（两态防混淆，与 BusinessDataScope 同判）。
  */
 export function visibleElementIdsForScope(
@@ -181,7 +183,9 @@ export function visibleElementIdsForScope(
     const face = new Set<string>()
     for (const ref of Object.values(el.featureSources ?? {})) {
       const t = typeSeg(String(ref))
-      if (t.startsWith('REL-')) for (const end of relEnds.get(t) ?? []) face.add(end)
+      // 外部/未知 REL-* 无触碰边可展开 → 以自身 id 入面（白名单恒不含 REL id → 不可见，
+      // fail-closed：不可判不放行，不得回退空面冒充「不触类型」全局规则）
+      if (t.startsWith('REL-')) for (const end of relEnds.get(t) ?? [t]) face.add(end)
       else face.add(t)
     }
     return face
@@ -196,10 +200,13 @@ export function visibleElementIdsForScope(
     if (faceVisible(ruleFaceById.get(r.id) ?? new Set())) visible.add(r.id)
   }
   for (const tpl of pkg.skillTemplates) {
-    // weights 键 → 打分规则传递闭包（同 ID 同权重的对照面）；缺规则按空类型面（全局口径）
+    // weights 键 → 打分规则传递闭包（同 ID 同权重的对照面）；外部/悬空规则键不可判类型面
+    // → 以自身 id 入面（fail-closed：不可判不放行，不得回退空面冒充全局模板）
     const face = new Set<string>()
     for (const ruleId of Object.keys(tpl.weights ?? {})) {
-      for (const t of ruleFaceById.get(ruleId) ?? []) face.add(t)
+      const rf = ruleFaceById.get(ruleId)
+      if (rf === undefined) face.add(ruleId)
+      else for (const t of rf) face.add(t)
     }
     if (faceVisible(face)) visible.add(tpl.id)
   }
@@ -509,6 +516,11 @@ export function validatePackage(
           if (!['string', 'int', 'float', 'bool', 'date', 'ref'].includes(f.type)) {
             err('ACTION_CONTRACT_INVALID', where, `字段 ${f.name} 类型非法: ${String(f.type)}`)
           }
+          // widget 建模声明（OMF §8.3）：仅 'textarea' 合法且仅 string 字段可用——误挂即拒，
+          // 不得静默换控件吞掉 NUMBER/COMBO/POPUP_SELECT 语义
+          if (f.widget !== undefined && (f.widget !== 'textarea' || f.type !== 'string')) {
+            err('WIDGET_INVALID', where, `字段 ${f.name} widget 仅 'textarea' 且仅 string 字段可用（widget=${String(f.widget)}, type=${String(f.type)}）`)
+          }
           if (typeof f.required !== 'boolean') {
             err('ACTION_CONTRACT_INVALID', where, `字段 ${f.name} required 须为布尔: ${String(f.required)}`)
           }
@@ -546,9 +558,37 @@ export function validatePackage(
           || (typeof r.value !== 'string' && typeof r.value !== 'number')
         )
       }
+      // 条件 attr 闭合（断链显式化）：裸 attr 名须在锚点对象属性表（含值对象字段）或
+      // requires.relations 触达对象属性表上（前置可关涉关联对象状态）；锚点/关系为外部
+      // 未知（externalRefs）时属性表不可知不判，包内悬空 attr（笔误）即拒。
+      const anchorObj = pkg.objects.find((o) => o.id === b.anchor)
+      const knownObjs: typeof pkg.objects = []
+      if (anchorObj !== undefined) knownObjs.push(anchorObj)
+      // 属性全集仅在「锚点与关联触达全在包内」时可知；外部/悬空引用出现即不可判不判
+      let attrUniverseKnown = anchorObj !== undefined
+      for (const rel of ac.requires?.relations ?? []) {
+        const rr = pkg.relations.find((x) => x.id === rel)
+        if (rr === undefined) {
+          attrUniverseKnown = false
+          continue
+        }
+        for (const end of [rr.from, rr.to]) {
+          const o = pkg.objects.find((x) => x.id === end)
+          if (o !== undefined) knownObjs.push(o)
+          else attrUniverseKnown = false
+        }
+      }
+      const condAttrs = new Set<string>()
+      for (const o of knownObjs) {
+        for (const a of o.attributes) condAttrs.add(a.name)
+        for (const vo of o.valueObjects ?? []) for (const a of vo.attributes) condAttrs.add(a.name)
+      }
       for (const c of [...(ac.requires?.states ?? []), ...(ac.precondition ?? [])]) {
         // 受限合取项：attr op 常量——不接受任意表达式/函数/嵌套结构
         if (badCond(c)) err('ACTION_CONTRACT_INVALID', where, `条件须为受限形式 attr op 常量: ${JSON.stringify(c)}`)
+        else if (attrUniverseKnown && !condAttrs.has((c as { attr: string }).attr)) {
+          err('REF_UNCLOSED', where, `条件 attr 不在锚点/关联对象属性表: ${(c as { attr: string }).attr}`)
+        }
       }
       if (!Array.isArray(ac.requiredRoles) || ac.requiredRoles.length === 0) {
         err('ACTION_CONTRACT_INVALID', where, 'requiredRoles 须为非空数组（所需业务角色）')
@@ -639,6 +679,15 @@ export function validatePackage(
               `${recipe.name}: ${kind} 须有 source = behaviors（统计挂行为事件；relation 是稳定结构，不作流水账统计）`,
             )
           }
+          // filter.type → 行为类型闭合（断链显式化）：悬空/笔误 filter.type 会让 count/sum
+          // 恒不匹配、静默产出 0 且标 declared:true 伪装成算出值——起草/校验即拒
+          const filterType = (recipe as { filter?: { type?: unknown } }).filter?.type
+          if (
+            filterType !== undefined
+            && (typeof filterType !== 'string' || (!pkg.behaviors.some((bhv) => bhv.id === filterType) && !external.has(filterType)))
+          ) {
+            err('FEATURE_RECIPE_INVALID', where, `${recipe.name}: filter.type 引用未闭合（行为类型不存在）: ${String(filterType)}`)
+          }
           if (kind === 'sum') {
             if (typeof recipe.attr !== 'string' || recipe.attr === '') {
               err('FEATURE_RECIPE_INVALID', where, `${recipe.name}: sum 须有 attr`)
@@ -726,6 +775,14 @@ export function validatePackage(
         if (e.relationTypes !== undefined) {
           if (!Array.isArray(e.relationTypes) || e.relationTypes.some((t) => typeof t !== 'string' || t === '')) {
             err('PREP_INVALID', `SCN ${sc.id}`, 'prep.expand.relationTypes 须为非空字符串数组')
+          } else {
+            // relationTypes → REL-* 闭合（断链显式化）：悬空类型名会被 subgraph 静默过滤、
+            // 邻域不扩展且 truncated=false 看似正常——校验即拒
+            for (const t of e.relationTypes) {
+              if (!/^REL-[A-Z0-9-]+$/.test(t) || !resolved(t)) {
+                err('REF_UNCLOSED', `SCN ${sc.id}`, `prep.expand.relationTypes 引用未闭合: ${t}`)
+              }
+            }
           }
         }
       }
@@ -790,6 +847,10 @@ export function validatePackage(
           err('REF_UNCLOSED', `OBJ ${o.id}.${a.name}`, `refObject 引用未闭合: ${a.refObject ?? '(空)'}`)
         }
       }
+      // widget 建模声明：仅 'textarea' 合法且仅 string 属性可用（误挂静默换控件即拒）
+      if (a.widget !== undefined && (a.widget !== 'textarea' || a.type !== 'string')) {
+        err('WIDGET_INVALID', `OBJ ${o.id}.${a.name}`, `widget 仅 'textarea' 且仅 string 属性可用（widget=${String(a.widget)}, type=${String(a.type)}）`)
+      }
     }
   }
   for (const r of pkg.relations) {
@@ -806,6 +867,10 @@ export function validatePackage(
         if (!a.refObject || !resolved(a.refObject)) {
           err('REF_UNCLOSED', `REL ${r.id}.${a.name}`, `refObject 引用未闭合: ${a.refObject ?? '(空)'}`)
         }
+      }
+      // widget 建模声明：仅 'textarea' 合法且仅 string 属性可用（误挂静默换控件即拒）
+      if (a.widget !== undefined && (a.widget !== 'textarea' || a.type !== 'string')) {
+        err('WIDGET_INVALID', `REL ${r.id}.${a.name}`, `widget 仅 'textarea' 且仅 string 属性可用（widget=${String(a.widget)}, type=${String(a.type)}）`)
       }
     }
   }
