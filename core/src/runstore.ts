@@ -424,9 +424,12 @@ export function reportEvalMetrics(
       throw new PackageStoreError('INVALID_ARGS', `eval metrics ${k} 须为非负有限数`)
     }
   }
-  for (const k of Object.keys(meta ?? {})) {
+  for (const [k, v] of Object.entries(meta ?? {})) {
     if (!EVAL_META_KEYS.has(k)) {
       throw new PackageStoreError('INVALID_ARGS', `eval meta 表外键拒收: ${k}`)
+    }
+    if (typeof v !== 'string' || v === '') {
+      throw new PackageStoreError('INVALID_ARGS', `eval meta ${k} 须为非空字符串`)
     }
   }
   const entry: EvalMetricsEntry = {

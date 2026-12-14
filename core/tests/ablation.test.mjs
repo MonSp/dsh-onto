@@ -291,6 +291,16 @@ test('数字链路：reportEvalMetrics 后报台账 → 消融表 steps/token �
     assert.throws(() => reportEvalMetrics(root, 'run-eval00001', {}), (e) => e.code === 'INVALID_ARGS')
     assert.throws(() => reportEvalMetrics(root, 'run-eval00001', { steps: -1 }), (e) => e.code === 'INVALID_ARGS')
     assert.throws(() => reportEvalMetrics(root, '../evil', { steps: 1 }), (e) => e.code === 'INVALID_ARGS')
+    // 键白名单 + 值形制双端收口：表外键/非字符串 meta 值拒收
+    assert.throws(() => reportEvalMetrics(root, 'run-eval00001', { bogus: 1 }), (e) => e.code === 'INVALID_ARGS')
+    assert.throws(
+      () => reportEvalMetrics(root, 'run-eval00001', { steps: 1 }, { model: '' }),
+      (e) => e.code === 'INVALID_ARGS',
+    )
+    assert.throws(
+      () => reportEvalMetrics(root, 'run-eval00001', { steps: 1 }, { bogus: 'x' }),
+      (e) => e.code === 'INVALID_ARGS',
+    )
   } finally {
     rmWorkspace(root)
   }

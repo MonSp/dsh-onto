@@ -263,6 +263,7 @@ test('存储往返 + 报点：harness 转写落盘读回 → 采集报点落台�
     const payload = JSON.parse(first.output.split('\n').pop())
     assert.deepEqual(payload.reported, [rec.runId])
     assert.deepEqual(payload.failed.map((f) => f.runId), ['run-ghost9999'])
+    assert.equal(payload.diagnostics, undefined, '正常转写不落诊断（无噪声）')
     const ledger = listEvalLedger(wsRoot).filter((e) => e.kind === 'metrics')
     assert.equal(ledger.length, 1)
     assert.equal(ledger[0].runId, rec.runId)
@@ -276,6 +277,55 @@ test('存储往返 + 报点：harness 转写落盘读回 → 采集报点落台�
     assert.deepEqual(payload2.reported, [])
     assert.deepEqual(payload2.skipped, [rec.runId])
     assert.equal(listEvalLedger(wsRoot).filter((e) => e.kind === 'metrics').length, 1, '去重后台账不长')
+  } finally {
+    await store.dispose()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('CLI 受控拒绝：不存在的会话给出 NOT_FOUND 文本回执（exit 1，不抛持久化裸栈）', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'onto-eval-notfound-'))
+  const sessionsRoot = join(dir, 'sessions')
+  mkdirSync(sessionsRoot, { recursive: true })
+  try {
+    const res = await runEvalCollectCli(['--session', 'no-such-session', '--sessions-root', sessionsRoot])
+    assert.equal(res.code, 1)
+    assert.match(res.output, /拒绝（NOT_FOUND）：/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('采集诊断：转写格式漂移（无 assistant/message、无 tool/call）如实上墙不静默少报', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'onto-eval-diag-'))
+  const sessionsRoot = join(dir, 'sessions')
+  const wsRoot = join(dir, 'workspace')
+  mkdirSync(sessionsRoot, { recursive: true })
+  mkdirSync(wsRoot, { recursive: true })
+  const store = await openSessionStore(sessionsRoot)
+  try {
+    const sessionId = 'eval-drift-1'
+    const handle = await store.persistence.create({
+      id: sessionId,
+      version: 4,
+      createdAt: Date.now(),
+      isSeeded: false,
+      delegationDepth: 0,
+      cwd: wsRoot,
+    })
+    // 合法事件但无关键事件形（模拟 harness 转写换格式后的「认不出」）
+    await handle.append([
+      { type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } },
+      { type: 'turn/end', seq: 1, time: 2, data: { turn: 1, reason: { kind: 'completed' } } },
+    ])
+    await handle.flush()
+    await handle.close()
+    const res = await runEvalCollectCli(['--session', sessionId, '--sessions-root', sessionsRoot])
+    assert.equal(res.code, 0)
+    const payload = JSON.parse(res.output.split('\n').pop())
+    assert.ok(Array.isArray(payload.diagnostics) && payload.diagnostics.length >= 2, JSON.stringify(payload))
+    assert.ok(payload.diagnostics.some((d) => d.includes('assistant/message')), '缺 assistant/message 告警')
+    assert.ok(payload.diagnostics.some((d) => d.includes('tool/call')), '缺 tool/call 告警')
   } finally {
     await store.dispose()
     rmSync(dir, { recursive: true, force: true })

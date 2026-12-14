@@ -412,6 +412,11 @@ export async function runEvalCollectCli(argv: readonly string[]): Promise<EvalCo
       emit(`拒绝（NOT_FOUND）：${args.sessionsRoot} 下没有可采集的会话`)
       return { code: 1, output: lines.join('\n') }
     }
+    // 显式 --session 不存在 → 受控拒绝文本（exit 1），不让持久化层异常裸栈冒到编排直出
+    if (!(await store.persistence.list()).some((s) => s.header?.id === sessionId)) {
+      emit(`拒绝（NOT_FOUND）：会话不存在：${sessionId}`)
+      return { code: 1, output: lines.join('\n') }
+    }
     const events = await loadSessionEvents(store, sessionId)
     const reports = collectRunEvalReports(events, {
       sessionId,
@@ -454,6 +459,33 @@ export async function runEvalCollectCli(argv: readonly string[]): Promise<EvalCo
       events: events.length,
       reports,
       ...(args.report ? { reported, skipped, failed } : {}),
+      ...(() => {
+        // 转写格式漂移诊断（缺告警=静默少报）：事件存在却认不出关键事件形 → 如实上墙
+        const diagnostics: string[] = []
+        if (events.length > 0) {
+          let assistantEvents = 0
+          let toolCallEvents = 0
+          let runToolCalls = 0
+          for (const ev of events) {
+            if (ev.type === 'assistant/message') assistantEvents++
+            else if (ev.type === 'tool/call') {
+              toolCallEvents++
+              const d = ev.data as Record<string, unknown> | undefined
+              if (typeof d?.name === 'string' && args.tools.includes(d.name)) runToolCalls++
+            }
+          }
+          if (assistantEvents === 0) {
+            diagnostics.push('未识别到 assistant/message 事件（转写格式可能已变更：steps/usage 可能少报）')
+          }
+          if (toolCallEvents === 0) {
+            diagnostics.push('未识别到 tool/call 事件（转写格式可能已变更：产 run 归因可能为空）')
+          }
+          if (runToolCalls > 0 && reports.length === 0) {
+            diagnostics.push('检测到产 run 工具调用但未提取到 runId（结果渲染措辞可能已变更）')
+          }
+        }
+        return diagnostics.length > 0 ? { diagnostics } : {}
+      })(),
     }
     emit(JSON.stringify(payload))
     return { code: failed.length > 0 ? 1 : 0, output: lines.join('\n') }
