@@ -74,22 +74,28 @@ export default {
             picked = true
           }
         }
-        // 守卫探测：可选行数（有「选择」按钮）与空表占位行（colspan=暂无数据）——
-        // 供下方期望分支区分「干净工作区无包（诚实跳过）」与「有包却选不上（真回归）」
+        // 守卫探测：可选行数（有「选择」按钮）、空表占位行（colspan=暂无数据）与
+        // 包列表加载错误横幅（app listError → ErrorBanner role=alert，文案前缀「包列表：」
+        // ——精确匹配防误伤其他 toast）。三者供下方期望分支区分三种形态：
+        // 「真无包（err=0）诚实跳过」「加载失败（err>0）判红不吞」「有包却选不上（真回归）判红」
         let selectable = 0
         for (let i = 0; i < n; i++) {
           const btn = rows.nth(i).getByRole('button', { name: '选择', exact: true })
           if (await btn.count()) selectable++
         }
         const emptyRow = await page.locator('table td[colspan]').count()
-        return { rows: n, picked, pickedDraft, selectable, emptyRow }
+        const listErr = await page.locator('[role="alert"]:has-text("包列表：")').count()
+        const alerts = await page.locator('[role="alert"]').count()
+        return { rows: n, picked, pickedDraft, selectable, emptyRow, listErr, alerts }
       `, { fatal: true, timeoutMs: 60000 })
       await c.shot('select-package')
       return r
     })
-    // 空态守卫：种子缺失/全新工作区无包 → 诚实跳过（不把「无包」误判成可选包断言失败）；
-    // 有包却选不上 = 真回归，仍走原严格断言（不删除、只归位）
-    if ((sel?.picked ?? false) === false && (sel?.selectable ?? 0) === 0 && (sel?.emptyRow ?? 0) > 0) {
+    // 空态守卫（收严：err===0 才算「真无包」）：种子缺失/全新工作区无包 → 诚实跳过
+    // （不把「无包」误判成可选包断言失败）；包列表加载失败（listErr>0）与
+    // 有包却选不上 = 真问题，均走原严格断言判红（不删除、只归位，不吞成假绿）
+    if ((sel?.picked ?? false) === false && (sel?.selectable ?? 0) === 0
+      && (sel?.emptyRow ?? 0) > 0 && (sel?.listErr ?? 0) === 0) {
       c.expect('（工作区暂无包——选包诚实跳过，不伪造可选包）', true, JSON.stringify(sel ?? {}))
     } else {
       c.expect('包管理版本表可见且可选包', (sel?.rows ?? 0) > 0 && sel?.picked === true, JSON.stringify(sel ?? {}))
@@ -147,6 +153,9 @@ export default {
       c.expect('（未选中包——场景运行面未渲染判定表单，入口断言诚实跳过）', true, '')
     } else {
       c.expect('金标判定入口在场（golden-judge-form + 判定按钮）', text1.includes('金标判定'), text1.slice(0, 300))
+      // NIT-1 补断言：disabledEmpty 此前只探测未消费——空值/未选 run 的诚实禁用必须真锁定
+      c.expect('空值/未选 run → 判定按钮诚实禁用（假入口不留）',
+        s3form?.disabledEmpty === true, JSON.stringify(s3form ?? {}))
     }
     if (s3?.skipped) {
       c.expect(`（金标判定诚实跳过：${s3.skipped}——入口验证到禁用闸为止，不伪造判定）`, true, '')
@@ -169,8 +178,9 @@ export default {
       c.expect('金标读取审计署名 = 宿主身份（host:*，不收自称/冒名）',
         typeof accessBy === 'string' && accessBy.startsWith('host:'), String(accessBy))
     }
-    // 红线无条件：金标面禁语零命中（不随空态分支增删）
-    c.expect('金标面无禁语', scanForbidden(text1).length === 0, scanForbidden(text1).join(','))
+    // 红线无条件（NIT-2 更名如实：s3form 跳过时未入金标面，text1 是当前面全文——
+    // 断言扫的始终是 bodyText 全文，名字不再冒充「金标面」专属）
+    c.expect('金标面/当前面无禁语（未入金标面时为当前面全文）', scanForbidden(text1).length === 0, scanForbidden(text1).join(','))
 
     const s4 = await c.step('用户切「建模」→ 清单视图，核对元素认证徽章并打开盖章小表单', async () => {
       // 空态守卫：未选中包 → 建模面不渲染元素清单（诚实跳过，不冒充「无可盖章元素」）
