@@ -87,7 +87,7 @@ $abArgs = @('runs', 'ablation') + $runIds + @('--root', $Root)
 $rows = (ConvertFrom-Json -InputObject (node $cli @abArgs | Out-String)).table
 
 $md = @()
-$md += '| runId | 变体 | 候选 | 命中规则 | 排除 | 待核实 | 审计 | 步数 | token | 评测元数据 digest | 命中规则准确率（人工金标） |'
+$md += '| runId | 变体 | 候选 | 命中规则 | 排除 | 待核实 | 审计 | 步数 | token | 评测元数据 digest | 命中规则准确率（金标判定） |'
 $md += '|---|---|---|---|---|---|---|---|---|---|---|'
 foreach ($r in $rows) {
   $audit = if ($r.auditPassed) { '过' } else { '未过' }

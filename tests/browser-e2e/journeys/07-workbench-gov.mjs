@@ -10,7 +10,10 @@
  * 同金标同版本幂等——重跑如实显示 already-judged，不灌水）。
  * 本旅程打 workbench 宿主（dsh-onto profile，env.hostUrl），不是 WST 业务页宿主。
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { GOTO_WARM_JS, bodyText, scanForbidden } from '../lib/wst-page.mjs'
+import { workbenchWorkspaceRoot } from '../lib/env.mjs'
 
 export default {
   id: 'workbench-gov',
@@ -131,6 +134,16 @@ export default {
       c.expect('判定回执明示人审口径（判定不作认定）', String(s3?.outText ?? '').includes('需人工复核'), '')
       c.expect('判定词在判定词表内（answered/cannot_answer 或幂等 already-judged）',
         /answered|cannot_answer|already-judged/.test(String(s3?.outText ?? '')), '')
+      // 金标读取审计署名 = 宿主身份（host:* fail-closed，不收自称/冒名）：golden-access.jsonl 核验
+      let accessBy = null
+      try {
+        const rows = readFileSync(join(workbenchWorkspaceRoot(), 'evals', 'golden-access.jsonl'), 'utf8')
+          .split('\n').filter((l) => l.trim() !== '').map((l) => JSON.parse(l))
+        const hit = [...rows].reverse().find((r) => r.goldenId === (env.goldenId ?? ''))
+        accessBy = hit?.by ?? null
+      } catch { /* 读取失败如实 null */ }
+      c.expect('金标读取审计署名 = 宿主身份（host:*，不收自称/冒名）',
+        typeof accessBy === 'string' && accessBy.startsWith('host:'), String(accessBy))
       c.expect('金标面无禁语', scanForbidden(text1).length === 0, scanForbidden(text1).join(','))
     }
 

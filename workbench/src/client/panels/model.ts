@@ -110,7 +110,7 @@ export function ModelPanel(props: {
   const certBadge = (id: string): ReactNode => {
     const st = certStates[id]
     if (st === undefined) return null
-    if (st.status === 'certified') return h(Tag, { text: `${t('certElCertified')}·${st.by ?? ''}`, tone: 'ok' })
+    if (st.status === 'certified') return h(Tag, { text: `${t('certElCertified')}${st.by ? `·${st.by}` : ''}`, tone: 'ok' })
     if (st.status === 'stale') return h(Tag, { text: `${t('certElStale')}${st.by ? `·${st.by}` : ''}`, tone: 'warn' })
     return h(Tag, { text: t('certElNone') })
   }

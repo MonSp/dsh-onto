@@ -33,7 +33,10 @@ const HOST_PORT = 3081
 // wst profile 无 backend/workbench（生成插件只挂业务页），治理面必须另起宿主。
 const WB_PORT = 3082
 const WB_PROFILE = 'dsh-onto'
-const GOLDEN_ID = 'e2e-golden-smoke'
+// 金标夹具 id：同金标同版本已判定走幂等跳过（不重读金标、不新增读取审计），
+// 故读审计署名断言需要一份「首次判定」即落 host:* 行的夹具——`e2e-golden-smoke`
+// 是历史夹具（旧版 UI 署名留下的非 host 行），不复用以免与幂等语义打架。
+const GOLDEN_ID = 'e2e-golden-host-sign'
 const HOST_ENV = {
   DSH_WST_API_URL: MOCK_URL,
   DSH_BIZ_USER_ID: 'demo-analyst',

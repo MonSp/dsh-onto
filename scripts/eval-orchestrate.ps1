@@ -38,8 +38,21 @@ if ($Session -ne '') {
   throw '须给 -Session <sessionId> 或 -Latest'
 }
 $collectJson = (node $collect @srcArgs | Out-String)
-if ($LASTEXITCODE -eq 2) { throw "eval-collect 用法错误：`n$collectJson" }
-$payload = ConvertFrom-Json -InputObject $collectJson
+$collectCode = $LASTEXITCODE
+if ($collectCode -eq 2) { throw "eval-collect 用法错误：`n$collectJson" }
+try {
+  $payload = ConvertFrom-Json -InputObject $collectJson
+} catch {
+  # 受控拒绝（如「拒绝（NOT_FOUND）：…」）非 JSON 输出——如实报退出码与原文，
+  # 不让 ConvertFrom-Json 的解析错误盖过真因
+  throw "eval-collect 失败（exit $collectCode）：$($collectJson.Trim())"
+}
+if ($collectCode -ne 0 -and @($payload.failed).Count -eq 0) {
+  throw "eval-collect 失败（exit $collectCode）：$($collectJson.Trim())"
+}
+if (($payload.PSObject.Properties.Name -contains 'diagnostics') -and @($payload.diagnostics).Count -gt 0) {
+  Write-Warning ('采集诊断：' + (@($payload.diagnostics) -join '；'))
+}
 $failed = @($payload.failed)
 if ($failed.Count -gt 0) {
   # 悬空 runId（转写提及但无运行记录）拒收不进台账，如实上墙
@@ -49,6 +62,9 @@ if ($failed.Count -gt 0) {
   }
 }
 $runIds = @($payload.reported) + @($payload.skipped)
+if ($runIds.Count -eq 0) {
+  throw "会话 $($payload.sessionId) 没有产 run 的工具调用（无可编表的 runId）"
+}
 Write-Host ('会话 {0}：产 run 报点 {1} 个（新报 {2} / 已报去重 {3}）' -f $payload.sessionId, $runIds.Count, @($payload.reported).Count, @($payload.skipped).Count)
 
 # 2. 可选金标判定（缺数非错答；同金标同版本幂等跳过，--force 可在 CLI 侧重判）
@@ -64,7 +80,7 @@ $abArgs = @('runs', 'ablation') + $runIds + @('--root', $Root)
 $rows = (ConvertFrom-Json -InputObject (node $cli @abArgs | Out-String)).table
 
 $md = @()
-$md += '| runId | 变体 | 候选 | 命中规则 | 排除 | 待核实 | 审计 | 步数 | token | 评测元数据 digest | 命中规则准确率（人工金标） |'
+$md += '| runId | 变体 | 候选 | 命中规则 | 排除 | 待核实 | 审计 | 步数 | token | 评测元数据 digest | 命中规则准确率（金标判定） |'
 $md += '|---|---|---|---|---|---|---|---|---|---|---|'
 foreach ($r in $rows) {
   $audit = if ($r.auditPassed) { '过' } else { '未过' }
