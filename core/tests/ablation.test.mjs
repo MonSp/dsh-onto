@@ -301,6 +301,10 @@ test('数字链路：reportEvalMetrics 后报台账 → 消融表 steps/token �
       () => reportEvalMetrics(root, 'run-eval00001', { steps: 1 }, { bogus: 'x' }),
       (e) => e.code === 'INVALID_ARGS',
     )
+    assert.throws(
+      () => reportEvalMetrics(root, 'run-eval00001', { steps: 1 }, { model: 123 }),
+      (e) => e.code === 'INVALID_ARGS',
+    )
   } finally {
     rmWorkspace(root)
   }
