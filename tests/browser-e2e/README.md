@@ -31,7 +31,9 @@ node tests/browser-e2e/run.mjs --stop-host     # 跑完停宿主（默认保留�
   （跨次复用会带上一实例的冻结/残留状态），结束 `finish` 释放。
 - **宿主**：`deepseek-harness` 下 `node --import tsx/esm apps/cli/src/bin.ts --profile dsh-wst --no-open --port 3081`
   （生成业务页旅程）；治理面旅程另起 `--profile dsh-onto --port 3082`（workbench，金标/盖章面；
-  金标夹具经 `runs golden save` 种入工作区 `evals/golden/`，同金标同版本判定幂等）。
+  金标夹具经 `runs golden save` 种入工作区 `evals/golden/`，同金标同版本判定幂等；
+  状态种子补「可选 DRAFT 包 + 两轮可比运行」——干净工作区下 J7 严格路径（选包/判定/两轮对比）
+  依赖的最小状态面，缺状态时旅程按空态诚实跳过不误红；`--no-seed` 可关（验空态守卫）。
   启动用**文件 fd 直落日志**（pipe 会在父进程退出后 EPIPE 拖死宿主）；token 从本次日志解析。
 - **生成源**：`packages/wst-ops/1.1.0`（发布线最新已签发包）——勿退回 `packages/wst/1.0.0`
   （wst-ops@1.0.0 无动作契约，重生成会把 OMF 新面回退掉）。
