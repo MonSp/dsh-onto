@@ -1064,10 +1064,15 @@ function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
     return [...added, ...removed].join(' ')
   }
   // 评测槽（数字链路透出）：steps/token/accuracy 两侧对照，缺如「—」不补 0
-  const evalLine = (f: RunDiffView['head']['evalA']): string =>
-    `steps ${f.steps ?? '—'} · tokens ${f.tokens ?? '—'} · acc ${
-      f.accuracy === null || f.accuracy.rate === null ? '—' : `${(f.accuracy.rate * 100).toFixed(1)}% (${f.accuracy.satisfied}/${f.accuracy.answered})`
-    }`
+  // 准确率两义分列：无判定（accuracy=null）→「—」；已判定但全缺数（rate=null）→「全部缺数(N)」
+  const evalLine = (f: RunDiffView['head']['evalA']): string => {
+    const acc = f.accuracy === null
+      ? '—'
+      : f.accuracy.rate === null
+        ? `${t('accAllMissing')}(${f.accuracy.cannotAnswer})`
+        : `${(f.accuracy.rate * 100).toFixed(1)}% (${f.accuracy.satisfied}/${f.accuracy.answered})`
+    return `steps ${f.steps ?? '—'} · tokens ${f.tokens ?? '—'} · acc ${acc}`
+  }
   return h(
     'div',
     { className: 'txri-gov' },

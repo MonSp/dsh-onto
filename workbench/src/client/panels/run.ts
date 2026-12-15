@@ -671,8 +671,8 @@ export function RunPanel(props: {
       auditPassedA: boolean
       auditPassedB: boolean
       // 评测槽（断链④ 数字链路透出）：缺字段 —，不补 0
-      evalA: { steps: number | null; tokens: number | null; accuracy: { satisfied: number; answered: number; rate: number | null } | null; source?: string | null }
-      evalB: { steps: number | null; tokens: number | null; accuracy: { satisfied: number; answered: number; rate: number | null } | null; source?: string | null }
+      evalA: { steps: number | null; tokens: number | null; accuracy: { satisfied: number; answered: number; cannotAnswer: number; rate: number | null } | null; source?: string | null }
+      evalB: { steps: number | null; tokens: number | null; accuracy: { satisfied: number; answered: number; cannotAnswer: number; rate: number | null } | null; source?: string | null }
       candidates: Array<{
         candidateId: string
         riskScoreA: number | null
@@ -690,8 +690,15 @@ export function RunPanel(props: {
     }
     // 评测槽行（数字链路真数）：steps/tokens/accuracy 两侧对照，缺如「—」。
     // 数字出处随行（防虚报对账）：measured=实测/self-reported=自报/mixed=混合，无数字不落。
-    const evalLine = (f: { steps: number | null; tokens: number | null; accuracy: { satisfied: number; answered: number; rate: number | null } | null; source?: string | null }): string =>
-      `steps ${f.steps ?? '—'} · tokens ${f.tokens ?? '—'} · acc ${f.accuracy === null || f.accuracy.rate === null ? '—' : `${(f.accuracy.rate * 100).toFixed(1)}% (${f.accuracy.satisfied}/${f.accuracy.answered})`}`
+    // 准确率两义分列：无判定（accuracy=null）→「—」；已判定但全缺数（rate=null）→「全部缺数(N)」
+    const accPart = (a: { satisfied: number; answered: number; cannotAnswer: number; rate: number | null } | null): string =>
+      a === null
+        ? '—'
+        : a.rate === null
+          ? `${t('accAllMissing')}(${a.cannotAnswer})`
+          : `${(a.rate * 100).toFixed(1)}% (${a.satisfied}/${a.answered})`
+    const evalLine = (f: { steps: number | null; tokens: number | null; accuracy: { satisfied: number; answered: number; cannotAnswer: number; rate: number | null } | null; source?: string | null }): string =>
+      `steps ${f.steps ?? '—'} · tokens ${f.tokens ?? '—'} · acc ${accPart(f.accuracy)}`
       + (f.source == null ? '' : ` · ${t('evalSrc')}${f.source === 'measured' ? t('srcMeasured') : f.source === 'mixed' ? t('srcMixed') : t('srcSelf')}`)
     return [
       h('h4', { className: 'ow-h2' }, t('diffTitle')),

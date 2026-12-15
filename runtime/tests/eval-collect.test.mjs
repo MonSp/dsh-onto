@@ -263,6 +263,7 @@ test('存储往返 + 报点：harness 转写落盘读回 → 采集报点落台�
     const payload = JSON.parse(first.output.split('\n').pop())
     assert.deepEqual(payload.reported, [rec.runId])
     assert.deepEqual(payload.failed.map((f) => f.runId), ['run-ghost9999'])
+    assert.equal(payload.diagnostics, undefined, '正常转写不落诊断（无噪声）')
     const ledger = listEvalLedger(wsRoot).filter((e) => e.kind === 'metrics')
     assert.equal(ledger.length, 1)
     assert.equal(ledger[0].runId, rec.runId)
@@ -276,6 +277,163 @@ test('存储往返 + 报点：harness 转写落盘读回 → 采集报点落台�
     assert.deepEqual(payload2.reported, [])
     assert.deepEqual(payload2.skipped, [rec.runId])
     assert.equal(listEvalLedger(wsRoot).filter((e) => e.kind === 'metrics').length, 1, '去重后台账不长')
+  } finally {
+    await store.dispose()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('CLI 受控拒绝：不存在的会话给出 NOT_FOUND 文本回执（exit 1，不抛持久化裸栈）', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'onto-eval-notfound-'))
+  const sessionsRoot = join(dir, 'sessions')
+  mkdirSync(sessionsRoot, { recursive: true })
+  try {
+    const res = await runEvalCollectCli(['--session', 'no-such-session', '--sessions-root', sessionsRoot])
+    assert.equal(res.code, 1)
+    assert.match(res.output, /拒绝（NOT_FOUND）：/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('采集诊断：部分回执 runId 措辞漂移（一个匹配一个失配）如实上墙不静默少报', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'onto-eval-partial-'))
+  const sessionsRoot = join(dir, 'sessions')
+  const wsRoot = join(dir, 'workspace')
+  mkdirSync(sessionsRoot, { recursive: true })
+  mkdirSync(wsRoot, { recursive: true })
+  const store = await openSessionStore(sessionsRoot)
+  try {
+    const sessionId = 'eval-partial-1'
+    const handle = await store.persistence.create({
+      id: sessionId,
+      version: 4,
+      createdAt: Date.now(),
+      isSeeded: false,
+      delegationDepth: 0,
+      cwd: wsRoot,
+    })
+    // 两个产 run 调用：c1 回执正常提取 runId，c2 回执措辞漂移（两形态均提取不到）
+    // ——混合格式下 reports.length > 0，旧条件（仅全部失败才告警）会静默少报 c2 对应 run
+    await handle.append([
+      { type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } },
+      { type: 'step/start', seq: 1, time: 2, data: { turn: 1, step: 1 } },
+      {
+        type: 'assistant/message',
+        seq: 2,
+        time: 3,
+        surfaceOp: 'append',
+        data: {
+          turn: 1,
+          step: 1,
+          message: {
+            id: 'msg-1',
+            role: 'assistant',
+            content: [
+              { type: 'text', text: '跑两个场景' },
+              { type: 'tool-call', id: 'c1', name: 'run_scenario', arguments: '{}' },
+              { type: 'tool-call', id: 'c2', name: 'run_scenarios', arguments: '{}' },
+            ],
+            source: { kind: 'model', provider: 'test', model: 'ds-test' },
+          },
+          stream: [],
+          usage: { inputTokens: 10, outputTokens: 5 },
+        },
+      },
+      { type: 'tool/call', seq: 3, time: 4, data: { turn: 1, step: 1, callId: 'c1', name: 'run_scenario', arguments: '{}' } },
+      {
+        type: 'tool/result',
+        seq: 4,
+        time: 5,
+        surfaceOp: 'append',
+        sourceEventSeqs: [3],
+        data: {
+          turn: 1,
+          step: 1,
+          message: {
+            id: 'tmsg-1',
+            role: 'tool',
+            content: [{ type: 'text', text: '场景 SCN-A · 运行 run-aaaa0001\n候选 1' }],
+            source: { kind: 'tool', callId: 'c1' },
+            toolCallId: 'c1',
+          },
+        },
+      },
+      { type: 'tool/call', seq: 5, time: 6, data: { turn: 1, step: 1, callId: 'c2', name: 'run_scenarios', arguments: '{}' } },
+      {
+        type: 'tool/result',
+        seq: 6,
+        time: 7,
+        surfaceOp: 'append',
+        sourceEventSeqs: [5],
+        data: {
+          turn: 1,
+          step: 1,
+          message: {
+            id: 'tmsg-2',
+            role: 'tool',
+            content: [{ type: 'text', text: '批量完成：2 个场景已执行完毕' }],
+            source: { kind: 'tool', callId: 'c2' },
+            toolCallId: 'c2',
+          },
+        },
+      },
+      { type: 'step/end', seq: 7, time: 8, data: { turn: 1, step: 1 } },
+      { type: 'turn/end', seq: 8, time: 9, data: { turn: 1, reason: { kind: 'completed' } } },
+    ])
+    await handle.flush()
+    await handle.close()
+
+    const res = await runEvalCollectCli(['--session', sessionId, '--sessions-root', sessionsRoot])
+    assert.equal(res.code, 0)
+    const payload = JSON.parse(res.output.split('\n').pop())
+    assert.equal(payload.reports.length, 1, '失配回执不产报点，正常回执照常采集')
+    assert.equal(payload.reports[0].runId, 'run-aaaa0001')
+    assert.ok(Array.isArray(payload.diagnostics) && payload.diagnostics.length > 0, JSON.stringify(payload))
+    assert.ok(
+      payload.diagnostics.some((d) => d.includes('部分产 run 工具回执未提取到 runId')),
+      `部分失配须告警：${JSON.stringify(payload.diagnostics)}`,
+    )
+    // 部分失配不冒充全部失败：全部失败诊断不误报；关键事件形存在，另两条诊断也不落
+    assert.ok(!payload.diagnostics.some((d) => d.includes('检测到产 run 工具调用但未提取到 runId')), JSON.stringify(payload.diagnostics))
+    assert.ok(!payload.diagnostics.some((d) => d.includes('assistant/message')), JSON.stringify(payload.diagnostics))
+    assert.ok(!payload.diagnostics.some((d) => d.includes('tool/call')), JSON.stringify(payload.diagnostics))
+  } finally {
+    await store.dispose()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('采集诊断：转写格式漂移（无 assistant/message、无 tool/call）如实上墙不静默少报', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'onto-eval-diag-'))
+  const sessionsRoot = join(dir, 'sessions')
+  const wsRoot = join(dir, 'workspace')
+  mkdirSync(sessionsRoot, { recursive: true })
+  mkdirSync(wsRoot, { recursive: true })
+  const store = await openSessionStore(sessionsRoot)
+  try {
+    const sessionId = 'eval-drift-1'
+    const handle = await store.persistence.create({
+      id: sessionId,
+      version: 4,
+      createdAt: Date.now(),
+      isSeeded: false,
+      delegationDepth: 0,
+      cwd: wsRoot,
+    })
+    // 合法事件但无关键事件形（模拟 harness 转写换格式后的「认不出」）
+    await handle.append([
+      { type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } },
+      { type: 'turn/end', seq: 1, time: 2, data: { turn: 1, reason: { kind: 'completed' } } },
+    ])
+    await handle.flush()
+    await handle.close()
+    const res = await runEvalCollectCli(['--session', sessionId, '--sessions-root', sessionsRoot])
+    assert.equal(res.code, 0)
+    const payload = JSON.parse(res.output.split('\n').pop())
+    assert.ok(Array.isArray(payload.diagnostics) && payload.diagnostics.length >= 2, JSON.stringify(payload))
+    assert.ok(payload.diagnostics.some((d) => d.includes('assistant/message')), '缺 assistant/message 告警')
+    assert.ok(payload.diagnostics.some((d) => d.includes('tool/call')), '缺 tool/call 告警')
   } finally {
     await store.dispose()
     rmSync(dir, { recursive: true, force: true })
