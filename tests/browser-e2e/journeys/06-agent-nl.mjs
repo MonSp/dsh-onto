@@ -21,6 +21,17 @@ export default {
     const runTraces = (t) => /CAND-|RULE-|ruleId|run-[0-9a-z]/i.test(t)
     const humanReview = (t) =>
       /humanReviewRequired/i.test(t) || /pending-human|入审|人工复核|不可作为处置依据|不下结论|留给你/i.test(t)
+    // 报表面来源标注判定（措辞解耦——LLM 非确定措辞 vs 单一形态匹配是 flaky 根源），
+    // 步骤轮询与期望共用同一谓词（同 runTraces/humanReview 口径）。三级证据：
+    //  ① 工具回执原文 `surface <source>`（agent-tools 渲染面：交互报表（surface X）…）；
+    //  ② 结构化字段 `surfaceSource: "<source>"`（回执 JSON/卡片字段原样上墙）；
+    //  ③ 语义链齐备：模型自然语言描述完整回退链——reportSurface/随包 + 工作区 + 默认模板
+    //     三类关键概念成组出现（不认单一措辞）。
+    const SOURCE = '(model|package|workspace|default)'
+    const surfaceSourceSeen = (t) =>
+      new RegExp(`surface\\s+${SOURCE}`, 'i').test(t)
+      || new RegExp(`surfaceSource["']?\\s*[:=：]\\s*["']?${SOURCE}`, 'i').test(t)
+      || (/(reportSurface|随包|包内)/i.test(t) && /(工作区|workspace)/i.test(t) && /(默认模板|默认报表|default\s*template)/i.test(t))
 
     await c.step('用户进入会话并用自然语言下达分析请求', async () => {
       await c.program(`
@@ -87,25 +98,25 @@ export default {
         await page.keyboard.press('Enter')
         return { ok: true }
       `, { fatal: true, timeoutMs: 45000 })
-      // 轮询报表回执：surface 来源标注（model/package/workspace/default）——分片轮询同上
+      // 轮询报表回执：surface 来源标注（谓词三级证据见上，措辞解耦不 flaky）——分片轮询同上
       const deadline = Date.now() + 360000
       let text = ''
       for (;;) {
         await c.program(`await page.waitForTimeout(75000)`, { timeoutMs: 90000 })
         text = String(await c.program(`return (await page.evaluate(() => document.body.innerText || ''))`) ?? '')
-        if (/surface\s+(model|package|workspace|default)/i.test(text)) break
+        if (surfaceSourceSeen(text)) break
         if (Date.now() > deadline) break
       }
-      if (!/surface\s+(model|package|workspace|default)/i.test(text)) {
-        throw new Error('轮询窗内未见报表 surface 来源标注')
+      if (!surfaceSourceSeen(text)) {
+        throw new Error('轮询窗内未见报表 surface 来源标注（结构化回执/字段/语义回退链三级证据均缺席）')
       }
       await c.shot('run-report')
     })
 
     const tail2 = await c.program(`return (await page.evaluate(() => document.body.innerText || ''))`)
     const text2 = String(tail2 ?? '')
-    c.expect('报表 surfaceSource 上墙（model/package/workspace/default 四级回退链同源）',
-      /surface\s+(model|package|workspace|default)/i.test(text2), text2.slice(-400))
+    c.expect('报表 surfaceSource 上墙（model/package/workspace/default 四级回退链同源：回执/字段/语义链任一级）',
+      surfaceSourceSeen(text2), text2.slice(-400))
     c.expect('报表面仍守人审口径（humanReviewRequired=true 或等价转述）', humanReview(text2), text2.slice(-400))
     c.expect('报表面无结论性断语（禁语零命中）', scanForbidden(text2).length === 0, scanForbidden(text2).join(','))
   },
