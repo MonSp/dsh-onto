@@ -8,7 +8,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:net'
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, lstatSync, unlinkSync, openSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, lstatSync, unlinkSync, openSync, cpSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -227,6 +227,47 @@ export function seedGolden(root, golden) {
   )
   if (r.status !== 0) throw new Error(`金标夹具种子失败：${(r.stderr || '') + (r.stdout || '')}`)
   return golden.goldenId
+}
+
+/**
+ * J7 治理面状态种子（干净工作区误红修复）：金标之外还要有「可选包 + 两轮可比运行」，
+ * 否则严格路径（选包/金标判定/两轮对比）在干净工作区下无状态可依、必红。
+ * - 包：缺则从仓库 packages/aml/1.0.0（DRAFT、含 derived 与可盖章元素）拷入
+ *   workspace/packages/aml/1.0.0——DRAFT 恰合旅程「优先 DRAFT——ISSUED 只读」意图；
+ *   已存在不覆盖（状态丰富工作区零扰动）。
+ * - 运行记录：runs/ 不足两轮则用 core CLI 真跑 SCN-AML-FIND-CLUES 补足（同包同场景
+ *   可对比；真实 RunRecord，不手搓 JSON）。只补缺、不删不改既有数据，幂等可重入。
+ */
+export function seedWorkbenchState(root) {
+  const pkgSrc = join(REPO_ROOT, 'packages', 'aml', '1.0.0')
+  const pkgDst = join(root, 'packages', 'aml', '1.0.0')
+  let packageSeeded = false
+  if (!existsSync(join(pkgDst, 'package.yaml'))) {
+    mkdirSync(dirname(pkgDst), { recursive: true })
+    // dereference：仓库包内若混入链接，落成实体拷贝（种子不带链进 profile）
+    cpSync(pkgSrc, pkgDst, { recursive: true, dereference: true })
+    packageSeeded = true
+  }
+  const runsDir = join(root, 'runs')
+  mkdirSync(runsDir, { recursive: true })
+  const countRuns = () => readdirSync(runsDir).filter((f) => /^run-[A-Za-z0-9][A-Za-z0-9_-]*\.json$/.test(f)).length
+  let runsSeeded = 0
+  while (countRuns() < 2) {
+    const r = sh(
+      NODE_EXE,
+      [
+        join(REPO_ROOT, 'core', 'dist', 'cli.js'), 'run',
+        join(root, 'packages', 'aml', '1.0.0'), 'SCN-AML-FIND-CLUES',
+        '--data', join(REPO_ROOT, 'examples', 'aml-run.json'),
+        '--root', root,
+      ],
+      { cwd: REPO_ROOT },
+    )
+    if (r.status !== 0) throw new Error(`运行夹具种子失败：${(r.stderr || '') + (r.stdout || '')}`)
+    runsSeeded++
+    if (runsSeeded > 4) throw new Error('运行夹具种子未收敛（runs/ 计数不增）')
+  }
+  return { packageSeeded, runsSeeded }
 }
 
 /**
