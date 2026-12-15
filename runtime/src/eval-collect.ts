@@ -229,6 +229,39 @@ export function collectRunEvalReports(
   return reports
 }
 
+/**
+ * 部分失配诊断计数：按 callId / sourceEventSeqs 回配（与 collectRunEvalReports 同款配对），
+ * 统计「配到 tool/result 但提取出 0 个 runId」的产 run 回执数。全部提取失败由
+ * `reports.length === 0` 诊断覆盖；本计数补上「部分匹配、部分失配」的混合场景盲区
+ * （部分 run 的 steps/token 静默不进台账恰是该诊断要防的危害类）。
+ */
+function countRunCallsWithoutRunIds(events: readonly TranscriptEventLike[], tools: readonly string[]): number {
+  const toolSet = new Set(tools)
+  const nameById = new Map<string, string>()
+  const nameBySeq = new Map<number, string>()
+  for (const ev of events) {
+    if (ev.type !== 'tool/call') continue
+    const d = asRecord(ev.data)
+    const name = typeof d?.name === 'string' ? d.name : ''
+    const callId = typeof d?.callId === 'string' ? d.callId : ''
+    if (callId !== '') nameById.set(callId, name)
+    if (typeof ev.seq === 'number') nameBySeq.set(ev.seq, name)
+  }
+  let missing = 0
+  for (const ev of events) {
+    if (ev.type !== 'tool/result') continue
+    const d = asRecord(ev.data)
+    const message = asRecord(d?.message)
+    const toolCallId = typeof message?.toolCallId === 'string' ? message.toolCallId : ''
+    const seqRef = ev.sourceEventSeqs?.[0]
+    const name = (toolCallId !== '' ? nameById.get(toolCallId) : undefined)
+      ?? (typeof seqRef === 'number' ? nameBySeq.get(seqRef) : undefined)
+    if (name === undefined || !toolSet.has(name)) continue
+    if (extractRunIds(resultTextOf(d)).length === 0) missing++
+  }
+  return missing
+}
+
 /* ─────────────────── harness 会话只读挂载（结构边界，零类型耦合） ─────────────────── */
 
 interface SessionSnapshotLike {
@@ -482,6 +515,8 @@ export async function runEvalCollectCli(argv: readonly string[]): Promise<EvalCo
           }
           if (runToolCalls > 0 && reports.length === 0) {
             diagnostics.push('检测到产 run 工具调用但未提取到 runId（结果渲染措辞可能已变更）')
+          } else if (countRunCallsWithoutRunIds(events, args.tools) > 0) {
+            diagnostics.push('部分产 run 工具回执未提取到 runId（结果渲染措辞可能已变更：对应 run 的 steps/token 可能少报）')
           }
         }
         return diagnostics.length > 0 ? { diagnostics } : {}
