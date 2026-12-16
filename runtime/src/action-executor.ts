@@ -819,6 +819,34 @@ export async function reconcileActionRecord(
 /** 默认 claimed 孤儿阈值（P1）：占位后 1 小时仍无批准摘要且未派发 → 允许人工裁定。 */
 export const ORPHAN_CLAIM_THRESHOLD_MS = 3_600_000
 
+/** 环境变量配置面（P2-3）：显式入参 > `DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS` > 默认常量。 */
+export const ORPHAN_THRESHOLD_ENV = 'DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS'
+
+/**
+ * claimed 孤儿阈值解析（P2-3 配置面）：
+ * - 显式入参优先（含0 等既有 `??` 语义合法值，不校验——默认行为逐字节不变；`null` 视同未传，
+ *   回落环境变量/默认，与旧 `??` 语义一致）；
+ * - 无显式入参时读环境变量 `DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS`（正有限毫秒数）；
+ * - 未设置 → 默认 `ORPHAN_CLAIM_THRESHOLD_MS`（1h）；
+ * - 环境值**非法 fail-loud**（`INVALID_ARGS`）：安全窗参数不容忍坏配置——坏值宁可拒跑，
+ *   不静默回落默认（否则调用方以为收紧了窗、实际仍是 1h，等于配置被无声忽略）。
+ */
+export function resolveOrphanThreshold(explicit?: number): number {
+  // explicit=null 视同未传（审查 F2：旧 `null ?? 常量` 回落常量；`!= null` 同义收口，
+  // 不得让 null 穿透成阈值——那会把 ageMs < null 恒假，等于阈值被静默改成 0/fail-open）
+  if (explicit !== undefined && explicit !== null) return explicit
+  const raw = process.env[ORPHAN_THRESHOLD_ENV]
+  if (raw === undefined) return ORPHAN_CLAIM_THRESHOLD_MS
+  const n = Number(raw.trim())
+  if (!Number.isFinite(n) || n <= 0) {
+    throw new AgentToolError(
+      'INVALID_ARGS',
+      `环境变量 ${ORPHAN_THRESHOLD_ENV} 非法：${JSON.stringify(raw)}（须为正有限毫秒数）——安全窗配置 fail-loud`,
+    )
+  }
+  return n
+}
+
 /** claimed 孤儿人工裁定入参（P1）。 */
 export interface OrphanAdjudicationInput {
   /** aborted=确认未派发回收占位（终态）；unknown=转既有 unknown 对账链。 */
@@ -856,7 +884,7 @@ export async function adjudicateClaimedOrphanAction(
   if (record === null) {
     throw new AgentToolError('ACTION_LEDGER_CORRUPT', `动作台账 ${businessKey.slice(0, 12)} 不存在——fail-closed`)
   }
-  const threshold = input.orphanThresholdMs ?? ORPHAN_CLAIM_THRESHOLD_MS
+  const threshold = resolveOrphanThreshold(input.orphanThresholdMs)
   const notOrphan = (reason: string): never => {
     throw new AgentToolError(
       'ACTION_NOT_ORPHAN',

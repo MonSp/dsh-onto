@@ -1,4 +1,14 @@
-/** F2 演练补演：accept-timeout 打穿调用方超时 → unknown → 人工对账恢复同单号。 */
+/**
+ * F2 演练补演：accept-timeout 打穿调用方超时 → unknown → 人工对账恢复同单号。
+ *
+ * ⚠️ 环境注记（2026-12-16，PM 裁定「保留+标注」——仅头注，逻辑与指向零改动）：
+ * - 本脚本指向的 3910「生成物」服务已下线，仓内无其实现；仓内 3910 引用仅三处——本文件、
+ *   `scripts/f2-rehearsal.mjs`（其头注与 L2 仍指 3910，属陈旧、另批处理，本文件不改它）、
+ *   历史文档 docs/audit/f2-rehearsal-matrix.md；
+ * - 同一能力（accept-timeout → 人工对账恢复同单号）已由 `scripts/f2-rehearsal.mjs` STEP3b
+ *   与 `scripts/f2-matrix.mjs` M9 在 3920（ext-business-test-svc）覆盖，验收以那两处为准；
+ * - 复跑本脚本的前置 = 先恢复 3910 服务（否则首个请求即连接失败，非产品缺陷）。
+ */
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { executeBehaviorAction, reconcileActionRecord, registerActionConnector, digestAction, ActionExecuteError, ActionNoEffectError } from '../backend/dist/action-executor.js'
