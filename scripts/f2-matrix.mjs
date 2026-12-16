@@ -13,6 +13,7 @@ import { executeBehaviorAction, reconcileActionRecord, registerActionConnector, 
 import { actionStoreFor, closeActionStore } from '../backend/dist/action-store.js'
 import { createExtApiConnector } from '../backend/dist/action-connector-ext.js'
 import { createExtDataConnector } from '../backend/dist/data-source-ext.js'
+import { buildRunRecord, saveRunRecord } from '../core/dist/index.js'
 import { getF2Tokens } from './f2-auth.mjs'
 
 // 台账 ROOT：DSH_PROFILE_DIR 指向 dsh profile 目录（缺省 ~/.dsh/profiles/dsh-onto）；工作区 = <profile>/dsh-onto/workspace
@@ -83,11 +84,40 @@ const mkBody = (over = {}) => ({
 })
 
 // 本轮矩阵的复核决定（run-f2-real 专用，M9/M10 提案绑定它）
+// P0-3 审批后再核：决定快照/规则指纹须与 RunRecord 台账一致——先种对齐的 RunRecord，再按真实摘要立决定
 const store0 = actionStoreFor(ROOT)
+const matrixRun = buildRunRecord({
+  package: PKG,
+  dataset: { objects: [], relations: [], candidates: [] },
+  result: {
+    scenarioId: 'SCN-AML-FIND-CLUES',
+    runId: 'run-f2-real',
+    startedAt: new Date().toISOString(),
+    candidates: [
+      {
+        candidateId: 'CAND-001',
+        objectRef: 'OBJ-AML-ACCOUNT:ACC-100001',
+        riskScore: 0.9,
+        hitRuleIds: [],
+        evidenceChains: [],
+        narrative: [],
+        pendingChecks: [],
+        pendingVerification: false,
+      },
+    ],
+    excluded: [],
+    humanReviewRequired: true,
+    reviewGate: { threshold: 0.5, required: true, requireReviewFor: ['high'] },
+    ruleHitLog: [],
+    audit: { checks: [], forbiddenPhraseHits: [], passed: true },
+  },
+  redlines: [],
+})
+saveRunRecord(ROOT, matrixRun)
 const matrixDec = store0.createDecision({
   runId: 'run-f2-real',
   candidateIds: ['CAND-001'],
-  snapshotDigest: 'f2-real-snap',
+  snapshotDigest: matrixRun.datasetDigest,
   ruleFingerprint: 'aml-analysis@1.0.0',
   reviewer: 'host:f2-real-matrix',
   decision: 'approved',
@@ -214,7 +244,7 @@ if (!tokens) {
   try {
     await executeBehaviorAction({
       root: ROOT, intent, pkg: PKG, behavior: BEHAVIOR,
-      proposalId: proposal.proposalId, requestGrant: async () => GRANT, inFlightWaitMs: 0,
+      proposalId: proposal.proposalId, requestGrant: async (digest) => ({ ...GRANT, approvalDigest: digest }), inFlightWaitMs: 0,
     })
   } catch (e) { timeoutCode = e.code }
   const elapsed = Date.now() - t0
@@ -271,7 +301,7 @@ if (!tokens) {
   try {
     await executeBehaviorAction({
       root: ROOT, intent: intent2, pkg: PKG, behavior: BEHAVIOR, proposalId: proposal2.proposalId,
-      requestGrant: async () => GRANT, inFlightWaitMs: 0,
+      requestGrant: async (digest) => ({ ...GRANT, approvalDigest: digest }), inFlightWaitMs: 0,
     })
   } catch (e) { downCode = e.code }
   recExec('F2-M10', '审批拒绝/服务缺席：零外部效应或效应不明（不自动重试）',
@@ -297,11 +327,19 @@ recSuites('F2-M12', '专家越权工具面：沙箱拒绝、真实工具未执�
     { id: 'ext-formal', env: 'staging', kind: 'formal' },
   )
   const intent = { behaviorId: BEHAVIOR.id, objectRef: 'OBJ-AML-ACCOUNT:ACC-100001', payload: { title: '正式开关矩阵', severity: 'low' } }
+  // P0-1 提案强绑定：正式执行同样经提案链（提案即绑定 formal 连接器身份）
+  const store = actionStoreFor(ROOT)
+  const proposal = store.createProposal({
+    decisionId: matrixDec.decisionId, runId: matrixDec.runId, candidateId: 'CAND-001',
+    behaviorId: intent.behaviorId, objectRef: intent.objectRef, payload: intent.payload,
+    intentDigest: digestAction(intent),
+    connectorId: 'ext-formal', connectorEnv: 'staging', connectorKind: 'formal',
+  })
   let formalCode = ''
   try {
     await executeBehaviorAction({
-      root: ROOT, intent, pkg: PKG, behavior: BEHAVIOR,
-      requestGrant: async () => GRANT, inFlightWaitMs: 0,
+      root: ROOT, intent, pkg: PKG, behavior: BEHAVIOR, proposalId: proposal.proposalId,
+      requestGrant: async (digest) => ({ ...GRANT, approvalDigest: digest }), inFlightWaitMs: 0,
     })
   } catch (e) { formalCode = e.code }
   setFormalActionEnabled(false)

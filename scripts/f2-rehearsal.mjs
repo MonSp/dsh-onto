@@ -9,6 +9,7 @@ import { executeBehaviorAction, registerActionConnector, digestAction, ActionExe
 import { actionStoreFor, closeActionStore } from '../backend/dist/action-store.js'
 import { createExtApiConnector } from '../backend/dist/action-connector-ext.js'
 import { createExtDataConnector } from '../backend/dist/data-source-ext.js'
+import { buildRunRecord, saveRunRecord } from '../core/dist/index.js'
 
 // 台账 ROOT：DSH_PROFILE_DIR 指向 dsh profile 目录（缺省 ~/.dsh/profiles/dsh-onto）；工作区 = <profile>/dsh-onto/workspace
 const ROOT = join(
@@ -41,10 +42,39 @@ registerActionConnector(conn, IDENTITY)
 
 try {
   // ① 提案 → 执行 → 外部单号
+  // P0-3 审批后再核：决定快照/规则指纹须与 RunRecord 台账一致——先种对齐台账，再按真实摘要立决定
+  const rehearsalRun = buildRunRecord({
+    package: PKG,
+    dataset: { objects: [], relations: [], candidates: [] },
+    result: {
+      scenarioId: 'SCN-AML-FIND-CLUES',
+      runId: 'run-f2-rehearsal',
+      startedAt: new Date().toISOString(),
+      candidates: [
+        {
+          candidateId: 'CAND-001',
+          objectRef: intent.objectRef,
+          riskScore: 0.9,
+          hitRuleIds: [],
+          evidenceChains: [],
+          narrative: [],
+          pendingChecks: [],
+          pendingVerification: false,
+        },
+      ],
+      excluded: [],
+      humanReviewRequired: true,
+      reviewGate: { threshold: 0.5, required: true, requireReviewFor: ['high'] },
+      ruleHitLog: [],
+      audit: { checks: [], forbiddenPhraseHits: [], passed: true },
+    },
+    redlines: [],
+  })
+  saveRunRecord(ROOT, rehearsalRun)
   const dec = store.createDecision({
     runId: 'run-f2-rehearsal',
     candidateIds: ['CAND-001'],
-    snapshotDigest: 'f2-snap',
+    snapshotDigest: rehearsalRun.datasetDigest,
     ruleFingerprint: 'aml-analysis@1.0.0',
     reviewer: 'host:f2-rehearsal',
     decision: 'approved',
@@ -67,7 +97,7 @@ try {
   const prop1 = mkProposal('F2 演练工单')
   const first = await executeBehaviorAction({
     root: ROOT, intent, pkg: PKG, behavior: BEHAVIOR,
-    proposalId: prop1.proposalId, requestGrant: async () => GRANT,
+    proposalId: prop1.proposalId, requestGrant: async (digest) => ({ ...GRANT, approvalDigest: digest }),
   })
   console.log('STEP1', JSON.stringify({ replayed: first.replayed, status: first.record.status, externalRef: first.record.externalRef }))
 
@@ -89,7 +119,7 @@ try {
     await executeBehaviorAction({
       root: ROOT, intent: { ...intent, payload: { ...intent.payload, title: 'F2 演练工单（超时对账）' } },
       pkg: PKG, behavior: BEHAVIOR,
-      proposalId: prop2.proposalId, requestGrant: async () => GRANT,
+      proposalId: prop2.proposalId, requestGrant: async (digest) => ({ ...GRANT, approvalDigest: digest }),
     })
   } catch (e) {
     timeoutSeen = e.code === 'ACTION_UNKNOWN_EFFECT'

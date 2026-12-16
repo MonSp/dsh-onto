@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import {
@@ -18,8 +19,11 @@ import {
   runtimeContextForHost,
   issueUiApprovalChallenge,
   registerActionConnector,
+  createExtApiConnector,
+  createTicketSimConnector,
+  digestAction,
 } from '../dist/index.js'
-import { buildRunRecord, derivePackage, saveRunRecord } from '@dsh-onto/core'
+import { buildRunRecord, derivePackage, loadRunRecord, saveRunRecord } from '@dsh-onto/core'
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url))
 const AML_SRC = join(REPO, 'packages', 'aml', '1.0.0')
@@ -60,7 +64,7 @@ function fixture() {
 }
 
 /** act 目标存在性证据：运行台账候选对象Ref（数据面实例）。 */
-function seedRun(wsRoot, runId = 'run-wpa000001', instance = 'ACCT-001') {
+function seedRun(wsRoot, runId = 'run-wpa000001', instance = 'ACCT-001', resultOverrides = {}, recordOpts = {}) {
   const dataset = {
     objects: [{ id: instance, type: 'OBJ-AML-ACCOUNT' }],
     relations: [],
@@ -88,6 +92,7 @@ function seedRun(wsRoot, runId = 'run-wpa000001', instance = 'ACCT-001') {
     reviewGate: { threshold: 0.5, required: true, requireReviewFor: ['high'] },
     ruleHitLog: [{ ruleId: 'RULE-X', candidateId: 'CAND-001', score: 0.9, ts: '2026-11-24T00:00:00.000Z' }],
     audit: { checks: [], forbiddenPhraseHits: [], passed: true },
+    ...resultOverrides,
   }
   const rec = buildRunRecord({
     package: { name: 'aml-analysis', version: '1.0.0' },
@@ -95,17 +100,20 @@ function seedRun(wsRoot, runId = 'run-wpa000001', instance = 'ACCT-001') {
     result,
     redlines: [],
     savedAt: '2026-11-24T00:00:00.000Z',
+    ...recordOpts,
   })
   saveRunRecord(wsRoot, rec)
   return rec
 }
 
 function seedDecision(wsRoot, runId, overrides = {}) {
+  // P0-3 审批后再核：决定快照/规则指纹须与 RunRecord 台账一致——按已种子运行取真实值
+  const rec = loadRunRecord(wsRoot, runId)
   return actionStoreFor(wsRoot).createDecision({
     runId,
     candidateIds: ['CAND-001'],
-    snapshotDigest: 'deadbeefdeadbeef',
-    ruleFingerprint: 'aml-analysis@1.0.0',
+    snapshotDigest: rec.datasetDigest,
+    ruleFingerprint: `${rec.package.name}@${rec.package.version}`,
     reviewer: 'host:u-wpa',
     decision: 'approved',
     reason: 'ok',
@@ -152,16 +160,17 @@ test('createActionProposal：approved 决定 + 候选在集内 → 服务端 ope
   }
 })
 
-test('createActionProposal：未获准决定 / 候选越界 → 拒（REVIEW_*）', async () => {
+test('createActionProposal：未获准决定 → PROPOSAL_NOT_DISPOSABLE（决定不可用）；候选越界 → REVIEW_CANDIDATE_NOT_ALLOWED', async () => {
   const f = fixture()
   try {
     const rec = seedRun(f.wsRoot, 'run-wpa000002')
     const rejected = seedDecision(f.wsRoot, rec.runId, { decision: 'rejected', reason: 'no' })
+    // P0-2：提案面同源门——决定不可用（未获准）统一 PROPOSAL_NOT_DISPOSABLE（store 层 REVIEW_* 仍为直调回退）
     await expectOrigCode(
       () => f.service.remoteExportCreateActionProposal({
         decisionId: rejected.decisionId, runId: rec.runId, candidateId: 'CAND-001', ...ACTION_ARGS,
       }),
-      'REVIEW_NOT_APPROVED',
+      'PROPOSAL_NOT_DISPOSABLE',
     )
     const approved = seedDecision(f.wsRoot, rec.runId)
     await expectOrigCode(
@@ -253,23 +262,27 @@ test('批准挑战 fail-closed：未知 / 重放 / 摘要不符 / 过期', async
   try {
     const rec = seedRun(f.wsRoot, 'run-wpa000004')
     const dec = seedDecision(f.wsRoot, rec.runId)
-    const proposal = await f.service.remoteExportCreateActionProposal({
-      decisionId: dec.decisionId, runId: rec.runId, candidateId: 'CAND-001', ...ACTION_ARGS,
+    // P0-1 提案强绑定：每次执行各立新提案（意图指纹随载荷）——批准失败按单次消费口径烧掉本次提案
+    const mkProp = (payload) => f.service.remoteExportCreateActionProposal({
+      decisionId: dec.decisionId, runId: rec.runId, candidateId: 'CAND-001', ...ACTION_ARGS, payload,
     })
+    const proposal = await mkProp(ACTION_ARGS.payload)
     const prep = await f.service.remoteExportPrepareAction({ ...ACTION_ARGS, proposalId: proposal.proposalId })
 
-    // 未知挑战（不带 proposalId：批准失败不烧正式提案）
+    // 未知挑战（提案执行：批准失败不烧本次以外的提案）
+    const propUnknown = await mkProp(ACTION_ARGS.payload)
     await expectOrigCode(
       () => f.service.remoteExportExecuteAction({
-        ...ACTION_ARGS,
+        ...ACTION_ARGS, proposalId: propUnknown.proposalId,
         approval: { challengeId: 'uiac-nope', contextDigest: prep.contextDigest },
       }),
       'UI_APPROVAL_UNKNOWN',
     )
-    // 摘要不符：拿 A 的挑战去执行 B 的载荷
+    // 摘要不符：拿 A 的挑战去执行 B 的载荷（提案须匹配被篡改载荷的意图指纹）
+    const propSwap = await mkProp({ amount: 99, note: 'swap' })
     await expectOrigCode(
       () => f.service.remoteExportExecuteAction({
-        ...ACTION_ARGS, payload: { amount: 99, note: 'swap' },
+        ...ACTION_ARGS, payload: { amount: 99, note: 'swap' }, proposalId: propSwap.proposalId,
         approval: { challengeId: prep.challengeId, contextDigest: prep.contextDigest },
       }),
       'UI_APPROVAL_MISMATCH',
@@ -280,9 +293,10 @@ test('批准挑战 fail-closed：未知 / 重放 / 摘要不符 / 过期', async
       approval: { challengeId: prep.challengeId, contextDigest: prep.contextDigest },
     })
     // 重放：同挑战换载荷（新业务键）→ 会走到批准卡 → 挑战已消费
+    const propReplay = await mkProp({ amount: 2, note: 'replay' })
     await expectOrigCode(
       () => f.service.remoteExportExecuteAction({
-        ...ACTION_ARGS, payload: { amount: 2, note: 'replay' },
+        ...ACTION_ARGS, payload: { amount: 2, note: 'replay' }, proposalId: propReplay.proposalId,
         approval: { challengeId: prep.challengeId, contextDigest: prep.contextDigest },
       }),
       'UI_APPROVAL_REUSED',
@@ -291,9 +305,10 @@ test('批准挑战 fail-closed：未知 / 重放 / 摘要不符 / 过期', async
     const expired = f.runtime.run(() =>
       issueUiApprovalChallenge(prep.contextDigest, -1),
     )
+    const propExpired = await mkProp({ amount: 3, note: 'expired' })
     await expectOrigCode(
       () => f.service.remoteExportExecuteAction({
-        ...ACTION_ARGS, payload: { amount: 3, note: 'expired' },
+        ...ACTION_ARGS, payload: { amount: 3, note: 'expired' }, proposalId: propExpired.proposalId,
         approval: { challengeId: expired.challengeId, contextDigest: prep.contextDigest },
       }),
       'UI_APPROVAL_EXPIRED',
@@ -362,6 +377,308 @@ test('reconcileAction：效应不明保持 unknown（禁自动重跑）', async 
     assert.equal(again.status, 'unknown')
     assert.match(again.note ?? '', /不自动重跑/)
     assert.equal(again.humanReviewRequired, true)
+  } finally {
+    f.dispose()
+  }
+})
+
+test('executeAction 缺 proposalId → PROPOSAL_REQUIRED（P0-1 提案强绑定：零占位、批准挑战不消费）', async () => {
+  const f = fixture()
+  try {
+    // 先注册计数连接器（批准上下文绑定连接器目标——prepare 与 execute 同一身份）
+    let connectorCalls = 0
+    f.runtime.run(() =>
+      registerActionConnector(
+        {
+          async execute() {
+            connectorCalls++
+            return { externalRef: 'ext-wire-no-prop' }
+          },
+          async compensate() {},
+        },
+        { id: 'fake-wire', env: 'test', kind: 'simulated' },
+      ),
+    )
+    const rec = seedRun(f.wsRoot, 'run-wpa000014')
+    // 表单直达：prepareAction 不改——无提案也可签发批准卡
+    const prep = await f.service.remoteExportPrepareAction({ ...ACTION_ARGS })
+    // 缺 proposalId 执行 → PROPOSAL_REQUIRED（wire 同码回执）
+    await expectOrigCode(
+      () =>
+        f.service.remoteExportExecuteAction({
+          ...ACTION_ARGS,
+          approval: { challengeId: prep.challengeId, contextDigest: prep.contextDigest },
+        }),
+      'PROPOSAL_REQUIRED',
+    )
+    assert.equal(connectorCalls, 0, '缺提案外部连接器调用计数为 0')
+    assert.equal(actionStoreFor(f.wsRoot).listActions().length, 0, '原子占位未发生（无 claimed 台账行）')
+    // 拒绝发生在批准之前：挑战未被消费——补立提案后同一挑战仍可正常执行
+    const dec = seedDecision(f.wsRoot, rec.runId)
+    const proposal = await f.service.remoteExportCreateActionProposal({
+      decisionId: dec.decisionId, runId: rec.runId, candidateId: 'CAND-001', ...ACTION_ARGS,
+    })
+    const out = await f.service.remoteExportExecuteAction({
+      ...ACTION_ARGS,
+      proposalId: proposal.proposalId,
+      approval: { challengeId: prep.challengeId, contextDigest: prep.contextDigest },
+    })
+    assert.equal(out.status, 'succeeded', '批准挑战未被拒绝路径消费（同一挑战补提案后可执行）')
+    assert.equal(connectorCalls, 1)
+  } finally {
+    f.dispose()
+  }
+})
+
+test('P0-2 提案门（wire）：不可处置运行的旧批准 → PROPOSAL_NOT_DISPOSABLE；分析模式×连接器性质矩阵', async () => {
+  const f = fixture()
+  let calls = 0
+  const fake = {
+    async execute() {
+      calls++
+      return { externalRef: 'x' }
+    },
+    async compensate() {},
+  }
+  try {
+    // 全程挂计数连接器（提案面不得触达外部效应）
+    f.runtime.run(() => registerActionConnector(fake, { id: 'sim-conn', env: 'test', kind: 'simulated' }))
+    const store = actionStoreFor(f.wsRoot)
+    const before = store.listProposals().length
+    const mkProp = (rec, dec) => f.service.remoteExportCreateActionProposal({
+      decisionId: dec.decisionId, runId: rec.runId, candidateId: 'CAND-001', ...ACTION_ARGS,
+    })
+
+    // ① 可处置门：insufficient / non-conformant 运行上的旧批准（绕过校验直接构造）→ 拒
+    const insuf = seedRun(f.wsRoot, 'run-wpa000021', 'ACCT-001', { dataStatus: 'insufficient' })
+    const decInsuf = seedDecision(f.wsRoot, insuf.runId)
+    await expectOrigCode(() => mkProp(insuf, decInsuf), 'PROPOSAL_NOT_DISPOSABLE')
+    const nonconf = seedRun(f.wsRoot, 'run-wpa000022', 'ACCT-001', { contractStatus: 'non-conformant' })
+    const decNonconf = seedDecision(f.wsRoot, nonconf.runId)
+    await expectOrigCode(() => mkProp(nonconf, decNonconf), 'PROPOSAL_NOT_DISPOSABLE')
+
+    // ② 模式×性质：旧记录（缺 analysisMode）+ formal 连接器 → fail-closed 拒
+    const legacy = seedRun(f.wsRoot, 'run-wpa000023')
+    const decLegacy = seedDecision(f.wsRoot, legacy.runId)
+    f.runtime.run(() => registerActionConnector(fake, { id: 'formal-conn', env: 'prod', kind: 'formal' }))
+    await expectOrigCode(() => mkProp(legacy, decLegacy), 'PROPOSAL_NOT_DISPOSABLE')
+
+    // ③ conditional（探索条件性分数）+ formal 连接器 → 拒（只能 simulated/dryrun）
+    const cond = seedRun(f.wsRoot, 'run-wpa000024', 'ACCT-001', { dataStatus: 'conditional' }, { analysisMode: 'explore' })
+    const decCond = seedDecision(f.wsRoot, cond.runId)
+    await expectOrigCode(() => mkProp(cond, decCond), 'PROPOSAL_NOT_DISPOSABLE')
+
+    // ④ formal 模式 + formal 连接器 → 放行（verified 依据）
+    const formalRun = seedRun(f.wsRoot, 'run-wpa000025', 'ACCT-001', { dataStatus: 'verified' }, { analysisMode: 'formal' })
+    const decFormal = seedDecision(f.wsRoot, formalRun.runId)
+    const okFormal = await mkProp(formalRun, decFormal)
+    assert.match(okFormal.proposalId, /^PROP-/, 'formal 模式 + formal 连接器放行')
+
+    // ⑤ explore 模式 + simulated 连接器 → 放行（既有口径不收紧）
+    f.runtime.run(() => registerActionConnector(fake, { id: 'sim-conn', env: 'test', kind: 'simulated' }))
+    const okSim = await mkProp(cond, decCond)
+    assert.match(okSim.proposalId, /^PROP-/, 'explore + simulated 放行')
+
+    assert.equal(store.listProposals().length, before + 2, '仅两次放行落提案，拒绝零写入')
+    assert.equal(calls, 0, '提案面全程零外部效应')
+  } finally {
+    f.runtime.run(() => registerActionConnector(null))
+    f.dispose()
+  }
+})
+
+test('P0-3 审批后再核（wire）：precheck 抛错 → DISPATCH_RECHECK_FAILED（零外部效应、台账留拒绝码）', async () => {
+  const f = fixture()
+  let calls = 0
+  let prechecks = 0
+  try {
+    f.runtime.run(() =>
+      registerActionConnector(
+        {
+          async precheck() {
+            prechecks++
+            throw new Error('外部实例状态已变化（precheck 拒）')
+          },
+          async execute() {
+            calls++
+            return { externalRef: 'ext-should-not-happen' }
+          },
+          async compensate() {},
+        },
+        { id: 'pre-conn', env: 'test', kind: 'simulated' },
+      ),
+    )
+    const rec = seedRun(f.wsRoot, 'run-wpa000031')
+    const dec = seedDecision(f.wsRoot, rec.runId)
+    const proposal = await f.service.remoteExportCreateActionProposal({
+      decisionId: dec.decisionId, runId: rec.runId, candidateId: 'CAND-001', ...ACTION_ARGS,
+    })
+    const prep = await f.service.remoteExportPrepareAction({ ...ACTION_ARGS, proposalId: proposal.proposalId })
+    // 批准挑战被消费（requestGrant）后进入审批后再核——precheck 抛错 → 拒
+    await expectOrigCode(
+      () =>
+        f.service.remoteExportExecuteAction({
+          ...ACTION_ARGS,
+          proposalId: proposal.proposalId,
+          approval: { challengeId: prep.challengeId, contextDigest: prep.contextDigest },
+        }),
+      'DISPATCH_RECHECK_FAILED',
+    )
+    assert.equal(prechecks, 1, 'wire 面执行同样经过审批后再核（precheck 调用一次）')
+    assert.equal(calls, 0, 'precheck 拒绝 → 零外部效应')
+    const rows = actionStoreFor(f.wsRoot).listActions()
+    assert.equal(rows.length, 1, '占位如实保留（不静默删除）')
+    assert.equal(rows[0].status, 'failed', '零外部效应 → failed')
+    assert.match(rows[0].error ?? '', /DISPATCH_RECHECK_FAILED/, '台账如实留拒绝码')
+    assert.equal(actionStoreFor(f.wsRoot).getProposal(proposal.proposalId).status, 'consumed', '提案已消费')
+  } finally {
+    f.runtime.run(() => registerActionConnector(null))
+    f.dispose()
+  }
+})
+
+test('P0-3 审批后再核（wire）：批准前换连接器注册（身份变化）→ 执行前即拒 PROPOSAL_CONNECTOR_MISMATCH（对照：非批准窗口篡改）', async () => {
+  // 对照负例：批准窗口之外的换注册由执行前既有连接器核对拦截（P0-3 覆盖的窗口内换注册见 executor 矩阵）
+  const f = fixture()
+  try {
+    f.runtime.run(() =>
+      registerActionConnector(
+        { async execute() { throw new Error('no') }, async compensate() {} },
+        { id: 'pre-conn', env: 'test', kind: 'simulated' },
+      ),
+    )
+    const rec = seedRun(f.wsRoot, 'run-wpa000032')
+    const dec = seedDecision(f.wsRoot, rec.runId)
+    const proposal = await f.service.remoteExportCreateActionProposal({
+      decisionId: dec.decisionId, runId: rec.runId, candidateId: 'CAND-001', ...ACTION_ARGS,
+    })
+    const prep = await f.service.remoteExportPrepareAction({ ...ACTION_ARGS, proposalId: proposal.proposalId })
+    f.runtime.run(() =>
+      registerActionConnector(
+        { async execute() { return { externalRef: 'x' } }, async compensate() {} },
+        { id: 'other-conn', env: 'prod', kind: 'simulated' },
+      ),
+    )
+    await expectOrigCode(
+      () =>
+        f.service.remoteExportExecuteAction({
+          ...ACTION_ARGS,
+          proposalId: proposal.proposalId,
+          approval: { challengeId: prep.challengeId, contextDigest: prep.contextDigest },
+        }),
+      'PROPOSAL_CONNECTOR_MISMATCH',
+    )
+    assert.equal(actionStoreFor(f.wsRoot).listActions().length, 0, '执行前拦截：占位未发生')
+  } finally {
+    f.runtime.run(() => registerActionConnector(null))
+    f.dispose()
+  }
+})
+
+test('P0-3 真实连接器 precheck：外部已存在同幂等键已受理操作 → 拒绝重复派发；查无/未执行 → 放行', async () => {
+  const json = (body) => new Response(JSON.stringify(body), { status: 200 })
+  const ctx = { businessKey: 'key-precheck-1' }
+  const intent = { behaviorId: 'BHV-X', objectRef: 'OBJ-X:1', payload: {} }
+  // ext 连接器（formal 可用）：外部回执 succeeded → 拒；not-executed → 放行
+  const extSucceeded = createExtApiConnector({
+    baseUrl: 'http://x', token: 't',
+    fetchImpl: async () => json({ state: 'succeeded', externalRef: 'EXT-TKT-1' }),
+  })
+  await assert.rejects(() => extSucceeded.precheck(intent, ctx), /已受理|重复派发/)
+  const extClean = createExtApiConnector({
+    baseUrl: 'http://x', token: 't',
+    fetchImpl: async () => json({ state: 'not-executed' }),
+  })
+  await extClean.precheck(intent, ctx)
+  // ticket-sim 连接器：同口径
+  const simSucceeded = createTicketSimConnector({
+    baseUrl: 'http://x',
+    fetchImpl: async () => json({ state: 'succeeded', externalRef: 'SIM-TKT-000001' }),
+  })
+  await assert.rejects(() => simSucceeded.precheck(intent, ctx), /已受理|重复派发/)
+  const simClean = createTicketSimConnector({
+    baseUrl: 'http://x',
+    fetchImpl: async () => json({ state: 'not-executed' }),
+  })
+  await simClean.precheck(intent, ctx)
+  // 查询失败不误判为已受理（放行，派发结果仍由外部回执与台账对账定终态）
+  const flaky = createExtApiConnector({
+    baseUrl: 'http://x', token: 't',
+    fetchImpl: async () => { throw new Error('net down') },
+  })
+  await flaky.precheck(intent, ctx)
+})
+
+test('P1 wire reconcileAction 孤儿裁定：aborted/unknown 留痕；不合资格 ACTION_NOT_ORPHAN；无身份 REVIEWER_UNCONFIRMED', async () => {
+  const f = fixture()
+  try {
+    const store = actionStoreFor(f.wsRoot)
+    const intent = { behaviorId: 'BHV-AML-TRANSFER', objectRef: 'OBJ-AML-ACCOUNT:ACCT-001', payload: { amount: 1 } }
+    const identity = { id: 'dryrun', env: 'dryrun', kind: 'dryrun' }
+    const mkOrphan = (actionId, businessKey) =>
+      store.claim({
+        actionId,
+        businessKey,
+        approvalContext: 'ctx-orphan',
+        connector: identity,
+        behaviorId: intent.behaviorId,
+        objectRef: intent.objectRef,
+        payload: intent.payload,
+        intentDigest: digestAction(intent),
+        status: 'executing',
+        phase: 'claimed',
+        approvalDigest: '',
+        approvedAt: '',
+        executedAt: '',
+      })
+    mkOrphan('act-wpa-orph1', 'bk-wpa-orph1')
+    mkOrphan('act-wpa-orph2', 'bk-wpa-orph2')
+    mkOrphan('act-wpa-fresh', 'bk-wpa-fresh')
+    const db = new DatabaseSync(join(f.wsRoot, 'actions', 'ledger.db'))
+    try {
+      db.prepare("update actions set created_at = '2020-01-01T00:00:00.000Z' where business_key in ('bk-wpa-orph1', 'bk-wpa-orph2')").run()
+    } finally {
+      db.close()
+    }
+
+    // 不合资格（未超阈值）→ ACTION_NOT_ORPHAN（origCode）
+    await expectOrigCode(
+      () => f.service.remoteExportReconcileAction({ actionId: 'act-wpa-fresh', verdict: 'aborted' }),
+      'ACTION_NOT_ORPHAN',
+    )
+
+    // 合法裁定 aborted：留裁定人（宿主身份）+ 时间 + 裁定标识
+    const out = await f.service.remoteExportReconcileAction({ actionId: 'act-wpa-orph1', verdict: 'aborted' })
+    assert.equal(out.status, 'aborted')
+    assert.equal(out.adjudication, 'aborted')
+    assert.equal(out.adjudicatedBy, 'host:u-wpa', '裁定人绑定宿主身份')
+    assert.match(String(out.adjudicatedAt), /^\d{4}-\d{2}-\d{2}T/)
+    assert.equal(out.humanReviewRequired, true)
+    const back = store.load('bk-wpa-orph1')
+    assert.equal(back?.status, 'aborted')
+    assert.equal(back?.adjudicatedBy, 'host:u-wpa')
+
+    // 裁定 unknown → 进入既有 unknown 对账链（无 verdict 对账走既有路径保持 unknown）
+    const unk = await f.service.remoteExportReconcileAction({ actionId: 'act-wpa-orph2', verdict: 'unknown' })
+    assert.equal(unk.status, 'unknown')
+    assert.equal(unk.adjudication, 'unknown')
+    assert.equal(unk.adjudicatedBy, 'host:u-wpa')
+    const rec = await f.service.remoteExportReconcileAction({ actionId: 'act-wpa-orph2' })
+    assert.equal(rec.status, 'unknown', 'unknown 裁定后既有对账链（dryrun 无确定回执）保持 unknown')
+    assert.match(rec.note ?? '', /不自动重跑/)
+
+    // 非法 verdict → INVALID_ARGS
+    await expectOrigCode(
+      () => f.service.remoteExportReconcileAction({ actionId: 'act-wpa-fresh', verdict: 'nope' }),
+      'INVALID_ARGS',
+    )
+
+    // 无身份 fail-closed（不可探测）
+    f.setIdentity(null)
+    await expectOrigCode(
+      () => f.service.remoteExportReconcileAction({ actionId: 'act-wpa-fresh', verdict: 'aborted' }),
+      'REVIEWER_UNCONFIRMED',
+    )
   } finally {
     f.dispose()
   }

@@ -65,7 +65,8 @@ try {
   await executeBehaviorAction({
     root, intent, pkg: ${JSON.stringify(PKG)}, behavior: ${JSON.stringify(BEHAVIOR)},
     proposalId,
-    requestGrant: async () => (${JSON.stringify(GRANT)}),
+    // P0-3：真实批准面的 approvalDigest = 批准上下文摘要——如实回显上下文摘要
+    requestGrant: async (d) => ({ ...(${JSON.stringify(GRANT)}), approvalDigest: d }),
     inFlightWaitMs: 0,
   })
 } catch (e) {

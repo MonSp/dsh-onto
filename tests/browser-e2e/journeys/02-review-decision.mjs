@@ -20,23 +20,28 @@ export default {
     await openBusinessPage(c, env.token)
     await switchTab(c, TABS.review)
 
-    await c.step('用户刷新复核队列并打开最近一条含候选的运行', async () => {
+    await c.step('用户刷新复核队列并打开最近一条含候选且可处置的运行', async () => {
       const r = await c.program(`
         ${PANEL_JS}
         const refresh = panel.getByRole('button', { name: '刷新', exact: true })
         if (await refresh.count()) { await refresh.first().click(); await page.waitForTimeout(1500) }
-        // 队首可能是「本轮无候选」的对照批——逐条查看直到找到含候选的运行
+        // 队首可能是「本轮无候选」的对照批，或 P0-2 可处置门判定的不可处置运行
+        // （insufficient / 契约未通过——复核面如实显示「不可批准处置」且禁用批准）：
+        // 逐条查看直到找到含候选且可处置的运行（不弱化门，只挑可审对象）
         const opens = panel.getByRole('button', { name: '查看', exact: true })
-        const n = Math.min(await opens.count(), 6)
+        const n = Math.min(await opens.count(), 8)
         let opened = null
+        let skipped = []
         for (let i = 0; i < n; i++) {
           await panel.getByRole('button', { name: '查看', exact: true }).nth(i).click()
           await page.waitForTimeout(1500)
           const t = await panel.innerText()
-          if (!t.includes('本轮无候选')) { opened = t.slice(0, 120); break }
+          if (t.includes('本轮无候选')) { skipped.push('no-candidate'); continue }
+          if (t.includes('不可批准处置')) { skipped.push('not-disposable'); continue }
+          opened = t.slice(0, 120); break
         }
-        if (!opened) return { fatal: '队列里没有含候选的运行', rows: n }
-        return { opened }
+        if (!opened) return { fatal: '队列里没有含候选且可处置的运行', rows: n, skipped }
+        return { opened, skipped }
       `, { fatal: true, timeoutMs: 60000 })
       await c.shot('evidence')
       return r
@@ -97,12 +102,16 @@ export default {
         await page.getByRole('button', { name: '复核', exact: true }).first().click()
         await page.waitForTimeout(800)
         const opens = panel.getByRole('button', { name: '查看', exact: true })
-        const n = Math.min(await opens.count(), 6)
+        const n = Math.min(await opens.count(), 8)
+        let opened = false
         for (let i = 0; i < n; i++) {
           await panel.getByRole('button', { name: '查看', exact: true }).nth(i).click()
           await page.waitForTimeout(1200)
-          if (await panel.locator('input[data-e2e="cand-check"]').count()) break
+          // P0-2：跳过不可处置（insufficient/契约未通过）运行——其批准按钮被禁用并显示「不可批准处置」
+          const t = await panel.innerText()
+          if (await panel.locator('input[data-e2e="cand-check"]').count() && !t.includes('不可批准处置')) { opened = true; break }
         }
+        if (!opened) return { fatal: '复核队列中没有含候选且可处置的运行（第二处复核循环，防误选不可处置运行提交）', rows: n }
         // 候选勾选框按模板 data-e2e 稳定定位（经验回填反例框同为 checkbox，位置选择器会漂移）
         const cb = panel.locator('input[data-e2e="cand-check"]').first()
         await cb.waitFor({ timeout: 10000 })

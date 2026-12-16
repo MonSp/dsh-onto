@@ -146,6 +146,7 @@ import { createAnswerGuard } from './agent-answer-guard.js'
 import { registerSkillInvalidator } from './agent-hooks.js'
 import { createPresetResolver, toolSandboxDecision } from './agent-sandbox.js'
 import {
+  adjudicateClaimedOrphanAction,
   connectorNature,
   currentConnectorIdentity,
   executeBehaviorAction,
@@ -166,6 +167,7 @@ import { createMappedDataConnector } from './data-source-map.js'
 import { loadSourceConfigs, parseControlledBaseUrl, parseSourceKind, parseTokenEnvName, resolveTokenEnv, upsertSourceConfig } from './source-config.js'
 import { compareVersions } from './agent-skills-compare.js'
 import {
+  assertProposalGate,
   bridgeExperienceFromDecision,
   exportRunAuditPackage,
   persistReviewDecision,
@@ -3570,6 +3572,8 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             result,
             redlines: phrases,
             accessBinding: identity && runAccessBinding(identity),
+            // P0-2：实际生效的分析模式随 RunRecord 落库（可处置门/模式门判据）
+            analysisMode,
             ...(refillsRunId !== undefined ? { refillsRunId } : {}),
             ...(mappingEvidence !== undefined ? { mappingEvidence } : {}),
             ...(trialDraftIds !== undefined ? { trial: { draftIds: trialDraftIds } } : {}),
@@ -4971,9 +4975,10 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
         },
         proposalId: {
           type: 'string',
+          required: true,
           description:
-            '动作提案 ID（PROP-…，D 包治理链）：传入时执行器重新加载验证提案（复核决定/候选/载荷指纹）并'
-            + '消费提案（单次）；仅提供 runId 不足以证明动作获准。受治理流程（正式/模拟连接器）应经提案执行',
+            '动作提案 ID（PROP-…，D 包治理链，必填）：执行器重新加载验证提案（复核决定/候选/载荷指纹）并'
+            + '消费提案（单次）；仅提供 runId 不足以证明动作获准——无提案执行一律 PROPOSAL_REQUIRED 拒绝（零外部效应）',
         },
         humanApproved: {
           type: 'boolean',
@@ -5031,7 +5036,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             objectRef: string
             payload: unknown
             operationId?: string
-            proposalId?: string
+            proposalId: string
             humanApproved: boolean
           },
           exec,
@@ -5076,7 +5081,8 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
               states: behavior.states,
             },
             ...(args.operationId !== undefined ? { operationId: args.operationId } : {}),
-            ...(args.proposalId !== undefined ? { proposalId: args.proposalId } : {}),
+            // P0-1 提案强绑定：schema 必填 + 执行器 PROPOSAL_REQUIRED 双层收口（缺省由执行器拒）
+            proposalId: args.proposalId,
             requestGrant: async (contextDigest) =>
               await approve(exec, {
                 toolName: 'execute_behavior_action',
@@ -5340,6 +5346,14 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             actChecks(new Set(pkg.objects.map((o) => o.id)), runPlaneInstances(ws.root)),
           )
           const connIdentity = currentConnectorIdentity()
+          // P0-2 提案面同源门：决定不可用 / 运行不可处置 / 分析模式×连接器性质不符 →
+          // PROPOSAL_NOT_DISPOSABLE（与 wire createActionProposal 同码同因，零外部效应）
+          assertProposalGate(ws.root, {
+            decisionId: args.decisionId,
+            runId: args.runId,
+            candidateId: args.candidateId,
+            connectorKind: connIdentity.kind ?? 'dryrun',
+          })
           const proposal = actionStoreFor(ws.root).createProposal({
             decisionId: args.decisionId,
             runId: args.runId,
@@ -5375,18 +5389,26 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
       description:
         '人工对账（D 包）：对效应待核实（unknown）或 dispatched 在途的动作台账，按外部回执处置——'
         + '外部确认成功（带回执）→ 恢复成功；外部确认未执行 → 按无效应失败留痕；无确定回执保持 unknown。'
-        + '不自动重跑、不产生二次外部效应。humanApproved 是意图声明（非放行凭证）：仅当用户明确要求对账时传 true；'
-        + '实际放行以系统批准卡为准。',
+        + '不自动重跑、不产生二次外部效应。P1：对「占位后无批准摘要、未派发且超过阈值（默认 1h）」的 claimed 孤儿行，'
+        + '可传 verdict 人工裁定：aborted=回收占位（终态，旧占位不自动复活；同业务键新操作须新提案重新批准）/ '
+        + 'unknown=转既有 unknown 对账链；裁定留裁定人（宿主身份）与时间；不传 verdict 行为与既有对账一致。'
+        + 'humanApproved 是意图声明（非放行凭证）：仅当用户明确要求对账/裁定时传 true；实际放行以系统批准卡为准。',
       parameters: {
         actionId: {
           type: 'string',
           required: true,
           description: '动作台账展示 ID（act-…，治理链/动作台账里可见）',
         },
+        verdict: {
+          type: 'string',
+          description:
+            'claimed 孤儿人工裁定（P1，可选）：aborted=确认未派发回收占位（终态）；unknown=转人工对账。'
+            + '仅对超阈值未派发占位生效；不传时按既有对账（unknown/dispatched）',
+        },
         humanApproved: {
           type: 'boolean',
           required: true,
-          description: '意图声明：仅当用户明确要求人工对账时传 true',
+          description: '意图声明：仅当用户明确要求人工对账/裁定时传 true',
         },
       },
       output: {
@@ -5398,13 +5420,27 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             status: { type: 'string', required: true },
             externalRef: { type: 'string' },
             note: { type: 'string' },
+            adjudication: { type: 'string' },
+            adjudicatedBy: { type: 'string' },
+            adjudicatedAt: { type: 'string' },
             humanReviewRequired: { type: 'boolean', required: true, const: true },
           },
         },
         render: (_args, value) => {
-          const v = value as { actionId: string; status: string; externalRef?: string; note?: string }
+          const v = value as {
+            actionId: string
+            status: string
+            externalRef?: string
+            note?: string
+            adjudication?: string
+            adjudicatedBy?: string
+            adjudicatedAt?: string
+          }
           return textBlock(
             `对账 ${v.actionId} → ${v.status}\n`
+              + (v.adjudication !== undefined
+                ? `人工裁定: ${v.adjudication}（裁定人 ${v.adjudicatedBy ?? '—'}，${v.adjudicatedAt ?? '—'}）\n`
+                : '')
               + `外部回执: ${v.externalRef ?? '—'}\n`
               + (v.note !== undefined ? `${v.note}\n` : '')
               + 'humanReviewRequired=true（对账结论仍需人工确认；不自动重跑）',
@@ -5412,8 +5448,14 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
         },
       },
       execute: toolExecute(
-        async (args: { actionId: string; humanApproved: boolean }, exec) => {
+        async (args: { actionId: string; verdict?: string; humanApproved: boolean }, exec) => {
           assertHumanApproved(args.humanApproved, '人工对账')
+          // P1 孤儿裁定参数（可选）：语法校验 → 裁定须宿主身份（身份先行，不可探测口径同既有复核面）
+          if (args.verdict !== undefined && args.verdict !== 'aborted' && args.verdict !== 'unknown') {
+            throw new AgentToolError('INVALID_ARGS', 'verdict 必须是 aborted / unknown')
+          }
+          const verdict = args.verdict as 'aborted' | 'unknown' | undefined
+          const adjudicator = verdict !== undefined ? requireReviewerHostId() : undefined
           const store = actionStoreFor(ws.root)
           const record = store.listActions().find((a) => a.actionId === args.actionId)
           if (record === undefined) {
@@ -5428,16 +5470,30 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           )
           await approve(exec, {
             toolName: 'reconcile_action',
-            action: `人工对账 ${args.actionId}（${record.status}）`,
-            digest: actionDigest({ action: 'reconcile_action', businessKey: record.businessKey, status: record.status }),
+            action: `人工对账 ${args.actionId}（${record.status}${verdict !== undefined ? ` · 裁定 ${verdict}` : ''}）`,
+            digest: actionDigest({
+              action: 'reconcile_action',
+              businessKey: record.businessKey,
+              status: record.status,
+              ...(verdict !== undefined ? { verdict } : {}),
+            }),
             summary: `对象 ${record.objectRef} · 行为 ${record.behaviorId}${record.externalRef ? ` · 回执 ${record.externalRef}` : ''}`,
           })
-          const res = await reconcileActionRecord(ws.root, record.businessKey)
+          const res = adjudicator !== undefined && verdict !== undefined
+            ? await adjudicateClaimedOrphanAction(ws.root, record.businessKey, { verdict, adjudicatedBy: adjudicator })
+            : await reconcileActionRecord(ws.root, record.businessKey)
           return toolOut({
             actionId: res.record.actionId,
             status: res.record.status,
             ...(res.record.externalRef !== undefined ? { externalRef: res.record.externalRef } : {}),
             ...(res.note !== undefined ? { note: res.note } : {}),
+            ...(res.record.adjudication !== undefined
+              ? {
+                adjudication: res.record.adjudication,
+                ...(res.record.adjudicatedBy !== undefined ? { adjudicatedBy: res.record.adjudicatedBy } : {}),
+                ...(res.record.adjudicatedAt !== undefined ? { adjudicatedAt: res.record.adjudicatedAt } : {}),
+              }
+              : {}),
             humanReviewRequired: true,
           })
         },
