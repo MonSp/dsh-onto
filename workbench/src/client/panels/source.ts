@@ -50,6 +50,7 @@ export function SourcePanel(props: {
   const [info, setInfo] = useState('')
   const [probe, setProbe] = useState<{ origin: string; probe: ProbeReport } | null>(null)
   const [preview, setPreview] = useState<Record<string, unknown> | null>(null)
+  const [explore, setExplore] = useState<Record<string, unknown> | null>(null)
   const [gen, setGen] = useState<{ outDir: string; files: string[]; warnings: string[] } | null>(null)
   const [replay, setReplay] = useState<Record<string, unknown> | null>(null)
 
@@ -144,6 +145,15 @@ export function SourcePanel(props: {
     if (!api) return
     void act('preview', async () => {
       setPreview(unwrap(await api.preview(samplePayload())))
+    })
+  }
+
+  // ontoSource.explore（只读探查）：probe + 源映射建议 + 预览诊断 + 属性覆盖（不写包不做 queue）
+  const doExplore = (): void => {
+    const api = apis.remote['ontoSource']
+    if (!api) return
+    void act('explore', async () => {
+      setExplore(unwrap(await api.explore(samplePayload())))
     })
   }
 
@@ -259,6 +269,77 @@ export function SourcePanel(props: {
       )
     : null
 
+  const ex = explore as {
+    origin?: string
+    suggestions?: Array<{
+      collection: string
+      rows: number
+      objectType: string
+      map: { idTemplate?: string; timeField?: string }
+      idField?: string
+      basis?: string[]
+      confidence?: number
+    }>
+    preview?: { diagnostics?: Issue[] }
+    coverage?: Array<{ objectType: string; total: number; mapped: number; unmapped: number; requiredMissing: string[] }>
+    gaps?: string[]
+  } | null
+
+  const exploreNode = ex
+    ? h(
+        'div',
+        { key: 'explore' },
+        h('div', { className: 'ow-label' }, t('srcExploreTitle')),
+        h('p', { className: 'ow-note' }, `${t('srcOrigin')}: ${ex.origin ?? ''}`),
+        h('div', { className: 'ow-label' }, t('srcExploreBtn')),
+        (ex.suggestions ?? []).length === 0
+          ? h('p', { className: 'ow-note' }, '—')
+          : h(
+              'table',
+              { className: 'ow-table' },
+              h('thead', null, h('tr', null,
+                h('th', null, t('srcExploreCollection')),
+                h('th', null, t('srcRows')),
+                h('th', null, t('srcExploreObjectType')),
+                h('th', null, t('srcExploreIdTemplate')),
+                h('th', null, t('srcExploreTimeField')),
+                h('th', null, t('srcExploreConfidence')),
+                h('th', null, t('srcExploreBasis')))),
+              h('tbody', null, ...(ex.suggestions ?? []).map((s, k) =>
+                h('tr', { key: k },
+                  h('td', { className: 'ow-mono' }, s.collection),
+                  h('td', null, String(s.rows)),
+                  h('td', { className: 'ow-mono' }, s.objectType),
+                  h('td', { className: 'ow-mono' }, s.map.idTemplate ?? ''),
+                  h('td', { className: 'ow-mono' }, s.map.timeField ?? '—'),
+                  h('td', null, String(s.confidence ?? '')),
+                  h('td', null, (s.basis ?? []).join('；'))))),
+            ),
+        h('div', { className: 'ow-label' }, t('srcExploreCoverage')),
+        (ex.coverage ?? []).length === 0
+          ? h('p', { className: 'ow-note' }, '—')
+          : h(
+              'table',
+              { className: 'ow-table' },
+              h('thead', null, h('tr', null,
+                h('th', null, t('srcExploreObjectType')),
+                h('th', null, `${t('srcExploreTotal')} / ${t('srcExploreMapped')} / ${t('srcExploreUnmapped')}`),
+                h('th', null, t('srcExploreRequiredMissing')))),
+              h('tbody', null, ...(ex.coverage ?? []).map((c, k) =>
+                h('tr', { key: k },
+                  h('td', { className: 'ow-mono' }, c.objectType),
+                  h('td', null, `${c.total} / ${c.mapped} / ${c.unmapped}`),
+                  h('td', { className: 'ow-mono' }, c.requiredMissing.length > 0 ? c.requiredMissing.join(', ') : '—')))),
+            ),
+        (ex.preview?.diagnostics ?? []).length > 0
+          ? h('div', null, h('div', { className: 'ow-label' }, t('srcDiagnostics')), issueTable(ex.preview?.diagnostics ?? []))
+          : null,
+        (ex.gaps ?? []).length > 0
+          ? h('div', null, h('div', { className: 'ow-label' }, t('srcExploreGaps')), ...(ex.gaps ?? []).map((g, k) => h('p', { key: k, className: 'ow-note' }, g)))
+          : null,
+      )
+    : null
+
   const genNode = gen
     ? h(
         'div',
@@ -370,6 +451,7 @@ export function SourcePanel(props: {
       { className: 'ow-row' },
       h('button', { className: 'ow-btn', disabled: !!busy, onClick: doProbe }, busy === 'probe' ? t('busy') : t('srcProbeBtn')),
       h('button', { className: 'ow-btn', disabled: !!busy, onClick: doPreview }, busy === 'preview' ? t('busy') : t('srcPreviewBtn')),
+      h('button', { className: 'ow-btn', disabled: !!busy, onClick: doExplore }, busy === 'explore' ? t('busy') : t('srcExploreBtn')),
     ),
     // 生成 / 回放选项 + 按钮
     h(
@@ -405,6 +487,7 @@ export function SourcePanel(props: {
     ),
     probeNode,
     previewNode,
+    exploreNode,
     genNode,
     replayNode,
   )

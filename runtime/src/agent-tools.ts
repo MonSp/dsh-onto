@@ -17,6 +17,8 @@ import { runtimeContextForHost } from './context.js'
 import { bindRuntimeHost } from './host-binding.js'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import {
+  DeepSeekLlm,
+  HeuristicLlm,
   KnowledgeStore,
   PackageStoreError,
   PackageWorkspace,
@@ -32,10 +34,13 @@ import {
   checkAnswerable,
   compareRunRecords,
   deriveFeatures,
+  draftsFromExploration,
   effectiveTokens,
   expandEntity,
   experienceFromRun,
+  exploreSourceRows,
   findReportPageForScenario,
+  fixtureToRows,
   goldenDigest,
   isInsideDir,
   isSafeRunId,
@@ -56,6 +61,7 @@ import {
   reportEvalMetrics,
   resolveReportSurface,
   retrieveSimilar,
+  shapeCollectionKeys,
   trialRuleConfigFromDrafts,
   reviewExperienceNote,
   runReplay,
@@ -668,6 +674,244 @@ export function uploadKnowledgeForPkg(
 ): KnowledgeSourceRecord {
   const packageName = requireExistingPackage(versions, input.packageId)
   return knowledge.uploadSource({ ...input, packageId: packageName })
+}
+
+export interface ExploreSourceToolInput {
+  ws: PackageWorkspace
+  knowledge: KnowledgeStore
+  name?: unknown
+  version?: unknown
+  data?: unknown
+  sourceId?: unknown
+  collections?: unknown
+  draft?: unknown
+}
+
+/** 诊断消息去值（仅 agent 摘要用；不改 core 诊断语义）：保留 code/where/字段名/期望类型/dictId 等结构信息。 */
+function sanitizeDiagnosticMessage(code: string, message: string): string {
+  if (code === 'SM_TYPE_MISMATCH') {
+    const idx = message.indexOf(': ')
+    if (idx > 0) {
+      const head = message.slice(0, idx)
+      let reason = message.slice(idx + 2)
+      reason = reason.replace(/^(期望 date，实得不可解析):.*/, '$1（原始值已省略）')
+      reason = reason.replace(/^(枚举值不在 [^:]+):.*/, '$1（原始值已省略）')
+      return `${head}: ${reason}`
+    }
+    return message
+  }
+  if (code === 'SM_REF_BROKEN' || code === 'SM_REF_PENDING' || code === 'SM_ID_CONFLICT') {
+    // 这些诊断消息可能内嵌样本 id/单元格值：仅保留结构性前缀（code/where 已定位），省略值段
+    const idx = Math.max(message.indexOf('：'), message.indexOf(': '))
+    if (idx > 0) return `${message.slice(0, idx)}（原始值已省略）`
+    return message
+  }
+  return message
+}
+
+function sanitizeDiagnosticsForTool<T extends { code: string; message: string }>(diags: readonly T[]): T[] {
+  return diags.map((d) => ({ ...d, message: sanitizeDiagnosticMessage(d.code, d.message) }))
+}
+
+/**
+ * T1 数据探查（`explore_source_data` 执行体，可单测的导出纯装配）：
+ * 内联 data（object|array，不收路径；数组仅支持单集合且非 snapshot shape）→ fixtureToRows →
+ * exploreSourceRows → 摘要 `{origin, collections, suggestions, alreadyMappedCollections,
+ * emptyCollections, diagnostics, coverage, gaps, drafts?, humanReviewRequired:true}`
+ * （不回显原始行正文；diagnostics.message 去值防泄漏）；0 行样本 → INVALID_ARGS。
+ * `draft=true` 且确有有效建议时才把样本体以 SCHEMA_API 原料入原料库，并把 SourceMap 草案
+ * 入 pending 队列（provenance.sourceId；confidence 0.6 → forcedReview）；永不直写包。
+ * 入参错误 → INVALID_ARGS；包不存在/不可加载 → NOT_FOUND（不回显服务端路径）。
+ */
+export function exploreSourceForTool(input: ExploreSourceToolInput): Record<string, unknown> {
+  if (typeof input.name !== 'string' || input.name.trim() === '') {
+    throw new AgentToolError('INVALID_ARGS', 'name 必填（包名）')
+  }
+  if (typeof input.version !== 'string' || input.version.trim() === '') {
+    throw new AgentToolError('INVALID_ARGS', 'version 必填（版本号）')
+  }
+  const name = input.name.trim()
+  const version = input.version.trim()
+  if (input.data === null || typeof input.data !== 'object') {
+    throw new AgentToolError('INVALID_ARGS', 'data 必须是内联 JSON 对象或数组（不收路径）')
+  }
+  let sourceId: string | undefined
+  if (input.sourceId !== undefined) {
+    if (typeof input.sourceId !== 'string' || input.sourceId.trim() === '') {
+      throw new AgentToolError('INVALID_ARGS', 'sourceId 须为非空字符串')
+    }
+    sourceId = input.sourceId.trim()
+  }
+  let explicitCols: string[] | undefined
+  if (input.collections !== undefined) {
+    if (
+      !Array.isArray(input.collections)
+      || input.collections.length === 0
+      || input.collections.some((c) => typeof c !== 'string' || c.trim() === '')
+    ) {
+      throw new AgentToolError('INVALID_ARGS', 'collections 须为非空字符串数组')
+    }
+    explicitCols = (input.collections as string[]).map((c) => c.trim())
+  }
+  if (input.draft !== undefined && typeof input.draft !== 'boolean') {
+    throw new AgentToolError('INVALID_ARGS', 'draft 须为布尔值')
+  }
+
+  let pkg: OntologyPackage
+  let dir: string
+  try {
+    dir = input.ws.versionDir(name, version)
+  } catch {
+    throw new AgentToolError('INVALID_ARGS', `包名/版本非法: ${name}@${version}`)
+  }
+  if (!existsSync(join(dir, 'package.yaml'))) {
+    throw new AgentToolError('NOT_FOUND', `包不存在或无法加载: ${name}@${version}`)
+  }
+  try {
+    pkg = loadPackage(dir)
+  } catch {
+    throw new AgentToolError('NOT_FOUND', `包不存在或无法加载: ${name}@${version}`)
+  }
+  const src = sourceId !== undefined
+    ? pkg.apiSources.find((s) => s.id === sourceId)
+    : pkg.apiSources.find((s) => s.shape !== undefined) ?? pkg.apiSources[0]
+  if (src === undefined) {
+    throw new AgentToolError('INVALID_ARGS', sourceId !== undefined ? `数据源不存在: ${sourceId}` : '包内没有 apiSources')
+  }
+  if (src.shape === undefined) {
+    throw new AgentToolError('INVALID_ARGS', `${src.id} 未声明 shape（api-sources.yaml 形态块）`)
+  }
+  const shape = src.shape
+  let dataInput: unknown = input.data
+  let cols = explicitCols
+  if (Array.isArray(input.data)) {
+    if (shape.mode === 'snapshot') {
+      throw new AgentToolError(
+        'INVALID_ARGS',
+        'data 为数组时无法归属集合（snapshot shape 需对象形式）：请改传 { <collection>: [...] } 或改用单集合 page-mode 并指定 collections',
+      )
+    }
+    let col: string
+    if (explicitCols !== undefined) {
+      if (explicitCols.length !== 1) {
+        throw new AgentToolError(
+          'INVALID_ARGS',
+          `data 为数组时 collections 必须恰有 1 项（实际 ${explicitCols.length} 项）；请改传 { <collection>: [...] } 或指定单一 collection`,
+        )
+      }
+      col = explicitCols[0]
+    } else {
+      const shapeKeys = new Set<string>(shapeCollectionKeys(shape))
+      for (const k of Object.keys(shape.collectionPaths ?? {})) shapeKeys.add(k)
+      const mapCols = [...new Set((pkg.sourceMaps ?? []).map((m) => m.collection))]
+      if (shapeKeys.size === 1) col = [...shapeKeys][0]
+      else if (shapeKeys.size === 0 && mapCols.length === 1) col = mapCols[0]
+      else {
+        throw new AgentToolError(
+          'INVALID_ARGS',
+          'data 为数组时集合无法归属：请改传 { <collection>: [...] } 或指定单一 collection（collections 恰 1 项）',
+        )
+      }
+    }
+    dataInput = { [col]: input.data }
+    cols = [col]
+  } else if (cols === undefined) {
+    const fromMaps = [...new Set((pkg.sourceMaps ?? []).map((m) => m.collection))]
+    cols = fromMaps.length > 0 ? fromMaps : [...shapeCollectionKeys(shape)]
+  }
+  if (cols === undefined || cols.length === 0) {
+    throw new AgentToolError('INVALID_ARGS', '无法确定集合：请给 collections（或包内 source-maps / shape.collectionPaths）')
+  }
+  const rows = fixtureToRows(dataInput, shape, cols)
+  const totalRows = Object.values(rows).reduce((n, rs) => n + rs.length, 0)
+  if (totalRows === 0) {
+    throw new AgentToolError(
+      'INVALID_ARGS',
+      '样本为空（0 行）：未匹配到集合行——请检查 data、collections 与 shape.collectionPaths',
+    )
+  }
+  const report = exploreSourceRows(pkg, rows)
+  const summary: Record<string, unknown> = {
+    origin: 'data:inline',
+    collections: Object.keys(report.probe),
+    suggestions: report.suggestions,
+    alreadyMappedCollections: report.alreadyMappedCollections,
+    emptyCollections: report.emptyCollections,
+    diagnostics: sanitizeDiagnosticsForTool(report.preview.diagnostics),
+    coverage: report.coverage,
+    gaps: report.gaps,
+    humanReviewRequired: true,
+  }
+  if (input.draft === true) {
+    const draftItems = draftsFromExploration(report)
+    const drafts: Array<{ id: string; name: string }> = []
+    if (draftItems.length > 0) {
+      const rec = input.knowledge.uploadSource({
+        packageId: pkg.meta.name,
+        sourceType: 'SCHEMA_API',
+        name: `explore:${cols.join(',')}`,
+        content: JSON.stringify(rows),
+      })
+      for (const item of draftItems) {
+        const c = input.knowledge.addDraft({
+          packageId: pkg.meta.name,
+          item,
+          provenance: { sourceId: rec.id },
+        })
+        drafts.push({ id: c.id, name: c.name })
+      }
+    }
+    summary['drafts'] = drafts
+  }
+  return enforceOutputPolicy(summary, phrasesOfPkg(pkg))
+}
+
+/** `parse_knowledge_source` 执行体（可单测）：解析一条原料为草案候选（只产 pending，永不直写包）。 */
+export async function parseKnowledgeForTool(
+  knowledge: KnowledgeStore,
+  input: { sourceId?: unknown; useApi?: unknown },
+): Promise<{
+  engine: 'deepseek' | 'heuristic'
+  report: { received: number; accepted: number; idempotentSkipped: number; invalidDropped: number; engine: 'deepseek' | 'heuristic' }
+  added: Array<{ id: string; layer: string; kind: string; name: string; confidence: number; forcedReview: boolean }>
+}> {
+  if (typeof input.sourceId !== 'string' || input.sourceId.trim() === '') {
+    throw new AgentToolError('INVALID_ARGS', 'sourceId 必填（知识原料 id）')
+  }
+  if (input.useApi !== undefined && typeof input.useApi !== 'boolean') {
+    throw new AgentToolError('INVALID_ARGS', 'useApi 须为布尔值')
+  }
+  const sourceId = input.sourceId.trim()
+  const llm = input.useApi === true ? new DeepSeekLlm() : new HeuristicLlm()
+  let out: Awaited<ReturnType<KnowledgeStore['parseSource']>>
+  try {
+    out = await knowledge.parseSource(sourceId, llm)
+  } catch (e) {
+    const code = e !== null && typeof e === 'object' && 'code' in e ? String((e as { code?: unknown }).code) : ''
+    if (code === 'SOURCE_NOT_FOUND') throw new AgentToolError('NOT_FOUND', `知识原料不存在: ${sourceId}`)
+    if (code === 'BAD_SOURCE_TYPE' || code === 'BAD_PACKAGE_ID') {
+      throw new AgentToolError('INVALID_ARGS', e instanceof Error ? e.message : String(e))
+    }
+    throw e
+  }
+  return {
+    engine: out.engine,
+    report: {
+      received: out.report.received,
+      accepted: out.report.accepted,
+      idempotentSkipped: out.report.idempotentSkipped,
+      invalidDropped: out.report.invalidDropped,
+      engine: out.report.engine,
+    },
+    added: out.added.map((c) => ({
+      id: c.id,
+      layer: c.layer,
+      kind: c.targetKind,
+      name: c.name,
+      confidence: c.confidence,
+      forcedReview: c.forcedReview,
+    })),
+  }
 }
 
 /**
@@ -6083,6 +6327,107 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
         (args) => redlines(args),
       ),
     }))
+
+  /* ── T1 机器辅助构建入口（dev 面）：数据探查 + 原料解析 ─────────────────── */
+
+  reg('dev', () => defineTool({
+    name: 'explore_source_data',
+    description:
+      '数据探查（T1 机器辅助构建入口，只读探查）：对给定内联样本 data（JSON 对象/单集合数组，不收路径）'
+      + '做字段画像 probe、object 源映射建议（collection↔objectType 名匹配，confidence 0.6 → 强制人审；'
+      + '已有对象源映射的集合不重复建议、空样本集合不出建议）、映射预览诊断与逐 objectType 属性覆盖；'
+      + '返回摘要（不回显原始行正文与原始单元格值）。0 行样本报 INVALID_ARGS。'
+      + 'draft=true 且确有有效建议时才把样本体以 SCHEMA_API 原料入原料库，并把 SourceMap 草案入 pending 队列'
+      + '（provenance.sourceId；永不直写包，物化仍须人审 reviewCandidate(approve)+materialize）。只读（draft=false）。',
+    parameters: {
+      name: { type: 'string', required: true, description: '包名' },
+      version: { type: 'string', required: true, description: '版本号' },
+      data: {
+        type: 'json',
+        required: true,
+        description: '内联样本 JSON（对象或单集合数组；数组须非 snapshot shape 且配合单一项 collections 或包内唯一集合键；不收文件路径）',
+      },
+      sourceId: { type: 'string', description: '可选：apiSources 数据源 id（选择 shape）' },
+      collections: {
+        type: 'array',
+        description: '可选：集合键列表（缺省按 source-maps → shape.collectionPaths；collections 分页模式按此过滤，snapshot shape 不裁剪 shape.collectionPaths 探针集合）',
+      },
+      draft: { type: 'boolean', description: '可选：true 时把样本入原料库并把 SourceMap 草案入 pending 队列（永不直写包）' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: true,
+        properties: {
+          origin: { type: 'string', required: true },
+          collections: { type: 'array', required: true, items: { type: 'json' } },
+          suggestions: { type: 'array', required: true, items: { type: 'json' } },
+          alreadyMappedCollections: { type: 'array', items: { type: 'string' } },
+          emptyCollections: { type: 'array', items: { type: 'string' } },
+          diagnostics: { type: 'array', required: true, items: { type: 'json' } },
+          coverage: { type: 'array', required: true, items: { type: 'json' } },
+          gaps: { type: 'array', items: { type: 'string' } },
+          drafts: { type: 'array', items: { type: 'json' } },
+          humanReviewRequired: { type: 'boolean', required: true, const: true },
+        },
+      },
+      render: (args, value) =>
+        textBlock(JSON.stringify(enforceOutputPolicy(value, redlines(args)), null, 2)),
+    },
+    execute: toolExecute(
+      (args: {
+        name?: unknown
+        version?: unknown
+        data?: unknown
+        sourceId?: unknown
+        collections?: unknown
+        draft?: unknown
+      }) => toolOut(exploreSourceForTool({
+        ws,
+        knowledge,
+        name: args.name,
+        version: args.version,
+        data: args.data,
+        ...(args.sourceId !== undefined ? { sourceId: args.sourceId } : {}),
+        ...(args.collections !== undefined ? { collections: args.collections } : {}),
+        ...(args.draft !== undefined ? { draft: args.draft } : {}),
+      })),
+      [],
+      (args) => redlines(args),
+    ),
+  }))
+
+  reg('dev', () => defineTool({
+    name: 'parse_knowledge_source',
+    description:
+      '解析一条已上传知识库原料为草案候选（只产 pending，永不直写包；缺省 HeuristicLlm，useApi=true 用 DeepSeekLlm）。'
+      + '返回 engine/report/added（id/layer/kind/name/confidence/forcedReview）。',
+    parameters: {
+      sourceId: { type: 'string', required: true, description: '知识原料 id（upload_knowledge_source 或 source explore --queue 返回）' },
+      useApi: { type: 'boolean', description: '可选：true=DeepSeekLlm；缺省 false=HeuristicLlm' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: true,
+        properties: {
+          engine: { type: 'string', required: true },
+          report: { type: 'json', required: true },
+          added: { type: 'array', required: true, items: { type: 'json' } },
+        },
+      },
+      render: (_args, value) =>
+        textBlock(JSON.stringify(enforceOutputPolicy(value, workspaceRedlines(ws)), null, 2)),
+    },
+    execute: toolExecute(
+      async (args: { sourceId?: unknown; useApi?: unknown }) => {
+        const out = await parseKnowledgeForTool(knowledge, args)
+        return toolOut(enforceOutputPolicy(out, workspaceRedlines(ws)))
+      },
+      [],
+      () => workspaceRedlines(ws),
+    ),
+  }))
 
   // L4 专家面（conversational-modeling P4）：list_experts / invoke_expert 与建模工具共用
   // guard、错误信封与策略闸（registerExpertTools 注入依赖，避免模块环）。

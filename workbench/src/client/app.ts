@@ -12,6 +12,7 @@ import { ReleasePanel } from './panels/release'
 import { ModelPanel } from './panels/model'
 import { KnowledgePanel } from './panels/knowledge'
 import { ValidatePanel } from './panels/validate'
+import { MetricsPanel } from './panels/metrics'
 import { RunPanel } from './panels/run'
 import { AuditPanel } from './panels/audit'
 import { SourcePanel } from './panels/source'
@@ -119,6 +120,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
           ['packages', t('tabPackages'), '☰'],
           ['knowledge', t('tabKnowledge'), '▤'],
           ['validate', t('tabValidate'), '✓'],
+          ['metrics', t('tabMetrics'), '◫'],
           ['run', t('tabRun'), '▶'],
           ['audit', t('tabAudit'), '◈'],
           ['source', t('tabSource'), '⇄'],
@@ -191,7 +193,9 @@ export function createPlugin(React: typeof import('react')): PluginModule {
                         })
                       : tab === 'validate'
                         ? h(ValidatePanel, { t, apis, selected })
-                        : tab === 'audit'
+                        : tab === 'metrics'
+                          ? h(MetricsPanel, { t, apis })
+                          : tab === 'audit'
                           ? h(AuditPanel, { t, apis })
                           : tab === 'source'
                           ? h(SourcePanel, { t, apis, selected })

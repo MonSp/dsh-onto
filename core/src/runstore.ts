@@ -506,34 +506,24 @@ function runTraceGaps(record: RunRecord, requiredData: readonly string[] | undef
   return requiredData.filter((n) => typeof n !== 'string' || traces.has(norm(n)))
 }
 
+/** judge 观察面入参（records 显式投影 / missing 显式缺口 / dataset 数据面缺数推导）。 */
+export interface JudgeObservedInput {
+  records?: ReadonlyArray<Record<string, unknown>>
+  missing?: readonly string[]
+  /** 缺数推导数据面：给了且金标带 requiredData 时按此推导 missing（调用方显式 missing 优先）。 */
+  dataset?: RuntimeDataset
+}
+
 /**
- * 金标判定（数字链路补环）：readGolden（读取即审计）→ 缺数推导（调用方显式 missing 优先；
- * 否则 golden.requiredData × 数据面推导，无数据面时回流 run 真实缺数留痕相交，断链⑫）
- * → judgeAnswer（缺数非错答）→ 判定留痕落台账。
- * records 缺省取 RunRecord 候选稳定字段投影（candidateId/objectRef/riskLevel/hitRuleIds）。
+ * judgeRun 同口径 observed 推导（纯函数，供 judgeRun 与 repair CLI 等只读消费方共用）：
+ * records 缺省取 RunRecord 候选稳定字段投影（candidateId/objectRef/riskLevel/hitRuleIds）；
+ * missing 缺省按「调用方显式 missing > dataset×requiredData 缺口 > run 真实缺数留痕回流」推导。
  */
-export function judgeRun(
-  root: string,
-  input: {
-    runId: string
-    goldenId: string
-    by: string
-    purpose?: string
-    observed?: {
-      records?: ReadonlyArray<Record<string, unknown>>
-      missing?: readonly string[]
-      /** 缺数推导数据面：给了且金标带 requiredData 时按此推导 missing（调用方显式 missing 优先）。 */
-      dataset?: RuntimeDataset
-    }
-  },
-): { result: AnswerJudgeResult; entry: EvalJudgmentEntry; access: GoldenAccessEntry } {
-  if (!isSafeRunId(input.runId)) throw new PackageStoreError('INVALID_ARGS', `invalid runId: ${String(input.runId)}`)
-  const record = loadRunRecord(root, input.runId)
-  const { golden, access } = readGolden(root, input.goldenId, {
-    by: input.by,
-    ...(input.purpose === undefined ? {} : { purpose: input.purpose }),
-  })
-  const observed = input.observed ?? {}
+export function deriveJudgeObservation(
+  record: RunRecord,
+  golden: AnswerJudgeGolden,
+  observed: JudgeObservedInput = {},
+): { records: ReadonlyArray<Record<string, unknown>>; missing: readonly string[] } {
   const records =
     observed.records
     ?? record.result.candidates.map((c) => ({
@@ -547,6 +537,32 @@ export function judgeRun(
     ?? (observed.dataset !== undefined && golden.requiredData !== undefined
       ? requiredDataGaps(observed.dataset, golden.requiredData)
       : runTraceGaps(record, golden.requiredData))
+  return { records, missing }
+}
+
+/**
+ * 金标判定（数字链路补环）：readGolden（读取即审计）→ 缺数推导（调用方显式 missing 优先；
+ * 否则 golden.requiredData × 数据面推导，无数据面时回流 run 真实缺数留痕相交，断链⑫）
+ * → judgeAnswer（缺数非错答）→ 判定留痕落台账。
+ * records 缺省取 RunRecord 候选稳定字段投影（candidateId/objectRef/riskLevel/hitRuleIds）。
+ */
+export function judgeRun(
+  root: string,
+  input: {
+    runId: string
+    goldenId: string
+    by: string
+    purpose?: string
+    observed?: JudgeObservedInput
+  },
+): { result: AnswerJudgeResult; entry: EvalJudgmentEntry; access: GoldenAccessEntry } {
+  if (!isSafeRunId(input.runId)) throw new PackageStoreError('INVALID_ARGS', `invalid runId: ${String(input.runId)}`)
+  const record = loadRunRecord(root, input.runId)
+  const { golden, access } = readGolden(root, input.goldenId, {
+    by: input.by,
+    ...(input.purpose === undefined ? {} : { purpose: input.purpose }),
+  })
+  const { records, missing } = deriveJudgeObservation(record, golden, input.observed ?? {})
   const result = judgeAnswer(golden, { records, missing })
   const entry: EvalJudgmentEntry = {
     kind: 'judgment',
