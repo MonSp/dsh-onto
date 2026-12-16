@@ -4,7 +4,7 @@
  * 输出逐条 PASS/FAIL/SKIP 机器可读结果（SKIP=需环境/服务不可用，计入总计但不算通过）。
  * 口径：F2 外部业务验收。外部服务不可达时对打服务项如实 SKIP，不得硬编码 pass。
  */
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -47,9 +47,46 @@ const recExec = (id, title, pass, evidence) => rec(id, title, pass ? 'PASS' : 'F
 const recSkipService = (id, title) => rec(id, title, 'SKIP', `外部服务不可用：${serviceDown || '未取得凭证'}`)
 
 const REPO = fileURLToPath(new URL('..', import.meta.url))
+
+/**
+ * 异步跑子进程（P2-5① 根因修复）：原 `spawnSync` 同步阻塞事件循环 >5s → undici
+ * keep-alive 定时器无法触发 → 套件结束后首个 fetch 复用被服务端（Keep-Alive: timeout=5）
+ * 关闭的陈旧套接字 → 未捕获 ECONNRESET 整进程崩溃（M7–M13 从未执行）。改异步 spawn 后
+ * 事件循环持续运转，空闲连接在 undici keep-alive 超时（默认 4s < 服务端 5s）被按期驱逐，
+ * 下一次 fetch 走新连接。返回形状对齐 spawnSync：{ error?, status, stdout, stderr }。
+ */
+function runNodeAsync(args, timeoutMs) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+    let stdout = ''
+    let stderr = ''
+    let done = false
+    const finish = (value) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      resolve(value)
+    }
+    // 超时语义对齐 spawnSync({ timeout })：杀子进程并以 error 交回调用方（走 SKIP 分支）
+    const timer = setTimeout(() => {
+      child.kill()
+      finish({
+        error: Object.assign(new Error(`spawn timed out after ${timeoutMs}ms`), { code: 'ETIMEDOUT' }),
+        status: null, stdout, stderr,
+      })
+    }, timeoutMs)
+    child.stdout.setEncoding('utf8')
+    child.stderr.setEncoding('utf8')
+    child.stdout.on('data', (d) => { stdout += d })
+    child.stderr.on('data', (d) => { stderr += d })
+    child.on('error', (error) => finish({ error, status: null, stdout, stderr }))
+    child.on('close', (status, signal) => finish({ status, signal, stdout, stderr }))
+  })
+}
+
 /** 引用套件真执行：node --test 跑被引用的验收测试，按退出码与计数如实裁决（零执行即通过已废止）。 */
-function recSuites(id, title, files) {
-  const r = spawnSync(process.execPath, ['--test', ...files], { encoding: 'utf8', timeout: 600_000 })
+async function recSuites(id, title, files) {
+  const r = await runNodeAsync(['--test', ...files], 600_000)
   const out = `${r.stdout ?? ''}\n${r.stderr ?? ''}`
   const cnt = (k) => new RegExp(`(?:ℹ|#) ${k} (\\d+)`).exec(out)?.[1] ?? '?'
   const where = files.map((f) => f.slice(REPO.length).replace(/\\/g, '/')).join(' + ')
@@ -154,7 +191,7 @@ if (!tokens) {
 }
 
 // ── F2-M4 伪造来源/正式缺特征：真执行宿主面/判定面验收（原「引用即通过」已废止） ──
-recSuites('F2-M4', '内联伪造来源/正式分析缺特征：不得可信或可处置结果', [
+await recSuites('F2-M4', '内联伪造来源/正式分析缺特征：不得可信或可处置结果', [
   join(REPO, 'core', 'tests', 'data-status.test.mjs'),
   join(REPO, 'backend', 'tests', 'data-sources.test.mjs'),
 ])
@@ -163,7 +200,7 @@ recSuites('F2-M4', '内联伪造来源/正式分析缺特征：不得可信或�
 const coreTests = readdirSync(join(REPO, 'core', 'tests'))
   .filter((f) => f.endsWith('.test.mjs'))
   .map((f) => join(REPO, 'core', 'tests', f))
-recSuites('F2-M5', '正确多候选报告：分数/阈值逐字段正确', coreTests)
+await recSuites('F2-M5', '正确多候选报告：分数/阈值逐字段正确', coreTests)
 
 // ── F2-M6 错 run/候选/复核：拒绝且外部调用为零 ──
 {
@@ -310,12 +347,12 @@ if (!tokens) {
 }
 
 // ── F2-M11 旧台账/损坏记录：真执行执行器 fail-closed 验收（R6-6/R1-4） ──
-recSuites('F2-M11', '旧台账/损坏记录：只读保留、fail-closed 不自动重跑', [
+await recSuites('F2-M11', '旧台账/损坏记录：只读保留、fail-closed 不自动重跑', [
   join(REPO, 'backend', 'tests', 'action-executor.test.mjs'),
 ])
 
 // ── F2-M12 专家越权工具面：真执行沙箱拒绝验收（T4.2 + attack-surface 全表） ──
-recSuites('F2-M12', '专家越权工具面：沙箱拒绝、真实工具未执行', [
+await recSuites('F2-M12', '专家越权工具面：沙箱拒绝、真实工具未执行', [
   join(REPO, 'backend', 'tests', 'action-chain.test.mjs'),
   join(REPO, 'backend', 'tests', 'attack-surface.test.mjs'),
 ])

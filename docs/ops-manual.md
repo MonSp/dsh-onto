@@ -1,7 +1,7 @@
 # 对账与停用手册（正式启用门槛 · 条件 3 交付物）
 
 > 适用范围：`DSH_EXT_API_KIND=formal` 的**真实工单动作**链路（当前受控面 = `BHV-AML-OPEN-REVIEW-TICKET` 创建复核工单）。
-> 本手册是方案 §9「正式启用门槛」的组成部分，与《ontology-agent-closure-plan.md》配套使用。
+> 本手册是方案 §9「正式启用门槛」的组成部分，与《ontology-agent-closure-plan.md》配套使用（该方案为本地方案文档，不入库）。
 > 边界恒定：**AI 不代用户签发本体、作业务复核、点批准卡、翻转正式动作开关。**
 
 ---

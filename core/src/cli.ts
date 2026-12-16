@@ -10,6 +10,7 @@
  *   dsh-onto package export --name N --version V --out F.json
  *   dsh-onto package import --in F.json
  *   dsh-onto validate <versionDir>                        # quality-report.json
+ *   dsh-onto review-metrics [--package N] [--data-dir D]  # 审核/认证/签发计量聚合（JSON + 摘要）
  *   dsh-onto derive <versionDir>                          # derived/** + manifest
  *   dsh-onto gate <versionDir>                            # 加载门禁（DERIVED_DRIFT）
  *   dsh-onto run <versionDir> <scenarioId> --data run.json [--out result.json]
@@ -48,6 +49,7 @@ import {
 import { KnowledgeStore } from './knowledge.js'
 import { DeepSeekLlm, HeuristicLlm } from './llm.js'
 import { verifyDerived } from './loadgate.js'
+import { buildReviewMetrics, type QualityInput, type ReviewMetricsVersionInput } from './review-metrics.js'
 import {
   buildAblationTable,
   buildRunRecord,
@@ -79,8 +81,8 @@ import {
 import { runReplay } from './replay.js'
 import { generatePlugin } from './scaffold.js'
 import { changeImpact } from './features.js'
-import { loadPackage, PackageWorkspace, readPackageMeta, savePackage } from './store.js'
-import type { ApiShape, OntologyPackage, RuntimeDataset, SourceType } from './types.js'
+import { loadPackage, PackageWorkspace, QUALITY_REPORT_FILE, readPackageMeta, savePackage } from './store.js'
+import type { ApiShape, DraftCandidate, OntologyPackage, QualityReport, RuntimeDataset, SourceType } from './types.js'
 import { SOURCE_TYPES } from './types.js'
 import { buildQualityReport, writeQualityReport, assertIssueReady, certifyElement } from './validate.js'
 
@@ -225,6 +227,8 @@ function main(): void {
       return cmdPackage(sub, args)
     case 'validate':
       return cmdValidate(args)
+    case 'review-metrics':
+      return cmdReviewMetrics(args)
     case 'derive':
       return cmdDerive(args)
     case 'gate':
@@ -260,6 +264,8 @@ function help(): void {
 const USAGE = `dsh-onto — 业务本体建模平台 CLI
   package create|list|fork|review|issue|certify|export|import|impact --target <feature|element>
   validate <versionDir>
+  review-metrics [--package <name>] [--data-dir <knowledgeRoot>]
+      （stdout=结构化 JSON（含 summary/gaps 字段）；人读摘要回显 stderr）
   derive <versionDir> [--sign-key F --sign-key-id K]
   gate <versionDir> [--trust <trust-root.json>]
   run <versionDir> <scenarioId> --data run.json [--out result.json]
@@ -401,6 +407,86 @@ function cmdValidate(args: Args): void {
   const report = writeQualityReport(resolve(dir))
   print(report)
   if (report.errors.length > 0) process.exit(2)
+}
+
+/**
+ * 审核计量聚合（review-metrics 批次一）：签发 / 元素认证 / 草案人审 / 质量报告
+ * 四路已记录字段 → 稳定 JSON 形状（后续报表页/面板同源消费）。
+ * stdout 恒为纯 JSON（含 summary/gaps 字段）；人读摘要回显 stderr，不污染机器解析。
+ * 只读不写：不落盘、不重算质量报告（missing/unreadable 如实上墙）。
+ */
+function cmdReviewMetrics(args: Args): void {
+  const ws = workspaceOf(args)
+  const only = typeof args.flags['package'] === 'string' && args.flags['package'] !== ''
+    ? args.flags['package']
+    : undefined
+  const versions: ReviewMetricsVersionInput[] = ws
+    .listVersions()
+    .filter((v) => only === undefined || v.name === only)
+    .map((v) => {
+      let pkg: OntologyPackage | null = null
+      let loadError: string | undefined
+      try {
+        pkg = loadPackage(v.dir)
+      } catch (e) {
+        loadError = e instanceof Error ? e.message : String(e)
+      }
+      return {
+        name: v.name,
+        version: v.version,
+        status: v.status,
+        pkg,
+        ...(loadError === undefined ? {} : { loadError }),
+        quality: readQualityInput(v.dir),
+      }
+    })
+  const result = buildReviewMetrics({
+    versions,
+    drafts: readDraftQueue(args, ws.root, only),
+    now: new Date().toISOString(),
+  })
+  print(result)
+  for (const line of result.summary) console.error(line)
+}
+
+/** 质量报告读取：缺失与损坏分开如实上报（不现场重算冒充已记录值）。 */
+function readQualityInput(versionDir: string): QualityInput {
+  const file = join(versionDir, QUALITY_REPORT_FILE)
+  if (!existsSync(file)) return { status: 'missing' }
+  try {
+    const report = readJsonFile<QualityReport>(file)
+    if (
+      !Array.isArray(report.errors) || !Array.isArray(report.warnings) || !Array.isArray(report.info)
+      || typeof report.score !== 'number'
+    ) {
+      return { status: 'unreadable' }
+    }
+    return { status: 'ok', report }
+  } catch {
+    return { status: 'unreadable' }
+  }
+}
+
+/**
+ * 草案人审队列（知识库数据目录，包级口径）：队列文件不存在 → 空（该环境无草案）；
+ * 存在但损坏 → fail-loud（缺数不得静默冒充 0 条）。KnowledgeStore 构造会 mkdir，
+ * 只读计量不落盘，故此处直读 queue.json。
+ */
+function readDraftQueue(args: Args, wsRoot: string, onlyPackage?: string): DraftCandidate[] {
+  const dataDir = typeof args.flags['data-dir'] === 'string'
+    ? resolve(args.flags['data-dir'])
+    : (basename(wsRoot) === 'workspace' ? dirname(wsRoot) : wsRoot)
+  const queueFile = join(dataDir, 'knowledge', 'queue.json')
+  if (!existsSync(queueFile)) return []
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(readFileSync(queueFile, 'utf8'))
+  } catch (e) {
+    fail(`草案队列不可解析：${queueFile}（${e instanceof Error ? e.message : String(e)}）`)
+  }
+  if (!Array.isArray(parsed)) fail(`草案队列非数组：${queueFile}`)
+  const all = parsed as DraftCandidate[]
+  return onlyPackage === undefined ? all : all.filter((c) => c.packageId === onlyPackage)
 }
 
 function cmdDerive(args: Args): void {
