@@ -46,6 +46,9 @@ export const ONTOOL_NAMES: ReadonlySet<string> = new Set([
   'abstract_experience',
   'upload_knowledge_source',
   'list_drafts',
+  // T1 机器辅助构建入口（dev 面）：数据探查（probe/映射建议/覆盖度；draft 只入 pending）+ 原料解析
+  'explore_source_data',
+  'parse_knowledge_source',
   // 对话式建模（conversational-modeling P4）
   'get_model_graph',
   'draft_elements',

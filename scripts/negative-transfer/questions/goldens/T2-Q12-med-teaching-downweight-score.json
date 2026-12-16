@@ -1,0 +1,14 @@
+{
+  "goldenId": "T2-Q12-med-teaching-downweight-score",
+  "expectation": "same_record",
+  "expected": {
+    "candidateId": "MED-CAND-003",
+    "riskScore": 0.04666666666666666
+  },
+  "anchor": {
+    "package": "med-safety@1.0.0",
+    "manifestDigest": "5c89ae6dc75e875c14e472d78a8de4d96e84ed605ef381b379c94798fbdceffe",
+    "sourceDigest": "24667e26b26c2341e87fb6c6e857882fdfbcb2075f7696dded212ef802b56283"
+  },
+  "note": "gold 实跑回填：MED-CAND-003 teaching 降权因子 0.4 后 riskScore 0.04666666666666666（全精度，精确比对）。"
+}

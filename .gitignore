@@ -33,3 +33,4 @@ scripts/push-*
 scripts/gh-push-*
 scripts/_push_*
 scripts/start-dsh-*.ps1
+negative-transfer-out-*/

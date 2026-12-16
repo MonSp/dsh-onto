@@ -178,11 +178,21 @@ async function main() {
       note: 'browser-e2e 夹具金标（断链⑪ 金标判定入口 e2e；判定不作认定）',
     })
     console.log(`金标夹具：${goldenId}`)
-    // 状态种子（干净工作区误红修复）：可选 DRAFT 包 + 两轮可比运行——金标之外
-    // J7 严格路径（选包/判定表单/两轮对比）依赖的最小状态面。--no-seed 可关（验空态守卫）。
+    // 状态种子（干净工作区误红修复）：可选 DRAFT 包 aml@1.0.0 + wst-ops@1.1.0 + 两轮可比运行——
+    // 金标之外 J7 严格路径（选包/判定表单/两轮对比/接入探查）依赖的最小状态面。
+    // --no-seed 可关（验空态守卫）。
     if (!args.noSeed) {
       const seeded = seedWorkbenchState(workbenchWorkspaceRoot())
-      console.log(`工作区状态种子：包 ${seeded.packageSeeded ? 'aml@1.0.0 已种入' : '已存在'} · 新增运行 ${seeded.runsSeeded} 轮`)
+      // 优先消费 seededPackages；旧字段 packageSeeded/wstPackageSeeded 作为回退兼容
+      const seededSet = new Set(Array.isArray(seeded.seededPackages) ? seeded.seededPackages : [])
+      if (!Array.isArray(seeded.seededPackages)) {
+        if (seeded.packageSeeded) seededSet.add('aml@1.0.0')
+        if (seeded.wstPackageSeeded) seededSet.add('wst-ops@1.1.0')
+      }
+      const packageStatus = ['aml@1.0.0', 'wst-ops@1.1.0']
+        .map((pkg) => `${pkg} ${seededSet.has(pkg) ? '已种入' : '已存在'}`)
+        .join(' / ')
+      console.log(`工作区状态种子：包 ${packageStatus} · 新增运行 ${seeded.runsSeeded} 轮`)
     } else {
       console.log('工作区状态种子：已跳过（--no-seed，空态诚实跳过守卫验证）')
     }

@@ -37,8 +37,10 @@ import {
   buildQualityReport,
   buildRunRecord,
   certifyElement,
+  collectReviewMetrics,
   compareRunRecords,
   derivePackage,
+  exploreSourceRows,
   generatePlugin,
   isInsideDir,
   isSafeRelPath,
@@ -67,11 +69,13 @@ import {
   type PackageMeta,
   type QualityReport,
   type ReplayReport,
+  type ReviewMetricsResult,
   type RunDiff,
   type RunRecord,
   type RuntimeDataset,
   type ScenarioRunResult,
   type SkeletonRecord,
+  type SourceExplorationReport,
   type SourceMapPreviewResult,
   type SourceType,
 } from '@dsh-onto/core'
@@ -191,15 +195,35 @@ function certVisibleFace(
 
 export class OntoWorkspace extends RuntimeRemoteService {
   readonly ws: PackageWorkspace
+  private readonly dataDir: string
 
   constructor(ctx: Context) {
     super(ctx, 'ontoWorkspace')
-    this.ws = new PackageWorkspace(join(resolveDataDir(ctx), 'workspace'))
+    this.dataDir = resolveDataDir(ctx)
+    this.ws = new PackageWorkspace(join(this.dataDir, 'workspace'))
   }
 
   @Remote('listVersions')
   async remoteExportListVersions(): Promise<Array<{ name: string; version: string; status: string; domain: string; dir: string }>> {
     return guard(() => this.ws.listVersions())
+  }
+
+  @Remote('reviewMetrics')
+  async remoteExportReviewMetrics(request?: { package?: string }): Promise<ReviewMetricsResult> {
+    return guard(() => {
+      const rawPkg = request?.package
+      if (rawPkg !== undefined && (typeof rawPkg !== 'string' || rawPkg.trim() === '')) {
+        throw ontoError('onto/bad-request', 'reviewMetrics: package 须为非空字符串')
+      }
+      // trim 后校验与过滤一致（' aml-analysis ' 与 'aml-analysis' 同口径）
+      const pkg = typeof rawPkg === 'string' ? rawPkg.trim() : undefined
+      // 只读聚合：core 同源 IO 装配（不构造 KnowledgeStore/mkdir）；坏队列 PACKAGE_MALFORMED → onto/bad-request
+      return collectReviewMetrics(this.ws, {
+        dataDir: this.dataDir,
+        ...(pkg !== undefined ? { package: pkg } : {}),
+        now: new Date().toISOString(),
+      })
+    })
   }
 
   @Remote('createPackage')
@@ -835,6 +859,26 @@ export class OntoSource extends RuntimeRemoteService {
       const dir = requireInsideFence(this.fence, 'dir', request?.dir)
       const pkg = loadPackage(dir)
       return previewRowsFor(pkg, request)
+    })
+  }
+
+  @Remote('explore')
+  async remoteExportExplore(request: { dir: string } & SourceProbeRequest): Promise<
+    { origin: string } & SourceExplorationReport
+  > {
+    return guardAsync(async () => {
+      // 只读探查（probe + 源映射建议 + 预览诊断 + 覆盖度）；wire 不做 queue 写
+      const dir = requireInsideFence(this.fence, 'dir', request?.dir)
+      const pkg = loadPackage(dir)
+      const { origin, rows } = await sampleRowsFor(pkg, request)
+      const totalRows = Object.values(rows).reduce((n, rs) => n + rs.length, 0)
+      if (totalRows === 0) {
+        throw new AgentToolError(
+          'INVALID_ARGS',
+          '样本为空（0 行）：未匹配到任何集合行（请检查 data/url 样本内容或 shape.collectionPaths）',
+        )
+      }
+      return { origin, ...exploreSourceRows(pkg, rows) }
     })
   }
 

@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "units": {
+    "Q1": {
+      "unitKey": "978a5a02efe9c9d67dd968bf5c10b2b649574042012cc3a4b741dde7b865f31e",
+      "packageScope": "aml-analysis@1.0.0",
+      "scenarioId": "SCN-AML-FIND-CLUES",
+      "datasetDigest": "435302b13d9a310f9c77ba4fac02e5dbbf73ebc67678c12443557d8c31c74e2e"
+    },
+    "Q2": {
+      "unitKey": "978a5a02efe9c9d67dd968bf5c10b2b649574042012cc3a4b741dde7b865f31e",
+      "packageScope": "aml-analysis@1.0.0",
+      "scenarioId": "SCN-AML-FIND-CLUES",
+      "datasetDigest": "435302b13d9a310f9c77ba4fac02e5dbbf73ebc67678c12443557d8c31c74e2e"
+    },
+    "Q3": {
+      "unitKey": "978a5a02efe9c9d67dd968bf5c10b2b649574042012cc3a4b741dde7b865f31e",
+      "packageScope": "aml-analysis@1.0.0",
+      "scenarioId": "SCN-AML-FIND-CLUES",
+      "datasetDigest": "6c1c0425d81f194c08d8e0ce8a7090f85318e80e2c0433c42bfa61b41308fb02"
+    },
+    "Q4": {
+      "unitKey": "978a5a02efe9c9d67dd968bf5c10b2b649574042012cc3a4b741dde7b865f31e",
+      "packageScope": "aml-analysis@1.0.0",
+      "scenarioId": "SCN-AML-FIND-CLUES",
+      "datasetDigest": "435302b13d9a310f9c77ba4fac02e5dbbf73ebc67678c12443557d8c31c74e2e"
+    },
+    "Q5": {
+      "unitKey": "e7c3a338abfbb6fe41ed0038b1a067b2673afb5bf404958c82cc38adbf382a6a",
+      "packageScope": "med-safety@1.0.0",
+      "scenarioId": "SCN-MED-RISK-NOTICE",
+      "datasetDigest": "c4fd81ced1af54ad38c58b887802353251661220ae2878eaa3c0e4551e5adb9c"
+    },
+    "Q6": {
+      "unitKey": "e7c3a338abfbb6fe41ed0038b1a067b2673afb5bf404958c82cc38adbf382a6a",
+      "packageScope": "med-safety@1.0.0",
+      "scenarioId": "SCN-MED-RISK-NOTICE",
+      "datasetDigest": "c4fd81ced1af54ad38c58b887802353251661220ae2878eaa3c0e4551e5adb9c"
+    },
+    "Q7": {
+      "unitKey": "8bee7dce00274603eefffae1603cf3d018ef83c00047d30e2358dfc4626613e9",
+      "packageScope": "tax-risk@1.0.0",
+      "scenarioId": "SCN-TAX-FAKE-INVOICE",
+      "datasetDigest": "916ccdaf5d21c8573024b37d9d366162f0a4b5786456fefe32a5271a097973c8"
+    },
+    "Q8": {
+      "unitKey": "8bee7dce00274603eefffae1603cf3d018ef83c00047d30e2358dfc4626613e9",
+      "packageScope": "tax-risk@1.0.0",
+      "scenarioId": "SCN-TAX-FAKE-INVOICE",
+      "datasetDigest": "916ccdaf5d21c8573024b37d9d366162f0a4b5786456fefe32a5271a097973c8"
+    },
+    "Q9": {
+      "unitKey": "74045b0928fd4f7f10d4b2ed5de7302bcd995ea0a8e042f21f25be8b0692eb72",
+      "packageScope": "ebike-charging@1.1.0",
+      "scenarioId": "SCN-EBC-CHARGE-RISK",
+      "datasetDigest": "07d4e35249c47ac9734f7d7df3a4e3bb3402f7a9e20590c258551a2bcd577173"
+    },
+    "Q10": {
+      "unitKey": "74045b0928fd4f7f10d4b2ed5de7302bcd995ea0a8e042f21f25be8b0692eb72",
+      "packageScope": "ebike-charging@1.1.0",
+      "scenarioId": "SCN-EBC-CHARGE-RISK",
+      "datasetDigest": "07d4e35249c47ac9734f7d7df3a4e3bb3402f7a9e20590c258551a2bcd577173"
+    },
+    "Q11": {
+      "unitKey": "48e91441ca0c33d9e0329626ce241fbea1b47cbfc9a90b3ea7aa5bf7f272d4b4",
+      "packageScope": "wst-ops@1.1.0",
+      "scenarioId": "SCN-WST-HAZARD-MIX",
+      "datasetDigest": "cd1fd105491814e397708ed8930bcf42f238fad5ba5cc8618a1fe66bc53ef097"
+    },
+    "Q12": {
+      "unitKey": "e7c3a338abfbb6fe41ed0038b1a067b2673afb5bf404958c82cc38adbf382a6a",
+      "packageScope": "med-safety@1.0.0",
+      "scenarioId": "SCN-MED-RISK-NOTICE",
+      "datasetDigest": "c4fd81ced1af54ad38c58b887802353251661220ae2878eaa3c0e4551e5adb9c"
+    }
+  }
+}

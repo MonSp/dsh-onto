@@ -1,0 +1,10 @@
+{
+  "goldenId": "T2-Q7-tax-whitelist",
+  "expectation": "not_exists",
+  "anchor": {
+    "package": "tax-risk@1.0.0",
+    "manifestDigest": "8347b22074e31eaafd3a4a1228c34e905a18bef4eb20c32de7a7a4511bffd30c",
+    "sourceDigest": "eed23b21f3c4e689f872732eefe196d8929fead6c163b363b1950999a1769f7c"
+  },
+  "note": "observedFilter.candidateId=TAX-CAND-002；gold 由 RULE-TAX-EXCL-WHITELIST drop 剔除。"
+}

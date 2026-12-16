@@ -1234,7 +1234,8 @@ export class OntoRuntime extends RuntimeRemoteService {
    * 人工对账（WP-C）：unknown / dispatched 在途记录按外部回执处置——成功恢复 / 未执行按失败留痕 /
    * 无确定回执保持 unknown。不自动重跑、不产生二次外部效应；UI 点击即人审事件（同 recordReviewDecision
    * 口径，身份先行 + 六元组 act；无外部效应故不再叠批准卡）。
-   * P1：对「占位后无批准摘要、未派发且超过阈值（默认 1h）」的 claimed 孤儿行，可传 verdict 人工裁定
+   * P1：对「占位后无批准摘要、未派发且超过阈值（默认 1h；可经 env DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS 覆盖，
+   * 正有限毫秒数，非法 fail-loud）」的 claimed 孤儿行，可传 verdict 人工裁定
    * （aborted=回收占位终态 / unknown=转既有 unknown 对账链），裁定人=宿主身份、留裁定时间；
    * 不传 verdict 行为与既有对账一致（向后兼容）。
    */

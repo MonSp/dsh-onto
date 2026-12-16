@@ -1,0 +1,22 @@
+{
+  "goldenId": "T2-Q8-tax-cand001-hit-rules",
+  "expectation": "same_record",
+  "expected": {
+    "candidateId": "TAX-CAND-001",
+    "hitRuleIds": [
+      "RULE-TAX-SCORE-REGISTRATION",
+      "RULE-TAX-SCORE-RELATED-CONCENTRATION",
+      "RULE-TAX-SCORE-FUND-ANOMALY",
+      "RULE-TAX-SCORE-DECLARATION-CONSISTENCY",
+      "RULE-TAX-SCORE-INVOICE-GOODS",
+      "RULE-TAX-SCORE-FUND-LOOP",
+      "RULE-TAX-SCORE-RELATED-LOOP"
+    ]
+  },
+  "anchor": {
+    "package": "tax-risk@1.0.0",
+    "manifestDigest": "8347b22074e31eaafd3a4a1228c34e905a18bef4eb20c32de7a7a4511bffd30c",
+    "sourceDigest": "eed23b21f3c4e689f872732eefe196d8929fead6c163b363b1950999a1769f7c"
+  },
+  "note": "gold 实跑回填：虚开场景 scoreRefs 圈内 7 条规则全命中（配置序）。"
+}
