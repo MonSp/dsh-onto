@@ -376,9 +376,15 @@ export default {
     }
 
     // ── T1 接入 tab 探查区块（真实交互：选 wst-ops → 粘贴快照样本 → 映射建议；只读）──
+    // 合法空工作区判据（S2 已取得的包列表结果）：picked=false && selectable=0 && emptyRow>0 && listErr=0。
+    // 仅此形态允许「options 为空」诚实跳过；已知有包（selectable>0）而 options 6s 超时仍空 → 判红（挂起/未加载）。
+    const knownPackageCount = Number(sel?.selectable ?? 0)
+    const knownEmptyWorkspace = sel !== undefined && sel.picked === false && knownPackageCount === 0
+      && (sel.listErr ?? 0) === 0 && (sel.emptyRow ?? 0) > 0
     const s7 = await c.step('用户切「接入」→ 选 wst-ops 包 → 粘贴快照 JSON → 点「映射建议」查看探查建议/属性覆盖', async () => {
       if (snapSample === null) return { skipped: '缺 examples/campus-waste-api-snapshot.json 夹具' }
       const r = await c.program(`
+        const known = ${JSON.stringify({ packageCount: knownPackageCount, emptyWorkspace: knownEmptyWorkspace })}
         const errs = []
         page.on('pageerror', (e) => errs.push('pageerror: ' + (e && e.message ? e.message : String(e))))
         page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()) })
@@ -408,6 +414,12 @@ export default {
         if (alertsBeforePick.length > 0) {
           return { error: '接入面板选包前出现错误横幅：' + alertsBeforePick.join(' | '), opts, errs }
         }
+        if (opts.length === 0) {
+          if (known.emptyWorkspace) {
+            return { skipped: 'profile 工作区无 wst-ops 版本（合法空工作区：S2 确认 0 个可选包，options 为空）' }
+          }
+          return { error: '接入面板选包 options 6s 超时仍为空（S2 已知可选包 ' + known.packageCount + ' 个，疑似 ontoWorkspace.listVersions 挂起/未加载）', alerts: alertsBeforePick, errs }
+        }
         const wstOpts = opts.filter((v) => /^wst-ops@/.test(v))
         if (wstOpts.length === 0) {
           return { skipped: 'profile 工作区无 wst-ops 版本（' + opts.slice(0, 3).join(',') + '…）' }
@@ -424,6 +436,11 @@ export default {
               }
               return 0
             })[0]
+        const srcBefore = await page.evaluate(() => {
+          const s = document.querySelectorAll('select.ow-sel')
+          if (s.length < 2) return { opts: [], val: '' }
+          return { opts: Array.from(s[1].options).map((o) => o.value), val: s[1].value }
+        })
         await sels.nth(0).selectOption(pick)
         let srcReady = false
         for (let i = 0; i < 30 && !srcReady; i++) {
@@ -436,11 +453,30 @@ export default {
           return { error: '接入面板选包后出现错误横幅（apiSources 加载失败）：' + alertsAfterPick.join(' | '), pick, errs }
         }
         if (!srcReady) {
-          const srcOpts = await page.evaluate(() => {
+          const srcState = await page.evaluate(() => {
             const s = document.querySelectorAll('select.ow-sel')
-            return s.length >= 2 ? Array.from(s[1].options).map((o) => o.value) : []
+            if (s.length < 2) return { opts: [], val: '' }
+            return { opts: Array.from(s[1].options).map((o) => o.value), val: s[1].value }
           })
-          return { skipped: '已选中 ' + pick + '、无错误横幅，但该包 apiSources 确实无 SRC-WST-CORE（apiSources 选项：' + (srcOpts.slice(0, 3).join(',') || '（空）') + '）', pick }
+          // 判据（9s 超时后无错误横幅）：
+          // 1) options 为空 → 判红（ontoModel.load 挂起/未加载；该包本就零 apiSources 时 UI 同样为空且无 loaded 标记，
+          //    无法证明已加载，按超时判红——不伪装「确实无源」诚实跳过）；
+          // 2) 与选包前 options/当前值完全相同 → 判红（尚未加载新包，仍为旧包/空态，疑似挂起）；
+          // 3) 当前值缺失/不在 options/非 SRC-WST-* 源 → 判红（当前值非 wst 源）；
+          // 4) 仅 options 非空、已刷新变化且当前值为 wst 源、确无 SRC-WST-CORE → 诚实跳过。
+          if (srcState.opts.length === 0) {
+            return { error: '已选中 ' + pick + ' 后 9s 超时：apiSources 下拉 options 为空（疑似 ontoModel.load 挂起/未加载）', pick, errs }
+          }
+          const sameAsBefore = srcState.opts.length === srcBefore.opts.length
+            && srcState.opts.every((v, i) => v === srcBefore.opts[i])
+            && srcState.val === srcBefore.val
+          if (sameAsBefore) {
+            return { error: '已选中 ' + pick + ' 后 9s 超时：apiSources 下拉与选包前相同（疑似 ontoModel.load 挂起/未刷新，当前值 ' + (srcState.val || '(空)') + '）', pick, errs }
+          }
+          if (!srcState.val || !srcState.opts.includes(srcState.val) || !srcState.val.startsWith('SRC-WST-')) {
+            return { error: '已选中 ' + pick + ' 后 9s 超时：apiSources 当前值非 wst 源（value=' + (srcState.val || '(空)') + '，options=' + srcState.opts.slice(0, 3).join(',') + '）', pick, errs }
+          }
+          return { skipped: '已选中 ' + pick + '、无错误横幅，apiSources 已加载且非空但无 SRC-WST-CORE（当前值 ' + srcState.val + '，选项：' + srcState.opts.slice(0, 3).join(',') + '）', pick }
         }
         await page.waitForTimeout(300)
         const snap = ${JSON.stringify(snapSample)}
