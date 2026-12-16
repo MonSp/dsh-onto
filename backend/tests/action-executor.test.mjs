@@ -22,9 +22,11 @@ import {
   isFormalActionEnabled,
   loadActionRecord,
   legacyRecordPath,
+  ORPHAN_CLAIM_THRESHOLD_MS,
   parseObjectRef,
   reconcileActionRecord,
   registerActionConnector,
+  resolveOrphanThreshold,
   setFormalActionEnabled,
   validateActionIntent,
 } from '../dist/action-executor.js'
@@ -1796,6 +1798,113 @@ test('P1 claimed 孤儿裁定 unknown → 转既有 unknown 对账链；不合�
     registerActionConnector(null)
     closeActionStore(root)
     rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('P2-3 孤儿阈值配置面：环境变量覆盖阈值生效（ACTION_NOT_ORPHAN 阈值秒数随之变化）；非法环境值 fail-loud', async () => {
+  const root = mkRoot()
+  registerActionConnector({
+    async execute() {
+      throw new Error('裁定路径不得执行外部动作')
+    },
+    async compensate() {},
+  }, { id: 'billing', env: 'test', kind: 'simulated' })
+  const prev = process.env.DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS
+  try {
+    const identity = { id: 'billing', env: 'test', kind: 'simulated' }
+    const key = businessKeyOf(INTENT, identity, 'op-env-threshold')
+    claimOrphanRow(root, key, { operationId: 'op-env-threshold' })
+    ageActionRow(root, key) // 占位时间 → 2020（远超 1h 默认）
+
+    // ① 环境变量把阈值抬到 4e11ms（400000000s）→ 同一行不再合资格，消息里的阈值秒数随之变化
+    process.env.DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS = '400000000000'
+    await assert.rejects(
+      () => adjudicateClaimedOrphanAction(root, key, { verdict: 'aborted', adjudicatedBy: 'host:u-env' }),
+      (e) => e.code === 'ACTION_NOT_ORPHAN' && /未超过阈值 400000000s/.test(e.message),
+      '阈值秒数取自环境变量',
+    )
+
+    // ② 非法环境值 fail-loud（安全窗不容忍坏配置：宁可拒跑，不静默回落 1h）
+    process.env.DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS = 'not-a-number'
+    await assert.rejects(
+      () => adjudicateClaimedOrphanAction(root, key, { verdict: 'aborted', adjudicatedBy: 'host:u-env' }),
+      (e) => e.code === 'INVALID_ARGS' && e.message.includes('DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS'),
+      '非法值抛 INVALID_ARGS 且点名环境变量',
+    )
+    process.env.DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS = '0'
+    await assert.rejects(
+      () => adjudicateClaimedOrphanAction(root, key, { verdict: 'aborted', adjudicatedBy: 'host:u-env' }),
+      (e) => e.code === 'INVALID_ARGS' && e.message.includes('DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS'),
+      '0（非正）同样 fail-loud',
+    )
+
+    // ③ 合法小阈值 → 恢复合资格并裁定成功：证明阈值确由环境变量驱动（非默认 1h 恰好放行）
+    process.env.DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS = '1'
+    const adj = await adjudicateClaimedOrphanAction(root, key, { verdict: 'aborted', adjudicatedBy: 'host:u-env' })
+    assert.equal(adj.record.status, 'aborted')
+    assert.equal(adj.record.adjudicatedBy, 'host:u-env')
+  } finally {
+    if (prev === undefined) delete process.env.DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS
+    else process.env.DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS = prev
+    registerActionConnector(null)
+    closeActionStore(root)
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('P2-3 阈值解析优先级：显式入参 > 环境变量 > 默认 1h 常量；不传参默认行为不变', () => {
+  const prev = process.env.DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS
+  try {
+    // 不传参 + 无环境变量 → 默认常量（既有行为逐字节不变；小阈值参数化用例不改仍绿）
+    delete process.env.DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS
+    assert.equal(resolveOrphanThreshold(), ORPHAN_CLAIM_THRESHOLD_MS)
+    assert.equal(resolveOrphanThreshold(undefined), 3_600_000)
+
+    // 环境变量生效
+    process.env.DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS = '1000'
+    assert.equal(resolveOrphanThreshold(), 1000)
+
+    // 显式入参优先于环境变量（含既有 `??` 语义的 0——显式值不校验，行为不变）
+    assert.equal(resolveOrphanThreshold(7_200_000), 7_200_000)
+    assert.equal(resolveOrphanThreshold(0), 0)
+
+    // 非法环境值 fail-loud（仅在环境变量被读取时——显式入参在先不读环境）
+    for (const bad of ['abc', '', '-5', 'Infinity']) {
+      process.env.DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS = bad
+      assert.throws(
+        () => resolveOrphanThreshold(),
+        (e) => e.code === 'INVALID_ARGS' && e.message.includes('DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS'),
+        `非法值 ${JSON.stringify(bad)} 应 fail-loud`,
+      )
+    }
+    assert.equal(resolveOrphanThreshold(1000), 1000, '显式入参在先：环境值非法也不影响（不读环境）')
+  } finally {
+    if (prev === undefined) delete process.env.DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS
+    else process.env.DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS = prev
+  }
+})
+
+test('P2-3 F2 回归：explicit=null 视同未传 → 回落默认 1h（不得穿透成阈值 0 / fail-open）', () => {
+  const prev = process.env.DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS
+  try {
+    // 无环境变量：null 回落默认常量（旧 `null ?? 常量` 语义逐字节一致）
+    delete process.env.DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS
+    assert.equal(resolveOrphanThreshold(null), ORPHAN_CLAIM_THRESHOLD_MS)
+    assert.equal(resolveOrphanThreshold(null), 3_600_000)
+
+    // null 视同「未传显式值」→ 环境变量照常生效（不是把 null 当阈值）
+    process.env.DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS = '1000'
+    assert.equal(resolveOrphanThreshold(null), 1000)
+
+    // 非法环境值在「未传显式值（null）」时仍 fail-loud（null 不绕过安全窗校验）
+    process.env.DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS = 'abc'
+    assert.throws(
+      () => resolveOrphanThreshold(null),
+      (e) => e.code === 'INVALID_ARGS' && e.message.includes('DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS'),
+    )
+  } finally {
+    if (prev === undefined) delete process.env.DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS
+    else process.env.DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS = prev
   }
 })
 
