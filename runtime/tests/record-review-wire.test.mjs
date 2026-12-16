@@ -17,7 +17,7 @@ import {
 } from '../dist/index.js'
 import { buildRunRecord, saveRunRecord } from '@dsh-onto/core'
 
-function seedRun(wsRoot, runId = 'run-wire00001') {
+function seedRun(wsRoot, runId = 'run-wire00001', resultOverrides = {}) {
   const dataset = {
     objects: [{ id: 'ACC-1', type: 'OBJ-AML-ACCOUNT' }],
     relations: [],
@@ -45,6 +45,7 @@ function seedRun(wsRoot, runId = 'run-wire00001') {
     reviewGate: { threshold: 0.5, required: true, requireReviewFor: ['high'] },
     ruleHitLog: [{ ruleId: 'RULE-X', candidateId: 'CAND-001', score: 0.9, ts: '2026-11-19T00:00:00.000Z' }],
     audit: { checks: [], forbiddenPhraseHits: [], passed: true },
+    ...resultOverrides,
   }
   const rec = buildRunRecord({
     package: { name: 'aml-analysis', version: '1.0.0' },
@@ -245,6 +246,53 @@ test('三路径（OMF §6.5）：returned=退回打回修改——wire 落库 + 
         'INVALID_ARGS',
       )
     }
+  } finally {
+    f.dispose()
+  }
+})
+
+test('P0-2 可处置门（wire）：dataStatus=insufficient → REVIEW_NOT_DISPOSABLE 零写入；驳回/退回仍可复核', async () => {
+  const f = fixture()
+  try {
+    const rec = seedRun(f.wsRoot, 'run-wire000009', { dataStatus: 'insufficient' })
+    const store = actionStoreFor(f.wsRoot)
+    const before = store.listDecisions().length
+    // 缺依据运行不得批准处置（fail-closed：不落决定、不进经验桥接）
+    await expectOrigCode(
+      () => f.service.remoteExportRecordReviewDecision(baseArgs(rec)),
+      'REVIEW_NOT_DISPOSABLE',
+    )
+    assert.equal(store.listDecisions().length, before, '不可处置批准零写入')
+    // 非批准路径不受可处置门限制：驳回与退回（带意见）仍可落库
+    const rejected = await f.service.remoteExportRecordReviewDecision({ ...baseArgs(rec), decision: 'rejected' })
+    assert.equal(rejected.decision, 'rejected')
+    const returned = await f.service.remoteExportRecordReviewDecision({ ...baseArgs(rec), decision: 'returned', reason: '补数后再审' })
+    assert.equal(returned.decision, 'returned')
+    assert.equal(store.listDecisions().length, before + 2)
+  } finally {
+    f.dispose()
+  }
+})
+
+test('P0-2 可处置门（wire）：contractStatus=non-conformant → REVIEW_NOT_DISPOSABLE；conditional 允许批准复核', async () => {
+  const f = fixture()
+  try {
+    const bad = seedRun(f.wsRoot, 'run-wire000010', { contractStatus: 'non-conformant' })
+    const store = actionStoreFor(f.wsRoot)
+    const before = store.listDecisions().length
+    await expectOrigCode(
+      () => f.service.remoteExportRecordReviewDecision(baseArgs(bad)),
+      'REVIEW_NOT_DISPOSABLE',
+    )
+    assert.equal(store.listDecisions().length, before, '契约未通过批准零写入')
+    // 条件性分数（探索产物）允许复核批准——限制落在提案/执行面的连接器性质门
+    const cond = seedRun(f.wsRoot, 'run-wire000011', { dataStatus: 'conditional' })
+    const ok = await f.service.remoteExportRecordReviewDecision(baseArgs(cond))
+    assert.equal(ok.decision, 'approved', 'conditional 允许批准复核')
+    // conformant 显式在场不拦
+    const conf = seedRun(f.wsRoot, 'run-wire000012', { contractStatus: 'conformant' })
+    const ok2 = await f.service.remoteExportRecordReviewDecision(baseArgs(conf))
+    assert.equal(ok2.decision, 'approved')
   } finally {
     f.dispose()
   }

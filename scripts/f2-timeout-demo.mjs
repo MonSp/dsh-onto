@@ -51,7 +51,7 @@ registerActionConnector(createExtApiConnector({ baseUrl: BASE, token: TOKEN, ide
 try {
   await executeBehaviorAction({
     root: ROOT, intent, pkg: PKG, behavior: BEHAVIOR,
-    proposalId: proposal.proposalId, requestGrant: async () => GRANT,
+    proposalId: proposal.proposalId, requestGrant: async (digest) => ({ ...GRANT, approvalDigest: digest }),
     inFlightWaitMs: 0,
   })
   console.log('UNEXPECTED-SUCCESS')

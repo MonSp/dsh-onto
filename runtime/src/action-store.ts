@@ -99,6 +99,9 @@ const SCHEMA = `
     compensated_at text,
     decision_id text,
     proposal_id text,
+    adjudication text,
+    adjudicated_by text,
+    adjudicated_at text,
     version integer not null default 1,
     created_at text not null,
     updated_at text not null
@@ -188,6 +191,15 @@ function rowToAction(row: Record<string, unknown>): StoredActionRecord {
     intentDigest: row.intent_digest as string,
     ...(row.decision_id !== null ? { decisionId: row.decision_id as string } : {}),
     ...(row.proposal_id !== null ? { proposalId: row.proposal_id as string } : {}),
+    ...(row.adjudication !== null && row.adjudication !== undefined
+      ? { adjudication: row.adjudication as ActionRecord['adjudication'] }
+      : {}),
+    ...(row.adjudicated_by !== null && row.adjudicated_by !== undefined
+      ? { adjudicatedBy: row.adjudicated_by as string }
+      : {}),
+    ...(row.adjudicated_at !== null && row.adjudicated_at !== undefined
+      ? { adjudicatedAt: row.adjudicated_at as string }
+      : {}),
   }
 }
 
@@ -256,6 +268,17 @@ export class ActionStore {
       const actionCols = db.prepare('pragma table_info(actions)').all() as Array<{ name: string }>
       if (!actionCols.some((c) => c.name === 'approved_by')) {
         db.exec('alter table actions add column approved_by text')
+      }
+      // 显式迁移（P1）：actions.adjudication / adjudicated_by / adjudicated_at 为后加列
+      // （claimed 孤儿人工裁定：结论/裁定人/裁定时间）——旧库补列，nullable 不动旧行
+      if (!actionCols.some((c) => c.name === 'adjudication')) {
+        db.exec('alter table actions add column adjudication text')
+      }
+      if (!actionCols.some((c) => c.name === 'adjudicated_by')) {
+        db.exec('alter table actions add column adjudicated_by text')
+      }
+      if (!actionCols.some((c) => c.name === 'adjudicated_at')) {
+        db.exec('alter table actions add column adjudicated_at text')
       }
       return fn(db)
     } finally {
@@ -335,6 +358,14 @@ export class ActionStore {
     return this.withDb((db) => selectAction(db, businessKey))
   }
 
+  /** 占位时间戳（P1 claimed 孤儿判定）：actions.created_at；行不存在 → null。 */
+  actionCreatedAt(businessKey: string): string | null {
+    return this.withDb((db) => {
+      const row = db.prepare('select created_at from actions where business_key = ?').get(businessKey)
+      return row === undefined ? null : (row as { created_at: string }).created_at
+    })
+  }
+
   /** CAS 终态更新：版本不符 → ACTION_LEDGER_CONFLICT（并发方已更新，不覆盖）。 */
   settle(businessKey: string, expectedVersion: number, patch: Partial<StoredActionRecord>): StoredActionRecord {
     const at = now()
@@ -346,7 +377,8 @@ export class ActionStore {
       const next = { ...cur, ...patch }
       const res = db.prepare(
         `update actions set status = ?, phase = ?, external_ref = ?, error = ?, compensation_error = ?,
-          approval_digest = ?, approved_at = ?, approved_by = ?, executed_at = ?, compensated_at = ?, version = version + 1, updated_at = ?
+          approval_digest = ?, approved_at = ?, approved_by = ?, executed_at = ?, compensated_at = ?,
+          adjudication = ?, adjudicated_by = ?, adjudicated_at = ?, version = version + 1, updated_at = ?
          where business_key = ? and version = ?`,
       ).run(
         next.status,
@@ -359,6 +391,9 @@ export class ActionStore {
         next.approvedBy ?? null,
         next.executedAt,
         next.compensatedAt ?? null,
+        next.adjudication ?? null,
+        next.adjudicatedBy ?? null,
+        next.adjudicatedAt ?? null,
         at,
         businessKey,
         expectedVersion,

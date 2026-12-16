@@ -76,6 +76,126 @@ export interface ValidatedReviewDecision {
 }
 
 /**
+ * 可处置性判定（P0-2 单一口径，复核面与提案面共用）：
+ * - `dataStatus === 'insufficient'` → 不可处置（依据不足待补数）；
+ * - `contractStatus` 有值且非 `'conformant'`（= `'non-conformant'`）→ 不可处置（契约未通过）；
+ * - `conditional`（探索条件性分数）仍可复核批准——限制落在提案面的分析模式/连接器性质门。
+ * 返回阻塞原因（null = 可处置）；message 由调用方按面组装。
+ */
+export function disposalBlockReason(runRec: RunRecord): 'insufficient' | 'contract' | null {
+  const dataStatus = runRec.result.dataStatus
+  if (dataStatus === 'insufficient') return 'insufficient'
+  const contractStatus = runRec.result.contractStatus
+  if (typeof contractStatus === 'string' && contractStatus !== 'conformant') return 'contract'
+  return null
+}
+
+/**
+ * 快照摘要对齐（复核面与审批后再核共用，P0-3 复用不另写判据）：
+ * 相等 / 等于 inputDigest / 8 位以上前缀匹配（兼容短摘要前缀）。
+ */
+export function snapshotDigestMatches(runRec: RunRecord, digest: string): boolean {
+  return (
+    digest === runRec.datasetDigest
+    || (runRec.inputDigest !== undefined && digest === runRec.inputDigest)
+    || (digest.length >= 8
+      && (runRec.datasetDigest.startsWith(digest) || (runRec.inputDigest ?? '').startsWith(digest)))
+  )
+}
+
+/** 规则指纹对齐（复核面与审批后再核共用）：包名@版本 或 运行规则基指纹。 */
+export function ruleFingerprintMatches(runRec: RunRecord, fingerprint: string): boolean {
+  return fingerprint === `${runRec.package.name}@${runRec.package.version}`
+    || fingerprint === ruleBasisDigest(runRec)
+}
+
+/**
+ * 提案/派发面的可处置 + 分析模式×连接器性质门（P0-2 提案面与 P0-3 审批后再核共用同源判据）：
+ * - 可处置阻塞（insufficient / contract）→ 原样返回；
+ * - `formal` 连接器仅限 `analysisMode==='formal'` 的运行（conditional 亦拒——条件性分数是探索产物）；
+ * - 其余（simulated/dryrun；explore/缺记录只走非 formal）放行。
+ */
+export type ProposalGateBlock = 'insufficient' | 'contract' | 'mode-analysis' | 'mode-conditional'
+
+export function proposalGateBlockReason(
+  runRec: RunRecord,
+  connectorKind: string | undefined,
+): ProposalGateBlock | null {
+  const disposal = disposalBlockReason(runRec)
+  if (disposal !== null) return disposal
+  const kind = connectorKind ?? 'dryrun'
+  if (kind !== 'formal') return null
+  if (runRec.analysisMode !== 'formal') return 'mode-analysis'
+  if (runRec.result.dataStatus === 'conditional') return 'mode-conditional'
+  return null
+}
+
+/**
+ * 提案面可处置 + 分析模式/连接器性质门（P0-2）：工具面 `create_action_proposal` 与
+ * wire `createActionProposal` 共用——一处改两面生效、报错同码同因。
+ *
+ * - 决定不可用（缺失/未获准）或运行不可处置（{@link disposalBlockReason}）或
+ *   模式×性质不符（{@link proposalGateBlockReason}）→ `PROPOSAL_NOT_DISPOSABLE`（message 区分原因）；
+ * - 链错误（runId 不符 / 候选越界）不在本门改判——回退 store 层既有
+ *   `REVIEW_RUN_MISMATCH` / `REVIEW_CANDIDATE_NOT_ALLOWED`（错链码不漂移）；
+ * - 模式门：`formal` 连接器仅限 `analysisMode==='formal'` 的运行（conditional 亦拒——
+ *   条件性分数是探索产物）；`explore` 或缺记录（旧记录 fail-closed）只能绑
+ *   `simulated`/`dryrun`；`formal` 运行绑 simulated/dryrun 不受限（单向收紧）。
+ * 不产生外部效应（被拒时零提案写入）。
+ */
+export function assertProposalGate(
+  root: string,
+  input: { decisionId: string; runId: string; candidateId: string; connectorKind?: string },
+): void {
+  const store = actionStoreFor(root)
+  const dec = store.getDecision(input.decisionId)
+  if (dec === null || dec.decision !== 'approved') {
+    throw new AgentToolError(
+      'PROPOSAL_NOT_DISPOSABLE',
+      `复核决定 ${input.decisionId} 不可用（${dec === null ? '缺失' : `状态 ${dec.decision}`}）——`
+        + '仅获准（approved）的复核决定可立动作提案',
+    )
+  }
+  // 链合法性交回 store（既有错链码不漂移）：runId 不符 / 候选越界由 createProposal 报既有码
+  if (dec.runId !== input.runId || !dec.candidateIds.includes(input.candidateId)) return
+  let runRec: RunRecord
+  try {
+    runRec = loadRunRecord(root, input.runId)
+  } catch {
+    throw new AgentToolError(
+      'PROPOSAL_NOT_DISPOSABLE',
+      `运行 ${input.runId} 台账缺失——无法核验可处置性与分析模式，fail-closed 拒绝立提案`,
+    )
+  }
+  const reason = proposalGateBlockReason(runRec, input.connectorKind)
+  if (reason === 'insufficient') {
+    throw new AgentToolError(
+      'PROPOSAL_NOT_DISPOSABLE',
+      `运行 ${input.runId} 依据不足待补数（dataStatus=insufficient）——缺依据的运行不可立动作提案`,
+    )
+  }
+  if (reason === 'contract') {
+    throw new AgentToolError(
+      'PROPOSAL_NOT_DISPOSABLE',
+      `运行 ${input.runId} 契约未通过（contractStatus=${String(runRec.result.contractStatus)}）——契约未通过的运行不可立动作提案`,
+    )
+  }
+  if (reason === 'mode-analysis') {
+    throw new AgentToolError(
+      'PROPOSAL_NOT_DISPOSABLE',
+      `运行 ${input.runId} 分析模式为 ${runRec.analysisMode ?? '未记录（旧记录）'}——`
+        + '正式（formal）连接器提案仅限 formal 分析运行；请改用 simulated/dryrun 连接器',
+    )
+  }
+  if (reason === 'mode-conditional') {
+    throw new AgentToolError(
+      'PROPOSAL_NOT_DISPOSABLE',
+      `运行 ${input.runId} 为条件性分数（dataStatus=conditional，探索产物）——仅允许 simulated/dryrun 连接器提案`,
+    )
+  }
+}
+
+/**
  * 复核决定入参校验（不落库）。
  * @param opts.requireCandidateSubset UI 直写更严：候选须在 RunRecord.result.candidates 内
  *   （工具面靠批准卡+人审，维持既有非空数组口径）。
@@ -105,12 +225,7 @@ export function validateReviewDecision(
       `运行 ${input.runId} 不存在于 RunRecord 台账——复核决定须绑定真实运行，不得对自报 run 立决定`,
     )
   }
-  const snapshotOk =
-    input.snapshotDigest === runRec.datasetDigest
-    || (runRec.inputDigest !== undefined && input.snapshotDigest === runRec.inputDigest)
-    || (input.snapshotDigest.length >= 8
-      && (runRec.datasetDigest.startsWith(input.snapshotDigest)
-        || (runRec.inputDigest ?? '').startsWith(input.snapshotDigest)))
+  const snapshotOk = snapshotDigestMatches(runRec, input.snapshotDigest)
   if (!snapshotOk) {
     throw new AgentToolError(
       'REVIEW_SNAPSHOT_MISMATCH',
@@ -118,9 +233,7 @@ export function validateReviewDecision(
         + '换数据不可沿用自报摘要立决定',
     )
   }
-  const ruleOk =
-    input.ruleFingerprint === `${runRec.package.name}@${runRec.package.version}`
-    || input.ruleFingerprint === ruleBasisDigest(runRec)
+  const ruleOk = ruleFingerprintMatches(runRec, input.ruleFingerprint)
   if (!ruleOk) {
     throw new AgentToolError(
       'REVIEW_RULE_MISMATCH',
@@ -135,6 +248,20 @@ export function validateReviewDecision(
       throw new AgentToolError(
         'REVIEW_CANDIDATE_UNKNOWN',
         `候选 ${unknownIds.join('、')} 不在运行 ${input.runId} 的结果候选集中——UI 复核不得对未知候选立决定`,
+      )
+    }
+  }
+  // P0-2 动作可处置门（仅 approved）：缺依据（insufficient）/契约未通过（非 conformant）的运行
+  // 不得批准处置——判定在规则引擎、认定在人工，但「不可处置」不因人审而变为可处置；
+  // 驳回/退回不受限（打回补数是处置缺依据运行的正当路径）。工具面与 wire 共用本口径，一处改两面生效。
+  if (input.decision === 'approved') {
+    const disposal = disposalBlockReason(runRec)
+    if (disposal !== null) {
+      throw new AgentToolError(
+        'REVIEW_NOT_DISPOSABLE',
+        disposal === 'insufficient'
+          ? `运行 ${input.runId} 依据不足待补数（dataStatus=insufficient）——缺依据的运行不可批准处置（可驳回/退回，补数后重跑再审）`
+          : `运行 ${input.runId} 契约未通过（contractStatus=${String(runRec.result.contractStatus)}）——契约未通过的运行不可批准处置（可驳回/退回）`,
       )
     }
   }

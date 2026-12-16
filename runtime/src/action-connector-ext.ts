@@ -17,6 +17,7 @@ import {
   registerActionConnector,
   type ActionConnector,
   type ActionIntent,
+  type ActionPrecheckContext,
   type ConnectorKind,
 } from './action-executor.js'
 import { createTokenProvider, staticTokenProvider, type TokenProvider } from './ext-token.js'
@@ -145,6 +146,26 @@ export function createExtApiConnector(opts: ExtApiConnectorOptions): ActionConne
       // 禁回退「审计窗口收窄」（audit/operations?limit=200 查不到即断言 not-executed）——
       // 分页截断/并发冲刷会把「效应不明」误判为「未执行」，人工重发 → 重复外部效应（fail-open）。
       return { state: 'unknown' as const }
+    },
+
+    /**
+     * 审批后再核钩子（P0-3）：派发前核验真实实例状态——外部已存在同幂等键的**已受理操作**
+     * → 拒绝重复派发（fail-closed，人工对账）；未执行/查无（unknown）/查询失败放行
+     * （不把网络抖动误判为已受理；派发结果仍以外部回执与台账对账定终态）。
+     * 并发的双层防线仍在外部系统侧：幂等键唯一约束 + 版本条件/原子写（本层不承诺恰好一次）。
+     */
+    async precheck(_intent: ActionIntent, context: ActionPrecheckContext): Promise<void> {
+      let out: { res: Response; body: Record<string, unknown> }
+      try {
+        out = await request(`/api/v1/tickets?key=${encodeURIComponent(context.businessKey)}`, { method: 'GET' })
+      } catch {
+        return
+      }
+      if (out.res.status !== 200) return
+      if (out.body.state === 'succeeded') {
+        const ref = typeof out.body.externalRef === 'string' ? out.body.externalRef : '—'
+        throw new Error(`外部已存在同幂等键的已受理操作（${ref}）——拒绝重复派发，请人工对账`)
+      }
     },
   }
 }

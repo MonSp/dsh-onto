@@ -33,11 +33,16 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ActionContract } from '@dsh-onto/core'
+import { loadRunRecord, type ActionContract } from '@dsh-onto/core'
 import { actionDigest, type ApprovalGrant } from './agent-approval.js'
 import { AgentToolError, isRecord } from './agent-policy.js'
 import { actionStoreFor, type ActionProposal, type ReviewDecision } from './action-store.js'
 import { currentRuntimeContext, runtimeState } from './context.js'
+import {
+  proposalGateBlockReason,
+  ruleFingerprintMatches,
+  snapshotDigestMatches,
+} from './review-decision.js'
 
 /** 动作意图：行为 ID + 锚点对象 + 载荷（业务动作的最小受治理面）。 */
 export interface ActionIntent {
@@ -54,6 +59,8 @@ export type ActionStatus =
   | 'compensated'
   | 'compensation-failed'
   | 'unknown'
+  /** P1 claimed 孤儿人工裁定 aborted（回收占位）：无批准摘要、超阈值未派发——终态，不自动复活。 */
+  | 'aborted'
 
 /** 连接器身份与环境（R6：业务幂等键组成——演练与真实环境隔离，不依赖「当前 connector」隐含上下文）。 */
 export interface ConnectorIdentity {
@@ -140,6 +147,31 @@ export interface ActionRecord {
   intentDigest?: string
   /** CAS 版本号（SQLite 台账；JSON 回退记录无版本）。 */
   version?: number
+  /** P1 claimed 孤儿人工裁定：裁定结论（aborted=回收占位 / unknown=转对账）。 */
+  adjudication?: 'aborted' | 'unknown'
+  /** 裁定人宿主身份（host:userId——可信身份解析，不收自称）。 */
+  adjudicatedBy?: string
+  /** 裁定时间（ISO）。 */
+  adjudicatedAt?: string
+}
+
+/** 审批后再核上下文（P0-3 `precheck` 入参）：服务端已确认的操作事实（不由调用方伪造）。 */
+export interface ActionPrecheckContext {
+  /** 台账展示 ID（act-…；8 位摘要段）。 */
+  actionId: string
+  /** 完整稳定业务幂等键（= 连接器 execute 的 idempotencyKey）。 */
+  businessKey: string
+  operationId?: string
+  /** 批准回执摘要（= 批准上下文摘要；已过与 contextDigest 一致性核对）。 */
+  approvalDigest: string
+  approvedAt: string
+  /** 当前连接器身份（与提案绑定一致）。 */
+  connector: ConnectorIdentity
+  /** D 包链（提案执行时在场）。 */
+  proposalId?: string
+  decisionId?: string
+  runId?: string
+  candidateId?: string
 }
 
 /**
@@ -148,7 +180,11 @@ export interface ActionRecord {
  *   幂等键（连接器按它去重；8 位 actionId 只用于展示）；
  * - `compensate(intent, externalRef)`：反向动作（仅在回执证明已产生效应时触发）；
  * - `queryResult?(intent, idempotencyKey)`：查询前次执行结果（故障恢复对账）——
- *   `succeeded` 带回执 / `not-executed` 确认未执行 / `unknown` 效应不明。
+ *   `succeeded` 带回执 / `not-executed` 确认未执行 / `unknown` 效应不明；
+ * - `precheck?(intent, context)`（P0-3 审批后再核钩子）：批准之后、派发之前由连接器核验
+ *   真实实例状态——抛错 = 不通过（fail-closed → DISPATCH_RECHECK_FAILED）。**formal 连接器
+ *   必须实现**（缺失即拒）；simulated/dryrun 可缺省。外部写入仍靠连接器侧版本条件/原子
+ *   条件防竞争窗口（本层不承诺恰好一次）。
  * execute 可抛 {@link ActionExecuteError}（携带 externalRef）表示**部分效应**；
  * 可抛 {@link ActionNoEffectError} 明确**无外部效应**；其余异常一律按效应不明处理（对账）。
  */
@@ -159,6 +195,7 @@ export interface ActionConnector {
     intent: ActionIntent,
     idempotencyKey: string,
   ): Promise<{ state: 'succeeded'; externalRef: string } | { state: 'not-executed' } | { state: 'unknown' }>
+  precheck?(intent: ActionIntent, context: ActionPrecheckContext): void | Promise<void>
 }
 
 /** 连接器部分效应失败：已产生 externalRef 但动作未成——执行器据此触发补偿回滚。 */
@@ -241,12 +278,49 @@ export function legacyRecordPath(root: string, intent: ActionIntent): string {
 }
 
 /**
+ * 台账记录一致性核对（R1 + P1，SQLite 主路径与 JSON 回退路径同源）：
+ * 必填结构（businessKey/approvalContext/connector/behaviorId/objectRef/payload）+ 载荷指纹复算
+ * （intentDigest 在场且非 ''/'legacy' 哨兵时须等于行为/对象/载荷重算值）——不符/缺失
+ * → ACTION_LEDGER_CORRUPT（fail-closed，只读留待人工核对，不覆盖不自动修）。
+ */
+function assertLedgerRecordConsistent(record: ActionRecord, businessKey: string): void {
+  if (
+    record.businessKey !== businessKey
+    || typeof record.approvalContext !== 'string' || record.approvalContext === ''
+    || !isRecord(record.connector)
+    || typeof record.connector.id !== 'string' || typeof record.connector.env !== 'string'
+    || typeof record.behaviorId !== 'string' || record.behaviorId === ''
+    || typeof record.objectRef !== 'string' || record.objectRef === ''
+    || !isRecord(record.payload)
+  ) {
+    throw new AgentToolError('ACTION_LEDGER_CORRUPT', `动作台账 ${businessKey} 摘要/上下文不符——fail-closed，请人工核对（不自动重跑）`)
+  }
+  // 载荷指纹核对（摘要不符 fail-closed）：intentDigest 在场时必须等于行为/对象/载荷的重算指纹
+  // （''/'legacy' 为历史哨兵——旧行不误伤，跳过复算）
+  if (typeof record.intentDigest === 'string' && record.intentDigest !== '' && record.intentDigest !== 'legacy') {
+    const recomputed = digestAction({
+      behaviorId: record.behaviorId,
+      objectRef: record.objectRef,
+      payload: record.payload,
+    })
+    if (recomputed !== record.intentDigest) {
+      throw new AgentToolError('ACTION_LEDGER_CORRUPT', `动作台账 ${businessKey} 载荷指纹不符（摘要不符）——fail-closed，请人工核对（不自动重跑）`)
+    }
+  }
+}
+
+/**
  * 读台账（R1 fail-closed）：SQLite 事务台账优先（M2/D）；未迁移的 JSON 记录只读回退。
  * 无记录 → null；损坏/非法 JSON/摘要不符 → ACTION_LEDGER_CORRUPT，**不得**当作「未执行」自动重跑。
+ * P1：SQLite 主路径与 JSON 回退路径同源复算（{@link assertLedgerRecordConsistent}）——手改行值
+ * （intentDigest/必填结构/payload）读回即拒，不覆盖不自动修，行只读留存待人工核对。
  */
 export function loadActionRecord(root: string, businessKey: string): ActionRecord | null {
   const stored = actionStoreFor(root).load(businessKey)
-  if (stored !== null) return stored
+  if (stored !== null) {
+    assertLedgerRecordConsistent(stored, businessKey)
+    return stored
+  }
   const file = recordPath(root, businessKey)
   if (!existsSync(file)) return null
   let parsed: unknown
@@ -259,29 +333,9 @@ export function loadActionRecord(root: string, businessKey: string): ActionRecor
     throw new AgentToolError('ACTION_LEDGER_CORRUPT', `动作台账 ${businessKey} 结构非法——fail-closed，请人工核对（不自动重跑）`)
   }
   const record = parsed as unknown as ActionRecord
-  // 摘要/上下文核对补全（不只验字段存在）：结构面 + 载荷指纹（intentDigest）重算比对——
+  // 摘要/上下文核对（与 SQLite 主路径同源）：结构面 + 载荷指纹重算比对——
   // 内容被篡改/半损坏（payload 与指纹不符）与键不符同判 ACTION_LEDGER_CORRUPT，fail-closed 不自动重跑
-  if (
-    record.businessKey !== businessKey
-    || typeof record.approvalContext !== 'string' || record.approvalContext === ''
-    || !isRecord(record.connector)
-    || typeof record.connector.id !== 'string' || typeof record.connector.env !== 'string'
-    || typeof record.behaviorId !== 'string' || typeof record.objectRef !== 'string'
-    || !isRecord(record.payload)
-  ) {
-    throw new AgentToolError('ACTION_LEDGER_CORRUPT', `动作台账 ${businessKey} 摘要/上下文不符——fail-closed，请人工核对（不自动重跑）`)
-  }
-  // 载荷指纹核对（摘要不符 fail-closed）：intentDigest 在场时必须等于行为/对象/载荷的重算指纹
-  if (typeof record.intentDigest === 'string' && record.intentDigest !== '' && record.intentDigest !== 'legacy') {
-    const recomputed = digestAction({
-      behaviorId: record.behaviorId,
-      objectRef: record.objectRef,
-      payload: record.payload,
-    })
-    if (recomputed !== record.intentDigest) {
-      throw new AgentToolError('ACTION_LEDGER_CORRUPT', `动作台账 ${businessKey} 载荷指纹不符（摘要不符）——fail-closed，请人工核对（不自动重跑）`)
-    }
-  }
+  assertLedgerRecordConsistent(record, businessKey)
   return record
 }
 
@@ -602,8 +656,13 @@ export interface ExecuteActionInput {
   behavior: { id: string; anchor?: string; name?: string; relations?: string[]; states?: string[] }
   /** 显式业务操作标识（R6）：重复同载荷业务动作 = 新 operationId（新批准、新台账）。 */
   operationId?: string
-  /** D 包：动作提案（服务端保存；执行器重新加载验证 + 单次消费）。 */
-  proposalId?: string
+  /**
+   * D 包：动作提案（服务端保存；执行器重新加载验证 + 单次消费）。
+   * P0-1 提案强绑定：新执行（占位→批准→派发）必填——缺失在原子占位之前拒
+   * `PROPOSAL_REQUIRED`（零外部效应）。兼容：既有台账回放/在途恢复与旧台账 fail-closed
+   * 分支不要求提案（回读/对账不产生外部效应），这些路径以缺省调用时运行时放行回读。
+   */
+  proposalId: string
   /** 业务租户（业务键组成；缺省空串=单租户试点）。 */
   tenant?: string
   /**
@@ -757,6 +816,103 @@ export async function reconcileActionRecord(
   return recoverInFlight(root, record, conn ?? pinConnector())
 }
 
+/** 默认 claimed 孤儿阈值（P1）：占位后 1 小时仍无批准摘要且未派发 → 允许人工裁定。 */
+export const ORPHAN_CLAIM_THRESHOLD_MS = 3_600_000
+
+/** claimed 孤儿人工裁定入参（P1）。 */
+export interface OrphanAdjudicationInput {
+  /** aborted=确认未派发回收占位（终态）；unknown=转既有 unknown 对账链。 */
+  verdict: 'aborted' | 'unknown'
+  /** 裁定人宿主身份（host:userId——工具面/wire 面由可信身份解析，不收自称）。 */
+  adjudicatedBy: string
+  /** 孤儿阈值（ms）：缺省 1h；测试可传小阈值。 */
+  orphanThresholdMs?: number
+  /** 当前时刻（ms；测试注入确定性）：缺省 Date.now()。 */
+  nowMs?: number
+}
+
+/**
+ * claimed 孤儿人工裁定（P1，人工触发出口；不自动重跑/不自动修复/不产生外部效应）：
+ * 仅「占位后无 approvalDigest、未派发（phase=claimed）、无终态结论（status=executing）、
+ * 且占位时间超过阈值（缺省 1h）」的孤儿行可裁定——
+ * - verdict='aborted'：结算为终态 `aborted`（回收占位：占位保留可回查、旧占位不自动复活；
+ *   同业务键新操作须新提案重新批准——新 operationId = 新业务键）；
+ * - verdict='unknown'：结算为 `unknown`，交既有 unknown 对账链（按外部回执定终态）。
+ * 台账行留裁定人（宿主身份）/裁定时间/裁定标识。不合资格 → `ACTION_NOT_ORPHAN`（message 区分原因）。
+ * 注意：P0-3 审批后再核失败的 `failed` 行（phase 仍 claimed）已有终态结论，不是孤儿，不得裁定。
+ */
+export async function adjudicateClaimedOrphanAction(
+  root: string,
+  businessKey: string,
+  input: OrphanAdjudicationInput,
+): Promise<ExecuteActionResult> {
+  if (input.verdict !== 'aborted' && input.verdict !== 'unknown') {
+    throw new AgentToolError('INVALID_ARGS', '裁定 verdict 必须是 aborted / unknown')
+  }
+  if (typeof input.adjudicatedBy !== 'string' || input.adjudicatedBy === '') {
+    throw new AgentToolError('REVIEWER_UNCONFIRMED', '裁定人宿主身份不可确认——fail-closed')
+  }
+  const record = loadActionRecord(root, businessKey)
+  if (record === null) {
+    throw new AgentToolError('ACTION_LEDGER_CORRUPT', `动作台账 ${businessKey.slice(0, 12)} 不存在——fail-closed`)
+  }
+  const threshold = input.orphanThresholdMs ?? ORPHAN_CLAIM_THRESHOLD_MS
+  const notOrphan = (reason: string): never => {
+    throw new AgentToolError(
+      'ACTION_NOT_ORPHAN',
+      `动作台账 ${record.actionId} 不是可裁定的 claimed 孤儿（${reason}）——`
+        + '仅「占位后无批准摘要、未进入终态且超过阈值」的 claimed 行可人工裁定 aborted/unknown；其余请走既有对账',
+    )
+  }
+  if (record.status !== 'executing') notOrphan(`当前已非在途（status=${record.status}）——已有终态结论`)
+  if (record.phase !== 'claimed') notOrphan(`当前相位 ${record.phase ?? '未记录'}（非 claimed）——已派发在途请走既有对账`)
+  if (record.approvalDigest !== '') {
+    notOrphan(
+      typeof record.approvalDigest !== 'string'
+        ? '记录缺批准摘要字段（历史/异常行）——无法证明为未批准占位'
+        : '已存在批准摘要（已过批准卡）——不属于未批准占位',
+    )
+  }
+  const createdAt = actionStoreFor(root).actionCreatedAt(businessKey)
+  const createdAtMs = createdAt === null ? Number.NaN : Date.parse(createdAt)
+  if (!Number.isFinite(createdAtMs)) notOrphan('占位时间不可核对（created_at 缺失/非法）')
+  const nowMs = input.nowMs ?? Date.now()
+  const ageMs = nowMs - createdAtMs
+  if (ageMs < threshold) {
+    notOrphan(`占位仅 ${Math.max(0, Math.round(ageMs / 1000))}s，未超过阈值 ${Math.round(threshold / 1000)}s`)
+  }
+  const at = new Date(nowMs).toISOString()
+  const base = {
+    ...record,
+    adjudication: input.verdict,
+    adjudicatedBy: input.adjudicatedBy,
+    adjudicatedAt: at,
+  }
+  if (input.verdict === 'aborted') {
+    const settled = saveActionRecord(root, {
+      ...base,
+      status: 'aborted',
+      error: 'claimed 孤儿人工裁定 aborted（回收占位）：占位后无批准摘要且超过阈值，确认未派发；'
+        + '同业务键新操作须新提案重新批准（旧占位不自动复活）',
+    })
+    return {
+      record: settled,
+      replayed: false,
+      note: `人工裁定 ${settled.actionId} → aborted（裁定人 ${input.adjudicatedBy}，${at}；旧占位回收、不自动复活）`,
+    }
+  }
+  const settled = saveActionRecord(root, {
+    ...base,
+    status: 'unknown',
+    error: 'claimed 孤儿人工裁定 unknown：转人工对账（无外部回执前保持效应待核实，不自动重跑）',
+  })
+  return {
+    record: settled,
+    replayed: false,
+    note: `人工裁定 ${settled.actionId} → unknown（裁定人 ${input.adjudicatedBy}，${at}；转既有 unknown 对账链）`,
+  }
+}
+
 /**
  * CAS 输方重读定状态（M2/D 并发恢复）：settle 撞版本（并发恢复方已推进）时重读台账——
  * 读到已定状态则交还调用方如实返回；不得把外部已成功的动作报成 ACTION_LEDGER_CONFLICT
@@ -766,6 +922,175 @@ function settledAfterCasLoss(root: string, businessKey: string, e: unknown): Act
   if (!(e instanceof AgentToolError) || e.code !== 'ACTION_LEDGER_CONFLICT') return null
   const settled = loadActionRecord(root, businessKey)
   return settled !== null && settled.status !== 'executing' ? settled : null
+}
+
+/**
+ * 审批后再核（P0-3 TOCTOU 防换窗）：批准回执返回之后、持久 dispatched 相位之前逐项再核，
+ * 任一失败 → `DISPATCH_RECHECK_FAILED`（零外部效应；调用方把占位结算为 failed 并留拒绝码）：
+ *
+ * 1. 提案状态一致：重新从存储读取——仍存在、未被取消、处于本次占位消费后的 consumed 状态、
+ *    operationId 与本次操作一致、意图指纹与本次执行意图一致（防提案行被篡改/第二路消费）；
+ *    同时重读动作台账行确认仍为本次未派发占位（executing/claimed/无批准摘要/同提案/版本未推进）——
+ *    批准等待窗口内被人工裁定/回收/派发即拒（先于 precheck，不覆盖已裁定行）；
+ * 2. 关联 ReviewDecision 仍 approved 且候选集含本提案候选（重新读取，防撤销/改判）；
+ * 3. 运行指纹不变：决定绑定的 snapshotDigest / ruleFingerprint 与 RunRecord 台账仍对齐
+ *    （复用 review-decision.ts 同源核对 `snapshotDigestMatches` / `ruleFingerprintMatches`）；
+ * 4. 可处置门仍过：`disposalBlockReason` + 分析模式×连接器性质门（复用 P0-2 同源
+ *    `proposalGateBlockReason`；旧 formal-kind 提案绑非 formal 运行在此被拦）；
+ * 5. 连接器身份未变：`currentConnectorIdentity()` 与提案绑定的 connectorId/env/kind 一致
+ *    （覆盖批准等待窗口内换注册）；
+ * 6. 连接器前置再验钩子 `ActionConnector.precheck(intent, context)`：真实实例状态由连接器
+ *    核验；抛错 → 拒；`formal` 连接器缺失 precheck → fail-closed；simulated/dryrun 可缺省；
+ * 7. 批准回执摘要核对：`grant.approvalDigest === contextDigest`（现状隐式，显式化）。
+ *
+ * 外部写入仍靠连接器侧版本条件/原子条件防竞争窗口（本层不承诺恰好一次）。
+ */
+async function reverifyBeforeDispatch(args: {
+  root: string
+  proposal: ActionProposal
+  intent: ActionIntent
+  operationId: string | undefined
+  contextDigest: string
+  grant: ApprovalGrant
+  connector: ActionConnector
+  actionId: string
+  businessKey: string
+  /** 占位时的台账版本（claim 返回）；重读行版本被并发推进即拒（审查返工 minor-2）。 */
+  ledgerVersion?: number
+}): Promise<void> {
+  const { root, proposal, intent, contextDigest, grant, connector, actionId, businessKey } = args
+  const recheckError = (detail: string): AgentToolError => new AgentToolError(
+    'DISPATCH_RECHECK_FAILED',
+    `审批后再核失败（DISPATCH_RECHECK_FAILED）：${detail}——零外部效应，占位已如实留拒绝码；`
+      + '须重新复核并立新提案、重新批准后执行',
+  )
+
+  // 7) 批准回执摘要核对（显式化）：approvalDigest 须等于批准上下文摘要
+  if (grant.approvalDigest !== contextDigest) {
+    throw recheckError('批准回执摘要（approvalDigest）与批准上下文摘要（contextDigest）不符')
+  }
+
+  // 1) 提案状态与消费归属一致（重新读存储，不用旧内存对象）
+  const store = actionStoreFor(root)
+  const fresh = store.getProposal(proposal.proposalId)
+  if (fresh === null) throw recheckError(`动作提案 ${proposal.proposalId} 已不存在`)
+  if (fresh.status === 'canceled') throw recheckError(`动作提案 ${proposal.proposalId} 已被取消`)
+  if (fresh.status !== 'consumed') {
+    throw recheckError(`动作提案 ${proposal.proposalId} 状态异常（${fresh.status}）——须为本次占位消费后的 consumed`)
+  }
+  if (fresh.operationId !== proposal.operationId || (args.operationId !== undefined && fresh.operationId !== args.operationId)) {
+    throw recheckError(`动作提案 ${proposal.proposalId} 的操作标识与本次操作不一致`)
+  }
+  const intentDigest = digestAction({ behaviorId: intent.behaviorId, objectRef: intent.objectRef, payload: intent.payload })
+  if (
+    fresh.behaviorId !== intent.behaviorId
+    || fresh.objectRef !== intent.objectRef
+    || fresh.intentDigest !== intentDigest
+  ) {
+    throw recheckError(`动作提案 ${proposal.proposalId} 的意图指纹与本次执行意图不符`)
+  }
+
+  // 1b) 台账占位状态一致（审查返工 minor-2）：重读 actions 行——仍存在、仍为本次未派发占位
+  //（status=executing、phase=claimed、无批准摘要、proposalId 与本次提案一致）、版本未被并发推进；
+  // 不一致（如批准等待窗口内被人工裁定 aborted/unknown、已被回收/派发）→ 拒（先于 precheck），
+  // 不覆盖已裁定行——报 DISPATCH_RECHECK_FAILED 而非事后 CAS 冲突，且不触达连接器 precheck。
+  let ledgerRow: ActionRecord | null
+  try {
+    ledgerRow = loadActionRecord(root, businessKey)
+  } catch {
+    throw recheckError('动作台账行不可读（损坏/被改）——无法确认占位状态')
+  }
+  if (ledgerRow === null) throw recheckError('动作台账占位已不存在（已被回收/删除）')
+  if (ledgerRow.status !== 'executing' || ledgerRow.phase !== 'claimed' || ledgerRow.approvalDigest !== '') {
+    throw recheckError(
+      `动作台账占位状态已变化（status=${ledgerRow.status}，phase=${ledgerRow.phase ?? '—'}）——不再可派发`,
+    )
+  }
+  if (ledgerRow.proposalId !== fresh.proposalId) {
+    throw recheckError(`动作台账占位绑定的提案（${ledgerRow.proposalId ?? '无'}）与本次提案不一致`)
+  }
+  if (
+    args.ledgerVersion !== undefined
+    && ledgerRow.version !== undefined
+    && ledgerRow.version !== args.ledgerVersion
+  ) {
+    throw recheckError(`动作台账占位版本已推进（期望 v${args.ledgerVersion}，实为 v${ledgerRow.version}）`)
+  }
+
+  // 2) 关联复核决定仍获准且候选集含本提案候选（重新读取）
+  const dec = store.getDecision(fresh.decisionId)
+  if (dec === null || dec.decision !== 'approved' || !dec.candidateIds.includes(fresh.candidateId)) {
+    throw recheckError(`提案 ${proposal.proposalId} 的复核决定已失效（缺失/撤销改判/候选越界）——动作不得脱离获准复核`)
+  }
+
+  // 3) 运行指纹不变：决定绑定的快照/规则指纹与 RunRecord 台账仍对齐（同源核对）
+  let runRec: ReturnType<typeof loadRunRecord>
+  try {
+    runRec = loadRunRecord(root, fresh.runId)
+  } catch {
+    throw recheckError(`运行 ${fresh.runId} 台账不可读——无法核对运行指纹`)
+  }
+  if (!snapshotDigestMatches(runRec, dec.snapshotDigest)) {
+    throw recheckError(`运行 ${fresh.runId} 的数据快照摘要与复核决定绑定不符（snapshotDigest 已变化）`)
+  }
+  if (!ruleFingerprintMatches(runRec, dec.ruleFingerprint)) {
+    throw recheckError(`运行 ${fresh.runId} 的规则指纹与复核决定绑定不符（ruleFingerprint 已变化）`)
+  }
+
+  // 4) 可处置门 + 模式门重跑（与 P0-2 提案面同源判据）
+  const current = currentConnectorIdentity()
+  const currentKind = current.kind ?? (current.id === 'dryrun' ? 'dryrun' : 'simulated')
+  const block = proposalGateBlockReason(runRec, currentKind)
+  if (block === 'insufficient') {
+    throw recheckError(`运行 ${fresh.runId} 依据不足待补数（dataStatus=insufficient）——可处置门不再满足`)
+  }
+  if (block === 'contract') {
+    throw recheckError(`运行 ${fresh.runId} 契约未通过（contractStatus=${String(runRec.result.contractStatus)}）——可处置门不再满足`)
+  }
+  if (block === 'mode-analysis') {
+    throw recheckError(`运行 ${fresh.runId} 分析模式为 ${runRec.analysisMode ?? '未记录（旧记录）'}——formal 连接器仅限 formal 分析运行`)
+  }
+  if (block === 'mode-conditional') {
+    throw recheckError(`运行 ${fresh.runId} 为条件性分数（dataStatus=conditional）——仅允许 simulated/dryrun 连接器`)
+  }
+
+  // 5) 连接器身份未变（批准等待窗口内换注册 → 拒）
+  const proposalKind = fresh.connectorKind ?? null
+  if (
+    current.id !== fresh.connectorId
+    || current.env !== fresh.connectorEnv
+    || (proposalKind !== null && proposalKind !== currentKind)
+  ) {
+    throw recheckError(
+      `连接器注册已变化（当前 ${current.id}/${current.env}/${currentKind}，提案绑定 `
+        + `${fresh.connectorId}/${fresh.connectorEnv}/${proposalKind ?? '(未绑定 kind)'}）`,
+    )
+  }
+
+  // 6) 连接器前置再验钩子：formal 必须实现；抛错/缺失 fail-closed（simulated/dryrun 可缺省）
+  const precheck = connector.precheck
+  if (typeof precheck !== 'function') {
+    if (currentKind === 'formal') {
+      throw recheckError('formal 连接器未实现 precheck 钩子——真实实例状态无法再验，fail-closed 拒绝派发')
+    }
+    return
+  }
+  try {
+    await precheck.call(connector, intent, {
+      actionId,
+      businessKey,
+      ...(args.operationId !== undefined ? { operationId: args.operationId } : {}),
+      approvalDigest: grant.approvalDigest,
+      approvedAt: grant.approvedAt,
+      connector: current,
+      proposalId: fresh.proposalId,
+      decisionId: fresh.decisionId,
+      runId: fresh.runId,
+      candidateId: fresh.candidateId,
+    })
+  } catch (e) {
+    throw recheckError(`连接器 precheck 未通过：${e instanceof Error ? e.message : String(e)}`)
+  }
 }
 
 /**
@@ -784,11 +1109,14 @@ export async function executeBehaviorAction(
   // D 包：提案重新加载验证（错 run/候选/载荷不可套用；服务端 operationId 固定）
   let proposal: ActionProposal | null = null
   let operationId = input.operationId
-  if (input.proposalId !== undefined) {
+  // P0-1：类型面 proposalId 必填；运行时按可缺省解析——缺省仅放行「既有台账回读/旧台账对账」
+  // 路径（见下方 PROPOSAL_REQUIRED 门，位于原子占位之前），新执行一律要求提案。
+  const proposalId: string | undefined = input.proposalId
+  if (proposalId !== undefined && proposalId !== '') {
     const store = actionStoreFor(root)
-    proposal = store.getProposal(input.proposalId)
+    proposal = store.getProposal(proposalId)
     if (proposal === null) {
-      throw new AgentToolError('PROPOSAL_NOT_FOUND', `动作提案 ${input.proposalId} 不存在——执行须引用服务端保存的提案`)
+      throw new AgentToolError('PROPOSAL_NOT_FOUND', `动作提案 ${proposalId} 不存在——执行须引用服务端保存的提案`)
     }
     if (proposal.status === 'canceled') {
       throw new AgentToolError('PROPOSAL_NOT_PENDING', `动作提案 ${proposal.proposalId} 已取消——不得执行`)
@@ -864,6 +1192,17 @@ export async function executeBehaviorAction(
     return { record: existing, replayed: true, note: replayNote(existing) }
   }
 
+  // P0-1 提案强绑定：新执行（将产生外部效应）必须引用服务端保存的提案——缺失在原子占位之前
+  // fail-closed 拒绝（零外部效应、无占位台账行）。上方既有台账回放/在途恢复与旧台账分支不受影响
+  // （回读/对账不产生外部效应；旧台账行 proposalId 缺失只读保留、不自动补、不阻断对账）。
+  if (proposal === null) {
+    throw new AgentToolError(
+      'PROPOSAL_REQUIRED',
+      '执行业务动作必须引用服务端保存的动作提案（proposalId 缺失）——无提案不得产生外部效应；'
+        + '请先对获准的复核决定创建动作提案（create_action_proposal / createActionProposal），再以该提案执行',
+    )
+  }
+
   // M0-A 正式动作总开关（缺省关闭）：formal 连接器派发前检查；回读/对账不受限（停用保留读取与对账能力）。
   // 演练/模拟连接器不受限，但结果须显式标注非真实业务成功（见 connectorNature / 工具渲染）。
   currentRuntimeContext().assertActive()
@@ -929,6 +1268,47 @@ export async function executeBehaviorAction(
     releaseClaim(root, businessKey) // 批准被拒：回收占位（无外部效应）
     throw e
   }
+
+  // P0-3 审批后再核（TOCTOU 防换窗）：批准回执返回之后、持久 dispatched 相位之前逐项再核——
+  // 提案状态/决定获准/运行指纹/可处置与模式/连接器身份/回执摘要一致/precheck，任一失败 →
+  // DISPATCH_RECHECK_FAILED（零外部效应；占位如实结算为 failed 并留拒绝码——不静默删除、
+  // 不自动复活占位；提案已消费，重试须新提案并重新批准）。
+  try {
+    await reverifyBeforeDispatch({
+      root,
+      proposal,
+      intent,
+      operationId,
+      contextDigest,
+      grant,
+      connector: conn,
+      actionId,
+      businessKey,
+      ...(current.version !== undefined ? { ledgerVersion: current.version } : {}),
+    })
+  } catch (e) {
+    try {
+      saveActionRecord(root, {
+        ...current,
+        status: 'failed',
+        error: e instanceof Error ? e.message : String(e),
+      })
+    } catch {
+      // 台账结算失败不掩盖原拒绝码（占位仍在 claimed，人工对账可见）
+    }
+    throw e
+  }
+
+  // 审查返工 minor-1：precheck 是秒级等待窗口（真实连接器为 HTTP 查询）——等待期间运行时停用
+  // 须拒绝派发（停用仅限于 assertActive 检查生效）。与「批准等待中停用」同口径：
+  // 回收无效应占位（releaseClaim）后抛 RUNTIME_DISPOSED，不得静默继续、不得产生外部效应。
+  try {
+    currentRuntimeContext().assertActive()
+  } catch (e) {
+    releaseClaim(root, businessKey)
+    throw e
+  }
+
   current = saveActionRecord(root, {
     ...current,
     approvalDigest: grant.approvalDigest,
