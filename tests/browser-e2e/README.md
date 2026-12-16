@@ -7,7 +7,7 @@
 （humanReviewRequired 上墙、批准卡回显上下文摘要、演练/模拟如实标注、禁语零命中、
 missingSeedIds/truncated 显式）。治理面旅程（J7）另打 workbench 宿主，覆盖数字链路与
 元素认证新面（金标判定入口、盖章署名必填、对比面评测槽/证据态列、决定三路径、
-派生控件表单/审批双按钮）。
+派生控件表单/审批双按钮、审核计量 tab、接入探查区块）。
 
 ## 运行
 
@@ -32,8 +32,10 @@ node tests/browser-e2e/run.mjs --stop-host     # 跑完停宿主（默认保留�
 - **宿主**：`deepseek-harness` 下 `node --import tsx/esm apps/cli/src/bin.ts --profile dsh-wst --no-open --port 3081`
   （生成业务页旅程）；治理面旅程另起 `--profile dsh-onto --port 3082`（workbench，金标/盖章面；
   金标夹具经 `runs golden save` 种入工作区 `evals/golden/`，同金标同版本判定幂等；
-  状态种子补「可选 DRAFT 包 + 两轮可比运行」——干净工作区下 J7 严格路径（选包/判定/两轮对比）
-  依赖的最小状态面，缺状态时旅程按空态诚实跳过不误红；`--no-seed` 可关（验空态守卫）。
+  状态种子补「可选 DRAFT 包 aml@1.0.0 + wst-ops@1.1.0（接入探查）+ 两轮可比运行」——
+  干净工作区下 J7 严格路径（选包/判定/两轮对比/接入探查）依赖的最小状态面；接入探查优先种子
+  `wst-ops@1.1.0`（否则任选最新 `wst-ops@*`），profile 确实无 wst-ops 或 `--no-seed` 空态时
+  按空态诚实跳过不误红；`--no-seed` 可关状态种子（验空态守卫，失败/加载错误不跳过）。
   启动用**文件 fd 直落日志**（pipe 会在父进程退出后 EPIPE 拖死宿主）；token 从本次日志解析。
 - **生成源**：`packages/wst-ops/1.1.0`（发布线最新已签发包）——勿退回 `packages/wst/1.0.0`
   （wst-ops@1.0.0 无动作契约，重生成会把 OMF 新面回退掉）。

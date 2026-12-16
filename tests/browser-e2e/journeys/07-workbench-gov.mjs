@@ -1,29 +1,72 @@
 /**
- * 旅程 J7 —— 工作台治理面（断链⑪ 新面：金标判定入口 + 元素盖章入口）。
+ * 旅程 J7 —— 工作台治理面（断链⑪ 新面：金标判定入口 + 元素盖章入口 + 审核计量 + 接入探查）。
  *
  * 用户自然语言意图：
  *  1. 「金标判定是机械判定入口：没选 run / 没填金标就不许点；判定不作认定，人审照走。」
  *  2. 「元素盖章要我亲笔署名——空署名不许盖章；我点取消就不该留下任何章。」
+ *  3. 「审核计量要能一眼看到签发/认证/草案/质量合计与口径缺口，点刷新能重载，且和 CLI 同源对得上。」
+ *  4. 「接入页的数据探查：选好包粘贴样本点一下，就能看到探查建议/属性覆盖，不会动到包。」
  *
  * 口径：盖章只验入口与署名必填闸（确认前取消，零写库——盖章是治理动作，留给人工；
  * ISSUED 包只读，盖章按钮须诚实禁用）。金标判定走一次真实判定（评测台账 append-only，
  * 同金标同版本幂等——重跑如实显示 already-judged，不灌水）。
  * 本旅程打 workbench 宿主（dsh-onto profile，env.hostUrl），不是 WST 业务页宿主。
  */
+import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { GOTO_WARM_JS, bodyText, scanForbidden } from '../lib/wst-page.mjs'
-import { workbenchWorkspaceRoot } from '../lib/env.mjs'
+import { REPO_ROOT, NODE_EXE, workbenchWorkspaceRoot } from '../lib/env.mjs'
 
 export default {
   id: 'workbench-gov',
   host: 'workbench',
-  title: '工作台治理面：金标判定入口 + 元素盖章署名必填（零写库）',
+  title: '工作台治理面：金标判定入口 + 元素盖章署名必填 + 审核计量 + 接入探查（只读）',
   userIntents: [
     '金标判定是机械判定入口：没选 run / 没填金标就不许点；判定不作认定，人审照走',
     '元素盖章要我亲笔署名——空署名不许盖章；我点取消就不该留下任何章',
+    '审核计量要能一眼看到签发/认证/草案/质量合计与口径缺口，点刷新能重载，且和 CLI 同源对得上',
+    '接入页的数据探查：选好包粘贴样本点一下，就能看到探查建议/属性覆盖，不会动到包',
   ],
   async run(c, env) {
+    // #9 同源对照：CLI review-metrics 读同一数据目录（dataDir=dirname(workspace)）——与 wire 同源
+    let cliMetrics = null
+    let cliMetricsError = ''
+    try {
+      const cli = spawnSync(
+        NODE_EXE,
+        [join(REPO_ROOT, 'core', 'dist', 'cli.js'), 'review-metrics', '--root', workbenchWorkspaceRoot()],
+        { encoding: 'utf8' },
+      )
+      if (cli.error && cli.status === null) {
+        cliMetricsError = `spawn 失败：${cli.error.message}`
+      } else if (cli.status !== 0) {
+        const errOut = String(cli.stderr ?? '').trim() || String(cli.stdout ?? '').trim()
+        cliMetricsError = `退出码 ${String(cli.status)}：${errOut.slice(0, 400) || '(stderr/stdout 空)'}`
+      } else {
+        try {
+          const parsed = JSON.parse(cli.stdout)
+          if (parsed === null || typeof parsed !== 'object' || !Array.isArray(parsed.summary)
+            || parsed.totals === null || typeof parsed.totals !== 'object') {
+            cliMetricsError = `输出形状非法（缺 summary/totals）：${String(cli.stdout ?? '').slice(0, 300)}`
+          } else {
+            cliMetrics = parsed
+          }
+        } catch (e) {
+          cliMetricsError = `JSON.parse 失败：${e?.message ?? e}；stdout=${String(cli.stdout ?? '').slice(0, 300)}`
+        }
+      }
+    } catch (e) {
+      cliMetricsError = `CLI 调用异常：${e?.message ?? e}`
+    }
+    const cliSummaryLines = Array.isArray(cliMetrics?.summary) ? cliMetrics.summary.length : 0
+    const cliTotals = cliMetrics?.totals ?? null
+    // T1 接入探查夹具：快照样本（粘贴进面板 JSON 文本域）
+    let snapSample = null
+    try {
+      snapSample = JSON.parse(readFileSync(join(REPO_ROOT, 'examples', 'campus-waste-api-snapshot.json'), 'utf8'))
+    } catch { /* 夹具缺失时探查步骤诚实跳过 */ }
+
     await c.step('用户打开工作台（侧栏「dsh-onto」）', async () => {
       await c.program(`
         ${GOTO_WARM_JS}
@@ -265,6 +308,172 @@ export default {
         (s5?.diffEvalCount ?? 0) > 0 && String(s5?.diffText ?? '').includes('steps'), JSON.stringify(s5 ?? {}))
       c.expect('对比面六证据态对照上墙（证据态 A→B，缺席侧 —）', text2.includes('证据态'), text2.slice(-300))
     }
+    // ── #9 审核计量 tab（真实交互：渲染 + 刷新重载 + 与 CLI 同源对照 + 零 JS 报错）──
+    const s6 = await c.step('用户切「审核计量」tab：查看审核/认证/草案/质量计量，点「刷新」重载', async () => {
+      const r = await c.program(`
+        const errs = []
+        page.on('pageerror', (e) => errs.push('pageerror: ' + (e && e.message ? e.message : String(e))))
+        page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()) })
+        await page.getByRole('button', { name: /审核计量/ }).first().click()
+        await page.getByText('版本计量', { exact: true }).first().waitFor({ timeout: 15000 })
+        let t1 = ''
+        let gen1 = null
+        // 首屏生成时间轮询（≤10s，替代固定预等）
+        for (let i = 0; i < 34 && gen1 === null; i++) {
+          await page.waitForTimeout(300)
+          t1 = await page.locator('body').innerText()
+          const m = t1.match(/生成时间: ([0-9T:.Z-]+)/)
+          gen1 = m ? m[1] : null
+        }
+        await page.getByRole('button', { name: '刷新', exact: true }).first().click()
+        let t2 = ''
+        let gen2 = null
+        // 刷新后轮询生成时间相对 gen1 变化（≤10s，替代固定等待）
+        for (let i = 0; i < 34; i++) {
+          await page.waitForTimeout(300)
+          t2 = await page.locator('body').innerText()
+          const m = t2.match(/生成时间: ([0-9T:.Z-]+)/)
+          gen2 = m ? m[1] : null
+          if (gen2 !== null && (gen1 === null || gen2 !== gen1)) break
+        }
+        return { gen1, gen2, errs, text: t2 || t1 }
+      `, { fatal: true, timeoutMs: 90000 })
+      await c.shot('metrics-tab')
+      return r
+    })
+    if (s6?.skipped) {
+      c.expect(`（审核计量面诚实跳过：${s6.skipped}）`, true, '')
+    } else {
+      const mt = String(s6?.text ?? '')
+      c.expect('审核计量 tab 渲染关键区块（形状版本 1 + 摘要 + 版本计量 + 草案人审 + 口径缺口）',
+        ['审核计量', '形状版本 1', '摘要', '版本计量', '草案人审', '口径缺口'].every((x) => mt.includes(x)),
+        mt.slice(0, 300))
+      c.expect(
+        `审核计量 CLI 同源对照可用（core/dist/cli.js review-metrics）且 summary 行逐行一致（${cliSummaryLines} 行，同数据目录）`,
+        cliMetrics !== null && Array.isArray(cliMetrics.summary) && cliMetrics.summary.every((line) => mt.includes(line)),
+        cliMetrics === null
+          ? (cliMetricsError || 'cliMetrics=null')
+          : cliMetrics.summary.filter((line) => !mt.includes(line)).join(' | ').slice(0, 300),
+      )
+      c.expect(
+        `审核计量 totals 与 CLI 口径一致（包数 ${cliTotals?.packages ?? '—'}/版本数 ${cliTotals?.versions ?? '—'}/签发条目 ${cliTotals?.issueEntries ?? '—'}/草案 total ${cliTotals?.drafts?.total ?? '—'}）`,
+        cliTotals !== null
+          && mt.includes('包数: ' + cliTotals.packages)
+          && mt.includes('版本数: ' + cliTotals.versions)
+          && mt.includes('签发条目: ' + cliTotals.issueEntries)
+          && mt.includes('total=' + cliTotals.drafts?.total),
+        cliTotals === null
+          ? (cliMetricsError || 'cliMetrics=null')
+          : `pkgs=${cliTotals.packages} vers=${cliTotals.versions} issueEntries=${cliTotals.issueEntries} drafts=${cliTotals.drafts?.total}`,
+      )
+      c.expect(
+        `点「刷新」可重载（生成时间 ${s6?.gen1 ?? '—'}→${s6?.gen2 ?? '—'}，面板仍渲染）`,
+        typeof s6?.gen1 === 'string' && typeof s6?.gen2 === 'string' && s6.gen1 !== s6.gen2,
+        JSON.stringify({ gen1: s6?.gen1, gen2: s6?.gen2 }),
+      )
+      c.expect('审核计量面零 JS 报错（pageerror + console.error）', (s6?.errs ?? []).length === 0, JSON.stringify((s6?.errs ?? []).slice(0, 3)))
+      c.expect('审核计量面无禁语', scanForbidden(mt).length === 0, scanForbidden(mt).join(','))
+    }
+
+    // ── T1 接入 tab 探查区块（真实交互：选 wst-ops → 粘贴快照样本 → 映射建议；只读）──
+    const s7 = await c.step('用户切「接入」→ 选 wst-ops 包 → 粘贴快照 JSON → 点「映射建议」查看探查建议/属性覆盖', async () => {
+      if (snapSample === null) return { skipped: '缺 examples/campus-waste-api-snapshot.json 夹具' }
+      const r = await c.program(`
+        const errs = []
+        page.on('pageerror', (e) => errs.push('pageerror: ' + (e && e.message ? e.message : String(e))))
+        page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()) })
+        const alertTexts = async () => page.evaluate(() => Array.from(document.querySelectorAll('[role="alert"]'))
+          .map((el) => String(el.innerText || el.textContent || '').trim())
+          .filter((t) => t !== ''))
+        const alertsBaseline = new Set(await alertTexts())
+        const newAlerts = async () => (await alertTexts()).filter((t) => !alertsBaseline.has(t))
+        await page.getByRole('button', { name: /接入/ }).first().click()
+        const sels = page.locator('select.ow-sel')
+        let selCount = 0
+        let opts = []
+        for (let i = 0; i < 20; i++) {
+          selCount = await sels.count()
+          if (selCount >= 1) {
+            opts = await sels.nth(0).locator('option').evaluateAll((os) => os.map((o) => o.value))
+            if (opts.length > 0) break
+          }
+          if ((await newAlerts()).length > 0) break
+          await page.waitForTimeout(300)
+        }
+        selCount = await sels.count()
+        if (selCount < 1) {
+          return { error: '接入面板未渲染选包下拉（select.ow-sel 数量 ' + selCount + '）', alerts: await newAlerts(), errs }
+        }
+        const alertsBeforePick = await newAlerts()
+        if (alertsBeforePick.length > 0) {
+          return { error: '接入面板选包前出现错误横幅：' + alertsBeforePick.join(' | '), opts, errs }
+        }
+        const wstOpts = opts.filter((v) => /^wst-ops@/.test(v))
+        if (wstOpts.length === 0) {
+          return { skipped: 'profile 工作区无 wst-ops 版本（' + opts.slice(0, 3).join(',') + '…）' }
+        }
+        const seedPick = 'wst-ops@1.1.0'
+        const pick = wstOpts.includes(seedPick)
+          ? seedPick
+          : wstOpts.slice().sort((a, b) => {
+              const pa = a.split('@')[1].split('.').map((n) => Number(n) || 0)
+              const pb = b.split('@')[1].split('.').map((n) => Number(n) || 0)
+              for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+                const d = (pb[i] || 0) - (pa[i] || 0)
+                if (d !== 0) return d
+              }
+              return 0
+            })[0]
+        await sels.nth(0).selectOption(pick)
+        let srcReady = false
+        for (let i = 0; i < 30 && !srcReady; i++) {
+          await page.waitForTimeout(300)
+          if ((await newAlerts()).length > 0) break
+          srcReady = await page.evaluate(() => { const s = document.querySelectorAll('select.ow-sel'); return s.length >= 2 && Array.from(s[1].options).some((o) => o.value === 'SRC-WST-CORE') })
+        }
+        const alertsAfterPick = await newAlerts()
+        if (alertsAfterPick.length > 0) {
+          return { error: '接入面板选包后出现错误横幅（apiSources 加载失败）：' + alertsAfterPick.join(' | '), pick, errs }
+        }
+        if (!srcReady) {
+          const srcOpts = await page.evaluate(() => {
+            const s = document.querySelectorAll('select.ow-sel')
+            return s.length >= 2 ? Array.from(s[1].options).map((o) => o.value) : []
+          })
+          return { skipped: '已选中 ' + pick + '、无错误横幅，但该包 apiSources 确实无 SRC-WST-CORE（apiSources 选项：' + (srcOpts.slice(0, 3).join(',') || '（空）') + '）', pick }
+        }
+        await page.waitForTimeout(300)
+        const snap = ${JSON.stringify(snapSample)}
+        await page.locator('textarea.ow-textarea').first().fill(JSON.stringify(snap))
+        await page.waitForTimeout(300)
+        await page.getByRole('button', { name: '映射建议', exact: true }).first().click()
+        await page.getByText('探查建议 / 属性覆盖', { exact: true }).first().waitFor({ timeout: 15000 })
+        await page.waitForTimeout(600)
+        const text = await page.locator('body').innerText()
+        return { pick, errs, text }
+      `, { fatal: true, timeoutMs: 90000 })
+      await c.shot('source-explore')
+      return r
+    })
+    if (s7?.error) {
+      c.expect(`接入探查面失败（错误横幅/面板未渲染不跳过）：${s7.error}`, false, JSON.stringify(s7))
+    } else if (s7?.skipped) {
+      c.expect(`（接入探查面诚实跳过：${s7.skipped}）`, true, '')
+    } else {
+      const st = String(s7?.text ?? '')
+      const picked = s7?.pick ?? '—'
+      c.expect(`探查建议 / 属性覆盖区块渲染（选中 ${picked}：取数来源 data:inline + 覆盖表 OBJ-WST-BIN 6/6/0、OBJ-WST-ROUTE 4/4/0）`,
+        st.includes('探查建议 / 属性覆盖') && st.includes('取数来源: data:inline') && st.includes('OBJ-WST-BIN') && st.includes('OBJ-WST-ROUTE')
+        && st.includes('6 / 6 / 0') && st.includes('4 / 4 / 0'),
+        st.slice(0, 300))
+      c.expect(`探查口径提示上墙（选中 ${picked}：既有映射不重复建议 bins/routes + 未匹配 dumps + 空样本 alerts）`,
+        st.includes('已由既有对象源映射覆盖的集合（未重复建议）：bins, routes') && st.includes('未匹配到对象类型的集合：dumps')
+        && st.includes('空样本集合（无样本行或行内无字段，未出建议）：alerts'),
+        st.slice(-400))
+      c.expect('接入探查面零 JS 报错（pageerror + console.error）', (s7?.errs ?? []).length === 0, JSON.stringify((s7?.errs ?? []).slice(0, 3)))
+      c.expect('接入探查面无禁语', scanForbidden(st).length === 0, scanForbidden(st).join(','))
+    }
+
     c.expect('治理面无禁语', scanForbidden(text2).length === 0, scanForbidden(text2).join(','))
   },
 }
