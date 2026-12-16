@@ -1,0 +1,115 @@
+{
+  "objects": [
+    {
+      "id": "BIN-01",
+      "type": "OBJ-WST-BIN",
+      "attrs": {
+        "binId": "BIN-01",
+        "binNo": "B01",
+        "zone": "canteen",
+        "wasteType": "kitchen",
+        "fillLevel": 0.92,
+        "lastEmptiedAt": "2026-11-11T10:00:00+08:00"
+      }
+    },
+    {
+      "id": "BIN-02",
+      "type": "OBJ-WST-BIN",
+      "attrs": {
+        "binId": "BIN-02",
+        "binNo": "B02",
+        "zone": "dorm",
+        "wasteType": "recyclable",
+        "fillLevel": 0.35,
+        "lastEmptiedAt": "2026-11-12T14:00:00+08:00"
+      }
+    },
+    {
+      "id": "BIN-03",
+      "type": "OBJ-WST-BIN",
+      "attrs": {
+        "binId": "BIN-03",
+        "binNo": "B03",
+        "zone": "lab",
+        "wasteType": "hazardous",
+        "fillLevel": 0.8,
+        "lastEmptiedAt": "2026-11-12T10:00:00+08:00"
+      }
+    },
+    {
+      "id": "ROUTE-1",
+      "type": "OBJ-WST-ROUTE",
+      "attrs": {
+        "routeId": "ROUTE-1",
+        "routeNo": "R01",
+        "stopCount": 12,
+        "plannedMinutes": 45
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "R-ROUTE-1-BIN-01",
+      "type": "REL-WST-COVERS",
+      "from": "ROUTE-1",
+      "to": "BIN-01"
+    }
+  ],
+  "behaviors": [
+    {
+      "id": "B-DUMP-1",
+      "type": "BHV-WST-DUMP",
+      "anchorRef": "BIN-01",
+      "objectRef": "BIN-01",
+      "occurredAt": "2026-11-12T00:00:00.000Z"
+    },
+    {
+      "id": "B-MIX-BIN-03-1",
+      "type": "BHV-WST-MIX",
+      "anchorRef": "BIN-03",
+      "objectRef": "BIN-03",
+      "occurredAt": "2026-11-12T03:20:00.000Z"
+    },
+    {
+      "id": "B-MIX-BIN-03-2",
+      "type": "BHV-WST-MIX",
+      "anchorRef": "BIN-03",
+      "objectRef": "BIN-03",
+      "occurredAt": "2026-11-12T05:05:00.000Z"
+    }
+  ],
+  "candidates": [
+    {
+      "candidateId": "CAND-BIN-01",
+      "objectRef": "BIN-01",
+      "features": {
+        "fillRatio": 0.92,
+        "mixCount": 0,
+        "hazardFlag": 0
+      },
+      "tags": []
+    },
+    {
+      "candidateId": "CAND-BIN-02",
+      "objectRef": "BIN-02",
+      "features": {
+        "fillRatio": 0.35,
+        "mixCount": 0,
+        "hazardFlag": 0
+      },
+      "tags": [
+        "cleared-whitelist"
+      ]
+    },
+    {
+      "candidateId": "CAND-BIN-03",
+      "objectRef": "BIN-03",
+      "features": {
+        "fillRatio": 0.8,
+        "mixCount": 2,
+        "hazardFlag": 1
+      },
+      "tags": []
+    }
+  ]
+}
