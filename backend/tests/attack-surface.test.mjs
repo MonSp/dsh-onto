@@ -7,6 +7,7 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -67,6 +68,7 @@ import { businessPolicy, clipDatasetForScope, requireBizAuth } from '../dist/bus
 import {
   digestAction,
   executeBehaviorAction,
+  loadActionRecord,
   registerActionConnector,
 } from '../dist/action-executor.js'
 import { actionStoreFor, closeActionStore } from '../dist/action-store.js'
@@ -1593,6 +1595,45 @@ test('INV-2 提案错连接器行为（item2）：simulated 提案不得经换�
   }
 })
 
+test('INV-7 提案强绑定（P0-1）：缺 proposalId 执行 → PROPOSAL_REQUIRED（零外部效应、占位不发生）', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-onto-inv7-'))
+  const INTENT = { behaviorId: 'BHV-TST-X', objectRef: 'OBJ-TST-A:inst1', payload: { amount: 1 } }
+  let calls = 0
+  let grants = 0
+  registerActionConnector({
+    async execute() {
+      calls++
+      return { externalRef: 'x' }
+    },
+    async compensate() {},
+  }, { id: 'sim-conn', env: 'local-sim', kind: 'simulated' })
+  try {
+    await assert.rejects(
+      () =>
+        executeBehaviorAction({
+          root,
+          intent: INTENT,
+          pkg: { name: 'p', version: '1.0.0' },
+          behavior: { id: INTENT.behaviorId },
+          requestGrant: async () => {
+            grants++
+            return { approvalDigest: 'ap', approvedAt: 't' }
+          },
+          inFlightWaitMs: 0,
+        }),
+      (e) => e.code === 'PROPOSAL_REQUIRED',
+      '缺提案执行须拒 PROPOSAL_REQUIRED',
+    )
+    assert.equal(calls, 0, '缺提案外部效应为零')
+    assert.equal(grants, 0, '缺提案不进批准卡')
+    assert.equal(actionStoreFor(root).listActions().length, 0, '原子占位未发生（无 claimed 台账行）')
+  } finally {
+    registerActionConnector(null)
+    closeActionStore(root)
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test('INV-3 query-miss 不翻态行为（item3）：查无/截断窗口保持 unknown，仅外部明确回执定终态', async () => {
   const INTENT = { behaviorId: 'BHV-TST-X', objectRef: 'OBJ-TST-A:inst1', payload: {} }
   // 查无（外部回 unknown）→ 保持 unknown（不得收窄成 not-executed）
@@ -1743,6 +1784,7 @@ function wireFixture(opts = {}) {
     ws,
     wsRoot,
     service,
+    runtime,
     dir100,
     issuePkg,
     setIdentity,
@@ -1921,6 +1963,131 @@ test('G8-RBR rollbackRelease：无身份 REVIEWER_UNCONFIRMED；humanReviewRequi
   }
 })
 
+/* ── P0-2 动作可处置门（G8 wire 面）：REVIEW_NOT_DISPOSABLE / PROPOSAL_NOT_DISPOSABLE（全表重放） ──── */
+
+/** 造带可处置判据的 RunRecord（dataStatus/contractStatus/analysisMode 按 P0-2 语义注入）。 */
+function seedDisposableWireRun(f, runId, resultOverrides = {}, recordOpts = {}) {
+  const dataset = {
+    objects: [{ id: 'INST-1', type: 'OBJ-TST-A' }],
+    relations: [],
+    behaviors: [],
+    candidates: [{ candidateId: 'CAND-1', objectRef: 'OBJ-TST-A:INST-1', features: {} }],
+  }
+  const result = {
+    scenarioId: 'SCN-TST-1',
+    runId,
+    startedAt: '2026-12-15T00:00:00.000Z',
+    candidates: [
+      {
+        candidateId: 'CAND-1',
+        objectRef: 'OBJ-TST-A:INST-1',
+        riskScore: 0.9,
+        hitRuleIds: ['RULE-TST-S1'],
+        evidenceChains: [{ ruleId: 'RULE-TST-S1', score: 0.9, evidence: 'e' }],
+        narrative: [],
+        pendingChecks: [],
+        pendingVerification: false,
+      },
+    ],
+    excluded: [],
+    humanReviewRequired: true,
+    reviewGate: { threshold: 0.5, required: true, requireReviewFor: ['high'] },
+    ruleHitLog: [{ ruleId: 'RULE-TST-S1', candidateId: 'CAND-1', score: 0.9, ts: '2026-12-15T00:00:01.000Z' }],
+    audit: { checks: [], forbiddenPhraseHits: [], passed: true },
+    ...resultOverrides,
+  }
+  const rec = buildRunRecord({
+    package: { name: 'test-pkg', version: '1.0.0' },
+    dataset,
+    result,
+    redlines: [],
+    ...recordOpts,
+  })
+  saveRunRecord(f.wsRoot, rec)
+  return rec
+}
+
+test('G8-RVD recordReviewDecision：dataStatus=insufficient → REVIEW_NOT_DISPOSABLE（零写入、不进桥接）', async () => {
+  const f = wireFixture()
+  try {
+    const rec = seedDisposableWireRun(f, 'run-g8rvd0001', { dataStatus: 'insufficient' })
+    const store = actionStoreFor(f.wsRoot)
+    const before = store.listDecisions().length
+    await expectWireCode(
+      () => f.service.remoteExportRecordReviewDecision({
+        runId: rec.runId,
+        candidateIds: ['CAND-1'],
+        snapshotDigest: rec.datasetDigest,
+        ruleFingerprint: 'test-pkg@1.0.0',
+        decision: 'approved',
+      }),
+      'REVIEW_NOT_DISPOSABLE',
+    )
+    assert.equal(store.listDecisions().length, before, '不可处置批准零写入')
+    // 驳回路径不受可处置门限制（门只拦 approved）
+    const rejected = await f.service.remoteExportRecordReviewDecision({
+      runId: rec.runId,
+      candidateIds: ['CAND-1'],
+      snapshotDigest: rec.datasetDigest,
+      ruleFingerprint: 'test-pkg@1.0.0',
+      decision: 'rejected',
+    })
+    assert.equal(rejected.decision, 'rejected')
+  } finally {
+    f.dispose()
+  }
+})
+
+test('G8-CPD createActionProposal：不可处置运行的旧批准 → PROPOSAL_NOT_DISPOSABLE（零提案、零外部效应）；formal 连接器 × 非 formal 运行同拒', async () => {
+  const f = wireFixture()
+  let calls = 0
+  const fake = {
+    async execute() {
+      calls++
+      return { externalRef: 'x' }
+    },
+    async compensate() {},
+  }
+  try {
+    const store = actionStoreFor(f.wsRoot)
+    const before = store.listProposals().length
+    const mkArgs = (dec, rec) => ({
+      decisionId: dec.decisionId,
+      runId: rec.runId,
+      candidateId: 'CAND-1',
+      name: 'test-pkg',
+      version: '1.0.0',
+      behaviorId: 'BHV-TST-X',
+      objectRef: 'OBJ-TST-A:INST-1',
+      payload: { note: 'x' },
+    })
+
+    // ① insufficient 运行上的旧批准（store 直造，绕过复核校验）→ 拒
+    const insuf = seedDisposableWireRun(f, 'run-g8cpd0001', { dataStatus: 'insufficient' })
+    const decInsuf = store.createDecision({
+      runId: insuf.runId, candidateIds: ['CAND-1'],
+      snapshotDigest: 's-insuf', ruleFingerprint: 'r-insuf', reviewer: 'host:g8', decision: 'approved',
+    })
+    await expectWireCode(() => f.service.remoteExportCreateActionProposal(mkArgs(decInsuf, insuf)), 'PROPOSAL_NOT_DISPOSABLE')
+
+    // ② formal 连接器 × 旧记录（缺 analysisMode）→ fail-closed 拒
+    // （连接器注册在 fixture 的 runtime 上下文内——wire 方法经 runtime.bind 执行，读该上下文的连接器状态）
+    const legacy = seedDisposableWireRun(f, 'run-g8cpd0002')
+    const decLegacy = store.createDecision({
+      runId: legacy.runId, candidateIds: ['CAND-1'],
+      snapshotDigest: 's-legacy', ruleFingerprint: 'r-legacy', reviewer: 'host:g8', decision: 'approved',
+    })
+    f.runtime.run(() => registerActionConnector(fake, { id: 'g8-formal', env: 'prod', kind: 'formal' }))
+    await expectWireCode(() => f.service.remoteExportCreateActionProposal(mkArgs(decLegacy, legacy)), 'PROPOSAL_NOT_DISPOSABLE')
+
+    assert.equal(store.listProposals().length, before, '拒绝零提案')
+    assert.equal(calls, 0, '提案面零外部效应')
+  } finally {
+    f.runtime.run(() => registerActionConnector(null))
+    f.dispose()
+  }
+})
+
 /* ── 裁剪面不变量表（信任链边界决策记录 §5 口径三件套，全表重放） ──────────────
  * 口径：不可见=不存在 / 留痕全量·出口裁剪 / 拒 vs 扣留；五通道 = 工具返回值 /
  * render 产物 / 错误消息 / 技能正文 / 导出·生成物。防线改动必须全表重放。 */
@@ -2072,4 +2239,191 @@ test('CLP-3 拒 vs 扣留：拒=OBJECT_NOT_GRANTED 码回执；扣留=计数上�
   const out2 = clipDatasetForScope(identity, dangling)
   assert.equal(out2.withheld.relations, 0, '缺席 ≠ 越权')
   assert.equal(out2.dataset.relations.length, 1)
+})
+test('INV-8 审批后再核（P0-3）：批准窗口内撤销决定 → DISPATCH_RECHECK_FAILED（零外部效应、占位留码不删）', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-onto-inv8-'))
+  const INTENT = { behaviorId: 'BHV-TST-X', objectRef: 'OBJ-TST-A:inst1', payload: { amount: 1 } }
+  const store = actionStoreFor(root)
+  const runRec = buildRunRecord({
+    package: { name: 'p', version: '1.0.0' },
+    dataset: { objects: [], relations: [], candidates: [] },
+    result: {
+      scenarioId: 'SCN-TST-1',
+      runId: 'run-inv8-001',
+      startedAt: '2026-12-15T00:00:00.000Z',
+      candidates: [],
+      excluded: [],
+      humanReviewRequired: true,
+      reviewGate: { threshold: 0.5, required: true, requireReviewFor: [] },
+      ruleHitLog: [],
+      audit: { checks: [], forbiddenPhraseHits: [], passed: true },
+    },
+    redlines: [],
+  })
+  saveRunRecord(root, runRec)
+  const dec = store.createDecision({
+    runId: runRec.runId,
+    candidateIds: ['CAND-001'],
+    snapshotDigest: runRec.datasetDigest,
+    ruleFingerprint: 'p@1.0.0',
+    reviewer: 'host:u-1',
+    decision: 'approved',
+  })
+  const proposal = store.createProposal({
+    decisionId: dec.decisionId,
+    runId: runRec.runId,
+    candidateId: 'CAND-001',
+    behaviorId: INTENT.behaviorId,
+    objectRef: INTENT.objectRef,
+    payload: INTENT.payload,
+    intentDigest: digestAction(INTENT),
+    connectorId: 'sim-conn',
+    connectorEnv: 'local-sim',
+    connectorKind: 'simulated',
+  })
+  let calls = 0
+  registerActionConnector({
+    async execute() {
+      calls++
+      return { externalRef: 'x' }
+    },
+    async compensate() {},
+  }, { id: 'sim-conn', env: 'local-sim', kind: 'simulated' })
+  try {
+    await assert.rejects(
+      () =>
+        executeBehaviorAction({
+          root,
+          intent: INTENT,
+          pkg: { name: 'p', version: '1.0.0' },
+          behavior: { id: INTENT.behaviorId },
+          proposalId: proposal.proposalId,
+          requestGrant: async (digest) => {
+            // 批准窗口内撤销决定（直接改台账，模拟第二路/人为篡改）
+            const db = new DatabaseSync(join(root, 'actions', 'ledger.db'))
+            try {
+              db.prepare("update decisions set decision = 'rejected' where decision_id = ?").run(dec.decisionId)
+            } finally {
+              db.close()
+            }
+            return { approvalDigest: digest, approvedAt: 't' }
+          },
+          inFlightWaitMs: 0,
+        }),
+      (e) => e.code === 'DISPATCH_RECHECK_FAILED',
+      '批准窗口内撤销决定须拒 DISPATCH_RECHECK_FAILED',
+    )
+    assert.equal(calls, 0, '审批后再核失败零外部效应')
+    const rows = store.listActions()
+    assert.equal(rows.length, 1, '占位如实保留（不静默删除）')
+    assert.equal(rows[0].status, 'failed')
+    assert.match(rows[0].error ?? '', /DISPATCH_RECHECK_FAILED/)
+    assert.equal(store.getProposal(proposal.proposalId).status, 'consumed', '提案单次消费——重试须新提案并重新批准')
+  } finally {
+    registerActionConnector(null)
+    closeActionStore(root)
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+/* ── P1 台账残余不变量（G8/INV 表追加，全表重放） ─────────────────────────────── */
+
+test('INV-9 台账读回复算（P1）：手改 SQLite 行 intent_digest → 读回 ACTION_LEDGER_CORRUPT（不覆盖不自动修）', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-onto-inv9-'))
+  const INTENT = { behaviorId: 'BHV-TST-X', objectRef: 'OBJ-TST-A:inst1', payload: { amount: 1 } }
+  const store = actionStoreFor(root)
+  const key = 'bk-inv9-tamper'
+  store.claim({
+    actionId: 'act-inv9-1',
+    businessKey: key,
+    approvalContext: 'ctx',
+    connector: { id: 'sim-conn', env: 'local-sim', kind: 'simulated' },
+    behaviorId: INTENT.behaviorId,
+    objectRef: INTENT.objectRef,
+    payload: INTENT.payload,
+    intentDigest: digestAction(INTENT),
+    status: 'succeeded',
+    phase: 'dispatched',
+    approvalDigest: 'ap',
+    approvedAt: 't',
+    executedAt: 't',
+  })
+  try {
+    assert.equal(loadActionRecord(root, key)?.status, 'succeeded', '原始行通过读回复算')
+    const db = new DatabaseSync(join(root, 'actions', 'ledger.db'))
+    try {
+      db.prepare("update actions set intent_digest = 'tampered-digest' where business_key = ?").run(key)
+    } finally {
+      db.close()
+    }
+    assert.throws(
+      () => loadActionRecord(root, key),
+      (e) => e.code === 'ACTION_LEDGER_CORRUPT',
+      '手改 intent_digest 读回即 ACTION_LEDGER_CORRUPT（fail-closed）',
+    )
+    assert.throws(() => loadActionRecord(root, key), (e) => e.code === 'ACTION_LEDGER_CORRUPT', '不自动修——再次读仍拒')
+    const db2 = new DatabaseSync(join(root, 'actions', 'ledger.db'))
+    try {
+      const row = db2.prepare('select intent_digest from actions where business_key = ?').get(key)
+      assert.equal(row.intent_digest, 'tampered-digest', '不覆盖——行值保持只读留存待人工核对')
+    } finally {
+      db2.close()
+    }
+  } finally {
+    closeActionStore(root)
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('G8-RCA reconcileAction 孤儿裁定（P1）：不合资格 ACTION_NOT_ORPHAN；裁定 aborted 留痕 + humanReviewRequired 恒 true；无身份 REVIEWER_UNCONFIRMED', async () => {
+  const f = wireFixture()
+  try {
+    const store = actionStoreFor(f.wsRoot)
+    const INTENT = { behaviorId: 'BHV-TST-X', objectRef: 'OBJ-TST-A:INST-1', payload: {} }
+    const mkOrphan = (actionId, businessKey) =>
+      store.claim({
+        actionId,
+        businessKey,
+        approvalContext: 'ctx',
+        connector: { id: 'dryrun', env: 'dryrun', kind: 'dryrun' },
+        behaviorId: INTENT.behaviorId,
+        objectRef: INTENT.objectRef,
+        payload: INTENT.payload,
+        intentDigest: digestAction(INTENT),
+        status: 'executing',
+        phase: 'claimed',
+        approvalDigest: '',
+        approvedAt: '',
+        executedAt: '',
+      })
+    mkOrphan('act-g8rca-fresh', 'bk-g8rca-fresh')
+    mkOrphan('act-g8rca-old', 'bk-g8rca-old')
+    const db = new DatabaseSync(join(f.wsRoot, 'actions', 'ledger.db'))
+    try {
+      db.prepare("update actions set created_at = '2020-01-01T00:00:00.000Z' where business_key = 'bk-g8rca-old'").run()
+    } finally {
+      db.close()
+    }
+    // 不合资格（未超阈值）→ ACTION_NOT_ORPHAN（origCode）
+    await expectWireCode(
+      () => f.service.remoteExportReconcileAction({ actionId: 'act-g8rca-fresh', verdict: 'aborted' }),
+      'ACTION_NOT_ORPHAN',
+    )
+    // 合规裁定 aborted → 裁定人/时间/标识落台账 + humanReviewRequired 恒 true + 禁语零命中
+    const out = await f.service.remoteExportReconcileAction({ actionId: 'act-g8rca-old', verdict: 'aborted' })
+    assert.equal(out.status, 'aborted')
+    assert.equal(out.adjudication, 'aborted')
+    assert.equal(out.adjudicatedBy, 'host:u-g8')
+    assert.ok(typeof out.adjudicatedAt === 'string' && out.adjudicatedAt.length > 0, '裁定时间落台账')
+    assert.equal(out.humanReviewRequired, true)
+    assertNoForbiddenPhrases(out, WIRE_PHRASES)
+    // 无身份 fail-closed（先行，不可探测）
+    f.setIdentity(null)
+    await expectWireCode(
+      () => f.service.remoteExportReconcileAction({ actionId: 'act-g8rca-fresh', verdict: 'aborted' }),
+      'REVIEWER_UNCONFIRMED',
+    )
+  } finally {
+    f.dispose()
+  }
 })

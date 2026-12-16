@@ -5,12 +5,14 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { apply } from '../dist/agent-tools.js'
 import {
+  digestAction,
   parseObjectRef,
   registerActionConnector,
   validateActionIntent,
@@ -27,7 +29,7 @@ import {
   readToolContracts,
   checkGrant,
 } from '../dist/agent-grants.js'
-import { buildRunRecord, derivePackage, loadExperienceNote, saveRunRecord } from '@dsh-onto/core'
+import { buildRunRecord, derivePackage, loadExperienceNote, loadRunRecord, saveRunRecord } from '@dsh-onto/core'
 import { actionStoreFor } from '../dist/action-store.js'
 import { businessPolicy } from '../dist/business-policy.js'
 import { currentRuntimeContext, provideRuntimeContext } from '@dsh-onto/runtime'
@@ -53,6 +55,8 @@ function setupChain(opts = {}) {
   services.set('approval', {
     request: async () => {
       approvalRequests++
+      // P0-3 测试钩子：批准等待窗口内执行篡改（在批准返回前）
+      if (opts.onApproval !== undefined) await opts.onApproval()
       return 'allowed-once'
     },
   })
@@ -456,12 +460,42 @@ test('R4-5 执行链：合法动作正常批准、执行、留痕；错误锚点
   try {
     const tool = chain.tools.get('execute_behavior_action')
     assert.ok(tool, 'execute_behavior_action 须经真实注册面在场')
+    // P0-1 提案强绑定：schema 必填 + 执行经服务端提案（提案即绑定 chain-mock 连接器）
+    // P0-3 审批后再核：决定快照/规则指纹须与 RunRecord 台账一致——按已种子运行取真实值
+    const chainStore = actionStoreFor(join(chain.root, 'dsh-onto', 'workspace'))
+    const chainRun = loadRunRecord(join(chain.root, 'dsh-onto', 'workspace'), 'run-chain0001')
+    const dec = chainStore.createDecision({
+      runId: 'run-chain0001',
+      candidateIds: ['CAND-001'],
+      snapshotDigest: chainRun.datasetDigest,
+      ruleFingerprint: 'aml-analysis@1.0.0',
+      reviewer: 'host:chain',
+      decision: 'approved',
+    })
+    const intent = {
+      behaviorId: 'BHV-AML-TRANSFER',
+      objectRef: 'OBJ-AML-ACCOUNT:ACCT-001',
+      payload: { amount: 1 },
+    }
+    const proposal = chainStore.createProposal({
+      decisionId: dec.decisionId,
+      runId: 'run-chain0001',
+      candidateId: 'CAND-001',
+      behaviorId: intent.behaviorId,
+      objectRef: intent.objectRef,
+      payload: intent.payload,
+      intentDigest: digestAction(intent),
+      connectorId: 'chain-mock',
+      connectorEnv: 'test',
+      connectorKind: 'simulated',
+    })
     const args = {
       name: 'aml-analysis',
       version: '1.0.0',
       behaviorId: 'BHV-AML-TRANSFER',
       objectRef: 'OBJ-AML-ACCOUNT:ACCT-001',
       payload: { amount: 1 },
+      proposalId: proposal.proposalId,
       humanApproved: true,
     }
     // 1) 错误锚点（已收权类型）：guard 放行（收权在清单内），工具体在批准卡前拒绝
@@ -480,7 +514,7 @@ test('R4-5 执行链：合法动作正常批准、执行、留痕；错误锚点
     assert.match(String(denial), /OBJECT_NOT_GRANTED/)
     assert.equal(connectorCalls, 0)
 
-    // 3) 合法动作：批准 → 执行 → 留痕
+    // 3) 合法动作：批准 → 执行 → 留痕（经提案链）
     assert.equal(chainGuard(chain, { name: 'execute_behavior_action', args, session: SESSION }), undefined)
     const out = await tool.execute(args, { agent: { session: SESSION }, callId: 'c2' })
     const text = JSON.stringify(out)
@@ -532,12 +566,23 @@ test('B2-7 run_scenario sourceId 通道：服务端取数 + dataStatus；与 dat
     assert.ok(out.candidates.every((c) => c.pendingVerification === true), 'formal 缺依据逐候选待补数')
     assert.equal(out.contractStatus, 'conformant')
     assert.equal(out.dataTrust.provenance, 'connector')
+    // P0-2：实际生效的分析模式随 RunRecord 落库（可处置门/模式门判据）
+    assert.equal(
+      loadRunRecord(join(chain.root, 'dsh-onto', 'workspace'), out.runId).analysisMode,
+      'formal',
+      'formal 生效模式须落库',
+    )
     // 探索通道同数据 → conditional（来源可信但特征缺依据 = 条件性分数）
     const explored = await tool.execute(
       { ...base, sourceId: 'SRC-AML-1' },
       { agent: { session: SESSION }, callId: 'b2a2' },
     )
     assert.equal(explored.dataStatus, 'conditional', 'explore + 部分缺口 → conditional: ' + explored.dataStatus)
+    assert.equal(
+      loadRunRecord(join(chain.root, 'dsh-onto', 'workspace'), explored.runId).analysisMode,
+      'explore',
+      'explore 生效模式须落库（P0-2）',
+    )
     assert.equal(fetchCalls, 2)
     // 三通道互斥：sourceId + dataset 同给拒绝
     await assert.rejects(
@@ -641,6 +686,191 @@ test('D-7 record_review_decision：runId/snapshotDigest/ruleFingerprint 台账�
   }
 })
 
+/* ── P0-2 动作可处置门（工具面）：REVIEW_NOT_DISPOSABLE / PROPOSAL_NOT_DISPOSABLE + 模式门 ── */
+
+/** 造带可处置判据的 RunRecord（dataStatus/contractStatus/analysisMode 按 P0-2 语义注入）。 */
+function seedDisposableRun(chain, runId, resultOverrides = {}, recordOpts = {}) {
+  const wsRoot = join(chain.root, 'dsh-onto', 'workspace')
+  const result = {
+    scenarioId: 'SCN-AML-FIND-CLUES',
+    runId,
+    startedAt: '2026-01-01T00:00:00.000Z',
+    candidates: [
+      {
+        candidateId: 'CAND-001',
+        objectRef: 'OBJ-AML-ACCOUNT:ACCT-001',
+        riskScore: 0.9,
+        hitRuleIds: ['RULE-AML-01'],
+        evidenceChains: [{ ruleId: 'RULE-AML-01', score: 0.9, evidence: 'e' }],
+        narrative: [],
+        pendingChecks: [],
+        pendingVerification: false,
+      },
+    ],
+    excluded: [],
+    humanReviewRequired: true,
+    reviewGate: { threshold: 0.5, required: true, requireReviewFor: ['high'] },
+    ruleHitLog: [{ ruleId: 'RULE-AML-01', candidateId: 'CAND-001', score: 0.9, ts: '2026-01-01T00:00:01.000Z' }],
+    audit: { checks: [], forbiddenPhraseHits: [], passed: true },
+    ...resultOverrides,
+  }
+  const rec = buildRunRecord({
+    package: { name: 'aml-analysis', version: '1.0.0' },
+    dataset: { objects: [], relations: [], candidates: [] },
+    result,
+    redlines: [],
+    ...recordOpts,
+  })
+  saveRunRecord(wsRoot, rec)
+  return rec
+}
+
+function proposalArgs(dec, run) {
+  return {
+    decisionId: dec.decisionId,
+    runId: run.runId,
+    candidateId: 'CAND-001',
+    name: 'aml-analysis',
+    version: '1.0.0',
+    behaviorId: 'BHV-AML-TRANSFER',
+    objectRef: 'OBJ-AML-ACCOUNT:ACCT-001',
+    payload: { amount: 1 },
+    humanApproved: true,
+  }
+}
+
+test('P0-2 可处置门（工具面）：insufficient 运行批准 → REVIEW_NOT_DISPOSABLE（零写入、不弹卡）；旧批准立提案 → PROPOSAL_NOT_DISPOSABLE', async () => {
+  const chain = setupChain({
+    presetForSession: (session) => (session === SESSION ? 'onto-aml' : null),
+  })
+  businessPolicy.setIdentityProvider(() => CHAIN_IDENTITY)
+  try {
+    const wsRoot = join(chain.root, 'dsh-onto', 'workspace')
+    const store = actionStoreFor(wsRoot)
+    const rec = seedDisposableRun(chain, 'run-p2insuff01', { dataStatus: 'insufficient' })
+    const decBefore = store.listDecisions().length
+    const propBefore = store.listProposals().length
+
+    const reviewTool = chain.tools.get('record_review_decision')
+    await assert.rejects(
+      () =>
+        reviewTool.execute(
+          {
+            runId: rec.runId,
+            candidateIds: ['CAND-001'],
+            snapshotDigest: rec.datasetDigest,
+            ruleFingerprint: 'aml-analysis@1.0.0',
+            decision: 'approved',
+            humanApproved: true,
+          },
+          { agent: { session: SESSION }, callId: 'p2a' },
+        ),
+      (e) => e.code === 'REVIEW_NOT_DISPOSABLE',
+    )
+    assert.equal(store.listDecisions().length, decBefore, '不可处置批准零写入')
+    assert.equal(chain.approvalCount(), 0, '可处置门先于批准卡——不弹卡')
+
+    // 旧批准（绕过 validateReviewDecision 直接构造）→ 立提案同门拒
+    const dec = store.createDecision({
+      runId: rec.runId,
+      candidateIds: ['CAND-001'],
+      snapshotDigest: 'snap-legacy',
+      ruleFingerprint: 'rule-legacy',
+      reviewer: 'host:legacy',
+      decision: 'approved',
+    })
+    const propTool = chain.tools.get('create_action_proposal')
+    await assert.rejects(
+      () => propTool.execute(proposalArgs(dec, rec), { agent: { session: SESSION }, callId: 'p2b' }),
+      (e) => e.code === 'PROPOSAL_NOT_DISPOSABLE',
+    )
+    assert.equal(store.listProposals().length, propBefore, '不可处置立提案零写入')
+
+    // 契约未通过同口径
+    const rec2 = seedDisposableRun(chain, 'run-p2nonconf1', { contractStatus: 'non-conformant' })
+    const dec2 = store.createDecision({
+      runId: rec2.runId,
+      candidateIds: ['CAND-001'],
+      snapshotDigest: 'snap-nc',
+      ruleFingerprint: 'rule-nc',
+      reviewer: 'host:legacy',
+      decision: 'approved',
+    })
+    await assert.rejects(
+      () => propTool.execute(proposalArgs(dec2, rec2), { agent: { session: SESSION }, callId: 'p2c' }),
+      (e) => e.code === 'PROPOSAL_NOT_DISPOSABLE',
+    )
+    assert.equal(store.listProposals().length, propBefore, '契约未通过立提案零写入')
+  } finally {
+    businessPolicy.setIdentityProvider(null)
+    chain.dispose()
+  }
+})
+
+test('P0-2 模式门（工具面）：formal 连接器仅限 formal 分析运行；explore/缺记录只放行 simulated/dryrun', async () => {
+  const chain = setupChain({
+    presetForSession: (session) => (session === SESSION ? 'onto-aml' : null),
+  })
+  businessPolicy.setIdentityProvider(() => CHAIN_IDENTITY)
+  let external = 0
+  const fake = {
+    async execute() {
+      external++
+      return { externalRef: 'x' }
+    },
+    async compensate() {},
+  }
+  try {
+    const wsRoot = join(chain.root, 'dsh-onto', 'workspace')
+    const store = actionStoreFor(wsRoot)
+    const recExplore = seedDisposableRun(chain, 'run-p2explore1', {}, {})
+    const recFormal = seedDisposableRun(chain, 'run-p2formal01', { dataStatus: 'verified' }, { analysisMode: 'formal' })
+    const decExplore = store.createDecision({
+      runId: recExplore.runId, candidateIds: ['CAND-001'],
+      snapshotDigest: 's1', ruleFingerprint: 'r1', reviewer: 'host:t', decision: 'approved',
+    })
+    const decFormal = store.createDecision({
+      runId: recFormal.runId, candidateIds: ['CAND-001'],
+      snapshotDigest: 's2', ruleFingerprint: 'r2', reviewer: 'host:t', decision: 'approved',
+    })
+    const propTool = chain.tools.get('create_action_proposal')
+
+    // formal 连接器 + 旧记录（缺 analysisMode）→ fail-closed 拒
+    registerActionConnector(fake, { id: 'formal-chain', env: 'prod', kind: 'formal' })
+    await assert.rejects(
+      () => propTool.execute(proposalArgs(decExplore, recExplore), { agent: { session: SESSION }, callId: 'p2m1' }),
+      (e) => e.code === 'PROPOSAL_NOT_DISPOSABLE',
+    )
+    // formal 连接器 + conditional（探索条件性分数）→ 拒
+    const recCond = seedDisposableRun(chain, 'run-p2cond0001', { dataStatus: 'conditional' }, { analysisMode: 'explore' })
+    const decCond = store.createDecision({
+      runId: recCond.runId, candidateIds: ['CAND-001'],
+      snapshotDigest: 's3', ruleFingerprint: 'r3', reviewer: 'host:t', decision: 'approved',
+    })
+    await assert.rejects(
+      () => propTool.execute(proposalArgs(decCond, recCond), { agent: { session: SESSION }, callId: 'p2m2' }),
+      (e) => e.code === 'PROPOSAL_NOT_DISPOSABLE',
+    )
+    // formal 连接器 + formal 分析运行 → 放行
+    const outFormal = await propTool.execute(
+      proposalArgs(decFormal, recFormal), { agent: { session: SESSION }, callId: 'p2m3' },
+    )
+    assert.match(outFormal.proposalId, /^PROP-/, 'formal 模式 + formal 连接器放行')
+
+    // simulated 连接器 + explore 运行 → 放行（既有口径不收紧）
+    registerActionConnector(fake, { id: 'sim-chain', env: 'test', kind: 'simulated' })
+    const outSim = await propTool.execute(
+      proposalArgs(decExplore, recExplore), { agent: { session: SESSION }, callId: 'p2m4' },
+    )
+    assert.match(outSim.proposalId, /^PROP-/, 'explore + simulated 放行')
+    assert.equal(external, 0, '提案面零外部效应')
+  } finally {
+    registerActionConnector(null)
+    businessPolicy.setIdentityProvider(null)
+    chain.dispose()
+  }
+})
+
 /* ── M1-C 六元组行为测试（经工具层：三查/角色/dataScope/身份 null 口径） ── */
 
 test('C6-1 三查各拒一次 + 角色不足 + dataScope 越界（经工具层，防线生效证据）', async () => {
@@ -658,6 +888,8 @@ test('C6-1 三查各拒一次 + 角色不足 + dataScope 越界（经工具层�
       behaviorId: 'BHV-AML-TRANSFER',
       objectRef: 'OBJ-AML-ACCOUNT:ACCT-001',
       payload: { amount: 1 },
+      // P0-1：schema 必填；本组断言全部止于收权/三查（批准卡与执行器之前），提案不被消费
+      proposalId: 'PROP-auth-fixture',
       humanApproved: true,
     }
     businessPolicy.setIdentityProvider(() => CHAIN_IDENTITY)
@@ -711,6 +943,7 @@ test('C6-2 身份不可解析口径：act 拒、explore read 放行、formal rea
         behaviorId: 'BHV-AML-TRANSFER',
         objectRef: 'OBJ-AML-ACCOUNT:ACCT-001',
         payload: { amount: 1 },
+        proposalId: 'PROP-auth-fixture',
         humanApproved: true,
       }, { agent: { session: SESSION }, callId: 'c6e' }),
       (e) => e.code === 'OBJECT_NOT_GRANTED' && /身份不可确认/.test(e.message),
@@ -724,6 +957,163 @@ test('C6-2 身份不可解析口径：act 拒、explore read 放行、formal rea
       (e) => e.code === 'OBJECT_NOT_GRANTED' && /身份不可确认/.test(e.message),
     )
   } finally {
+    businessPolicy.setIdentityProvider(null)
+    chain.dispose()
+  }
+})
+
+test('P0-3 审批后再核（工具面）：批准卡返回后运行台账被改 → DISPATCH_RECHECK_FAILED（零外部效应、台账留拒绝码）', async () => {
+  let chainRef
+  const chain = setupChain({
+    presetForSession: (session) => (session === SESSION ? 'onto-aml' : null),
+    onApproval: () => {
+      // 批准等待窗口内篡改 RunRecord 台账（改数据快照摘要）——批准返回后 reverify 须拦
+      const file = join(chainRef.root, 'dsh-onto', 'workspace', 'runs', 'run-p3tool001.json')
+      const rec = JSON.parse(readFileSync(file, 'utf8'))
+      rec.datasetDigest = 'tampered-during-approval'
+      writeFileSync(file, JSON.stringify(rec, null, 2), 'utf8')
+    },
+  })
+  chainRef = chain
+  businessPolicy.setIdentityProvider(() => CHAIN_IDENTITY)
+  let calls = 0
+  registerActionConnector({
+    async execute() {
+      calls++
+      return { externalRef: 'ext-should-not-happen' }
+    },
+    async compensate() {},
+  }, { id: 'chain-mock', env: 'test', kind: 'simulated' })
+  try {
+    const wsRoot = join(chain.root, 'dsh-onto', 'workspace')
+    const store = actionStoreFor(wsRoot)
+    const rec = seedDisposableRun(chain, 'run-p3tool001', {}, {})
+    const dec = store.createDecision({
+      runId: rec.runId,
+      candidateIds: ['CAND-001'],
+      snapshotDigest: rec.datasetDigest,
+      ruleFingerprint: 'aml-analysis@1.0.0',
+      reviewer: 'host:chain',
+      decision: 'approved',
+    })
+    const proposal = store.createProposal({
+      decisionId: dec.decisionId,
+      runId: rec.runId,
+      candidateId: 'CAND-001',
+      behaviorId: 'BHV-AML-TRANSFER',
+      objectRef: 'OBJ-AML-ACCOUNT:ACCT-001',
+      payload: { amount: 1 },
+      intentDigest: digestAction({ behaviorId: 'BHV-AML-TRANSFER', objectRef: 'OBJ-AML-ACCOUNT:ACCT-001', payload: { amount: 1 } }),
+      connectorId: 'chain-mock',
+      connectorEnv: 'test',
+      connectorKind: 'simulated',
+    })
+    const tool = chain.tools.get('execute_behavior_action')
+    await assert.rejects(
+      () => tool.execute({
+        name: 'aml-analysis', version: '1.0.0', behaviorId: 'BHV-AML-TRANSFER',
+        objectRef: 'OBJ-AML-ACCOUNT:ACCT-001', payload: { amount: 1 },
+        proposalId: proposal.proposalId, humanApproved: true,
+      }, { agent: { session: SESSION }, callId: 'p3tool' }),
+      (e) => e.code === 'DISPATCH_RECHECK_FAILED',
+    )
+    assert.equal(chain.approvalCount(), 1, '批准卡已弹并允许（篡改发生在批准窗口内）')
+    assert.equal(calls, 0, '审批后再核失败零外部效应')
+    const rows = store.listActions()
+    assert.equal(rows.length, 1, '占位如实保留（不静默删除）')
+    assert.equal(rows[0].status, 'failed')
+    assert.match(rows[0].error ?? '', /DISPATCH_RECHECK_FAILED/)
+  } finally {
+    registerActionConnector(null)
+    businessPolicy.setIdentityProvider(null)
+    chain.dispose()
+  }
+})
+
+test('P1 工具面 reconcile_action 孤儿裁定：无身份 fail-closed；非法 verdict 拒；aborted 留痕；不合资格 ACTION_NOT_ORPHAN', async () => {
+  const chain = setupChain({
+    presetForSession: (session) => (session === SESSION ? 'onto-aml' : null),
+  })
+  businessPolicy.setIdentityProvider(() => CHAIN_IDENTITY)
+  try {
+    const wsRoot = join(chain.root, 'dsh-onto', 'workspace')
+    const store = actionStoreFor(wsRoot)
+    const identity = { id: 'chain-mock', env: 'test', kind: 'simulated' }
+    const INTENT = { behaviorId: 'BHV-AML-TRANSFER', objectRef: 'OBJ-AML-ACCOUNT:ACCT-001', payload: { amount: 1 } }
+    const mkOrphan = (actionId, businessKey) =>
+      store.claim({
+        actionId,
+        businessKey,
+        approvalContext: 'ctx-orphan',
+        connector: identity,
+        behaviorId: INTENT.behaviorId,
+        objectRef: INTENT.objectRef,
+        payload: INTENT.payload,
+        intentDigest: digestAction(INTENT),
+        status: 'executing',
+        phase: 'claimed',
+        approvalDigest: '',
+        approvedAt: '',
+        executedAt: '',
+      })
+    mkOrphan('act-p1tool-old1', 'bk-p1tool-old1')
+    mkOrphan('act-p1tool-new1', 'bk-p1tool-new1')
+    const db = new DatabaseSync(join(wsRoot, 'actions', 'ledger.db'))
+    try {
+      db.prepare("update actions set created_at = '2020-01-01T00:00:00.000Z' where business_key = 'bk-p1tool-old1'").run()
+    } finally {
+      db.close()
+    }
+    const tool = chain.tools.get('reconcile_action')
+    assert.ok(tool, 'reconcile_action 须经真实注册面在场')
+
+    // 无身份：裁定路径身份先行 fail-closed（不可探测）
+    businessPolicy.setIdentityProvider(null)
+    await assert.rejects(
+      () => tool.execute({ actionId: 'act-p1tool-old1', verdict: 'aborted', humanApproved: true }, { agent: { session: SESSION }, callId: 'p1a' }),
+      (e) => e.code === 'REVIEWER_UNCONFIRMED',
+    )
+    businessPolicy.setIdentityProvider(() => CHAIN_IDENTITY)
+
+    // 非法 verdict → INVALID_ARGS（不弹批准卡）
+    await assert.rejects(
+      () => tool.execute({ actionId: 'act-p1tool-old1', verdict: 'nope', humanApproved: true }, { agent: { session: SESSION }, callId: 'p1b' }),
+      (e) => e.code === 'INVALID_ARGS',
+    )
+    assert.equal(chain.approvalCount(), 0, '非法 verdict 在批准卡之前拒绝')
+
+    // 不合资格（未超阈值）→ 批准卡后拒 ACTION_NOT_ORPHAN
+    await assert.rejects(
+      () => tool.execute({ actionId: 'act-p1tool-new1', verdict: 'aborted', humanApproved: true }, { agent: { session: SESSION }, callId: 'p1c' }),
+      (e) => e.code === 'ACTION_NOT_ORPHAN',
+    )
+    assert.equal(chain.approvalCount(), 1, '不合资格裁定经批准卡后拒')
+
+    // 合法裁定 aborted：留裁定人（宿主身份）+ 时间 + 裁定标识
+    const out = await tool.execute(
+      { actionId: 'act-p1tool-old1', verdict: 'aborted', humanApproved: true },
+      { agent: { session: SESSION }, callId: 'p1d' },
+    )
+    assert.equal(out.status, 'aborted')
+    assert.equal(out.adjudication, 'aborted')
+    assert.equal(out.adjudicatedBy, 'host:u-chain', '裁定人绑定宿主用户身份')
+    assert.match(String(out.adjudicatedAt), /^\d{4}-\d{2}-\d{2}T/)
+    assert.equal(out.humanReviewRequired, true)
+    assert.equal(chain.approvalCount(), 2)
+    const row = store.load('bk-p1tool-old1')
+    assert.equal(row?.status, 'aborted')
+    assert.equal(row?.adjudicatedBy, 'host:u-chain')
+    assert.equal(row?.adjudication, 'aborted')
+
+    // 无 verdict 路径兼容：已裁定终态行按既有行为返回「无需对账」note（不误判为孤儿）
+    const plain = await tool.execute(
+      { actionId: 'act-p1tool-old1', humanApproved: true },
+      { agent: { session: SESSION }, callId: 'p1e' },
+    )
+    assert.equal(plain.status, 'aborted')
+    assert.match(String(plain.note ?? ''), /无需对账/)
+  } finally {
+    registerActionConnector(null)
     businessPolicy.setIdentityProvider(null)
     chain.dispose()
   }

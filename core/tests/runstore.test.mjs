@@ -93,6 +93,29 @@ test('缺口1：refillsRunId 随 RunRecord 落盘/回读；无关联不落键', 
   }
 })
 
+test('P0-2 analysisMode 随 RunRecord 落盘：formal/explore 显式落库；未传不落键（= 非 formal，与 scenario 缺省 explore 生效口径一致）', () => {
+  const base = {
+    package: { name: 'test-pkg', version: '1.0.0' },
+    dataset: fakeDataset(),
+    result: fakeResult({ runId: 'run-mode00001' }),
+    redlines: [],
+  }
+  const formal = buildRunRecord({ ...base, analysisMode: 'formal' })
+  assert.equal(formal.analysisMode, 'formal', 'formal 模式须落库（可处置门判据）')
+  const explore = buildRunRecord({ ...base, analysisMode: 'explore' })
+  assert.equal(explore.analysisMode, 'explore', 'explore 模式须显式落库')
+  const omitted = buildRunRecord(base)
+  assert.equal('analysisMode' in omitted, false, '未传不落键（A-9 逐字节一致；缺省按非 formal fail-closed，与 scenario 缺省 explore 一致）')
+  // 落库后往返可读（可处置门按台账值判定）
+  const ws = mkWorkspace()
+  try {
+    saveRunRecord(ws.root, formal)
+    assert.equal(loadRunRecord(ws.root, 'run-mode00001').analysisMode, 'formal')
+  } finally {
+    rmWorkspace(ws.root)
+  }
+})
+
 test('datasetDigest：键序无关，同数据同指纹；不同数据不同指纹', () => {
   const a = { objects: [{ id: 'o1', type: 'T', attrs: { x: 1, y: 2 } }], relations: [], candidates: [] }
   const b = { relations: [], candidates: [], objects: [{ attrs: { y: 2, x: 1 }, type: 'T', id: 'o1' }] }
