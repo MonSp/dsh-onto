@@ -7,8 +7,12 @@
  *   **不虚构状态、不推断未记录事实**；
  * - 认证三态/逐元素状态走 `validate.ts` 单点口径（packageCertificationStates /
  *   packageCertificationRollup），此处只做计数聚合，不重算 digest；
- * - 本模块为纯函数（入参 → 出参），不做任何 IO——读盘在 CLI 侧完成。
+ * - `buildReviewMetrics` 及分项计量为纯函数（入参 → 出参，零 IO）；`collectReviewMetrics` 是只读
+ *   工作区 IO 装配（listVersions + loadPackage + quality-report/草案队列直读；不 mkdir/不写盘）——
+ *   CLI 与 backend wire 共用同一装配，读盘不写第二套实现。
  */
+import { existsSync, readFileSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 import type {
   DraftCandidate,
   IssueRecordEntry,
@@ -16,6 +20,7 @@ import type {
   PackageStatus,
   QualityReport,
 } from './types.js'
+import { loadPackage, PackageStoreError, QUALITY_REPORT_FILE } from './store.js'
 import {
   certificationRegimeActive,
   packageCertificationRollup,
@@ -420,4 +425,113 @@ function buildSummary(t: ReviewMetricsTotals): string[] {
   )
   lines.push(`口径缺口 ${REVIEW_METRICS_GAPS.length} 条见 gaps 字段（缺一等状态不虚构）`)
   return lines
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 工作区 IO 装配（消费面共用：CLI 与 backend wire 同源；只读、不落盘）
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+/** 工作区最小结构面（PackageWorkspace 可满足；轻桩单测可零 IO 构造）。 */
+export interface ReviewMetricsWorkspaceLike {
+  readonly root: string
+  listVersions(): Array<{ name: string; version: string; status: PackageStatus; domain: string; dir: string }>
+}
+
+export interface CollectReviewMetricsOptions {
+  /** 缺省：basename(ws.root)==='workspace' ? dirname(ws.root) : ws.root（与 CLI 旧规则同）。 */
+  dataDir?: string
+  /** 裸包名过滤（版本按 v.name、草案按 c.packageId）。 */
+  package?: string
+  /** 缺省 new Date().toISOString()。 */
+  now?: string
+}
+
+/** 质量报告读取：缺失与损坏分开如实上报（不现场重算冒充已记录值；容 BOM）。 */
+function readQualityInput(versionDir: string): QualityInput {
+  const file = join(versionDir, QUALITY_REPORT_FILE)
+  if (!existsSync(file)) return { status: 'missing' }
+  try {
+    const text = readFileSync(file, 'utf8')
+    const report = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text) as QualityReport
+    if (
+      !Array.isArray(report.errors) || !Array.isArray(report.warnings) || !Array.isArray(report.info)
+      || typeof report.score !== 'number'
+    ) {
+      return { status: 'unreadable' }
+    }
+    return { status: 'ok', report }
+  } catch {
+    return { status: 'unreadable' }
+  }
+}
+
+/**
+ * 草案队列直读（只读，不构造 KnowledgeStore——其构造会 mkdir）：
+ * 队列文件不存在 → []; 存在但损坏 → fail-loud `PACKAGE_MALFORMED`（消息不含绝对路径、保留「草案队列」）。
+ */
+function readDraftQueue(dataDir: string, onlyPackage?: string): DraftCandidate[] {
+  const queueFile = join(dataDir, 'knowledge', 'queue.json')
+  if (!existsSync(queueFile)) return []
+  let parsed: unknown
+  try {
+    const text = readFileSync(queueFile, 'utf8')
+    parsed = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text)
+  } catch (e) {
+    throw new PackageStoreError(
+      'PACKAGE_MALFORMED',
+      `草案队列不可解析（knowledge/queue.json）: ${e instanceof Error ? e.message : String(e)}`,
+    )
+  }
+  if (!Array.isArray(parsed)) {
+    throw new PackageStoreError('PACKAGE_MALFORMED', '草案队列非数组（knowledge/queue.json）')
+  }
+  const all = parsed as DraftCandidate[]
+  return onlyPackage === undefined ? all : all.filter((c) => c.packageId === onlyPackage)
+}
+
+/**
+ * 工作区 IO 装配（CLI 与 backend wire 共用；只读、不 mkdir/不写盘）：
+ * listVersions → 逐项 loadPackage（失败进 loadError 不抛）+ quality-report 读取 + 草案队列；
+ * 过滤/聚合交给纯函数 buildReviewMetrics（shapeVersion=1 同形状）。
+ */
+export function collectReviewMetrics(
+  ws: ReviewMetricsWorkspaceLike,
+  opts: CollectReviewMetricsOptions = {},
+): ReviewMetricsResult {
+  const root = resolve(ws.root)
+  const dataDir = opts.dataDir !== undefined
+    ? resolve(opts.dataDir)
+    : basename(root) === 'workspace' ? dirname(root) : root
+  // package 过滤口径统一：空白/仅空白显式拒绝（INVALID_ARGS）；首尾空白 trim 后匹配
+  const onlyRaw = opts.package
+  if (onlyRaw !== undefined && (typeof onlyRaw !== 'string' || onlyRaw.trim() === '')) {
+    throw new PackageStoreError('INVALID_ARGS', 'collectReviewMetrics: package 须为非空字符串')
+  }
+  const only = onlyRaw !== undefined ? onlyRaw.trim() : undefined
+  const versions: ReviewMetricsVersionInput[] = ws
+    .listVersions()
+    .filter((v) => only === undefined || v.name === only)
+    .map((v) => {
+      let pkg: OntologyPackage | null = null
+      let loadError: string | undefined
+      try {
+        pkg = loadPackage(v.dir)
+      } catch (e) {
+        loadError = e instanceof Error ? e.message : String(e)
+      }
+      return {
+        name: v.name,
+        version: v.version,
+        status: v.status,
+        pkg,
+        ...(loadError === undefined ? {} : { loadError }),
+        quality: readQualityInput(v.dir),
+      }
+    })
+  const drafts = readDraftQueue(dataDir, only)
+  return buildReviewMetrics({
+    versions,
+    drafts,
+    now: opts.now !== undefined ? opts.now : new Date().toISOString(),
+  })
 }

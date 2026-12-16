@@ -25,11 +25,11 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 
 ## 验证阶梯（改动后必跑）
 
-1. `core`：`pnpm run build` + `node --test tests/*.test.mjs`（466 项验收测试全绿）。
+1. `core`：`pnpm run build` + `node --test tests/*.test.mjs`（498 项验收测试全绿）。
 2. `backend` / `workbench`：`pnpm install`（依赖变化时）+ `pnpm run build` +
    `node --check dist/index.js dist/client.js`；backend 另跑 `pnpm run test`
-   （agent 工具/技能纯函数，409 项全绿，含 attack-surface 不变量表与声明漂移对账
-   ——防线改动必须全表重放）。`runtime` 另跑 `node --test tests/*.test.mjs`（135 项全绿）。
+   （agent 工具/技能纯函数，419 项全绿，含 attack-surface 不变量表与声明漂移对账
+   ——防线改动必须全表重放）。`runtime` 另跑 `node --test tests/*.test.mjs`（141 项全绿）。
 3. `scripts/dump-config.ps1` — 硬断言 `@dsh-onto/backend`、`@dsh-onto/workbench` 均在组合结果中。
 4. `scripts/dev-web.ps1` 启动 → 浏览器冒烟（可 Tabbit）：侧栏「dsh-onto」→ 五个 tab
    （包管理/建模/知识库/校验派生/场景运行）；选中 aml-analysis@1.0.0 → 场景运行
@@ -90,7 +90,8 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 | `diffview.ts` | RunDiffView 跨 run 对比投影（report-export-compare）：缺席侧 null 不补 0，buildRunDiffView 下沉 runstore 保客户端纯度；版本 diff 配对 `pairVersionElements`（id→显式 lineage 声明→按名 fallback，无声明不猜——TYPE-TAG 同构非同源证据，P2） |
 | `surface.ts` | A2UI 1.0 子集 surface 契约（chat-run-report）：白名单组件、数值槽位只准绑定、配额、默认模板 |
 | `reportpage.ts` | 报表页存储（chat-run-report）：`reports/` 工作区工件、surface 过闸、单段 pageId 围栏 |
-| `review-metrics.ts` | 审核计量聚合（review-metrics 批次一）：签发 IssueRecord/元素认证三态+stale/草案人审通过率/质量报告四路已记录字段 → 稳定 JSON 形状（`shapeVersion`+`summary`+`gaps` 口径缺口如实上墙，纯函数零 IO） |
+| `review-metrics.ts` | 审核计量聚合（review-metrics 批次一/消费面）：签发 IssueRecord/元素认证三态+stale/草案人审通过率/质量报告四路已记录字段 → 稳定 JSON 形状（`shapeVersion`+`summary`+`gaps` 口径缺口如实上墙，纯函数 `buildReviewMetrics` 零 IO）；`collectReviewMetrics(ws,opts)` 工作区 IO 装配（只读、不 mkdir；CLI 与 backend wire `ontoWorkspace.reviewMetrics` 同源，workbench 审核计量 tab 消费） |
+| `explore.ts` | T1 机器辅助构建入口（数据探查）：`probeRows`（CLI/wire probe 单点）、`suggestSourceMaps`（collection↔objectType 名匹配建议；字段跨行并集，无行/行内无字段入 `emptyCollections` 不出建议；既有对象映射集合入 `alreadyMappedCollections` 不重复建议；`includeMapped:true` 仅供旧 `source map init` 恢复整文件重写口径）、`exploreSourceRows`（probe+suggestions+preview+coverage+gaps 纯函数；既有映射不双计）、`draftsFromExploration`（SourceMap 草案 confidence 0.6 → forcedReview，只入 pending；防御跳过空样本）；0 行样本准入闸在 CLI/agent/wire 入口 |
 | `cli.ts` | `dsh-onto package/validate/derive/gate/run/runs/source/replay/plugin/knowledge/exp/review-metrics` |
 
 ## 常见故障

@@ -15,12 +15,15 @@ import {
   isInsideDir,
   isSafeRelPath,
   previewSourceMaps,
+  probeRows,
   shapeCollectionKeys,
   type ApiShape,
   type GeneratePluginInput,
   type OntologyPackage,
+  type ProbeFieldReport as CoreProbeFieldReport,
   type ReplayInput,
   type SourceMapPreviewResult,
+  type SourceProbeReport,
   type SourceRows,
 } from '@dsh-onto/core'
 import { AgentToolError } from './agent-policy.js'
@@ -154,33 +157,13 @@ export async function sampleRowsFor(
 
 /* ────────────────────────────── probe / preview 报告面 ────────────────────────────── */
 
-export interface ProbeFieldReport {
-  types: string[]
-  nonNull: number
-  samples: unknown[]
-}
+export type ProbeFieldReport = CoreProbeFieldReport
 
-export type ProbeReport = Record<string, { rows: number; fields: Record<string, ProbeFieldReport> }>
+export type ProbeReport = SourceProbeReport
 
-/** 字段/类型/样例表（CLI probeReport 同口径）。 */
+/** 字段/类型/样例表（单点收编到 core `probeRows`，输出形状/字段逐字不变）。 */
 export function probeRowsReport(rows: SourceRows): ProbeReport {
-  const out: ProbeReport = {}
-  for (const [c, rs] of Object.entries(rows)) {
-    const fields: Record<string, ProbeFieldReport> = {}
-    for (const r of rs) {
-      for (const [k, v] of Object.entries(r)) {
-        const f = (fields[k] ??= { types: [], nonNull: 0, samples: [] })
-        if (v !== null && v !== undefined) {
-          f.nonNull += 1
-          const t = Array.isArray(v) ? 'array' : typeof v
-          if (!f.types.includes(t)) f.types.push(t)
-          if (f.samples.length < 3 && !f.samples.includes(v)) f.samples.push(v)
-        }
-      }
-    }
-    out[c] = { rows: rs.length, fields }
-  }
-  return out
+  return probeRows(rows)
 }
 
 /** 映射预览（CLI `source map preview --json` 同口径）：计数 + 诊断 + 证据就绪度 + 业务窗。 */
