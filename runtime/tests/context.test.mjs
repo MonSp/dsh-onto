@@ -9,8 +9,9 @@ import {
   setFormalActionEnabled, isFormalActionEnabled,
   configurePhraseStore, recallPhrases, rememberPhrases, recalledAnswerPhrases,
   registerSkillInvalidator, invalidateSkillCatalog,
-  executeBehaviorAction, ActionStore,
+  executeBehaviorAction, ActionStore, actionStoreFor, digestAction,
 } from '../dist/index.js'
+import { buildRunRecord, saveRunRecord } from '@dsh-onto/core'
 
 const identity = tenant => ({
   userId: `${tenant}-user`, tenant, roles: ['analyst'], dataScope: {},
@@ -257,12 +258,71 @@ test('流取消等待上游 finally 完成才释放状态，下一次 next 不�
   assert.equal(context.disposed, true)
 })
 
+/** P0-1 提案强绑定：同根复用同一提案（占位→批准→派发经提案链；夹具按 test/test/simulated 连接器绑定）。 */
+const actionProposals = new Map()
 function actionInput(root, requestGrant) {
+  const intent = { behaviorId: 'BHV-TST-X', objectRef: 'OBJ-TST-A:inst1', payload: { amount: 1 } }
+  let proposalId = actionProposals.get(root)
+  if (proposalId === undefined) {
+    const store = actionStoreFor(root)
+    // P0-3 审批后再核：决定快照/规则指纹须与 RunRecord 台账一致——夹具种子对齐台账
+    const runRec = buildRunRecord({
+      package: { name: 'test-pkg', version: '1.0.0' },
+      dataset: { objects: [], relations: [], candidates: [] },
+      result: {
+        scenarioId: 'SCN-TST-1',
+        runId: 'run-ctx',
+        startedAt: '2026-01-01T00:00:00.000Z',
+        candidates: [
+          {
+            candidateId: 'CAND-001',
+            objectRef: intent.objectRef,
+            riskScore: 0.5,
+            hitRuleIds: [],
+            evidenceChains: [],
+            narrative: [],
+            pendingChecks: [],
+            pendingVerification: false,
+          },
+        ],
+        excluded: [],
+        humanReviewRequired: true,
+        reviewGate: { threshold: 0.5, required: true, requireReviewFor: [] },
+        ruleHitLog: [],
+        audit: { checks: [], forbiddenPhraseHits: [], passed: true },
+      },
+      redlines: [],
+    })
+    saveRunRecord(root, runRec)
+    const dec = store.createDecision({
+      runId: 'run-ctx',
+      candidateIds: ['CAND-001'],
+      snapshotDigest: runRec.datasetDigest,
+      ruleFingerprint: 'test-pkg@1.0.0',
+      reviewer: 'host:ctx',
+      decision: 'approved',
+    })
+    const proposal = store.createProposal({
+      decisionId: dec.decisionId,
+      runId: 'run-ctx',
+      candidateId: 'CAND-001',
+      behaviorId: intent.behaviorId,
+      objectRef: intent.objectRef,
+      payload: intent.payload,
+      intentDigest: digestAction(intent),
+      connectorId: 'test',
+      connectorEnv: 'test',
+      connectorKind: 'simulated',
+    })
+    proposalId = proposal.proposalId
+    actionProposals.set(root, proposalId)
+  }
   return {
     root,
-    intent: { behaviorId: 'BHV-TST-X', objectRef: 'OBJ-TST-A:inst1', payload: { amount: 1 } },
+    intent,
     pkg: { name: 'test-pkg', version: '1.0.0' },
     behavior: { id: 'BHV-TST-X', anchor: 'OBJ-TST-A', name: 'test action' },
+    proposalId,
     requestGrant,
   }
 }
@@ -279,14 +339,16 @@ test('批准等待中停用：批准返回后仍拒绝派发，回收无效应�
   context.run(() => registerActionConnector({
     execute: async () => { calls++; return { externalRef: 'unexpected' } },
   }, { id: 'test', env: 'test', kind: 'simulated' }))
-  const pending = context.run(() => executeBehaviorAction(actionInput(root, () => {
+  let grantDigest = ''
+  const pending = context.run(() => executeBehaviorAction(actionInput(root, (digest) => {
+    grantDigest = digest
     entered()
     return new Promise(resolve => { allow = resolve })
   })))
   try {
     await enteredPromise
     context.dispose()
-    allow(grant)
+    allow({ ...grant, approvalDigest: grantDigest })
     await assert.rejects(pending, { code: 'RUNTIME_DISPOSED' })
     assert.equal(calls, 0)
     assert.equal(context.disposed, true)
@@ -306,7 +368,7 @@ test('已派发后停用：外部回执仍写入原台账，不删除在途记�
       return new Promise(resolve => { finish = resolve })
     },
   }, { id: 'test', env: 'test', kind: 'simulated' }))
-  const pending = context.run(() => executeBehaviorAction(actionInput(root, async () => grant)))
+  const pending = context.run(() => executeBehaviorAction(actionInput(root, async (digest) => ({ ...grant, approvalDigest: digest }))))
   try {
     await enteredPromise
     context.dispose()
@@ -318,5 +380,32 @@ test('已派发后停用：外部回执仍写入原台账，不删除在途记�
     const actions = new ActionStore(join(root, 'actions', 'ledger.db')).listActions()
     assert.equal(actions.length, 1)
     assert.equal(actions[0].externalRef, 'external-receipt')
+  } finally { context.dispose(); rmSync(root, { recursive: true, force: true }) }
+})
+
+test('precheck 等待中停用：放行后仍拒绝派发，回收无效应占位', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'onto-stop-precheck-'))
+  const context = createRuntimeContext()
+  let allowPrecheck
+  let entered
+  const enteredPromise = new Promise(resolve => { entered = resolve })
+  let calls = 0
+  context.run(() => registerActionConnector({
+    async precheck() {
+      entered()
+      await new Promise(resolve => { allowPrecheck = resolve })
+    },
+    async execute() { calls++; return { externalRef: 'unexpected' } },
+    async compensate() {},
+  }, { id: 'test', env: 'test', kind: 'simulated' }))
+  const pending = context.run(() => executeBehaviorAction(actionInput(root, async (digest) => ({ ...grant, approvalDigest: digest }))))
+  try {
+    await enteredPromise
+    context.dispose()
+    allowPrecheck()
+    await assert.rejects(pending, { code: 'RUNTIME_DISPOSED' })
+    assert.equal(calls, 0, 'precheck 放行后停用仍不得派发（零外部效应）')
+    assert.equal(context.disposed, true)
+    assert.deepEqual(new ActionStore(join(root, 'actions', 'ledger.db')).listActions(), [], '回收无效应占位')
   } finally { context.dispose(); rmSync(root, { recursive: true, force: true }) }
 })

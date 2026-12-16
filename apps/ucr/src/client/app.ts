@@ -805,6 +805,9 @@ interface RunDetail {
         passed: boolean
       }
       humanReviewRequired: true
+      /** P0-2 可处置门判据（服务端 validateReviewDecision 同源；缺省未判定按可处置，服务端仍权威校验）。 */
+      dataStatus?: string
+      contractStatus?: string
     }
   }
 }
@@ -983,7 +986,17 @@ function ReviewPanel(props: {
   // 批准/退回须填理由（退回必带修改意见）；驳回可选
   const reasonRequired = decision !== 'rejected'
   const reasonOk = !reasonRequired || reason.trim() !== ''
-  const canSubmit = !busy && selectedIds.length > 0 && reasonOk
+  // P0-2 动作可处置门（与服务端 validateReviewDecision 同判据）：不可处置运行的「批准」
+  // 禁用并如实显示原因（不吞原因、不伪造可处置；驳回/退回不受限）——服务端仍是权威校验
+  const runResult = detail?.record?.result
+  const disposeBlock: 'insufficient' | 'contract' | null =
+    runResult?.dataStatus === 'insufficient'
+      ? 'insufficient'
+      : typeof runResult?.contractStatus === 'string' && runResult.contractStatus !== 'conformant'
+        ? 'contract'
+        : null
+  const approvedBlocked = decision === 'approved' && disposeBlock !== null
+  const canSubmit = !busy && selectedIds.length > 0 && reasonOk && !approvedBlocked
 
   const submitReview = () => {
     if (!detail || !canSubmit) return
@@ -1020,7 +1033,9 @@ function ReviewPanel(props: {
         void fetchRuns().catch(() => { /* 刷新失败不推翻已落库的决定提示 */ })
       } catch (e) {
         if (seq !== reqGuard.n) return
-        setError(errText(e))
+        // P0-2 拒绝码上墙（双语）：REVIEW_NOT_DISPOSABLE 如实呈现；其余回退原文（不吞原因）
+        const emsg = e instanceof Error ? e.message : String(e)
+        setError(emsg.includes('REVIEW_NOT_DISPOSABLE') ? t('errReviewNotDisposable') : errText(e))
       } finally {
         if (seq === reqGuard.n) setBusy('')
       }
@@ -1486,6 +1501,10 @@ function ReviewPanel(props: {
           ),
           !reasonOk && selectedIds.length > 0
             ? h('span', { className: 'txri-note' }, t('reasonRequired'))
+            : null,
+          approvedBlocked
+            ? h('span', { className: 'txri-note' },
+              disposeBlock === 'insufficient' ? t('reviewNoteInsufficient') : t('reviewNoteContract'))
             : null,
           okMsg ? h('span', { className: 'txri-ok' }, okMsg) : null,
         ),
@@ -1981,7 +2000,9 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
         localStorage.removeItem(`${NS}.action-draft`)
         loadChain(runId)
       } catch (e) {
-        setError(errText(e))
+        // P0-2 拒绝码上墙（双语）：PROPOSAL_NOT_DISPOSABLE 如实呈现；其余回退原文（不吞原因）
+        const emsg = e instanceof Error ? e.message : String(e)
+        setError(emsg.includes('PROPOSAL_NOT_DISPOSABLE') ? t('errProposalNotDisposable') : errText(e))
       } finally {
         setBusy('')
       }
@@ -2076,7 +2097,9 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
         setPrep(null)
         loadChain(runId)
       } catch (e) {
-        setError(errText(e))
+        // P0-1 拒绝码上墙（双语）：PROPOSAL_REQUIRED 如实呈现；其余拒绝回退原文（不吞原因）
+        const emsg = e instanceof Error ? e.message : String(e)
+        setError(emsg.includes('PROPOSAL_REQUIRED') ? t('errProposalRequired') : errText(e))
       } finally {
         setBusy('')
       }

@@ -28,6 +28,7 @@ import {
   verifyLegacyJsonRecords,
 } from '../dist/action-store.js'
 import { createTicketSimConnector } from '../dist/action-connector-ticketsim.js'
+import { buildRunRecord, saveRunRecord } from '@dsh-onto/core'
 
 const DIST = fileURLToPath(new URL('../dist/', import.meta.url))
 const INTENT = { behaviorId: 'BHV-TST-X', objectRef: 'OBJ-TST-A:inst1', payload: { amount: 1 } }
@@ -430,19 +431,48 @@ test('S6 ticket-sim 端到端：提案执行/幂等回读/提案消费/意图指
   const root = mkRoot()
   const store = actionStoreFor(root)
   try {
-    const dec = store.createDecision({
-      runId: 'run-e2e',
-      candidateIds: ['CAND-001'],
-      snapshotDigest: 'snap-e2e',
-      ruleFingerprint: 'rule-e2e',
-      reviewer: 'host:e2e',
-      decision: 'approved',
-    })
     const intent = {
       behaviorId: 'BHV-OPEN-TICKET',
       objectRef: 'OBJ-AML-ACCOUNT:ACCT-001',
       payload: { title: '复核工单 CAND-001', runId: 'run-e2e', candidateId: 'CAND-001', severity: 'high' },
     }
+    // P0-3 审批后再核：决定快照/规则指纹须与 RunRecord 台账一致——种子对齐台账
+    const runRec = buildRunRecord({
+      package: PKG,
+      dataset: { objects: [], relations: [], candidates: [] },
+      result: {
+        scenarioId: 'SCN-E2E',
+        runId: 'run-e2e',
+        startedAt: '2026-11-16T00:00:00.000Z',
+        candidates: [
+          {
+            candidateId: 'CAND-001',
+            objectRef: intent.objectRef,
+            riskScore: 0.9,
+            hitRuleIds: [],
+            evidenceChains: [],
+            narrative: [],
+            pendingChecks: [],
+            pendingVerification: false,
+          },
+        ],
+        excluded: [],
+        humanReviewRequired: true,
+        reviewGate: { threshold: 0.5, required: true, requireReviewFor: [] },
+        ruleHitLog: [],
+        audit: { checks: [], forbiddenPhraseHits: [], passed: true },
+      },
+      redlines: [],
+    })
+    saveRunRecord(root, runRec)
+    const dec = store.createDecision({
+      runId: 'run-e2e',
+      candidateIds: ['CAND-001'],
+      snapshotDigest: runRec.datasetDigest,
+      ruleFingerprint: `${PKG.name}@${PKG.version}`,
+      reviewer: 'host:e2e',
+      decision: 'approved',
+    })
     const proposal = store.createProposal({
       decisionId: dec.decisionId,
       runId: 'run-e2e',
@@ -460,7 +490,7 @@ test('S6 ticket-sim 端到端：提案执行/幂等回读/提案消费/意图指
       pkg: PKG,
       behavior: BEHAVIOR,
       proposalId: proposal.proposalId,
-      requestGrant: async () => GRANT,
+      requestGrant: async (digest) => ({ ...GRANT, approvalDigest: digest }),
     })
     assert.equal(first.replayed, false)
     assert.equal(first.record.status, 'succeeded')
@@ -491,7 +521,7 @@ test('S6 ticket-sim 端到端：提案执行/幂等回读/提案消费/意图指
         pkg: PKG,
         behavior: BEHAVIOR,
         proposalId: proposal.proposalId,
-        requestGrant: async () => GRANT,
+        requestGrant: async (digest) => ({ ...GRANT, approvalDigest: digest }),
       }),
       (e) => e.code === 'PROPOSAL_INTENT_MISMATCH',
     )
@@ -514,7 +544,7 @@ test('S6 ticket-sim 端到端：提案执行/幂等回读/提案消费/意图指
       pkg: PKG,
       behavior: BEHAVIOR,
       proposalId: proposal2.proposalId,
-      requestGrant: async () => GRANT,
+      requestGrant: async (digest) => ({ ...GRANT, approvalDigest: digest }),
     })
     assert.equal(second.replayed, false)
     assert.notEqual(second.record.externalRef, first.record.externalRef, '新提案新业务操作 → 新外部单号')
@@ -584,6 +614,49 @@ test('S7 人工对账：unknown 按外部回执处置（无效应→failed / 带
     assert.match(r4.note ?? '', /效应待核实/)
   } finally {
     registerActionConnector(null)
+    closeActionStore(root)
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('P1 旧库迁移：actions 缺裁定列（adjudication/adjudicated_by/adjudicated_at）与 approved_by 自动补列，旧行不动', () => {
+  const root = mkRoot()
+  mkdirSync(join(root, 'actions'), { recursive: true })
+  const dbPath = join(root, 'actions', 'ledger.db')
+  const db = new DatabaseSync(dbPath)
+  // 旧版 actions 表（无 approved_by / 裁定三列）
+  db.exec(`create table actions (
+    business_key text primary key, action_id text not null, operation_id text, tenant text not null default '',
+    intent_digest text not null, approval_context text not null, connector_id text not null, connector_env text not null,
+    connector_kind text, behavior_id text not null, object_ref text not null, payload_json text not null, status text not null,
+    phase text, external_ref text, error text, compensation_error text, approval_digest text not null,
+    approved_at text not null, executed_at text not null, compensated_at text, decision_id text, proposal_id text,
+    version integer not null default 1, created_at text not null, updated_at text not null)`)
+  db.prepare(
+    `insert into actions (business_key, action_id, intent_digest, approval_context, connector_id, connector_env,
+      behavior_id, object_ref, payload_json, status, approval_digest, approved_at, executed_at, created_at, updated_at)
+     values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run(
+    'bk-olddb-1', 'act-olddb-1',
+    digestAction({ behaviorId: 'B', objectRef: 'O:1', payload: {} }),
+    'ctx', 'x', 'y', 'B', 'O:1', '{}', 'succeeded', 'ap', 't', 't', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z',
+  )
+  db.close()
+  try {
+    const store = new ActionStore(dbPath)
+    const row = store.load('bk-olddb-1')
+    assert.equal(row?.status, 'succeeded', '旧行可读')
+    assert.equal(row?.adjudication, undefined, '旧行裁定字段缺省（不动旧行）')
+    const db2 = new DatabaseSync(dbPath)
+    try {
+      const cols = db2.prepare('pragma table_info(actions)').all().map((c) => c.name)
+      for (const col of ['approved_by', 'adjudication', 'adjudicated_by', 'adjudicated_at']) {
+        assert.ok(cols.includes(col), `旧库应补列 ${col}`)
+      }
+    } finally {
+      db2.close()
+    }
+  } finally {
     closeActionStore(root)
     rmSync(root, { recursive: true, force: true })
   }

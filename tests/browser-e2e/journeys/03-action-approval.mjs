@@ -5,16 +5,60 @@
  *  1. 「对已批准的候选发起一笔受治理的业务动作提案。」
  *  2. 「批准前我要能看到这次批准绑定的上下文摘要——确认没被换包才点确认。」
  *  3. 「执行结果必须如实标注演练/模拟，不许冒充真实业务成功。」
+ *  4. 「批准之后如果运行台账被换了，确认执行必须被拒——台账要留下拒绝码。」
+ *  5. 「没有依据（insufficient）的运行，我不该能点批准——按钮禁用并说明原因；驳回/退回不受限。」
+ *  6. 「缺提案的执行必须被拒——页面没有直达入口，由 wire/执行器/工具面用例覆盖（诚实记录）。」
+ *
+ * 设计 §5 补断言（P0-1 / P0-2 / P0-3）：
+ *  - 审批后篡改拒派发：真实 UI 立第二提案 → 打开批准卡 → Node 侧篡改运行台账（datasetDigest）→
+ *    确认执行 → 真实 wire reverifyBeforeDispatch 拒 DISPATCH_RECHECK_FAILED（零外部效应、台账留码）。
+ *  - insufficient 拒批：真实 UI 打开 insufficient 运行 → 勾选候选+填理由 → 「批准」提交按钮禁用 +
+ *    原因上墙；切「驳回」恢复可用（驳回/退回不受限；不提交、零写入）。
+ *  - 缺提案拒绝：页面级无「表单直达执行」触发按钮（ActionPanel 的「批准执行」只挂在提案行）——
+ *    如实标注诚实跳过，替代证据=wire ui-action-wire PROPOSAL_REQUIRED / 执行器 action-executor P0-1 /
+ *    工具面 schema 必填（harness 层 INVALID_ARGS）。
  */
+import { readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { createHash } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import { buildRunRecord, saveRunRecord } from '../../../core/dist/index.js'
 import { TABS, openBusinessPage, switchTab, panelText, scanForbidden, PANEL_JS } from '../lib/wst-page.mjs'
+
+/** dsh-wst profile 工作区根（生成业务页宿主数据面：runs/actions 落盘处）。 */
+function wstWorkspaceRoot() {
+  const profileDir = process.env.DSH_WST_PROFILE_DIR ?? join(process.env.USERPROFILE ?? '', '.dsh', 'profiles', 'dsh-wst')
+  return join(profileDir, 'dsh-onto', 'workspace')
+}
+
+/** 宿主身份 accessBinding（与 run.mjs HOST_ENV 同口径：demo-analyst / demo-tenant / scope BIN,ROUTE）。 */
+function hostAccessBinding() {
+  return createHash('sha256').update(JSON.stringify([
+    'demo-tenant', 'demo-analyst', ['OBJ-WST-BIN', 'OBJ-WST-ROUTE'], '',
+  ])).digest('hex')
+}
+
+/** 只读查台账 SQLite（宿主写连接不受影响）。 */
+function queryLedger(wsRoot, sql, ...params) {
+  const dbPath = join(wsRoot, 'actions', 'ledger.db')
+  if (!existsSync(dbPath)) return null
+  const db = new DatabaseSync(dbPath)
+  try {
+    return db.prepare(sql).get(...params) ?? null
+  } finally {
+    db.close()
+  }
+}
 
 export default {
   id: 'action-approval',
-  title: '动作面：立提案 → 批准卡回显摘要 → 执行如实上墙',
+  title: '动作面：立提案 → 批准卡回显摘要 → 执行如实上墙（含审批后篡改拒派发 / insufficient 拒批）',
   userIntents: [
     '对已批准的候选发起一笔受治理的业务动作提案',
     '批准前我要能看到这次批准绑定的上下文摘要——确认没被换包才点确认',
     '执行结果必须如实标注演练/模拟，不许冒充真实业务成功',
+    '批准之后批准窗口内运行台账被篡改，确认执行必须被拒并留下拒绝码',
+    '没有依据（insufficient）的运行不可批准处置——按钮禁用并如实说明原因，驳回/退回不受限',
   ],
   async run(c, env) {
     await openBusinessPage(c, env.token)
@@ -158,5 +202,210 @@ export default {
     c.expect('治理链动作行带连接器与演练标（若有动作行）',
       text2.includes('连接器') || text2.includes('dryrun') || text2.includes('simulated'), '')
     c.expect('动作面无禁语', scanForbidden(text2).length === 0, scanForbidden(text2).join(','))
+
+    // ═════════════════════════════════════════════════════════════════════════
+    // 设计 §5 补断言（P0-1 / P0-2 / P0-3）
+    // ═════════════════════════════════════════════════════════════════════════
+
+    // ① P0-3 审批后篡改拒派发：真实 UI 再立一笔提案 → 打开批准卡（服务端签发挑战）→
+    //    审批等待窗口内 Node 侧篡改运行台账（datasetDigest）→ 确认执行 →
+    //    真实 wire reverifyBeforeDispatch 拒 DISPATCH_RECHECK_FAILED（零外部效应、台账留拒绝码）。
+    const wsRoot = wstWorkspaceRoot()
+    const s6 = await c.step('用户再立一笔提案（审批后篡改场景：提案 → 打开批准卡）', async () => {
+      const r = await c.program(`
+        ${PANEL_JS}
+        const createBtn = panel.getByRole('button', { name: '立提案', exact: true })
+        await createBtn.waitFor({ timeout: 10000 })
+        for (let i = 0; i < 20 && await createBtn.isDisabled(); i++) await page.waitForTimeout(300)
+        const runId = await panel.locator('select').first().inputValue()
+        await createBtn.click()
+        await page.waitForTimeout(2500)
+        const t = await panel.innerText()
+        return { runId, created: /PROP-/.test(t), tail: t.slice(-300) }
+      `, { fatal: true, timeoutMs: 60000 })
+      await c.shot('proposal2-created')
+      return r
+    })
+    c.expect('第二提案创建回执可见（PROP-）', s6?.created === true, s6?.tail ?? '')
+
+    await c.step('用户点「批准执行」打开批准卡（服务端签发批准挑战）', async () => {
+      const r = await c.program(`
+        ${PANEL_JS}
+        const btn = panel.getByRole('button', { name: '批准执行', exact: true })
+        await btn.first().waitFor({ timeout: 15000 })
+        await btn.first().click()
+        await page.waitForTimeout(2500)
+        const t = await panel.innerText()
+        return { hasDigest: t.includes('上下文摘要') && /[0-9a-f]{32,}/i.test(t) }
+      `, { fatal: true, timeoutMs: 45000 })
+      await c.shot('approval-card-2')
+      return r
+    })
+
+    // 审批等待窗口内篡改运行台账（datasetDigest）——篡改发生在批准卡打开之后、确认执行之前。
+    let tamper = null
+    let proposal2Id = null
+    if (s6?.runId) {
+      proposal2Id = queryLedger(
+        wsRoot,
+        'select proposal_id from proposals where run_id = ? order by created_at desc, rowid desc limit 1',
+        s6.runId,
+      )?.proposal_id ?? null
+      const runFile = join(wsRoot, 'runs', `${s6.runId}.json`)
+      if (existsSync(runFile)) {
+        tamper = { file: runFile, original: readFileSync(runFile, 'utf8') }
+        const rec = JSON.parse(tamper.original)
+        rec.datasetDigest = 'tampered-e2e-snapshot-digest'
+        writeFileSync(runFile, JSON.stringify(rec, null, 2), 'utf8')
+      }
+    }
+    let denied = null
+    try {
+      await c.step('用户确认执行（审批窗口内运行台账被篡改 → 审批后再核拒绝）', async () => {
+        const r = await c.program(`
+          ${PANEL_JS}
+          await panel.getByRole('button', { name: '确认执行', exact: true }).click()
+          await page.waitForTimeout(4500)
+          const t = await panel.innerText()
+          const err = (await panel.locator('.txri-err').first().innerText().catch(() => '')) || ''
+          return {
+            hasRecheck: t.includes('DISPATCH_RECHECK_FAILED'),
+            err: String(err).slice(0, 500),
+            tail: t.slice(-300),
+          }
+        `, { fatal: true, timeoutMs: 60000 })
+        await c.shot('tamper-recheck-denied')
+        denied = r
+        return r
+      })
+    } finally {
+      // 恢复运行台账原文（后续旅程照旧）
+      if (tamper !== null) writeFileSync(tamper.file, tamper.original, 'utf8')
+    }
+    const deniedText = `${denied?.err ?? ''}\n${denied?.tail ?? ''}`
+    const deniedRow = proposal2Id === null
+      ? null
+      : queryLedger(
+        wsRoot,
+        `select a.action_id, a.status, a.phase, a.error, a.proposal_id, p.status as proposal_status
+         from actions a left join proposals p on p.proposal_id = a.proposal_id
+         where a.proposal_id = ? order by a.created_at desc, a.rowid desc limit 1`,
+        proposal2Id,
+      )
+    c.expect('审批后篡改（换快照）确认执行被拒：面板如实显示 DISPATCH_RECHECK_FAILED',
+      denied?.hasRecheck === true || deniedText.includes('DISPATCH_RECHECK_FAILED'), deniedText.slice(0, 400))
+    c.expect('台账留拒绝码：动作 status=failed 且 error 载 DISPATCH_RECHECK_FAILED（占位不删、零外部效应）',
+      deniedRow?.status === 'failed' && /DISPATCH_RECHECK_FAILED/.test(String(deniedRow?.error ?? '')),
+      JSON.stringify(deniedRow ?? {}))
+    c.expect('被拒提案保持 consumed（重试须新提案重新批准）',
+      deniedRow?.proposal_status === 'consumed', JSON.stringify(deniedRow ?? {}))
+    c.expect('审批后篡改面无禁语', scanForbidden(deniedText).length === 0, scanForbidden(deniedText).join(','))
+
+    // ② P0-2 insufficient 拒批（真实 UI）：种一条 insufficient 运行 → 复核面打开 → 勾选候选+填理由 →
+    //    「批准」提交按钮禁用并如实显示原因；切「驳回」提交恢复可用、原因提示撤下（驳回/退回不受限）。
+    //    不点击提交（零写入），夹具运行在 finally 清掉。
+    const insuffRunId = 'run-e2einsuff1'
+    const insuffFile = join(wsRoot, 'runs', `${insuffRunId}.json`)
+    let seededInsuff = false
+    try {
+      if (!existsSync(insuffFile)) {
+        saveRunRecord(wsRoot, buildRunRecord({
+          package: { name: 'wst-ops', version: '1.1.0' },
+          dataset: { objects: [], relations: [], candidates: [] },
+          result: {
+            scenarioId: 'SCN-WST-HAZARD-MIX',
+            runId: insuffRunId,
+            startedAt: '2026-01-01T00:00:00.000Z',
+            candidates: [{
+              candidateId: 'CAND-001',
+              objectRef: 'OBJ-WST-BIN:BIN-01',
+              riskScore: 10,
+              hitRuleIds: [],
+              evidenceChains: [],
+              narrative: [],
+              pendingChecks: [],
+              pendingVerification: false,
+            }],
+            excluded: [],
+            humanReviewRequired: true,
+            reviewGate: { threshold: 60, required: true, requireReviewFor: [] },
+            ruleHitLog: [],
+            audit: { checks: [], forbiddenPhraseHits: [], passed: true },
+            dataStatus: 'insufficient',
+            contractStatus: 'conformant',
+          },
+          redlines: [],
+          accessBinding: hostAccessBinding(),
+        }))
+        seededInsuff = true
+      }
+      await c.step('用户切到复核面打开 insufficient 运行', async () => {
+        await c.program(`
+          await page.getByRole('button', { name: '复核', exact: true }).first().click()
+          await page.waitForTimeout(800)
+          return { ok: true }
+        `, { fatal: true })
+        const r = await c.program(`
+          ${PANEL_JS}
+          const refresh = panel.getByRole('button', { name: '刷新', exact: true })
+          if (await refresh.count()) { await refresh.first().click(); await page.waitForTimeout(1500) }
+          const row = panel.locator('tr').filter({ hasText: ${JSON.stringify(insuffRunId)} }).first()
+          if (await row.count() === 0) return { fatal: '复核队列未见 insufficient 夹具运行', runId: ${JSON.stringify(insuffRunId)} }
+          await row.getByRole('button', { name: '查看', exact: true }).click()
+          await page.waitForTimeout(2000)
+          const t = await panel.innerText()
+          return { opened: t.includes(${JSON.stringify(insuffRunId)}), tail: t.slice(-300) }
+        `, { fatal: true, timeoutMs: 60000 })
+        await c.shot('insufficient-review-open')
+        return r
+      })
+      const ins = await c.step('用户勾选候选、填理由并尝试批准 insufficient 运行', async () => {
+        const r = await c.program(`
+          ${PANEL_JS}
+          const cb = panel.locator('input[data-e2e="cand-check"]').first()
+          if (await cb.count() === 0) return { fatal: '复核表单未渲染（无候选勾选框）' }
+          await cb.check()
+          const reason = panel.locator('input[data-e2e="review-reason"]')
+          if (await reason.count()) await reason.fill('browser-e2e：缺依据运行不应可批准')
+          const approveBtn = panel.getByRole('button', { name: '批准', exact: true })
+          if (await approveBtn.count()) { await approveBtn.first().click(); await page.waitForTimeout(200) }
+          const submit = panel.locator('button[data-e2e="submit-review"]')
+          const disabledOnApprove = await submit.isDisabled()
+          const tApprove = await panel.innerText().catch(() => '')
+          const noteShown = tApprove.includes('依据不足待补数')
+          const rejectBtn = panel.getByRole('button', { name: '驳回', exact: true })
+          if (await rejectBtn.count()) { await rejectBtn.first().click(); await page.waitForTimeout(200) }
+          const enabledOnReject = !(await submit.isDisabled())
+          const tReject = await panel.innerText()
+          const noteHidden = !tReject.includes('依据不足待补数')
+          // 切回批准（不提交，零写入）
+          if (await approveBtn.count()) { await approveBtn.first().click(); await page.waitForTimeout(200) }
+          const stillDisabled = await submit.isDisabled()
+          return { disabledOnApprove, noteShown, enabledOnReject, noteHidden, stillDisabled, submitted: /已提交/.test(tApprove) }
+        `, { fatal: true, timeoutMs: 45000 })
+        await c.shot('insufficient-approve-blocked')
+        return r
+      })
+      c.expect('insufficient 运行：勾选候选+填理由后「批准」提交按钮仍禁用', ins?.disabledOnApprove === true, JSON.stringify(ins ?? {}))
+      c.expect('insufficient 运行：禁用原因如实上墙（依据不足待补数）', ins?.noteShown === true, JSON.stringify(ins ?? {}))
+      c.expect('insufficient 运行：切「驳回」提交恢复可用、原因提示撤下（驳回/退回不受限）',
+        ins?.enabledOnReject === true && ins?.noteHidden === true, JSON.stringify(ins ?? {}))
+      c.expect('insufficient 运行：未落任何批准（面板无已提交回执）', ins?.submitted === false, JSON.stringify(ins ?? {}))
+    } finally {
+      if (seededInsuff) rmSync(insuffFile, { force: true })
+    }
+
+    // ③ P0-1 缺提案拒绝 —— 页面级不可达（ActionPanel 的「批准执行」只挂在提案行上；prepare 的
+    //    表单直达分支保留但无 UI 触发按钮），如实记录并指向替代证据，不伪造页面断言。
+    const directTrigger = await c.program(`
+      ${PANEL_JS}
+      const n = await panel.getByRole('button', { name: /直接执行|表单直达/ }).count()
+      return { formDirectTriggers: n }
+    `, { fatal: false })
+    if ((directTrigger?.formDirectTriggers ?? 0) === 0) {
+      c.expect('（缺提案拒绝页面级无表单直达触发点——诚实跳过；替代证据：wire ui-action-wire PROPOSAL_REQUIRED / 执行器 action-executor P0-1 / 工具面 schema 必填 harness INVALID_ARGS）', true, '')
+    } else {
+      c.expect('（发现表单直达触发点——应改为页面级缺提案拒绝断言）', false, JSON.stringify(directTrigger))
+    }
   },
 }

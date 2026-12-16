@@ -8,6 +8,7 @@
  *   node tests/browser-e2e/run.mjs --journey action-approval [--journey ...]
  *   node tests/browser-e2e/run.mjs --reuse-host     # 复用 3081/3082 在跑宿主（跳过重生成与重启）
  *   node tests/browser-e2e/run.mjs --skip-regen     # 不重生成插件（仍会重启宿主）
+ *   node tests/browser-e2e/run.mjs --no-seed        # 不种 workbench 状态（包/两轮运行）——验空态诚实跳过守卫
  *   node tests/browser-e2e/run.mjs --stop-host      # 跑完停宿主（默认保留）
  *
  * 宿主：dsh-wst@3081（生成业务页旅程 J1-J6）+ dsh-onto@3082（workbench 治理面旅程 J7，
@@ -21,7 +22,7 @@ import {
   REPO_ROOT, OUT_DIR, NODE_EXE,
   findHostPid, stopHost, startHost, readToken, waitPortFree,
   checkMock, regeneratePlugin, assertWorkspaceIntact,
-  seedGolden, workbenchWorkspaceRoot,
+  seedGolden, seedWorkbenchState, workbenchWorkspaceRoot,
 } from './lib/env.mjs'
 import { tabbitAvailable, createJourneyContext, finishTask, diagnose } from './lib/tabbit.mjs'
 import { writeReport } from './lib/report.mjs'
@@ -33,7 +34,10 @@ const HOST_PORT = 3081
 // wst profile 无 backend/workbench（生成插件只挂业务页），治理面必须另起宿主。
 const WB_PORT = 3082
 const WB_PROFILE = 'dsh-onto'
-const GOLDEN_ID = 'e2e-golden-smoke'
+// 金标夹具 id：同金标同版本已判定走幂等跳过（不重读金标、不新增读取审计），
+// 故读审计署名断言需要一份「首次判定」即落 host:* 行的夹具——`e2e-golden-smoke`
+// 是历史夹具（旧版 UI 署名留下的非 host 行），不复用以免与幂等语义打架。
+const GOLDEN_ID = 'e2e-golden-host-sign'
 const HOST_ENV = {
   DSH_WST_API_URL: MOCK_URL,
   DSH_BIZ_USER_ID: 'demo-analyst',
@@ -61,13 +65,14 @@ const JOURNEYS = [
 ]
 
 function parseArgs(argv) {
-  const args = { journeys: [], list: false, reuseHost: false, skipRegen: false, stopHost: false }
+  const args = { journeys: [], list: false, reuseHost: false, skipRegen: false, stopHost: false, noSeed: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--list') args.list = true
     else if (a === '--reuse-host') args.reuseHost = true
     else if (a === '--skip-regen') args.skipRegen = true
     else if (a === '--stop-host') args.stopHost = true
+    else if (a === '--no-seed') args.noSeed = true
     else if (a === '--journey') args.journeys.push(argv[++i])
     else if (a === '--help' || a === '-h') args.help = true
   }
@@ -173,6 +178,14 @@ async function main() {
       note: 'browser-e2e 夹具金标（断链⑪ 金标判定入口 e2e；判定不作认定）',
     })
     console.log(`金标夹具：${goldenId}`)
+    // 状态种子（干净工作区误红修复）：可选 DRAFT 包 + 两轮可比运行——金标之外
+    // J7 严格路径（选包/判定表单/两轮对比）依赖的最小状态面。--no-seed 可关（验空态守卫）。
+    if (!args.noSeed) {
+      const seeded = seedWorkbenchState(workbenchWorkspaceRoot())
+      console.log(`工作区状态种子：包 ${seeded.packageSeeded ? 'aml@1.0.0 已种入' : '已存在'} · 新增运行 ${seeded.runsSeeded} 轮`)
+    } else {
+      console.log('工作区状态种子：已跳过（--no-seed，空态诚实跳过守卫验证）')
+    }
   }
 
   // —— 旅程 ——
