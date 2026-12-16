@@ -1,0 +1,20 @@
+{
+  "goldenId": "T2-Q6-med-cand001-score-and-rules",
+  "expectation": "same_record",
+  "expected": {
+    "candidateId": "MED-CAND-001",
+    "riskScore": 0.7333333333333333,
+    "hitRuleIds": [
+      "RULE-MED-SCORE-CONFLICT",
+      "RULE-MED-SCORE-PATHDEV",
+      "RULE-MED-SCORE-DOSE",
+      "RULE-MED-SCORE-DUP"
+    ]
+  },
+  "anchor": {
+    "package": "med-safety@1.0.0",
+    "manifestDigest": "5c89ae6dc75e875c14e472d78a8de4d96e84ed605ef381b379c94798fbdceffe",
+    "sourceDigest": "24667e26b26c2341e87fb6c6e857882fdfbcb2075f7696dded212ef802b56283"
+  },
+  "note": "gold 实跑回填：riskScore 0.7333333333333333（全精度，精确比对）、四规则齐命中（配置序）。"
+}

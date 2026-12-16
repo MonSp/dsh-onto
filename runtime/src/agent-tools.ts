@@ -5389,7 +5389,8 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
       description:
         '人工对账（D 包）：对效应待核实（unknown）或 dispatched 在途的动作台账，按外部回执处置——'
         + '外部确认成功（带回执）→ 恢复成功；外部确认未执行 → 按无效应失败留痕；无确定回执保持 unknown。'
-        + '不自动重跑、不产生二次外部效应。P1：对「占位后无批准摘要、未派发且超过阈值（默认 1h）」的 claimed 孤儿行，'
+        + '不自动重跑、不产生二次外部效应。P1：对「占位后无批准摘要、未派发且超过阈值（默认 1h；可经 env '
+        + 'DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS 覆盖，正有限毫秒数，非法 fail-loud）」的 claimed 孤儿行，'
         + '可传 verdict 人工裁定：aborted=回收占位（终态，旧占位不自动复活；同业务键新操作须新提案重新批准）/ '
         + 'unknown=转既有 unknown 对账链；裁定留裁定人（宿主身份）与时间；不传 verdict 行为与既有对账一致。'
         + 'humanApproved 是意图声明（非放行凭证）：仅当用户明确要求对账/裁定时传 true；实际放行以系统批准卡为准。',

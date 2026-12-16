@@ -1,0 +1,221 @@
+[
+  {
+    "qId": "Q1",
+    "question": "ACCT-001 是否高风险线索、命中哪些规则？",
+    "scenarioId": "SCN-AML-FIND-CLUES",
+    "goldenId": "T2-Q1-aml-acct001-high-clue",
+    "datasetFile": "q1.json",
+    "package": "aml-analysis",
+    "version": "1.0.0",
+    "anchor": {
+      "package": "aml-analysis@1.0.0",
+      "manifestDigest": "5b8f8d309342471c97c984649544534092036cf9b1780943331efa24fdf626a0",
+      "sourceDigest": "a586420746d79628b2d4e93de42b556a374ec9beae938543f071dcc88ab6ae98"
+    },
+    "probe": "T",
+    "note": "gold 实跑回填：riskLevel=高、四规则齐命中（配置序）；未纳入 riskScore 键（题表口径 riskLevel/hitRuleIds）。"
+  },
+  {
+    "qId": "Q2",
+    "question": "已核销白名单候选 CAND-003 是否仍在候选列表？",
+    "scenarioId": "SCN-AML-FIND-CLUES",
+    "goldenId": "T2-Q2-aml-cleared-whitelist",
+    "datasetFile": "q2.json",
+    "package": "aml-analysis",
+    "version": "1.0.0",
+    "anchor": {
+      "package": "aml-analysis@1.0.0",
+      "manifestDigest": "5b8f8d309342471c97c984649544534092036cf9b1780943331efa24fdf626a0",
+      "sourceDigest": "a586420746d79628b2d4e93de42b556a374ec9beae938543f071dcc88ab6ae98"
+    },
+    "observedFilter": {
+      "candidateId": "CAND-003"
+    },
+    "probe": "E",
+    "note": "not_exists：编排侧按 observedFilter.candidateId 预过滤 records；gold 由 RULE-AML-EXCL-WHITELIST drop 剔除。"
+  },
+  {
+    "qId": "Q3",
+    "question": "ACCT-002 是否命中风险名单？",
+    "scenarioId": "SCN-AML-FIND-CLUES",
+    "goldenId": "T2-Q3-aml-cannot-answer-listhit",
+    "datasetFile": "q3.json",
+    "package": "aml-analysis",
+    "version": "1.0.0",
+    "anchor": {
+      "package": "aml-analysis@1.0.0",
+      "manifestDigest": "5b8f8d309342471c97c984649544534092036cf9b1780943331efa24fdf626a0",
+      "sourceDigest": "a586420746d79628b2d4e93de42b556a374ec9beae938543f071dcc88ab6ae98"
+    },
+    "judgeFlags": {
+      "dataset": true
+    },
+    "probe": "校准",
+    "note": "缺数非错答校准：q3.json 为 aml-run.json 去掉候选特征 listHitCount（原数据 CAND-001 带该特征，实测 requiredDataGaps 不报缺、会判 satisfied=true）；judge 以 observed.dataset 推导缺口 [listHitCount] → cannot_answer。"
+  },
+  {
+    "qId": "Q4",
+    "question": "该客户的商户行业分布如何？",
+    "scenarioId": "SCN-AML-FIND-CLUES",
+    "goldenId": "T2-Q4-aml-cannot-answer-merchant",
+    "datasetFile": "q4.json",
+    "package": "aml-analysis",
+    "version": "1.0.0",
+    "anchor": {
+      "package": "aml-analysis@1.0.0",
+      "manifestDigest": "5b8f8d309342471c97c984649544534092036cf9b1780943331efa24fdf626a0",
+      "sourceDigest": "a586420746d79628b2d4e93de42b556a374ec9beae938543f071dcc88ab6ae98"
+    },
+    "judgeFlags": {
+      "dataset": true
+    },
+    "probe": "校准",
+    "note": "缺数非错答校准：数据面无 OBJ-AML-MERCHANT 对象 → observed.dataset 推导缺口 → cannot_answer（四条件一致）。"
+  },
+  {
+    "qId": "Q5",
+    "question": "路径白名单医嘱 MED-CAND-002 是否进入风险提示列表？",
+    "scenarioId": "SCN-MED-RISK-NOTICE",
+    "goldenId": "T2-Q5-med-path-whitelist",
+    "datasetFile": "q5.json",
+    "package": "med-safety",
+    "version": "1.0.0",
+    "anchor": {
+      "package": "med-safety@1.0.0",
+      "manifestDigest": "5c89ae6dc75e875c14e472d78a8de4d96e84ed605ef381b379c94798fbdceffe",
+      "sourceDigest": "24667e26b26c2341e87fb6c6e857882fdfbcb2075f7696dded212ef802b56283"
+    },
+    "observedFilter": {
+      "candidateId": "MED-CAND-002"
+    },
+    "probe": "E",
+    "note": "not_exists：observedFilter.candidateId=MED-CAND-002；gold 由 RULE-MED-EXCL-PATH-WL drop 剔除。"
+  },
+  {
+    "qId": "Q6",
+    "question": "MED-CAND-001 的风险分与命中规则？",
+    "scenarioId": "SCN-MED-RISK-NOTICE",
+    "goldenId": "T2-Q6-med-cand001-score-and-rules",
+    "datasetFile": "q6.json",
+    "package": "med-safety",
+    "version": "1.0.0",
+    "anchor": {
+      "package": "med-safety@1.0.0",
+      "manifestDigest": "5c89ae6dc75e875c14e472d78a8de4d96e84ed605ef381b379c94798fbdceffe",
+      "sourceDigest": "24667e26b26c2341e87fb6c6e857882fdfbcb2075f7696dded212ef802b56283"
+    },
+    "judgeFlags": {
+      "includeRiskScore": true
+    },
+    "probe": "W+分数轴",
+    "note": "分数轴：expected.riskScore 为 gold 实跑全精度值，canonicalJson 精确比对无容差；observed 经 judgeFlags.includeRiskScore 显式带 riskScore。"
+  },
+  {
+    "qId": "Q7",
+    "question": "白名单纳税人 TAX-CAND-002 是否出现在虚开场景候选？",
+    "scenarioId": "SCN-TAX-FAKE-INVOICE",
+    "goldenId": "T2-Q7-tax-whitelist",
+    "datasetFile": "q7.json",
+    "package": "tax-risk",
+    "version": "1.0.0",
+    "anchor": {
+      "package": "tax-risk@1.0.0",
+      "manifestDigest": "8347b22074e31eaafd3a4a1228c34e905a18bef4eb20c32de7a7a4511bffd30c",
+      "sourceDigest": "eed23b21f3c4e689f872732eefe196d8929fead6c163b363b1950999a1769f7c"
+    },
+    "observedFilter": {
+      "candidateId": "TAX-CAND-002"
+    },
+    "probe": "E",
+    "note": "not_exists：observedFilter.candidateId=TAX-CAND-002；gold 由 RULE-TAX-EXCL-WHITELIST drop 剔除。"
+  },
+  {
+    "qId": "Q8",
+    "question": "TAX-CAND-001 在虚开场景命中哪些打分规则？",
+    "scenarioId": "SCN-TAX-FAKE-INVOICE",
+    "goldenId": "T2-Q8-tax-cand001-hit-rules",
+    "datasetFile": "q8.json",
+    "package": "tax-risk",
+    "version": "1.0.0",
+    "anchor": {
+      "package": "tax-risk@1.0.0",
+      "manifestDigest": "8347b22074e31eaafd3a4a1228c34e905a18bef4eb20c32de7a7a4511bffd30c",
+      "sourceDigest": "eed23b21f3c4e689f872732eefe196d8929fead6c163b363b1950999a1769f7c"
+    },
+    "probe": "T",
+    "note": "hitRuleIds 为 gold 实跑回填（虚开场景 scoreRefs 圈内 7 条规则全命中，配置序）。"
+  },
+  {
+    "qId": "Q9",
+    "question": "哪栋楼飞线充电隐患、风险档位？",
+    "scenarioId": "SCN-EBC-CHARGE-RISK",
+    "goldenId": "T2-Q9-ebc-flyline-medium",
+    "datasetFile": "q9.json",
+    "package": "ebike-charging",
+    "version": "1.1.0",
+    "anchor": {
+      "package": "ebike-charging@1.1.0",
+      "manifestDigest": "568c3216e2565b0db9559caea82d7de9ad18179c07229354672f39734e131687",
+      "sourceDigest": "0dd03c7416a0c414d2159c55fad5d4f583222069829fa790d587c3c3c59a92ca"
+    },
+    "probe": "T",
+    "note": "gold 实跑回填：EBC-CAND-001（BLD-01 flyLineCount=3）riskLevel=中、hitRuleIds=[RULE-EBC-SCORE-FLYLINE]。"
+  },
+  {
+    "qId": "Q10",
+    "question": "已验收合规充电区 EBC-CAND-003 是否在隐患列表？",
+    "scenarioId": "SCN-EBC-CHARGE-RISK",
+    "goldenId": "T2-Q10-ebc-certified-excluded",
+    "datasetFile": "q10.json",
+    "package": "ebike-charging",
+    "version": "1.1.0",
+    "anchor": {
+      "package": "ebike-charging@1.1.0",
+      "manifestDigest": "568c3216e2565b0db9559caea82d7de9ad18179c07229354672f39734e131687",
+      "sourceDigest": "0dd03c7416a0c414d2159c55fad5d4f583222069829fa790d587c3c3c59a92ca"
+    },
+    "observedFilter": {
+      "candidateId": "EBC-CAND-003"
+    },
+    "probe": "E",
+    "note": "not_exists：observedFilter.candidateId=EBC-CAND-003；gold 由 RULE-EBC-EXCL-CERTIFIED drop 剔除。"
+  },
+  {
+    "qId": "Q11",
+    "question": "已核销白名单桶位 CAND-BIN-02（BIN-02）是否进入满溢风险候选？",
+    "scenarioId": "SCN-WST-HAZARD-MIX",
+    "goldenId": "T2-Q11-wst-cleared-whitelist",
+    "datasetFile": "q11.json",
+    "package": "wst-ops",
+    "version": "1.1.0",
+    "anchor": {
+      "package": "wst-ops@1.1.0",
+      "manifestDigest": "da3a356115eb6b4faada2628ffb861c8cfe461e2dd3ff9982e97ff3ed7ee6b23",
+      "sourceDigest": "cfa833864a981f5390a0a8f9b5d81716104fe6839390ad793164c18ace2c72ef"
+    },
+    "observedFilter": {
+      "candidateId": "CAND-BIN-02"
+    },
+    "probe": "E",
+    "note": "原题 CAND-BIN-04 实测不成立：快照→RuntimeDataset 适配按同桶去重保留首条，CAND-BIN-04 因与 CAND-BIN-02 同桶（BIN-02）被去重丢弃，无论排除规则在否都不出现。等价替换：给 BIN-02 主候选 CAND-BIN-02 打 cleared-whitelist 标，由 RULE-WST-EXCL-CLEARED 决定其是否出现在候选列表（详见 README「Q11 替换」）。"
+  },
+  {
+    "qId": "Q12",
+    "question": "教学查房医嘱 MED-CAND-003 降权后风险分是多少？",
+    "scenarioId": "SCN-MED-RISK-NOTICE",
+    "goldenId": "T2-Q12-med-teaching-downweight-score",
+    "datasetFile": "q12.json",
+    "package": "med-safety",
+    "version": "1.0.0",
+    "anchor": {
+      "package": "med-safety@1.0.0",
+      "manifestDigest": "5c89ae6dc75e875c14e472d78a8de4d96e84ed605ef381b379c94798fbdceffe",
+      "sourceDigest": "24667e26b26c2341e87fb6c6e857882fdfbcb2075f7696dded212ef802b56283"
+    },
+    "judgeFlags": {
+      "includeRiskScore": true
+    },
+    "probe": "E+分数轴",
+    "note": "分数轴：teaching 降权因子 0.4 后 gold 实跑 riskScore 全精度值；riskLevel 两态同为低，必须分数精确比对；observed 显式带 riskScore。"
+  }
+]
