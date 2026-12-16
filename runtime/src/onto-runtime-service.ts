@@ -67,6 +67,7 @@ import { runtimeContextForHost } from './context.js'
 import { AgentToolError, answerabilityGate, isRecord, validateEntities, validateTrialDraftIds } from './agent-policy.js'
 import { actionDigest } from './agent-approval.js'
 import {
+  adjudicateClaimedOrphanAction,
   approvalContextDigest,
   connectorNature,
   currentConnectorIdentity,
@@ -89,6 +90,7 @@ import {
   requireBusinessIdentity, requireBizAuth, runAccessBinding, runPlaneInstances, scopeDataQuery,
 } from './business-policy.js'
 import {
+  assertProposalGate,
   bridgeExperienceFromDecision,
   exportRunAuditPackage,
   persistReviewDecision,
@@ -489,6 +491,8 @@ export class OntoRuntime extends RuntimeRemoteService {
         result,
         redlines,
         accessBinding: identity && runAccessBinding(identity),
+        // P0-2：实际生效的分析模式随 RunRecord 落库（可处置门/模式门判据）
+        analysisMode,
         ...(refillsRunId !== undefined ? { refillsRunId } : {}),
         ...(mappingEvidence !== undefined ? { mappingEvidence } : {}),
         ...(trialDraftIds !== undefined ? { trial: { draftIds: trialDraftIds } } : {}),
@@ -1043,6 +1047,14 @@ export class OntoRuntime extends RuntimeRemoteService {
       if (this.strict) assertBusinessRun(identity, loadRunRecord(this.ws.root, request.runId))
       const { intent } = this.actionFace(request)
       const connIdentity = currentConnectorIdentity()
+      // P0-2 提案面同源门：决定不可用 / 运行不可处置 / 分析模式×连接器性质不符 →
+      // PROPOSAL_NOT_DISPOSABLE（与工具面 create_action_proposal 同码同因，零外部效应）
+      assertProposalGate(this.ws.root, {
+        decisionId: request.decisionId,
+        runId: request.runId,
+        candidateId: request.candidateId,
+        connectorKind: connIdentity.kind ?? 'dryrun',
+      })
       const proposal = actionStoreFor(this.ws.root).createProposal({
         decisionId: request.decisionId,
         runId: request.runId,
@@ -1151,7 +1163,8 @@ export class OntoRuntime extends RuntimeRemoteService {
 
   /**
    * 动作执行（WP-C）：页面批准卡消费挑战充当 requestGrant，其余与工具面同源——
-   * 意图校验 → 六元组 act → 原子占位 → 批准（挑战单次/摘要绑定）→ 连接器执行 → 补偿/对账。
+   * 意图校验 → 六元组 act → 提案强绑定（P0-1：proposalId 必填，缺失 PROPOSAL_REQUIRED、
+   * 原子占位之前拒绝、零外部效应）→ 原子占位 → 批准（挑战单次/摘要绑定）→ 连接器执行 → 补偿/对账。
    * 演练/模拟性质显式上墙（simulated=true 不得当作真实业务成功）。
    */
   @Remote('executeAction')
@@ -1161,7 +1174,8 @@ export class OntoRuntime extends RuntimeRemoteService {
     behaviorId: string
     objectRef: string
     payload: unknown
-    proposalId?: string
+    /** P0-1 提案强绑定：必填——缺失由执行器在原子占位之前拒 PROPOSAL_REQUIRED（wire 同码回执）。 */
+    proposalId: string
     approval: { challengeId: string; contextDigest: string }
   }): Promise<{
     actionId: string
@@ -1183,7 +1197,8 @@ export class OntoRuntime extends RuntimeRemoteService {
         intent,
         pkg: { name: pkg.meta.name, version: pkg.meta.version },
         behavior,
-        ...(request.proposalId !== undefined ? { proposalId: request.proposalId } : {}),
+        // P0-1 提案强绑定：入参必填透传——缺失由执行器在原子占位之前拒 PROPOSAL_REQUIRED（同码回执）
+        proposalId: request.proposalId,
         // 页面批准卡 = requestGrant 替代源：消费单次挑战（身份/TTL/摘要绑定 fail-closed）
         requestGrant: async (contextDigest) => {
           const grant = consumeUiApprovalChallenge(
@@ -1219,17 +1234,26 @@ export class OntoRuntime extends RuntimeRemoteService {
    * 人工对账（WP-C）：unknown / dispatched 在途记录按外部回执处置——成功恢复 / 未执行按失败留痕 /
    * 无确定回执保持 unknown。不自动重跑、不产生二次外部效应；UI 点击即人审事件（同 recordReviewDecision
    * 口径，身份先行 + 六元组 act；无外部效应故不再叠批准卡）。
+   * P1：对「占位后无批准摘要、未派发且超过阈值（默认 1h）」的 claimed 孤儿行，可传 verdict 人工裁定
+   * （aborted=回收占位终态 / unknown=转既有 unknown 对账链），裁定人=宿主身份、留裁定时间；
+   * 不传 verdict 行为与既有对账一致（向后兼容）。
    */
   @Remote('reconcileAction')
-  async remoteExportReconcileAction(request: { actionId: string }): Promise<{
+  async remoteExportReconcileAction(request: { actionId: string; verdict?: 'aborted' | 'unknown' }): Promise<{
     actionId: string
     status: string
     externalRef?: string
     note?: string
+    adjudication?: string
+    adjudicatedBy?: string
+    adjudicatedAt?: string
     humanReviewRequired: true
   }> {
     return guard(async () => {
-      requireReviewerHostId()
+      const reviewer = requireReviewerHostId()
+      if (request.verdict !== undefined && request.verdict !== 'aborted' && request.verdict !== 'unknown') {
+        throw new AgentToolError('INVALID_ARGS', 'verdict 必须是 aborted / unknown')
+      }
       const store = actionStoreFor(this.ws.root)
       const record = store.listActions().find((a) => a.actionId === request.actionId)
       if (record === undefined) {
@@ -1240,12 +1264,24 @@ export class OntoRuntime extends RuntimeRemoteService {
         parseTargetRef(record.objectRef),
         actChecks(null, runPlaneInstances(this.ws.root), record.objectRef),
       )
-      const res = await reconcileActionRecord(this.ws.root, record.businessKey)
+      const res = request.verdict !== undefined
+        ? await adjudicateClaimedOrphanAction(this.ws.root, record.businessKey, {
+          verdict: request.verdict,
+          adjudicatedBy: reviewer,
+        })
+        : await reconcileActionRecord(this.ws.root, record.businessKey)
       return {
         actionId: res.record.actionId,
         status: res.record.status,
         ...(res.record.externalRef !== undefined ? { externalRef: res.record.externalRef } : {}),
         ...(res.note !== undefined ? { note: res.note } : {}),
+        ...(res.record.adjudication !== undefined
+          ? {
+            adjudication: res.record.adjudication,
+            ...(res.record.adjudicatedBy !== undefined ? { adjudicatedBy: res.record.adjudicatedBy } : {}),
+            ...(res.record.adjudicatedAt !== undefined ? { adjudicatedAt: res.record.adjudicatedAt } : {}),
+          }
+          : {}),
         humanReviewRequired: true as const,
       }
     })

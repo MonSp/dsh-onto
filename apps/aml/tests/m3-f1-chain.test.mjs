@@ -19,6 +19,7 @@ import {
   provideRuntimeContext,
   registerActionConnector,
   currentConnectorIdentity,
+  actionStoreFor,
 } from '@dsh-onto/runtime'
 import { createTicketSimConnector } from '@dsh-onto/runtime'
 import { buildRunRecord, derivePackage, saveRunRecord } from '@dsh-onto/core'
@@ -400,7 +401,43 @@ test('M3-F1 错链拒绝：错 run 复核 / 错提案执行 / 未复核提案 �
       (e) => /候选|candidate|复核/i.test(String(e.message ?? e)),
     )
 
-    // 无提案直接执行（受治理路径）→ 拒绝或走 dryrun；用假 proposalId → PROPOSAL_NOT_FOUND
+    // 缺 proposalId（键缺失）：schema 必填层（harness 派发面）先拒 INVALID_ARGS——零外部效应、不进工具体
+    await assert.rejects(
+      () =>
+        execTool.execute(
+          {
+            name: 'aml-analysis',
+            version: '1.0.0',
+            behaviorId: 'BHV-AML-TRANSFER',
+            objectRef: 'OBJ-AML-ACCOUNT:ACCT-001',
+            payload: { title: 'no-proposal' },
+            humanApproved: true,
+          },
+          chain.execCtx,
+        ),
+      (e) => e.code === 'INVALID_ARGS' && /proposalId/.test(e.message),
+    )
+    // 空 proposalId：过 schema 后由执行器业务门拒 PROPOSAL_REQUIRED（P0-1，与 wire 同码）——
+    // 占位不发生、零外部效应、不弹批准卡
+    await assert.rejects(
+      () =>
+        execTool.execute(
+          {
+            name: 'aml-analysis',
+            version: '1.0.0',
+            behaviorId: 'BHV-AML-TRANSFER',
+            objectRef: 'OBJ-AML-ACCOUNT:ACCT-001',
+            payload: { title: 'no-proposal' },
+            proposalId: '',
+            humanApproved: true,
+          },
+          chain.execCtx,
+        ),
+      (e) => e.code === 'PROPOSAL_REQUIRED',
+    )
+    assert.equal(actionStoreFor(chain.wsRoot).listActions().length, 0, '缺提案占位不发生（无 claimed 台账行）')
+
+    // 假 proposalId → PROPOSAL_NOT_FOUND（仍须引用服务端保存的提案）
     await assert.rejects(
       () =>
         execTool.execute(

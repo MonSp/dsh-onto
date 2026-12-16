@@ -76,6 +76,12 @@ export interface RunRecord {
    * 评测器版本）。评测编排自报；缺省不落键 = 非评测运行（零回归）。
    */
   eval?: EvalAttachment
+  /**
+   * 实际生效的分析模式（P0-2 动作可处置门/模式门判据）：run_scenario / wire runScenario /
+   * CLI run 传入生效值随 buildRunRecord 落库。未传（批量/专家通道、旧记录）不落键——
+   * 消费面按非 formal fail-closed（与 scenario 缺省 explore 的生效口径一致）。
+   */
+  analysisMode?: 'formal' | 'explore'
   /** 掩蔽前完整结果（core/wire/CLI 人审面口径）。 */
   result: ScenarioRunResult
   savedAt: string
@@ -602,6 +608,8 @@ export function buildRunRecord(input: {
   ablation?: AblationTag
   /** 评测附注（吸收清单 P0-2 二轮深比）；非评测运行缺省不落键。 */
   eval?: EvalAttachment
+  /** 实际生效的分析模式（P0-2 可处置门/模式门）；未传不落键（= 非 formal fail-closed）。 */
+  analysisMode?: 'formal' | 'explore'
   result: ScenarioRunResult
   redlines: readonly string[]
   savedAt?: string
@@ -636,6 +644,7 @@ export function buildRunRecord(input: {
     ...(input.trial === undefined ? {} : { trial: input.trial }),
     ...(input.ablation === undefined ? {} : { ablation: input.ablation }),
     ...(input.eval === undefined ? {} : { eval: input.eval }),
+    ...(input.analysisMode === undefined ? {} : { analysisMode: input.analysisMode }),
     result,
     savedAt,
   }
