@@ -104,5 +104,18 @@ export function createTicketSimConnector(opts) {
       if (out.body.state === 'succeeded') return { state: 'succeeded', externalRef: out.body.externalRef }
       return { state: 'not-executed' }
     },
+    /** 审批后再核钩子（P0-3，双副本与 runtime 版同源）：外部已存在已受理工单 → 拒绝重复派发。 */
+    async precheck(_intent, context) {
+      let out
+      try {
+        out = await request(`/tickets?key=${encodeURIComponent(context.businessKey)}`, { method: 'GET' })
+      } catch {
+        return
+      }
+      if (out.res.status !== 200) return
+      if (out.body.state === 'succeeded') {
+        throw new Error(`外部已存在同幂等键的已受理工单（${String(out.body.externalRef ?? '—')}）——拒绝重复派发，请人工对账`)
+      }
+    },
   }
 }

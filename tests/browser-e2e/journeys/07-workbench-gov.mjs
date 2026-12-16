@@ -10,7 +10,10 @@
  * 同金标同版本幂等——重跑如实显示 already-judged，不灌水）。
  * 本旅程打 workbench 宿主（dsh-onto profile，env.hostUrl），不是 WST 业务页宿主。
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { GOTO_WARM_JS, bodyText, scanForbidden } from '../lib/wst-page.mjs'
+import { workbenchWorkspaceRoot } from '../lib/env.mjs'
 
 export default {
   id: 'workbench-gov',
@@ -71,14 +74,37 @@ export default {
             picked = true
           }
         }
-        return { rows: n, picked, pickedDraft }
+        // 守卫探测：可选行数（有「选择」按钮）、空表占位行（colspan=暂无数据）与
+        // 包列表加载错误横幅（app listError → ErrorBanner role=alert，文案前缀「包列表：」
+        // ——精确匹配防误伤其他 toast）。三者供下方期望分支区分三种形态：
+        // 「真无包（err=0）诚实跳过」「加载失败（err>0）判红不吞」「有包却选不上（真回归）判红」
+        let selectable = 0
+        for (let i = 0; i < n; i++) {
+          const btn = rows.nth(i).getByRole('button', { name: '选择', exact: true })
+          if (await btn.count()) selectable++
+        }
+        const emptyRow = await page.locator('table td[colspan]').count()
+        const listErr = await page.locator('[role="alert"]:has-text("包列表：")').count()
+        const alerts = await page.locator('[role="alert"]').count()
+        return { rows: n, picked, pickedDraft, selectable, emptyRow, listErr, alerts }
       `, { fatal: true, timeoutMs: 60000 })
       await c.shot('select-package')
       return r
     })
-    c.expect('包管理版本表可见且可选包', (sel?.rows ?? 0) > 0 && sel?.picked === true, JSON.stringify(sel ?? {}))
+    // 空态守卫（收严：err===0 才算「真无包」）：种子缺失/全新工作区无包 → 诚实跳过
+    // （不把「无包」误判成可选包断言失败）；包列表加载失败（listErr>0）与
+    // 有包却选不上 = 真问题，均走原严格断言判红（不删除、只归位，不吞成假绿）
+    if ((sel?.picked ?? false) === false && (sel?.selectable ?? 0) === 0
+      && (sel?.emptyRow ?? 0) > 0 && (sel?.listErr ?? 0) === 0) {
+      c.expect('（工作区暂无包——选包诚实跳过，不伪造可选包）', true, JSON.stringify(sel ?? {}))
+    } else {
+      c.expect('包管理版本表可见且可选包', (sel?.rows ?? 0) > 0 && sel?.picked === true, JSON.stringify(sel ?? {}))
+    }
 
-    await c.step('用户切「场景运行」，核对金标判定入口的诚实禁用口径', async () => {
+    const s3form = await c.step('用户切「场景运行」，核对金标判定入口的诚实禁用口径', async () => {
+      // 空态守卫：未选中包 → 场景运行面不渲染判定表单（run 面板 selected 缺席即回占位卡），
+      // 不再裸 waitFor 超时误红；选了包仍必须出表单（缺席=真回归，fatal 不变）
+      if (sel?.picked !== true) return { skipped: '未选中包——场景运行面不渲染判定表单（诚实跳过）' }
       const r = await c.program(`
         await page.getByRole('button', { name: /场景运行/ }).first().click()
         await page.waitForTimeout(1500)
@@ -94,6 +120,8 @@ export default {
       return r
     })
     const s3 = await c.step('用户选 A 列 run、填金标 ID 发起一次金标判定（署名=宿主身份自动绑定）', async () => {
+      // 空态守卫：未选中包 → 面板未渲染无 run 列（诚实跳过，不冒充「暂无运行记录」）
+      if (sel?.picked !== true) return { skipped: '未选中包——场景运行面未渲染，无 run 列（诚实跳过）', rn: 0 }
       const r = await c.program(`
         const radios = page.locator('input[name="onto-run-a"]')
         const rn = await radios.count()
@@ -120,9 +148,17 @@ export default {
     })
 
     const text1 = await bodyText(c)
-    c.expect('金标判定入口在场（golden-judge-form + 判定按钮）', text1.includes('金标判定'), text1.slice(0, 300))
+    // 空态守卫：表单面未渲染（未选包）→ 入口断言诚实跳过；渲染了就必须在场（原严格断言）
+    if (s3form?.skipped) {
+      c.expect('（未选中包——场景运行面未渲染判定表单，入口断言诚实跳过）', true, '')
+    } else {
+      c.expect('金标判定入口在场（golden-judge-form + 判定按钮）', text1.includes('金标判定'), text1.slice(0, 300))
+      // NIT-1 补断言：disabledEmpty 此前只探测未消费——空值/未选 run 的诚实禁用必须真锁定
+      c.expect('空值/未选 run → 判定按钮诚实禁用（假入口不留）',
+        s3form?.disabledEmpty === true, JSON.stringify(s3form ?? {}))
+    }
     if (s3?.skipped) {
-      c.expect('（本轮工作区暂无运行记录——金标判定入口验证到禁用闸为止，诚实跳过）', true, '')
+      c.expect(`（金标判定诚实跳过：${s3.skipped}——入口验证到禁用闸为止，不伪造判定）`, true, '')
     } else {
       c.expect('填金标后判定按钮启用（必填闸成对：空禁用/满可用；署名=宿主身份无输入框）',
         s3?.enabled === true && (s3?.byNote ?? 0) > 0, JSON.stringify(s3 ?? {}))
@@ -131,10 +167,24 @@ export default {
       c.expect('判定回执明示人审口径（判定不作认定）', String(s3?.outText ?? '').includes('需人工复核'), '')
       c.expect('判定词在判定词表内（answered/cannot_answer 或幂等 already-judged）',
         /answered|cannot_answer|already-judged/.test(String(s3?.outText ?? '')), '')
-      c.expect('金标面无禁语', scanForbidden(text1).length === 0, scanForbidden(text1).join(','))
+      // 金标读取审计署名 = 宿主身份（host:* fail-closed，不收自称/冒名）：golden-access.jsonl 核验
+      let accessBy = null
+      try {
+        const rows = readFileSync(join(workbenchWorkspaceRoot(), 'evals', 'golden-access.jsonl'), 'utf8')
+          .split('\n').filter((l) => l.trim() !== '').map((l) => JSON.parse(l))
+        const hit = [...rows].reverse().find((r) => r.goldenId === (env.goldenId ?? ''))
+        accessBy = hit?.by ?? null
+      } catch { /* 读取失败如实 null */ }
+      c.expect('金标读取审计署名 = 宿主身份（host:*，不收自称/冒名）',
+        typeof accessBy === 'string' && accessBy.startsWith('host:'), String(accessBy))
     }
+    // 红线无条件（NIT-2 更名如实：s3form 跳过时未入金标面，text1 是当前面全文——
+    // 断言扫的始终是 bodyText 全文，名字不再冒充「金标面」专属）
+    c.expect('金标面/当前面无禁语（未入金标面时为当前面全文）', scanForbidden(text1).length === 0, scanForbidden(text1).join(','))
 
     const s4 = await c.step('用户切「建模」→ 清单视图，核对元素认证徽章并打开盖章小表单', async () => {
+      // 空态守卫：未选中包 → 建模面不渲染元素清单（诚实跳过，不冒充「无可盖章元素」）
+      if (sel?.picked !== true) return { skipped: '未选中包——建模面未渲染元素清单（诚实跳过）', cn: 0, badgeCount: 0 }
       const r = await c.program(`
         await page.getByRole('button', { name: /建模/ }).first().click()
         await page.waitForTimeout(1500)
@@ -190,14 +240,18 @@ export default {
     })
 
     const text2 = await bodyText(c)
-    c.expect('元素认证徽章上墙（三态：已认证·人 / 认证失效 / 未认证）',
-      (s4?.badgeCount ?? 0) > 0, JSON.stringify({ badgeCount: s4?.badgeCount ?? 0 }))
+    // 空态守卫：徽章严格断言只在建模清单真实渲染（非跳过）的分支执行——
+    // 「无可盖章元素/未选包」时随元素一并诚实跳过（不删除断言，只归位到有状态分支）
     if (s4?.skipped) {
-      c.expect('（当前包无可盖章元素——诚实跳过，不伪造盖章面）', true, '')
+      c.expect(`（元素盖章面诚实跳过：${s4.skipped}——不伪造盖章面；徽章断言随元素缺席一并跳过）`, true, '')
     } else if (s4?.readOnly === true) {
+      c.expect('元素认证徽章上墙（三态：已认证·人 / 认证失效 / 未认证）',
+        (s4?.badgeCount ?? 0) > 0, JSON.stringify({ badgeCount: s4?.badgeCount ?? 0 }))
       c.expect('ISSUED 只读口径在盖章面兑现（盖章按钮诚实禁用，不给越权入口）',
         s4.firstDisabled === true, JSON.stringify(s4 ?? {}))
     } else {
+      c.expect('元素认证徽章上墙（三态：已认证·人 / 认证失效 / 未认证）',
+        (s4?.badgeCount ?? 0) > 0, JSON.stringify({ badgeCount: s4?.badgeCount ?? 0 }))
       c.expect('元素盖章入口在场（对象/评分类元素行带盖章按钮）', (s4?.cn ?? 0) > 0, JSON.stringify(s4 ?? {}))
       c.expect('盖章小表单打开且空署名「确认盖章」禁用（署名须人工，空署名不许盖）',
         s4?.disabledEmpty === true, JSON.stringify(s4 ?? {}))

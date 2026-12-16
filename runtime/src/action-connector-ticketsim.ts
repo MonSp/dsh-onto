@@ -6,7 +6,7 @@
  * 执行器错误分类用真实类（instanceof ActionExecuteError / ActionNoEffectError）。
  * @module @dsh-onto/runtime/action-connector-ticketsim
  */
-import { ActionExecuteError, ActionNoEffectError, registerActionConnector, type ActionConnector, type ActionIntent } from './action-executor.js'
+import { ActionExecuteError, ActionNoEffectError, registerActionConnector, type ActionConnector, type ActionIntent, type ActionPrecheckContext } from './action-executor.js'
 
 export interface TicketSimConnectorOptions {
   /** ticket-sim 服务地址（http://127.0.0.1:<port>）。 */
@@ -90,6 +90,22 @@ export function createTicketSimConnector(opts: TicketSimConnectorOptions): Actio
         return { state: 'succeeded' as const, externalRef: out.body.externalRef }
       }
       return { state: 'not-executed' as const }
+    },
+    /**
+     * 审批后再核钩子（P0-3）：外部已存在同幂等键的已受理工单 → 拒绝重复派发（fail-closed）；
+     * 未执行/查询失败放行（派发结果仍以外部回执与台账对账定终态）。
+     */
+    async precheck(_intent: ActionIntent, context: ActionPrecheckContext): Promise<void> {
+      let out: { res: Response; body: Record<string, unknown> }
+      try {
+        out = await request(`/tickets?key=${encodeURIComponent(context.businessKey)}`, { method: 'GET' })
+      } catch {
+        return
+      }
+      if (out.res.status !== 200) return
+      if (out.body.state === 'succeeded' && typeof out.body.externalRef === 'string') {
+        throw new Error(`外部已存在同幂等键的已受理工单（${out.body.externalRef}）——拒绝重复派发，请人工对账`)
+      }
     },
   }
 }
