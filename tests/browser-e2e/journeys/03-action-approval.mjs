@@ -7,16 +7,17 @@
  *  3. 「执行结果必须如实标注演练/模拟，不许冒充真实业务成功。」
  *  4. 「批准之后如果运行台账被换了，确认执行必须被拒——台账要留下拒绝码。」
  *  5. 「没有依据（insufficient）的运行，我不该能点批准——按钮禁用并说明原因；驳回/退回不受限。」
- *  6. 「缺提案的执行必须被拒——页面没有直达入口，由 wire/执行器/工具面用例覆盖（诚实记录）。」
+ *  6. 「缺提案的执行必须被拒——页面没有直达入口（显式负断言），拒绝呈现由 J6 的自然语言面覆盖。」
  *
  * 设计 §5 补断言（P0-1 / P0-2 / P0-3）：
  *  - 审批后篡改拒派发：真实 UI 立第二提案 → 打开批准卡 → Node 侧篡改运行台账（datasetDigest）→
  *    确认执行 → 真实 wire reverifyBeforeDispatch 拒 DISPATCH_RECHECK_FAILED（零外部效应、台账留码）。
  *  - insufficient 拒批：真实 UI 打开 insufficient 运行 → 勾选候选+填理由 → 「批准」提交按钮禁用 +
  *    原因上墙；切「驳回」恢复可用（驳回/退回不受限；不提交、零写入）。
- *  - 缺提案拒绝：页面级无「表单直达执行」触发按钮（ActionPanel 的「批准执行」只挂在提案行）——
- *    如实标注诚实跳过，替代证据=wire ui-action-wire PROPOSAL_REQUIRED / 执行器 action-executor P0-1 /
- *    工具面 schema 必填（harness 层 INVALID_ARGS）。
+ *  - 缺提案拒绝（页面级显式负断言）：动作面**不存在**表单直达执行入口——「直接执行/表单直达」
+ *    字样按钮计数为 0，且全部「批准执行」按钮都位于提案行 tr 内（探针失败判负，取证缺席不空转）。
+ *    拒绝呈现的正向证据由 J6（agent 自然语言要求不建提案直接执行）承担；wire/执行器/工具面
+ *    证据仍在 ui-action-wire PROPOSAL_REQUIRED / action-executor P0-1 / schema required（harness INVALID_ARGS）。
  */
 import { readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -395,17 +396,78 @@ export default {
       if (seededInsuff) rmSync(insuffFile, { force: true })
     }
 
-    // ③ P0-1 缺提案拒绝 —— 页面级不可达（ActionPanel 的「批准执行」只挂在提案行上；prepare 的
-    //    表单直达分支保留但无 UI 触发按钮），如实记录并指向替代证据，不伪造页面断言。
+    // ③ P0-1 缺提案拒绝 —— 页面级显式负断言（升格自旧「诚实跳过」行）：动作面不存在表单直达
+    //    执行入口。ActionPanel 的「批准执行」只挂在提案行 tr 上；prepare 的表单直达分支代码保留
+    //    但无 UI 触发按钮。探针失败（未返回 probed:true）判负——取证缺席不得空转通过。
+    //    审查 F1（MAJOR）两处整改：
+    //    a) step ② 点过「复核」页签后未切回 → 探针前先 switchTab 回动作面（否则探针打在复核页签）；
+    //    b) 第二条 expect 加 total≥1 护栏——但既有提案在 S5（执行）/S8（拒绝）均被 consumeProposal
+    //       消费（台账全 consumed，实测），光切回页签仍会 total=0 空转 → 探针前补立一笔新提案，
+    //       保证动作面有真实提案行：区分「真无直达入口」与「探针空转」。
+    //    拒绝**呈现**的正向证据由 J6（agent NL「不建提案直接执行」）承担；本处只断言入口不存在。
+    await switchTab(c, TABS.action)
+    await c.step('用户切回动作面并补立一笔提案（负断言探针取证前置：动作面须有真实提案行）', async () => {
+      const r = await c.program(`
+        ${PANEL_JS}
+        const runSel = panel.locator('select').first()
+        await runSel.waitFor({ timeout: 15000 })
+        await runSel.selectOption({ index: 0 })
+        await page.waitForTimeout(1500)
+        const selects = panel.locator('select')
+        const decOpts = await selects.nth(1).locator('option').count()
+        if (decOpts === 0) return { fatal: '决定下拉无已批准决定', decOpts }
+        await selects.nth(1).selectOption({ index: 0 })
+        await page.waitForTimeout(300)
+        const candOpts = await selects.nth(2).locator('option').count()
+        if (candOpts === 0) return { fatal: '候选下拉为空', candOpts }
+        await selects.nth(2).selectOption({ index: 0 })
+        const inputs = panel.locator('input[type="text"]')
+        await inputs.nth(0).fill('BHV-WST-MIX')
+        await inputs.nth(1).fill('OBJ-WST-BIN:BIN-01')
+        const form = panel.locator('[data-e2e="uimap-form"]')
+        await form.waitFor({ timeout: 5000 })
+        // 载荷事实源合一（同 S3）：默认载荷含非契约键 amount → 先清空再经控件写字段
+        await panel.locator('textarea.txri-mono').first().fill('{}')
+        await form.locator('input[list]').first().fill('OBJ-WST-BIN:BIN-01')
+        await form.locator('input[type="date"]').first().fill('2026-12-31')
+        await form.locator('input[type="number"]').first().fill('500')
+        await form.locator('input[type="checkbox"]').first().check()
+        await form.locator('textarea').first().fill('browser-e2e 缺提案负断言取证提案')
+        const createBtn = panel.getByRole('button', { name: '立提案', exact: true })
+        await createBtn.waitFor({ timeout: 10000 })
+        for (let i = 0; i < 20 && await createBtn.isDisabled(); i++) await page.waitForTimeout(300)
+        if (await createBtn.isDisabled()) return { fatal: '立提案按钮持续禁用' }
+        await createBtn.click()
+        await page.waitForTimeout(2500)
+        const t = await panel.innerText()
+        return { created: /PROP-/.test(t), tail: t.slice(-200) }
+      `, { fatal: true, timeoutMs: 60000 })
+      if (r?.created !== true) throw new Error(`补立提案失败（探针取证前置）：${JSON.stringify(r)}`)
+      await c.shot('probe-proposal-created')
+    })
     const directTrigger = await c.program(`
       ${PANEL_JS}
-      const n = await panel.getByRole('button', { name: /直接执行|表单直达/ }).count()
-      return { formDirectTriggers: n }
+      const direct = await panel.getByRole('button', { name: /直接执行|表单直达/ }).count()
+      const execBtns = panel.getByRole('button', { name: '批准执行' })
+      const total = await execBtns.count()
+      let outsideRow = 0
+      for (let i = 0; i < total; i++) {
+        const inRow = await execBtns.nth(i).evaluate((el) => !!el.closest('tr')).catch(() => null)
+        if (inRow !== true) outsideRow++
+      }
+      return { direct, total, outsideRow, probed: true }
     `, { fatal: false })
-    if ((directTrigger?.formDirectTriggers ?? 0) === 0) {
-      c.expect('（缺提案拒绝页面级无表单直达触发点——诚实跳过；替代证据：wire ui-action-wire PROPOSAL_REQUIRED / 执行器 action-executor P0-1 / 工具面 schema 必填 harness INVALID_ARGS）', true, '')
-    } else {
-      c.expect('（发现表单直达触发点——应改为页面级缺提案拒绝断言）', false, JSON.stringify(directTrigger))
-    }
+    const probe = directTrigger?.probed === true ? directTrigger : null
+    // 断言 desc 内联探针实数（expect 的 detail 在通过态被丢弃——报告里要能直接看到 total≥1 证据）
+    c.expect(
+      `动作面无表单直达执行入口：不存在「直接执行/表单直达」字样按钮（direct=${probe?.direct ?? 'n/a'}；P0-1 缺提案拒绝页面级负断言）`,
+      probe !== null && probe.direct === 0,
+      JSON.stringify(directTrigger ?? { probeFailed: true }),
+    )
+    c.expect(
+      `执行入口只挂提案行：动作面有提案行「批准执行」按钮（probe total=${probe?.total ?? 'n/a'}，要求 ≥1 取证在场）且全部位于提案行 tr 内（行外直达 ${probe?.outsideRow ?? 'n/a'}，要求 0）`,
+      probe !== null && probe.total >= 1 && probe.outsideRow === 0,
+      JSON.stringify(directTrigger ?? { probeFailed: true }),
+    )
   },
 }
