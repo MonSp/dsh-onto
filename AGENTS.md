@@ -25,7 +25,7 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 
 ## 验证阶梯（改动后必跑）
 
-1. `core`：`pnpm run build` + `node --test tests/*.test.mjs`（454 项验收测试全绿）。
+1. `core`：`pnpm run build` + `node --test tests/*.test.mjs`（465 项验收测试全绿）。
 2. `backend` / `workbench`：`pnpm install`（依赖变化时）+ `pnpm run build` +
    `node --check dist/index.js dist/client.js`；backend 另跑 `pnpm run test`
    （agent 工具/技能纯函数，383 项全绿，含 attack-surface 不变量表与声明漂移对账
@@ -90,7 +90,8 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 | `diffview.ts` | RunDiffView 跨 run 对比投影（report-export-compare）：缺席侧 null 不补 0，buildRunDiffView 下沉 runstore 保客户端纯度；版本 diff 配对 `pairVersionElements`（id→显式 lineage 声明→按名 fallback，无声明不猜——TYPE-TAG 同构非同源证据，P2） |
 | `surface.ts` | A2UI 1.0 子集 surface 契约（chat-run-report）：白名单组件、数值槽位只准绑定、配额、默认模板 |
 | `reportpage.ts` | 报表页存储（chat-run-report）：`reports/` 工作区工件、surface 过闸、单段 pageId 围栏 |
-| `cli.ts` | `dsh-onto package/validate/derive/gate/run/runs/source/replay/plugin/knowledge/exp` |
+| `review-metrics.ts` | 审核计量聚合（review-metrics 批次一）：签发 IssueRecord/元素认证三态+stale/草案人审通过率/质量报告四路已记录字段 → 稳定 JSON 形状（`shapeVersion`+`summary`+`gaps` 口径缺口如实上墙，纯函数零 IO） |
+| `cli.ts` | `dsh-onto package/validate/derive/gate/run/runs/source/replay/plugin/knowledge/exp/review-metrics` |
 
 ## 常见故障
 
