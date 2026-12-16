@@ -112,6 +112,7 @@ window.__ModuleLoader__.load({
     const allDescriptors: InvocationDescriptorLike[] = [
       // ontoWorkspace —— 包管理与签发状态机
       desc('ontoWorkspace', 'listVersions', false, 'WLV', 'List all package versions.'),
+      desc('ontoWorkspace', 'reviewMetrics', true, 'WRM', 'Review metrics aggregate: issue/certification/draft-review/quality (shapeVersion=1; missing shown as null, gaps listed).'),
       desc('ontoWorkspace', 'createPackage', true, 'WCP', 'Create a new DRAFT package version.'),
       desc('ontoWorkspace', 'forkVersion', true, 'WFK', 'Fork a new editable version.'),
       desc('ontoWorkspace', 'transition', true, 'WTR', 'State machine transition (issue is human-only).'),
@@ -179,6 +180,7 @@ window.__ModuleLoader__.load({
       desc('ontoRuntime', 'abstractExperiences', true, 'EXB', 'Cluster experiences into draft candidates (queue only).'),
       // ontoSource —— 接入面（api-to-plugin S2.6：采样/映射预览/生成/回放）
       desc('ontoSource', 'probe', true, 'SPB', 'Probe a sample API: field/type table (build-time only).'),
+      desc('ontoSource', 'explore', true, 'SEX', 'Explore source rows: probe profile, source-map suggestions, preview diagnostics, coverage (read-only).'),
       desc('ontoSource', 'preview', true, 'SPV', 'Preview source maps: counts + diagnostics + evidence readiness.'),
       desc('ontoSource', 'generate', true, 'SGN', 'Generate a minimal DSH plugin (workspace-fenced outDir).'),
       desc('ontoSource', 'replay', true, 'SRY', 'Replay fixture report (workspace-fenced paths).'),

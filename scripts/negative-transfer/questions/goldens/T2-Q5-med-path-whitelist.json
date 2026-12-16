@@ -1,0 +1,10 @@
+{
+  "goldenId": "T2-Q5-med-path-whitelist",
+  "expectation": "not_exists",
+  "anchor": {
+    "package": "med-safety@1.0.0",
+    "manifestDigest": "5c89ae6dc75e875c14e472d78a8de4d96e84ed605ef381b379c94798fbdceffe",
+    "sourceDigest": "24667e26b26c2341e87fb6c6e857882fdfbcb2075f7696dded212ef802b56283"
+  },
+  "note": "observedFilter.candidateId=MED-CAND-002；gold 由 RULE-MED-EXCL-PATH-WL drop 剔除。"
+}

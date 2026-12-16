@@ -1,0 +1,10 @@
+{
+  "goldenId": "T2-Q11-wst-cleared-whitelist",
+  "expectation": "not_exists",
+  "anchor": {
+    "package": "wst-ops@1.1.0",
+    "manifestDigest": "da3a356115eb6b4faada2628ffb861c8cfe461e2dd3ff9982e97ff3ed7ee6b23",
+    "sourceDigest": "cfa833864a981f5390a0a8f9b5d81716104fe6839390ad793164c18ace2c72ef"
+  },
+  "note": "Q11 等价替换（原 CAND-BIN-04 经适配去重不成立）：CAND-BIN-02 标 cleared-whitelist；gold 由 RULE-WST-EXCL-CLEARED drop 剔除。"
+}

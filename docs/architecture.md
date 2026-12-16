@@ -178,6 +178,8 @@ scenario:
 （`DERIVED_DRIFT`）。派生物被手改 → 拒绝；重新派生 → 恢复。ISSUED 包派生后把 manifest 的 sha256
 记入签发记录（库外锚点），防「改派生物 + 改 manifest」双改。
 
+> §7/§8 原文摘录见 `docs/spec-7-8-excerpt.zh.md`。
+
 ## 7. 规则引擎
 
 ```

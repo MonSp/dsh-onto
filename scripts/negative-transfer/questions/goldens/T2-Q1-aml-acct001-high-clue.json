@@ -1,0 +1,20 @@
+{
+  "goldenId": "T2-Q1-aml-acct001-high-clue",
+  "expectation": "same_record",
+  "expected": {
+    "candidateId": "CAND-001",
+    "riskLevel": "高",
+    "hitRuleIds": [
+      "RULE-AML-SCORE-FANOUT",
+      "RULE-AML-SCORE-FASTFLOW",
+      "RULE-AML-SCORE-NIGHT",
+      "RULE-AML-SCORE-LISTHIT"
+    ]
+  },
+  "anchor": {
+    "package": "aml-analysis@1.0.0",
+    "manifestDigest": "5b8f8d309342471c97c984649544534092036cf9b1780943331efa24fdf626a0",
+    "sourceDigest": "a586420746d79628b2d4e93de42b556a374ec9beae938543f071dcc88ab6ae98"
+  },
+  "note": "gold 实跑回填：CAND-001 riskLevel=高、四规则齐命中（配置序）。"
+}

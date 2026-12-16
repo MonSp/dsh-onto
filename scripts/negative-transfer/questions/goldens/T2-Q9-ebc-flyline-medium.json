@@ -1,0 +1,17 @@
+{
+  "goldenId": "T2-Q9-ebc-flyline-medium",
+  "expectation": "same_record",
+  "expected": {
+    "candidateId": "EBC-CAND-001",
+    "riskLevel": "中",
+    "hitRuleIds": [
+      "RULE-EBC-SCORE-FLYLINE"
+    ]
+  },
+  "anchor": {
+    "package": "ebike-charging@1.1.0",
+    "manifestDigest": "568c3216e2565b0db9559caea82d7de9ad18179c07229354672f39734e131687",
+    "sourceDigest": "0dd03c7416a0c414d2159c55fad5d4f583222069829fa790d587c3c3c59a92ca"
+  },
+  "note": "gold 实跑回填：EBC-CAND-001（BLD-01 flyLineCount=3）riskLevel=中、hitRuleIds=[RULE-EBC-SCORE-FLYLINE]。"
+}

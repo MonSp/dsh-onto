@@ -1,0 +1,10 @@
+{
+  "goldenId": "T2-Q2-aml-cleared-whitelist",
+  "expectation": "not_exists",
+  "anchor": {
+    "package": "aml-analysis@1.0.0",
+    "manifestDigest": "5b8f8d309342471c97c984649544534092036cf9b1780943331efa24fdf626a0",
+    "sourceDigest": "a586420746d79628b2d4e93de42b556a374ec9beae938543f071dcc88ab6ae98"
+  },
+  "note": "observedFilter.candidateId=CAND-003；gold 由 RULE-AML-EXCL-WHITELIST drop 剔除。"
+}

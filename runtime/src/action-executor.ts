@@ -825,7 +825,8 @@ export const ORPHAN_THRESHOLD_ENV = 'DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS'
 /**
  * claimed 孤儿阈值解析（P2-3 配置面）：
  * - 显式入参优先（含0 等既有 `??` 语义合法值，不校验——默认行为逐字节不变；`null` 视同未传，
- *   回落环境变量/默认，与旧 `??` 语义一致）；
+ *   回落环境变量/默认；与旧 `??` 语义一致仅指 null 不穿透成阈值——有 env 时 null 读 env 是有意
+ *   演进（null 视同未传），不是旧语义）；
  * - 无显式入参时读环境变量 `DSH_ONTO_ORPHAN_CLAIM_THRESHOLD_MS`（正有限毫秒数）；
  * - 未设置 → 默认 `ORPHAN_CLAIM_THRESHOLD_MS`（1h）；
  * - 环境值**非法 fail-loud**（`INVALID_ARGS`）：安全窗参数不容忍坏配置——坏值宁可拒跑，

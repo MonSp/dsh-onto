@@ -130,6 +130,70 @@ test('source map init：生成 source-maps 草稿（idTemplate/timeField 启发�
   }
 })
 
+test('source map init --force：已含对象映射的包恢复旧口径仍生成完整对象映射（不跳过已映射集合、不写空 maps）', () => {
+  const { dir, root, pkg } = mkWorkspaceWithPkg()
+  try {
+    const p = makeWstPkg(pkg)
+    // 保留既有对象映射（bins/routes）+ 候选映射；并补齐 routes 对象与样本
+    p.objects.push({
+      id: 'OBJ-WST-ROUTE',
+      name: '路线',
+      idRule: '<routeId>',
+      attributes: [
+        { name: 'routeId', type: 'string', required: true },
+        { name: 'routeNo', type: 'string' },
+      ],
+    })
+    p.apiSources[0].shape.collectionPaths = { bins: 'bins', routes: 'routes', alerts: 'alerts' }
+    p.sourceMaps.push({
+      id: 'SM-WST-ROUTE',
+      collection: 'routes',
+      objectType: 'OBJ-WST-ROUTE',
+      idTemplate: '<routeId>',
+    })
+    savePackage(dir, p)
+    const before = loadPackage(dir)
+    assert.ok(before.sourceMaps.some((m) => m.collection === 'bins' && m.objectType === 'OBJ-WST-BIN'))
+    assert.ok(before.sourceMaps.some((m) => m.collection === 'routes' && m.objectType === 'OBJ-WST-ROUTE'))
+
+    const dataPath = join(root, 'sample.json')
+    const body = sampleBody()
+    body.routes = [{ routeId: 'R1', routeNo: 'R01' }]
+    writeFileSync(dataPath, JSON.stringify(body), 'utf8')
+    const { code, out } = runCli(['source', 'map', 'init', '--dir', dir, '--data', dataPath, '--force'])
+    assert.equal(code, 0, out)
+    const byCol = (c) => out.maps.find((m) => m.collection === c)
+    assert.ok(byCol('bins'), 'maps 应含 bins')
+    assert.equal(byCol('bins').objectType, 'OBJ-WST-BIN')
+    assert.ok(byCol('routes'), 'maps 应含 routes')
+    assert.equal(byCol('routes').objectType, 'OBJ-WST-ROUTE')
+
+    const raw = readFileSync(join(dir, 'bindings', 'source-maps.yaml'), 'utf8')
+    assert.match(raw, /collection: bins/)
+    assert.match(raw, /objectType: OBJ-WST-BIN/)
+    assert.match(raw, /idTemplate: <binId>/)
+    assert.match(raw, /collection: routes/)
+    assert.match(raw, /objectType: OBJ-WST-ROUTE/)
+    assert.match(raw, /idTemplate: <routeId>/)
+    const loaded = loadPackage(dir)
+    assert.ok(
+      loaded.sourceMaps.some(
+        (m) => m.collection === 'bins' && m.objectType === 'OBJ-WST-BIN' && m.idTemplate === '<binId>',
+      ),
+      JSON.stringify(loaded.sourceMaps),
+    )
+    assert.ok(
+      loaded.sourceMaps.some(
+        (m) => m.collection === 'routes' && m.objectType === 'OBJ-WST-ROUTE' && m.idTemplate === '<routeId>',
+      ),
+      JSON.stringify(loaded.sourceMaps),
+    )
+    assert.ok(loaded.sourceMaps.length >= 2, 'source-maps.yaml 非空且含两条对象映射')
+  } finally {
+    rmWorkspace(root)
+  }
+})
+
 test('source map preview --json：定位缺字段/类型不符/断引用三类缺陷', () => {
   const { dir, root, pkg } = mkWorkspaceWithPkg()
   try {

@@ -49,13 +49,19 @@ import {
 import { KnowledgeStore } from './knowledge.js'
 import { DeepSeekLlm, HeuristicLlm } from './llm.js'
 import { verifyDerived } from './loadgate.js'
-import { buildReviewMetrics, type QualityInput, type ReviewMetricsVersionInput } from './review-metrics.js'
+import { collectReviewMetrics } from './review-metrics.js'
+import { buildGeneralizationReport, listExposures, recordExposure, unitKeyOf, type GeneralizationQuestionRef, type GeneralizationReport } from './generalization.js'
+import { buildRepairProposal, type RepairProposal } from './repair.js'
+import { draftsFromExploration, exploreSourceRows, probeRows, suggestSourceMaps } from './explore.js'
 import {
   buildAblationTable,
   buildRunRecord,
   compareRunRecords,
+  datasetDigest,
+  deriveJudgeObservation,
   exportAuditPackage,
   goldenDigest,
+  judgeAnswer,
   judgeRun,
   listEvalLedger,
   listGoldenAccess,
@@ -66,7 +72,10 @@ import {
   saveGolden,
   saveRunRecord,
   type AblationTag,
+  type AnswerJudgeGolden,
   type EvalAttachment,
+  type EvalJudgmentEntry,
+  type RunRecord,
 } from './runstore.js'
 import { generateTrustKeyPair, signAuditPackage, signPackageManifest, verifyAuditPackage, type TrustRoot } from './trust.js'
 import { runScenario } from './scenario.js'
@@ -81,8 +90,8 @@ import {
 import { runReplay } from './replay.js'
 import { generatePlugin } from './scaffold.js'
 import { changeImpact } from './features.js'
-import { loadPackage, PackageWorkspace, QUALITY_REPORT_FILE, readPackageMeta, savePackage } from './store.js'
-import type { ApiShape, DraftCandidate, OntologyPackage, QualityReport, RuntimeDataset, SourceType } from './types.js'
+import { loadPackage, PackageWorkspace, readPackageMeta, savePackage } from './store.js'
+import type { ApiShape, OntologyPackage, RuntimeDataset, SourceType } from './types.js'
 import { SOURCE_TYPES } from './types.js'
 import { buildQualityReport, writeQualityReport, assertIssueReady, certifyElement } from './validate.js'
 
@@ -124,6 +133,14 @@ function flagFileArg(args: Args, name: string): string | undefined {
   const v = args.flags[name]
   if (v === undefined) return undefined
   if (typeof v !== 'string' || v === '') fail(`--${name} 需要路径值（如 --${name} <file>）`)
+  return v
+}
+
+/** 可选值 flag（非路径值）：裸写（解析成布尔）或空串 → 显式报错，不静默当未传。 */
+function optionalFlagValue(args: Args, name: string): string | undefined {
+  const v = args.flags[name]
+  if (v === undefined) return undefined
+  if (typeof v !== 'string' || v === '') fail(`--${name} 需要值（如 --${name} <value>）`)
   return v
 }
 
@@ -271,8 +288,17 @@ const USAGE = `dsh-onto — 业务本体建模平台 CLI
   run <versionDir> <scenarioId> --data run.json [--out result.json]
       [--no-rules] [--no-skills] [--no-features] [--ablation <axis>:<variant>]
   runs list|show <runId>|compare <runIdA> <runIdB>|ablation <runId...>|export <runId> [--sign-key F --sign-key-id K]|verify [<runId>] [--dir <exportDir>] --trust <trust-root.json>
+  runs unit --dir <versionDir> --scenario <SCN> --data dataset.json
+  runs expose --q <qId> --golden <goldenId> --purpose train|feedback|repair --by <who> [--package <name@version>] [--repair <repairId>] [--note <text>]
+  runs generalization <runId...> --questions <dir> [--protocol <protocol.json>]
+  runs repair propose --dir <versionDir> --run <runId> --golden <goldenId> --by <who> [--candidate <id>] [--data dataset.json] [--queue] [--data-dir <dir>] [--out <file>]
+      （缺数推导顺序：同 goldenSha256 的台账判定 > --data 的 dataset×requiredData > run 缺数留痕）
   trust keygen --out <dir> [--key-id K] [--published-by X]
   source probe --dir <versionDir> [--url U | --data F] [--collections a,b] [--samples N]
+  source explore --dir <versionDir> [--data <file> | --url <url>] [--source <sourceId>]
+         [--collections a,b] [--samples N] [--json] [--out <report.json>] [--queue [--root <ws>] [--data-dir <dir>]]
+      （--source 仅选择 apiSource/shape（不是取数地址）；snapshot shape 的 --collections 不裁剪 probe 集合；
+        --queue 仅当产生有效 SourceMap 草案时才将样本作为 SCHEMA_API 原料入库并入队（无有效草案时 queued=[]、不写原料库、不建 knowledge 目录））
   source map init|preview --dir <versionDir> [--url U | --data F] [--json] [--strict] [--force]
   replay --dir <versionDir> --scenario <SCN> [--fixture F] [--expected F] [--check]
          [--scope-types A,B] [--against <versionDir>] [--write-expected]
@@ -420,73 +446,19 @@ function cmdReviewMetrics(args: Args): void {
   const only = typeof args.flags['package'] === 'string' && args.flags['package'] !== ''
     ? args.flags['package']
     : undefined
-  const versions: ReviewMetricsVersionInput[] = ws
-    .listVersions()
-    .filter((v) => only === undefined || v.name === only)
-    .map((v) => {
-      let pkg: OntologyPackage | null = null
-      let loadError: string | undefined
-      try {
-        pkg = loadPackage(v.dir)
-      } catch (e) {
-        loadError = e instanceof Error ? e.message : String(e)
-      }
-      return {
-        name: v.name,
-        version: v.version,
-        status: v.status,
-        pkg,
-        ...(loadError === undefined ? {} : { loadError }),
-        quality: readQualityInput(v.dir),
-      }
+  const dataDir = typeof args.flags['data-dir'] === 'string' ? resolve(args.flags['data-dir']) : undefined
+  let result
+  try {
+    result = collectReviewMetrics(ws, {
+      ...(dataDir !== undefined ? { dataDir } : {}),
+      ...(only !== undefined ? { package: only } : {}),
+      now: new Date().toISOString(),
     })
-  const result = buildReviewMetrics({
-    versions,
-    drafts: readDraftQueue(args, ws.root, only),
-    now: new Date().toISOString(),
-  })
+  } catch (e) {
+    fail(e instanceof Error ? e.message : String(e))
+  }
   print(result)
   for (const line of result.summary) console.error(line)
-}
-
-/** 质量报告读取：缺失与损坏分开如实上报（不现场重算冒充已记录值）。 */
-function readQualityInput(versionDir: string): QualityInput {
-  const file = join(versionDir, QUALITY_REPORT_FILE)
-  if (!existsSync(file)) return { status: 'missing' }
-  try {
-    const report = readJsonFile<QualityReport>(file)
-    if (
-      !Array.isArray(report.errors) || !Array.isArray(report.warnings) || !Array.isArray(report.info)
-      || typeof report.score !== 'number'
-    ) {
-      return { status: 'unreadable' }
-    }
-    return { status: 'ok', report }
-  } catch {
-    return { status: 'unreadable' }
-  }
-}
-
-/**
- * 草案人审队列（知识库数据目录，包级口径）：队列文件不存在 → 空（该环境无草案）；
- * 存在但损坏 → fail-loud（缺数不得静默冒充 0 条）。KnowledgeStore 构造会 mkdir，
- * 只读计量不落盘，故此处直读 queue.json。
- */
-function readDraftQueue(args: Args, wsRoot: string, onlyPackage?: string): DraftCandidate[] {
-  const dataDir = typeof args.flags['data-dir'] === 'string'
-    ? resolve(args.flags['data-dir'])
-    : (basename(wsRoot) === 'workspace' ? dirname(wsRoot) : wsRoot)
-  const queueFile = join(dataDir, 'knowledge', 'queue.json')
-  if (!existsSync(queueFile)) return []
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(readFileSync(queueFile, 'utf8'))
-  } catch (e) {
-    fail(`草案队列不可解析：${queueFile}（${e instanceof Error ? e.message : String(e)}）`)
-  }
-  if (!Array.isArray(parsed)) fail(`草案队列非数组：${queueFile}`)
-  const all = parsed as DraftCandidate[]
-  return onlyPackage === undefined ? all : all.filter((c) => c.packageId === onlyPackage)
 }
 
 function cmdDerive(args: Args): void {
@@ -544,16 +516,6 @@ function workspaceRootOfVersionDir(versionDir: string): string | null {
 interface SampleRows {
   rows: Record<string, Array<Record<string, unknown>>>
   origin: string
-}
-
-const TIME_FIELD_RE = /(?:At|Time|Date|Ts|Timestamp|On|Updated)$/i
-
-function normKey(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9]/g, '')
-}
-
-function singular(s: string): string {
-  return normKey(s).replace(/s$/, '')
 }
 
 async function fetchJson(url: string, timeoutMs: number): Promise<unknown> {
@@ -620,36 +582,6 @@ function shapeOf(pkg: ReturnType<typeof loadPackage>, args: Args): ApiShape {
   return src.shape
 }
 
-function probeReport(rows: SampleRows['rows']): unknown {
-  const out: Record<string, unknown> = {}
-  for (const [c, rs] of Object.entries(rows)) {
-    const fields: Record<string, { types: string[]; nonNull: number; samples: unknown[] }> = {}
-    for (const r of rs) {
-      for (const [k, v] of Object.entries(r)) {
-        const f = (fields[k] ??= { types: [], nonNull: 0, samples: [] })
-        if (v !== null && v !== undefined) {
-          f.nonNull += 1
-          const t = Array.isArray(v) ? 'array' : typeof v
-          if (!f.types.includes(t)) f.types.push(t)
-          if (f.samples.length < 3 && !f.samples.includes(v)) f.samples.push(v)
-        }
-      }
-    }
-    out[c] = { rows: rs.length, fields }
-  }
-  return out
-}
-
-function pickIdField(collection: string, fields: string[]): string {
-  const want = `${singular(collection)}id`
-  const hit = fields.find((f) => normKey(f) === want)
-  if (hit !== undefined) return hit
-  // 强候选：camel `*Id` / 分隔 `*_id` `*-id` / 裸 `id`；弱候选：`^[a-z]+id$`（cardid 等，排后防 'valid' 抢位）
-  const strong = fields.filter((f) => /(_id|-id|Id)$/.test(f) || f === 'id')
-  const weak = fields.filter((f) => /^[a-z]+id$/.test(f))
-  return (strong[0] ?? weak[0] ?? fields[0]) ?? ''
-}
-
 function cmdSource(sub: string | undefined, args: Args): void {
   void (async () => {
     const dir = flagStr(args, 'dir')
@@ -661,7 +593,69 @@ function cmdSource(sub: string | undefined, args: Args): void {
     if (sub === 'probe') {
       const collections = collectionsFor(pkg, shape, args)
       const { rows, origin } = await sampleRows(args, shape, collections, samples)
-      print({ origin, shape: shape.mode, collections, probe: probeReport(rows) })
+      print({ origin, shape: shape.mode, collections, probe: probeRows(rows) })
+      return
+    }
+
+    if (sub === 'explore') {
+      // T1 机器辅助构建入口：数据探查（只读）→ 源映射建议/属性覆盖/预览诊断；
+      // `--queue` 才把样本体作为 SCHEMA_API 原料入原料库并把 SourceMap 草案入 pending 队列（仍不写包）。
+      const outPath = flagFileArg(args, 'out')
+      const dataDirFlag = optionalFlagValue(args, 'data-dir')
+      const collections = collectionsFor(pkg, shape, args)
+      const { rows, origin } = await sampleRows(args, shape, collections, samples)
+      const totalRows = Object.values(rows).reduce((n, rs) => n + rs.length, 0)
+      if (totalRows === 0) {
+        fail('样本为空：未从数据中提取到任何集合行（0 行；请检查 --data/--url 样本内容或 snapshot shape.collectionPaths）')
+      }
+      const report = exploreSourceRows(pkg, rows)
+      const full = { origin, ...report }
+      if (outPath !== undefined) {
+        writeFileSync(resolve(outPath), `${JSON.stringify(full, null, 2)}\n`, 'utf8')
+      }
+      let extra: Record<string, unknown> = {}
+      if (args.flags['queue'] === true) {
+        const draftItems = draftsFromExploration(report)
+        if (draftItems.length === 0) {
+          // 无有效草案时不写原料库、不建 knowledge 目录（仅 queued=[]）
+          extra = { queued: [] }
+        } else {
+          const root = typeof args.flags['root'] === 'string' ? resolve(args.flags['root']) : resolve(process.cwd(), 'workspace')
+          const dataDir = dataDirFlag !== undefined ? resolve(dataDirFlag) : root
+          const knowledge = new KnowledgeStore(dataDir)
+          const rec = knowledge.uploadSource({
+            packageId: pkg.meta.name,
+            sourceType: 'SCHEMA_API',
+            name: `源探查样本：${origin}`,
+            content: JSON.stringify(rows),
+          })
+          const queued = draftItems.map((draft) => {
+            const c = knowledge.addDraft({
+              packageId: pkg.meta.name,
+              item: draft,
+              provenance: { sourceId: rec.id },
+            })
+            return { id: c.id, name: c.name, kind: c.targetKind, forcedReview: c.forcedReview, confidence: c.confidence }
+          })
+          extra = { sourceId: rec.id, queued }
+        }
+      }
+      if (args.flags['json'] === true) {
+        print({ ...full, ...extra })
+      } else {
+        print({
+          origin,
+          shapeVersion: report.shapeVersion,
+          probe: report.probe,
+          suggestions: report.suggestions,
+          alreadyMappedCollections: report.alreadyMappedCollections,
+          emptyCollections: report.emptyCollections,
+          diagnostics: report.preview.diagnostics,
+          coverage: report.coverage,
+          gaps: report.gaps,
+          ...extra,
+        })
+      }
       return
     }
 
@@ -670,28 +664,15 @@ function cmdSource(sub: string | undefined, args: Args): void {
       if (mode === 'init') {
         const collections = collectionsFor(pkg, shape, args)
         const { rows } = await sampleRows(args, shape, collections, samples)
-        const maps: Array<Record<string, unknown>> = []
-        const unmatchedCollections: string[] = []
-        const usedTypes = new Set<string>()
-        for (const [c, rs] of Object.entries(rows)) {
-          const objectType = pkg.objects.find(
-            (o) => singular(o.id.split('-').pop() ?? o.id) === singular(c) || normKey(o.id) === normKey(c),
-          )
-          if (objectType === undefined) {
-            unmatchedCollections.push(c)
-            continue
-          }
-          usedTypes.add(objectType.id)
-          const fields = Object.keys(rs[0] ?? {})
-          const timeField = fields.find((f) => TIME_FIELD_RE.test(f))
-          maps.push({
-            id: `SM-${pkg.meta.domain.toUpperCase().slice(0, 12)}-${c.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 16)}`,
-            collection: c,
-            objectType: objectType.id,
-            idTemplate: `<${pickIdField(c, fields)}>`,
-            ...(timeField !== undefined ? { timeField } : {}),
-          })
-        }
+        // 旧直接写包生成器（整文件重写、非增量）：恢复返工前口径，忽略既有对象映射跳过
+        const sug = suggestSourceMaps(pkg, rows, { includeMapped: true })
+        const maps = sug.suggestions.map((s) => ({
+          id: `SM-${pkg.meta.domain.toUpperCase().slice(0, 12)}-${s.collection.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 16)}`,
+          collection: s.map.collection,
+          objectType: s.map.objectType,
+          idTemplate: s.map.idTemplate,
+          ...(s.map.timeField !== undefined ? { timeField: s.map.timeField } : {}),
+        }))
         const outRel = 'bindings/source-maps.yaml'
         const outFile = resolve(versionDir, outRel)
         if (existsSync(outFile) && args.flags['force'] !== true) {
@@ -704,9 +685,9 @@ function cmdSource(sub: string | undefined, args: Args): void {
         )
         print({
           wrote: outRel,
-          maps: maps.map((m) => ({ id: m['id'], collection: m['collection'], objectType: m['objectType'] })),
-          unmatchedCollections,
-          unmatchedObjectTypes: pkg.objects.filter((o) => !usedTypes.has(o.id)).map((o) => o.id),
+          maps: maps.map((m) => ({ id: m.id, collection: m.collection, objectType: m.objectType })),
+          unmatchedCollections: sug.unmatchedCollections,
+          unmatchedObjectTypes: sug.unmatchedObjectTypes,
           next: '编辑 bindings/source-maps.yaml 后跑 source map preview',
         })
         return
@@ -734,7 +715,7 @@ function cmdSource(sub: string | undefined, args: Args): void {
       return
     }
 
-    fail('source 需要子命令 probe|map（map init|map preview）')
+    fail('source 需要子命令 probe|explore|map（map init|map preview）')
   })().catch((e) => {
     fail(e instanceof Error ? e.message : String(e))
   })
@@ -914,7 +895,9 @@ function cmdRun(args: Args): void {
 
 /** 运行记录组（run-insight S2.6）：list / show / compare / export —— CLI 人审面（完整短语）。 */
 function cmdRuns(sub: string | undefined, args: Args): void {
-  const root = workspaceOf(args).root
+  // root 只按字符串 resolve：不在入口构造 PackageWorkspace（其构造会 mkdir <root>/packages，
+  // 让 runs unit / generalization 等只读子命令在全新 root 上产生目录副作用）。
+  const root = typeof args.flags['root'] === 'string' ? resolve(args.flags['root']) : resolve(process.cwd(), 'workspace')
   switch (sub) {
     case 'list': {
       print({
@@ -1040,6 +1023,263 @@ function cmdRuns(sub: string | undefined, args: Args): void {
         return
       }
       fail('runs golden requires <save|show|access>')
+      return
+    }
+    case 'unit': {
+      // T3 泛化协议：机械导出 unit 条目（纯读、幂等输出；不落盘）
+      const dir = resolve(flagStr(args, 'dir'))
+      const scenarioId = flagStr(args, 'scenario')
+      const dataset = loadDatasetFile(flagStr(args, 'data'))
+      let pkg: OntologyPackage
+      try {
+        pkg = loadPackage(dir)
+      } catch (e) {
+        fail(e instanceof Error ? e.message : String(e))
+      }
+      const sig = (() => {
+        try {
+          return buildTaskSignature({ pkg, scenarioId, datasetSummary: summaryOf(dataset) })
+        } catch (e) {
+          fail(e instanceof Error ? e.message : String(e))
+        }
+      })()
+      print({
+        unitKey: unitKeyOf(sig),
+        packageScope: sig.packageScope,
+        scenarioId: sig.scenarioId,
+        datasetDigest: datasetDigest(dataset),
+      })
+      return
+    }
+    case 'expose': {
+      // T3 泛化协议：暴露台账（append-only `<root>/evals/exposure-ledger.jsonl`）
+      const qId = flagStr(args, 'q')
+      const goldenId = flagStr(args, 'golden')
+      const purpose = flagStr(args, 'purpose')
+      const by = flagStr(args, 'by')
+      const packageScope = optionalFlagValue(args, 'package')
+      const repairId = optionalFlagValue(args, 'repair')
+      const note = optionalFlagValue(args, 'note')
+      try {
+        const entry = recordExposure(root, {
+          qId,
+          goldenId,
+          purpose: purpose as 'train' | 'feedback' | 'repair',
+          by,
+          ...(packageScope !== undefined ? { packageScope } : {}),
+          ...(repairId !== undefined ? { repairId } : {}),
+          ...(note !== undefined ? { note } : {}),
+        })
+        print(entry)
+      } catch (e) {
+        fail(e instanceof Error ? e.message : String(e))
+      }
+      return
+    }
+    case 'generalization': {
+      // T3 泛化协议：held-out 同 unit / 跨 unit 分桶报告（manifest 只读 qId/goldenId 两键）
+      const runIds = args._.slice(2)
+      if (runIds.length === 0) fail('runs generalization requires <runId...>')
+      const questionsDir = resolve(flagStr(args, 'questions'))
+      const manifestPath = join(questionsDir, 'manifest.json')
+      if (!existsSync(manifestPath)) fail(`questions manifest not found: ${manifestPath}`)
+      let manifestRaw: unknown
+      try {
+        manifestRaw = JSON.parse(readFileSync(manifestPath, 'utf8'))
+      } catch {
+        fail(`questions manifest is not valid JSON: ${manifestPath}`)
+      }
+      if (!Array.isArray(manifestRaw)) fail(`questions manifest 须为数组: ${manifestPath}`)
+      const questions: GeneralizationQuestionRef[] = []
+      for (let i = 0; i < manifestRaw.length; i++) {
+        const item = manifestRaw[i]
+        if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+          fail(`questions manifest[${i}] 须为对象: ${manifestPath}`)
+        }
+        const rec = item as Record<string, unknown>
+        const qId = rec['qId']
+        const goldenId = rec['goldenId']
+        if (typeof qId !== 'string' || qId === '') fail(`questions manifest[${i}] 缺 qId（须为非空字符串）`)
+        if (typeof goldenId !== 'string' || goldenId === '') fail(`questions manifest[${i}] 缺 goldenId（须为非空字符串）`)
+        questions.push({ qId, goldenId })
+      }
+      // protocol（缺省取 <questions>/protocol.json；缺 protocol/缺 unit → 该题 unknownUnit）
+      let protocolPath: string | undefined
+      const protocolFlag = flagFileArg(args, 'protocol')
+      if (protocolFlag !== undefined) protocolPath = resolve(protocolFlag)
+      else {
+        const sidecar = join(questionsDir, 'protocol.json')
+        if (existsSync(sidecar)) protocolPath = sidecar
+      }
+      const unitByQid = new Map<string, string>()
+      if (protocolPath !== undefined) {
+        if (!existsSync(protocolPath)) fail(`protocol not found: ${protocolPath}`)
+        let pj: unknown
+        try {
+          pj = JSON.parse(readFileSync(protocolPath, 'utf8'))
+        } catch {
+          fail(`protocol is not valid JSON: ${protocolPath}`)
+        }
+        const units = pj !== null && typeof pj === 'object' && !Array.isArray(pj)
+          ? (pj as Record<string, unknown>)['units']
+          : undefined
+        if (units === null || typeof units !== 'object' || Array.isArray(units)) {
+          fail(`protocol.units 须为对象: ${protocolPath}`)
+        }
+        for (const [qId, entry] of Object.entries(units as Record<string, unknown>)) {
+          if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue
+          const uk = (entry as Record<string, unknown>)['unitKey']
+          if (typeof uk === 'string' && uk !== '') unitByQid.set(qId, uk)
+        }
+      }
+      const questionsWithUnits: GeneralizationQuestionRef[] = questions.map((q) => ({
+        ...q,
+        unitKey: unitByQid.get(q.qId) ?? null,
+      }))
+      for (const runId of runIds) {
+        try {
+          loadRunRecord(root, runId)
+        } catch (e) {
+          fail(`runId 无效或运行记录缺失: ${runId}（${e instanceof Error ? e.message : String(e)}）`)
+        }
+      }
+      const runIdSet = new Set(runIds)
+      let report: GeneralizationReport
+      try {
+        const judgments = listEvalLedger(root).filter(
+          (e): e is EvalJudgmentEntry => e.kind === 'judgment' && runIdSet.has(e.runId),
+        )
+        report = buildGeneralizationReport({
+          questions: questionsWithUnits,
+          judgments,
+          exposures: listExposures(root),
+          now: new Date(),
+        })
+      } catch (e) {
+        fail(e instanceof Error ? e.message : String(e))
+      }
+      print(report)
+      return
+    }
+    case 'repair': {
+      // T3 修复闭环：失败反馈 → 诊断 → 阈值提案（无 --queue 只读；--queue 才写知识队列）
+      const action = args._[2]
+      if (action !== 'propose') fail('runs repair 需要子命令 propose')
+      const dir = resolve(flagStr(args, 'dir'))
+      const runId = flagStr(args, 'run')
+      const goldenId = flagStr(args, 'golden')
+      const by = flagStr(args, 'by')
+      // 可选值旗标显式类型校验（裸写 boolean → fail-loud，不静默当未传）
+      const candidateId = optionalFlagValue(args, 'candidate')
+      const dataFile = flagFileArg(args, 'data')
+      const dataDirRaw = optionalFlagValue(args, 'data-dir')
+      const outRaw = flagFileArg(args, 'out')
+      // --data 的存在性/JSON 校验提前到 readGolden 之前：坏路径/坏 JSON 不得留下 golden-access 审计行
+      const datasetForObserved = dataFile !== undefined ? loadDatasetFile(dataFile) : undefined
+      let pkg: OntologyPackage
+      let record: RunRecord
+      try {
+        pkg = loadPackage(dir)
+        record = loadRunRecord(root, runId)
+      } catch (e) {
+        fail(e instanceof Error ? e.message : String(e))
+      }
+      let golden: AnswerJudgeGolden
+      let goldenSha256: string
+      try {
+        const out = readGolden(root, goldenId, { by, purpose: 'repair-propose' })
+        golden = out.golden
+        goldenSha256 = out.access.sha256
+      } catch (e) {
+        fail(e instanceof Error ? e.message : String(e))
+      }
+      // 观察面：候选投影（含全精度 riskScore）；not_exists 按候选预过滤（与 T2 编排同口径）
+      const expectedCand =
+        golden.expected !== undefined && typeof golden.expected['candidateId'] === 'string'
+          ? golden.expected['candidateId']
+          : undefined
+      const filterCand = candidateId ?? expectedCand
+      let records = record.result.candidates.map((c) => ({
+        candidateId: c.candidateId,
+        objectRef: c.objectRef,
+        riskScore: c.riskScore,
+        ...(c.riskLevel === undefined ? {} : { riskLevel: c.riskLevel }),
+        hitRuleIds: [...c.hitRuleIds],
+      }))
+      if (golden.expectation === 'not_exists' && filterCand !== undefined) {
+        records = records.filter((r) => r.candidateId === filterCand)
+      }
+      // 按 judgeRun 同口径推导 observed：缺数推导顺序 = 台账判定（同 goldenSha256）> --data（dataset×requiredData）
+      // > run 缺数留痕（deriveJudgeObservation）。
+      const observed = deriveJudgeObservation(record, golden, {
+        records,
+        ...(datasetForObserved !== undefined ? { dataset: datasetForObserved } : {}),
+      })
+      let judgment = judgeAnswer(golden, observed)
+      // 同一 (runId,goldenId) 已有与当前金标 sha 一致的最近一次 runs judge 判定 → 直接复用（口径完全一致）
+      const pairJudgments = listEvalLedger(root).filter(
+        (e): e is EvalJudgmentEntry => e.kind === 'judgment' && e.runId === runId && e.goldenId === goldenId,
+      )
+      const latestJudgment = pairJudgments[pairJudgments.length - 1]
+      let usedLedgerJudgment = false
+      if (latestJudgment !== undefined && latestJudgment.goldenSha256 === goldenSha256) {
+        judgment = latestJudgment.result
+        usedLedgerJudgment = true
+      }
+      let proposal: RepairProposal
+      try {
+        proposal = buildRepairProposal({
+          pkg,
+          record,
+          golden,
+          judgment,
+          goldenSha256,
+          ...(candidateId !== undefined ? { candidateId } : {}),
+        })
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e)
+        // 缺数场景（requiredData 非空）但既无同 sha 台账判定也未传 --data：回退口径可能把缺数判成 satisfied=true，
+        // 拒绝文案附可操作提示（其余 satisfied=true 场景文案不变）。
+        if (
+          msg.startsWith('judgment satisfied=true')
+          && golden.requiredData !== undefined && golden.requiredData.length > 0
+          && dataFile === undefined && !usedLedgerJudgment
+        ) {
+          fail('judgment satisfied=true，无需修复提案（金标含 requiredData 且本次未提供 --data、无同 goldenSha256 台账判定；若为缺数场景请传 --data <dataset.json> 复算）')
+        }
+        fail(msg)
+      }
+      const outFlag = outRaw !== undefined ? resolve(outRaw) : undefined
+      if (outFlag !== undefined) {
+        mkdirSync(dirname(outFlag), { recursive: true })
+        writeFileSync(outFlag, `${JSON.stringify(proposal, null, 2)}\n`, 'utf8')
+      }
+      let queued: Array<{ id: string; name: string; kind: string; forcedReview: boolean; confidence: number }> = []
+      let knowledgeRoot: string | undefined
+      if (args.flags['queue'] === true && proposal.drafts.length > 0) {
+        const base = basename(root)
+        const dataDir = dataDirRaw !== undefined ? resolve(dataDirRaw) : base === 'workspace' ? dirname(root) : root
+        try {
+          const knowledge = new KnowledgeStore(dataDir)
+          for (const draft of proposal.drafts) {
+            const c = knowledge.addDraft({
+              packageId: `${pkg.meta.name}@${pkg.meta.version}`,
+              item: draft,
+              provenance: { runId: record.runId },
+            })
+            queued.push({ id: c.id, name: c.name, kind: c.targetKind, forcedReview: c.forcedReview, confidence: c.confidence })
+          }
+        } catch (e) {
+          fail(e instanceof Error ? e.message : String(e))
+        }
+        knowledgeRoot = dataDir
+      }
+      print({
+        ...proposal,
+        ...(args.flags['queue'] === true ? { queued } : {}),
+        ...(knowledgeRoot !== undefined ? { knowledgeRoot } : {}),
+        ...(outFlag !== undefined ? { out: outFlag } : {}),
+      })
       return
     }
     case 'export': {
