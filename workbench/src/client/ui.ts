@@ -6,6 +6,9 @@ import { t } from './i18n'
 /** 原生属性透传壳的类型（Button/Stat 薄壳把全量属性交给 createElement）。 */
 type ButtonAttrs = import('react').ButtonHTMLAttributes<HTMLButtonElement>
 type SpanAttrs = import('react').HTMLAttributes<HTMLSpanElement>
+type InputAttrs = import('react').InputHTMLAttributes<HTMLInputElement>
+type TextareaAttrs = import('react').TextareaHTMLAttributes<HTMLTextAreaElement>
+type SelectAttrs = import('react').SelectHTMLAttributes<HTMLSelectElement>
 
 /* ═══════════════════════════════════════════════════════════════════
  * 小组件
@@ -270,60 +273,35 @@ export function Badge(props: { text: string; tone?: 'ok' | 'warn' | 'err' | 'inf
   return h('span', { className: cls, title: props.title }, props.text)
 }
 
-/** Field 系：原生 attrs 透传，类名保持 ow-in / ow-sel / ow-textarea（契约锚）。 */
-export function Input(props: {
-  value?: string
-  onChange?: (v: string) => void
-  placeholder?: string
-  className?: string
-  disabled?: boolean
-  title?: string
-  'data-e2e'?: string
-}) {
-  return h('input', {
-    className: props.className ?? 'ow-in',
-    value: props.value,
-    placeholder: props.placeholder,
-    disabled: props.disabled,
-    title: props.title,
-    ...(props['data-e2e'] ? { 'data-e2e': props['data-e2e'] } : {}),
-    onChange: (e: { target: { value: string } }) => props.onChange?.(e.target.value),
-  })
+/** Field 系（透传壳，审查 minor）：原生 attrs——name/type/onKeyDown/style/autoFocus/
+ * placeholder/disabled/value/checked/原生 onChange 等——全量透传，与笔记 §3.2
+ * 「透传原生 attrs」对齐（下一批 61 处替换的前置）；className 缺省生成契约锚类
+ * ow-in / ow-sel / ow-textarea，给定则原样（source.ts 带内联 style 的下拉为关键用例）。 */
+export function Input(props: { className?: string; [key: string]: unknown }) {
+  const { className, ...rest } = props
+  const cls = typeof className === 'string' && className !== '' ? className : 'ow-in'
+  return h('input', { ...rest, className: cls } as unknown as InputAttrs)
 }
 
-export function Textarea(props: {
-  value?: string
-  onChange?: (v: string) => void
-  className?: string
-  rows?: number
-  'data-e2e'?: string
-}) {
-  return h('textarea', {
-    className: props.className ?? 'ow-textarea',
-    value: props.value,
-    rows: props.rows,
-    ...(props['data-e2e'] ? { 'data-e2e': props['data-e2e'] } : {}),
-    onChange: (e: { target: { value: string } }) => props.onChange?.(e.target.value),
-  })
+export function Textarea(props: { className?: string; [key: string]: unknown }) {
+  const { className, ...rest } = props
+  const cls = typeof className === 'string' && className !== '' ? className : 'ow-textarea'
+  return h('textarea', { ...rest, className: cls } as unknown as TextareaAttrs)
 }
 
-export function Select(props: {
-  value?: string
-  onChange?: (v: string) => void
-  className?: string
-  disabled?: boolean
-  children?: ReactNode
-}) {
-  return h(
-    'select',
-    {
-      className: props.className ?? 'ow-sel',
-      value: props.value,
-      disabled: props.disabled,
-      onChange: (e: { target: { value: string } }) => props.onChange?.(e.target.value),
-    },
-    props.children,
-  )
+export function Select(props: { className?: string; children?: ReactNode; [key: string]: unknown }) {
+  const { className, children, ...rest } = props
+  const cls = typeof className === 'string' && className !== '' ? className : 'ow-sel'
+  return h('select', { ...rest, className: cls } as unknown as SelectAttrs, children)
+}
+
+/** Radio：type:'radio' 单选透传壳（关键用例：run 两轮对比
+ * `input[name="onto-run-a"/"onto-run-b"]`——name/checked/原生 onChange 原样产出）。 */
+export function Radio(props: { className?: string; [key: string]: unknown }) {
+  const { className, ...rest } = props
+  const radioProps = { ...rest, type: 'radio' } as unknown as InputAttrs
+  if (typeof className === 'string' && className !== '') radioProps.className = className
+  return h('input', radioProps)
 }
 
 export function Checkbox(props: { checked?: boolean; onChange?: (v: boolean) => void; title?: string }) {
@@ -511,6 +489,12 @@ export function confirmDialog(opts: ConfirmOptions): Promise<boolean> {
 
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') close(false)
+      else if (e.key === 'Tab') {
+        // 简易 focus trap（审查 minor 顺手项，非阻塞）：焦点只在 取消/确认 两钮间循环
+        e.preventDefault()
+        const next = document.activeElement === ok ? cancel : ok
+        next.focus()
+      }
     }
     const close = (v: boolean): void => {
       document.removeEventListener('keydown', onKey)
@@ -525,7 +509,9 @@ export function confirmDialog(opts: ConfirmOptions): Promise<boolean> {
       if (e.target === mask) close(false)
     }
     document.addEventListener('keydown', onKey)
-    ok.focus()
+    // 审查 minor：danger 弹窗默认焦点落取消钮——删元素/签发/回滚开盖即聚焦红钮有误触风险
+    const initialFocus = opts.danger ? cancel : ok
+    initialFocus.focus()
   })
 }
 
