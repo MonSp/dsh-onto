@@ -5,7 +5,7 @@
  * ───────────────────────────────────────────────────────────────────────── */
 import { h, useState, useEffect, useCallback } from '../react'
 import type { Ctx } from '../types'
-import { Tag, ErrorBanner, Loading } from '../ui'
+import { Tag, ErrorBanner, Loading, Button, Stat } from '../ui'
 import { unwrap, errText } from '../helpers'
 
 interface IssueMetricsView {
@@ -158,9 +158,8 @@ export function MetricsPanel(props: {
     data !== null && data.generatedAt !== null
       ? h('span', { className: 'ow-note' }, `${t('metricsGeneratedAt')}: ${data.generatedAt}`)
       : null,
-    h(
-      'button',
-      { className: 'ow-btn ghost', disabled: busy, onClick: () => void load() },
+    h(Button,
+      { kind: 'ghost', disabled: busy, onClick: () => void load() },
       busy ? t('busy') : t('metricsRefresh'),
     ),
   )
@@ -224,12 +223,12 @@ export function MetricsPanel(props: {
     h(
       'div',
       { className: 'ow-row' },
-      h('span', { className: 'ow-stat' }, `${t('metricsTotalPackages')}: ${tot.packages}`),
-      h('span', { className: 'ow-stat' }, `${t('metricsTotalVersions')}: ${tot.versions}`),
-      h('span', { className: 'ow-stat' }, `${t('metricsTotalIssued')}: ${tot.issuedVersions}`),
-      h('span', { className: 'ow-stat' }, `${t('metricsTotalInReview')}: ${tot.inReviewVersions}`),
-      h('span', { className: 'ow-stat' }, `${t('metricsTotalDraft')}: ${tot.draftVersions}`),
-      h('span', { className: 'ow-stat' }, `${t('metricsTotalIssueEntries')}: ${tot.issueEntries}`),
+      h(Stat, {}, `${t('metricsTotalPackages')}: ${tot.packages}`),
+      h(Stat, {}, `${t('metricsTotalVersions')}: ${tot.versions}`),
+      h(Stat, {}, `${t('metricsTotalIssued')}: ${tot.issuedVersions}`),
+      h(Stat, {}, `${t('metricsTotalInReview')}: ${tot.inReviewVersions}`),
+      h(Stat, {}, `${t('metricsTotalDraft')}: ${tot.draftVersions}`),
+      h(Stat, {}, `${t('metricsTotalIssueEntries')}: ${tot.issueEntries}`),
     ),
     h(
       'div',

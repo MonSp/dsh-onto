@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef, Fragment } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, Button } from '../ui'
 import { unwrap, errText, fmt } from '../helpers'
 import { C } from '../../ui-kit/tokens'
 
@@ -217,10 +217,9 @@ export function KnowledgePanel(props: {
         value: content,
         onChange: (e: { target: { value: string } }) => setContent(e.target.value),
       }),
-      h(
-        'button',
+      h(Button,
         {
-          className: 'ow-btn',
+          kind: 'default',
           disabled: !!busy || !sourceName.trim() || !content.trim() || !selected,
           onClick: () =>
             void act('upload', async () => {
@@ -248,8 +247,8 @@ export function KnowledgePanel(props: {
           onChange: (e: { target: { files: FileList | null } }) =>
             setBatchFiles(e.target.files ? Array.from(e.target.files) : []),
         }),
-        h('button', {
-          className: 'ow-btn ghost',
+        h(Button, {
+          kind: 'ghost',
           disabled: !!busy || batchFiles.length === 0 || !selected,
           title: t('pickFiles'),
           onClick: () => void doBatchUpload(),
@@ -286,8 +285,8 @@ export function KnowledgePanel(props: {
                     'td',
                     null,
                     h('span', { className: 'ow-actions' },
-                      h('button', {
-                        className: 'ow-btn ghost',
+                      h(Button, {
+                        kind: 'ghost',
                         disabled: !!busy,
                         onClick: () =>
                           void act('parse', async () => {
@@ -298,8 +297,8 @@ export function KnowledgePanel(props: {
                             setInfo(formatReport(r.report))
                           }),
                       }, t('parse')),
-                      h('button', {
-                        className: 'ow-btn ghost',
+                      h(Button, {
+                        kind: 'ghost',
                         disabled: !!busy,
                         onClick: () =>
                           void act('parseApi', async () => {
@@ -346,41 +345,41 @@ export function KnowledgePanel(props: {
                 ]
                 const actions: ReactNode[] = []
                 if (status === 'pending') {
-                  actions.push(h('button', {
+                  actions.push(h(Button, {
                     key: 'edit',
-                    className: 'ow-btn ghost',
+                    kind: 'ghost',
                     disabled: !!busy,
                     onClick: () => startEditDraft(c),
                   }, t('editDraft')))
-                  actions.push(h('button', {
+                  actions.push(h(Button, {
                     key: 'ap',
-                    className: 'ow-btn ghost',
+                    kind: 'ghost',
                     disabled: !!busy,
                     onClick: () => void doApprove(id),
                   }, t('approve')))
-                  actions.push(h('button', {
+                  actions.push(h(Button, {
                     key: 'rj',
-                    className: 'ow-btn ghost',
+                    kind: 'ghost',
                     disabled: !!busy,
                     onClick: () => void doReject(id),
                   }, t('reject')))
-                  actions.push(h('button', {
+                  actions.push(h(Button, {
                     key: 'mg',
-                    className: 'ow-btn ghost',
+                    kind: 'ghost',
                     disabled: !!busy,
                     onClick: () => { setMergeId(mergeId === id ? '' : id); setMergeInto('') },
                   }, t('merge')))
                 }
-                actions.push(h('button', {
+                actions.push(h(Button, {
                   key: 'pv',
-                  className: 'ow-btn ghost',
+                  kind: 'ghost',
                   disabled: !!busy || !selected,
                   onClick: () => void doPreview([id], id),
                 }, t('preview')))
                 if (status === 'approved') {
-                  actions.push(h('button', {
+                  actions.push(h(Button, {
                     key: 'pk',
-                    className: 'ow-btn ghost',
+                    kind: 'ghost',
                     disabled: !!busy,
                     onClick: () => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])),
                   }, picked.includes(id) ? '✓' : '+'))
@@ -400,9 +399,9 @@ export function KnowledgePanel(props: {
                             onChange: (e: { target: { value: string } }) => setEditText(e.target.value),
                           })),
                         h('div', { className: 'ow-row' },
-                          h('button', { className: 'ow-btn', disabled: !!busy, onClick: () => void saveDraft() },
+                          h(Button, { kind: 'default', disabled: !!busy, onClick: () => void saveDraft() },
                             busy === 'saveDraft' ? t('busy') : t('saveDraft')),
-                          h('button', { className: 'ow-btn ghost', onClick: () => setEditId('') }, t('cancel')),
+                          h(Button, { kind: 'ghost', onClick: () => setEditId('') }, t('cancel')),
                         ),
                       )),
                   ))
@@ -423,12 +422,12 @@ export function KnowledgePanel(props: {
                             ...elementNames.map((n) => h('option', { key: n, value: n }))),
                         ),
                         h('div', { className: 'ow-row' },
-                          h('button', {
-                            className: 'ow-btn',
+                          h(Button, {
+                            kind: 'default',
                             disabled: !!busy || !mergeInto.trim(),
                             onClick: () => void doMerge(),
                           }, t('merge')),
-                          h('button', { className: 'ow-btn ghost', onClick: () => setMergeId('') }, t('cancel')),
+                          h(Button, { kind: 'ghost', onClick: () => setMergeId('') }, t('cancel')),
                         ),
                       )),
                   ))
@@ -448,8 +447,8 @@ export function KnowledgePanel(props: {
                               ? h('pre', { className: 'ow-mono' }, JSON.stringify(p['element'], null, 2))
                               : null,
                           )),
-                        h('button', {
-                          className: 'ow-btn ghost',
+                        h(Button, {
+                          kind: 'ghost',
                           onClick: () => { setPreview(null); setPreviewFor('') },
                         }, t('cancel')),
                       )),
@@ -462,29 +461,26 @@ export function KnowledgePanel(props: {
               }),
         ),
       ),
-      h(
-        'button',
+      h(Button,
         {
-          className: 'ow-btn ghost',
+          kind: 'ghost',
           disabled: !!busy || picked.length === 0 || !selected,
           onClick: () => void doPreview(picked, 'bulk'),
         },
         `${t('preview')} (${picked.length})`,
       ),
       // 零概念上手环（P2）：选中草案 → 试算（可逆试错——不写包，满意再采纳）
-      h(
-        'button',
+      h(Button,
         {
-          className: 'ow-btn ghost',
+          kind: 'ghost',
           disabled: !!busy || picked.length === 0 || !selected || !props.onTrial,
           onClick: () => props.onTrial?.(picked),
         },
         `${t('trial')} (${picked.length})`,
       ),
-      h(
-        'button',
+      h(Button,
         {
-          className: 'ow-btn',
+          kind: 'default',
           disabled: !!busy || picked.length === 0 || !selected,
           onClick: () =>
             void act('materialize', async () => {
@@ -511,8 +507,8 @@ export function KnowledgePanel(props: {
                   ? h('pre', { className: 'ow-mono' }, JSON.stringify(p['element'], null, 2))
                   : null,
               )),
-            h('button', {
-              className: 'ow-btn ghost',
+            h(Button, {
+              kind: 'ghost',
               onClick: () => { setPreview(null); setPreviewFor('') },
             }, t('cancel')),
           )

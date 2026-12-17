@@ -1,7 +1,7 @@
 import { h, useState, useEffect } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, ErrorBanner, OkBanner, Loading, Field } from '../ui'
+import { Tag, ErrorBanner, OkBanner, Loading, Field, Button, Stat } from '../ui'
 import { unwrap, errText } from '../helpers'
 import { C } from '../../ui-kit/tokens'
 
@@ -209,7 +209,7 @@ export function SourcePanel(props: {
             { key: c },
             h('div', { className: 'ow-row' },
               h('b', null, c),
-              h('span', { className: 'ow-stat' }, `${t('srcRows')}: ${rep.rows}`)),
+              h(Stat, {}, `${t('srcRows')}: ${rep.rows}`)),
             h(
               'table',
               { className: 'ow-table' },
@@ -245,8 +245,8 @@ export function SourcePanel(props: {
         h('div', { className: 'ow-label' }, t('srcPreviewBtn')),
         h('p', { className: 'ow-note' }, `${t('srcOrigin')}: ${pv.origin ?? ''}`),
         h('div', { className: 'ow-row' },
-          h('span', { className: 'ow-stat' }, `${t('srcCounts')}: O ${pv.counts?.objects ?? 0} / R ${pv.counts?.relations ?? 0} / C ${pv.counts?.candidates ?? 0} / B ${pv.counts?.behaviors ?? 0}`),
-          h('span', { className: 'ow-stat' }, `${t('srcWindow')}: ${pv.businessWindow?.from ?? ''} ~ ${pv.businessWindow?.to ?? ''}`)),
+          h(Stat, {}, `${t('srcCounts')}: O ${pv.counts?.objects ?? 0} / R ${pv.counts?.relations ?? 0} / C ${pv.counts?.candidates ?? 0} / B ${pv.counts?.behaviors ?? 0}`),
+          h(Stat, {}, `${t('srcWindow')}: ${pv.businessWindow?.from ?? ''} ~ ${pv.businessWindow?.to ?? ''}`)),
         h('div', { className: 'ow-label' }, t('srcDiagnostics')),
         (pv.diagnostics ?? []).length === 0
           ? h('p', { className: 'ow-note' }, '—')
@@ -371,10 +371,10 @@ export function SourcePanel(props: {
         { key: 'replay' },
         h('div', { className: 'ow-label' }, t('srcReplayBtn')),
         h('div', { className: 'ow-row' },
-          h('span', { className: 'ow-stat' }, `${t('srcCounts')}: ${JSON.stringify(rp.counts ?? {})}`),
-          rp.result ? h('span', { className: 'ow-stat' }, `audit=${String(rp.result.auditPassed)} / humanReviewRequired=true`) : null,
+          h(Stat, {}, `${t('srcCounts')}: ${JSON.stringify(rp.counts ?? {})}`),
+          rp.result ? h(Stat, {}, `audit=${String(rp.result.auditPassed)} / humanReviewRequired=true`) : null,
           rp.scopedOut
-            ? h('span', { className: 'ow-stat' }, `${t('srcScopedOut')}: ${rp.scopedOut.objectTypes.join(',')} (-${rp.scopedOut.objectsDropped}/-${rp.scopedOut.candidatesDropped})`)
+            ? h(Stat, {}, `${t('srcScopedOut')}: ${rp.scopedOut.objectTypes.join(',')} (-${rp.scopedOut.objectsDropped}/-${rp.scopedOut.candidatesDropped})`)
             : null),
         rp.comparison
           ? h('div', null,
@@ -450,9 +450,9 @@ export function SourcePanel(props: {
     h(
       'div',
       { className: 'ow-row' },
-      h('button', { className: 'ow-btn', disabled: !!busy, onClick: doProbe }, busy === 'probe' ? t('busy') : t('srcProbeBtn')),
-      h('button', { className: 'ow-btn', disabled: !!busy, onClick: doPreview }, busy === 'preview' ? t('busy') : t('srcPreviewBtn')),
-      h('button', { className: 'ow-btn', disabled: !!busy, onClick: doExplore }, busy === 'explore' ? t('busy') : t('srcExploreBtn')),
+      h(Button, { kind: 'default', disabled: !!busy, onClick: doProbe }, busy === 'probe' ? t('busy') : t('srcProbeBtn')),
+      h(Button, { kind: 'default', disabled: !!busy, onClick: doPreview }, busy === 'preview' ? t('busy') : t('srcPreviewBtn')),
+      h(Button, { kind: 'default', disabled: !!busy, onClick: doExplore }, busy === 'explore' ? t('busy') : t('srcExploreBtn')),
     ),
     // 生成 / 回放选项 + 按钮
     h(
@@ -483,8 +483,8 @@ export function SourcePanel(props: {
       h('label', { className: 'ow-note', style: { display: 'flex', gap: 6, alignItems: 'center' } },
         h('input', { type: 'checkbox', checked: writeExpected, onChange: (e: { target: { checked: boolean } }) => setWriteExpected(e.target.checked) }),
         t('srcWriteExpected')),
-      h('button', { className: 'ow-btn', disabled: !!busy, onClick: doGenerate }, busy === 'generate' ? t('busy') : t('srcGenerateBtn')),
-      h('button', { className: 'ow-btn', disabled: !!busy, onClick: doReplay }, busy === 'replay' ? t('busy') : t('srcReplayBtn')),
+      h(Button, { kind: 'default', disabled: !!busy, onClick: doGenerate }, busy === 'generate' ? t('busy') : t('srcGenerateBtn')),
+      h(Button, { kind: 'default', disabled: !!busy, onClick: doReplay }, busy === 'replay' ? t('busy') : t('srcReplayBtn')),
     ),
     probeNode,
     previewNode,

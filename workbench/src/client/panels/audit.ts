@@ -1,6 +1,6 @@
 import { h, useState } from '../react'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, IdCell } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, IdCell, Button, Stat } from '../ui'
 import { unwrap, errText, fmt } from '../helpers'
 
 /* ═══════════════════════════════════════════════════════════════
@@ -187,9 +187,8 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
           onChange: (e: { target: { files: FileList | null } }) =>
             setPkgFiles(e.target.files ? Array.from(e.target.files) : []),
         }),
-        h(
-          'button',
-          { className: 'ow-btn', disabled: !!busy || pkgFiles.length === 0, onClick: () => void doImport() },
+        h(Button,
+          { kind: 'default', disabled: !!busy || pkgFiles.length === 0, onClick: () => void doImport() },
           busy === 'import' ? t('busy') : `${t('auditImportBtn')} (${pkgFiles.length})`,
         ),
       ),
@@ -204,13 +203,13 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
             setTrustFile(e.target.files && e.target.files.length > 0 ? e.target.files[0] : null)
           },
         }),
-        h('button', { className: 'ow-btn ghost', disabled: !trustFile, onClick: () => void loadTrust() }, t('auditTrustLoaded')),
+        h(Button, { kind: 'ghost', disabled: !trustFile, onClick: () => void loadTrust() }, t('auditTrustLoaded')),
         h(Tag, {
           text: trustRoot === null ? t('auditTrustNone') : t('auditTrustLoaded'),
           tone: trustRoot === null ? 'warn' : 'ok',
         }),
         runId
-          ? h('button', { className: 'ow-btn ghost', disabled: !!busy, onClick: () => void rerun() }, t('auditRerun'))
+          ? h(Button, { kind: 'ghost', disabled: !!busy, onClick: () => void rerun() }, t('auditRerun'))
           : null,
       ),
       pkgFiles.length > 0 ? h('p', { className: 'ow-note' }, pkgFiles.map((f) => f.name).join(' · ')) : null,
@@ -222,7 +221,7 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
           h(
             'div',
             { className: 'ow-row' },
-            h('span', { className: 'ow-stat' }, h(IdCell, { value: view.runId }), `（${view.signed ? t('auditP1b') : t('auditP1a')}）`),
+            h(Stat, {}, h(IdCell, { value: view.runId }), `（${view.signed ? t('auditP1b') : t('auditP1a')}）`),
             h(Tag, {
               text: `${t('auditReviewTag')}: ${view.reviewOk ? t('passed') : t('failed')}`,
               tone: view.reviewOk ? 'ok' : 'err',

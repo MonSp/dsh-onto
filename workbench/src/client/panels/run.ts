@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, TimeCell, IdCell } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, TimeCell, IdCell, Button, Stat } from '../ui'
 import { unwrap, errText, fmt, fmtNum } from '../helpers'
 import { C } from '../../ui-kit/tokens'
 
@@ -146,10 +146,9 @@ export function RunPanel(props: {
           'div',
           { className: 'ow-note', style: { border: `1px solid ${C.fillStrong}`, background: C.fill, padding: '8px 10px', borderRadius: 6 } },
           `${t('trialBanner')}（${trialDraftIds.length}）`,
-          h(
-            'button',
+          h(Button,
             {
-              className: 'ow-btn ghost',
+              kind: 'ghost',
               style: { marginLeft: 8 },
               onClick: () => {
                 setInfo('')
@@ -168,10 +167,9 @@ export function RunPanel(props: {
         value: scenarioId,
         onChange: (e: { target: { value: string } }) => setScenarioId(e.target.value),
       }, ...scenarios.map((s) => h('option', { key: s.id, value: s.id }, `${s.name} (${s.id})`))),
-      h(
-        'button',
+      h(Button,
         {
-          className: 'ow-btn',
+          kind: 'default',
           disabled: !!busy || !scenarioId,
           onClick: () =>
             void (async () => {
@@ -211,10 +209,9 @@ export function RunPanel(props: {
         busy === 'run' ? t('busy') : t('runBtn'),
       ),
       // 答前可答性预检（P0-1）：只读预检出缺口与建议动作，可答再进 pipeline
-      h(
-        'button',
+      h(Button,
         {
-          className: 'ow-btn ghost',
+          kind: 'ghost',
           disabled: !!busy || !scenarioId,
           onClick: () =>
             void (async () => {
@@ -270,7 +267,7 @@ export function RunPanel(props: {
               text: answerability.answerable ? t('answerable') : t('notAnswerable'),
               tone: answerability.answerable ? 'ok' : 'warn',
             }),
-            h('span', { className: 'ow-stat' },
+            h(Stat, {},
               `${t('coverage')}: ${fmt(answerability.coverage)}（${answerability.satisfied}/${answerability.checked}，threshold ${fmtNum(answerability.threshold, 3)}）`),
           ),
           answerability.requiredInputs.length > 0
@@ -299,9 +296,9 @@ export function RunPanel(props: {
           { label: t('runHistory') },
           ...history.map((x) => {
             const isCurrent = viewHid ? viewHid === x.hid : x === history[0]
-            return h('button', {
+            return h(Button, {
               key: x.hid,
-              className: 'ow-btn ghost',
+              kind: 'ghost',
               style: isCurrent ? { outline: `2px solid ${C.brand}` } : undefined,
               disabled: !!busy,
               onClick: () => setViewHid(x.hid === viewHid ? '' : x.hid),
@@ -325,7 +322,7 @@ export function RunPanel(props: {
               text: `${t('forbidden')}: ${res.audit?.forbiddenPhraseHits?.length ?? 0}`,
               tone: (res.audit?.forbiddenPhraseHits?.length ?? 0) === 0 ? 'ok' : 'err',
             }),
-            h('span', { className: 'ow-stat' }, `review≤${String(res.reviewGate?.threshold ?? '')}: ${(res.reviewGate?.requireReviewFor ?? []).join(', ') || '—'}`),
+            h(Stat, {}, `review≤${String(res.reviewGate?.threshold ?? '')}: ${(res.reviewGate?.requireReviewFor ?? []).join(', ') || '—'}`),
           ),
           h(
             'table',
@@ -387,10 +384,9 @@ export function RunPanel(props: {
       'div',
       { className: 'ow-row' },
       h('span', { className: 'ow-note' }, t('selHint')),
-      h(
-        'button',
+      h(Button,
         {
-          className: 'ow-btn',
+          kind: 'default',
           disabled: !!busy || !selA || !selB || selA === selB,
           onClick: () =>
             void (async () => {
@@ -411,7 +407,7 @@ export function RunPanel(props: {
         },
         busy === 'compare' ? t('busy') : t('compareBtn'),
       ),
-      h('button', { className: 'ow-btn ghost', disabled: !!busy, onClick: () => loadRuns() }, t('refresh')),
+      h(Button, { kind: 'ghost', disabled: !!busy, onClick: () => loadRuns() }, t('refresh')),
     ),
     runs.length > 0
       ? h(
@@ -449,10 +445,9 @@ export function RunPanel(props: {
                   tone: r.auditPassed ? 'ok' : 'err',
                 })),
                 h('td', null, h(TimeCell, { value: r.savedAt })),
-                h('td', null, h(
-                  'button',
+                h('td', null, h(Button,
                   {
-                    className: 'ow-btn ghost',
+                    kind: 'ghost',
                     disabled: !!busy,
                     onClick: () =>
                       void (async () => {
@@ -473,10 +468,9 @@ export function RunPanel(props: {
                       })(),
                   },
                   t('exportAuditBtn'),
-                ), h(
-                  'button',
+                ), h(Button,
                   {
-                    className: 'ow-btn ghost',
+                    kind: 'ghost',
                     disabled: !!busy,
                     onClick: () =>
                       void (async () => {
@@ -518,8 +512,8 @@ export function RunPanel(props: {
         onChange: (e: { target: { value: string } }) => setGoldenId(e.target.value),
       }),
       h('span', { className: 'ow-note', 'data-e2e': 'golden-judge-by' }, t('judgeByHost')),
-      h('button', {
-        className: 'ow-btn primary', 'data-e2e': 'golden-judge-btn',
+      h(Button, {
+        kind: 'primary', 'data-e2e': 'golden-judge-btn',
         disabled: !!busy || !selA || goldenId.trim() === '',
         onClick: () =>
           void (async () => {

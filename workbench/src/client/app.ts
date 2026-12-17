@@ -6,7 +6,7 @@ import { CSS } from './styles'
 import { installT } from './i18n'
 import { useSharedSelected } from './shared'
 import { unwrap, errText, selectedStore } from './helpers'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView } from './ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, Button, Stat } from './ui'
 import { PackagesPanel, type VersionRow } from './panels/packages'
 import { ReleasePanel } from './panels/release'
 import { ModelPanel } from './panels/model'
@@ -137,8 +137,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
             { className: 'ow-nav', 'aria-label': t('title') },
             h('div', { className: 'brand' }, 'dsh-onto'),
             ...nav.map(([key, label, ico]) =>
-              h(
-                'button',
+              h(Button,
                 {
                   key,
                   type: 'button',
@@ -165,8 +164,8 @@ export function createPlugin(React: typeof import('react')): PluginModule {
                     h('h2', { className: 'ow-h1' }, t('title')),
                     h('span', { className: 'ow-sub' }, t('subtitle')),
                     selected
-                      ? h('span', { className: 'ow-stat' }, `${t('selected')}: ${selected.name}@${selected.version}`)
-                      : h('span', { className: 'ow-stat' }, t('none')),
+                      ? h(Stat, {}, `${t('selected')}: ${selected.name}@${selected.version}`)
+                      : h(Stat, {}, t('none')),
                   ),
                 ),
             isCanvas && listError ? h(ErrorBanner, { text: `包列表：${listError}` }) : null,

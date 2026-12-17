@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, confirmDialog } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, confirmDialog, Button, Stat } from '../ui'
 import { unwrap, errText, fmt, fmtNum } from '../helpers'
 import { GraphWorkbench } from '../workbench'
 import {
@@ -258,9 +258,9 @@ export function ModelPanel(props: {
       h(
         'div',
         { className: 'ow-row' },
-        h('span', { className: 'ow-stat' }, `${arr.length}`),
-        readOnly ? null : h('button', {
-          className: 'ow-btn ghost',
+        h(Stat, {}, `${arr.length}`),
+        readOnly ? null : h(Button, {
+          kind: 'ghost',
           disabled: !!busy,
           onClick: () => startAdd(kind),
         }, `+ ${t('addElement')}`),
@@ -290,21 +290,21 @@ export function ModelPanel(props: {
                 h('td', { className: 'ow-note' }, extra),
                 h('td', null,
                   h('span', { className: 'ow-actions' },
-                    readOnly ? null : h('button', {
-                      className: 'ow-btn ghost',
+                    readOnly ? null : h(Button, {
+                      kind: 'ghost',
                       disabled: !!busy,
                       onClick: () => startEdit(kind, i),
                     }, t('edit')),
-                    readOnly ? null : h('button', {
-                      className: 'ow-btn ghost',
+                    readOnly ? null : h(Button, {
+                      kind: 'ghost',
                       disabled: !!busy,
                       onClick: () => doDelete(kind, i),
                     }, t('delete')),
                     // ③ 元素级认证（P0-3）：人工盖「专家已审」章（配对四面齐：对象/打分/排除/模板）
                     // elementId 打开即锁定（防表单期间 reload 移位错盖章）
                     (kind === 'objects' || kind === 'scoreRules' || kind === 'exclusionRules' || kind === 'skillTemplates')
-                      ? h('button', {
-                          className: 'ow-btn ghost',
+                      ? h(Button, {
+                          kind: 'ghost',
                           disabled: !!busy || readOnly,
                           'data-e2e': 'certify',
                           onClick: () => setCertifyFor({ kind, idx: i, elementId: String(arr[i]?.['id'] ?? ''), by: '', note: '' }),
@@ -331,14 +331,14 @@ export function ModelPanel(props: {
               style: { maxWidth: '220px' },
               onChange: (e: { target: { value: string } }) => setCertifyFor({ ...certifyFor, note: e.target.value }),
             }),
-            h('button', {
-              className: 'ow-btn primary',
+            h(Button, {
+              kind: 'primary',
               disabled: !!busy || certifyFor.by.trim() === ''
                 || String(arr[certifyFor.idx]?.['id'] ?? '') !== certifyFor.elementId,
               'data-e2e': 'certify-confirm', onClick: doCertify,
             }, t('certifyConfirm')),
-            h('button', {
-              className: 'ow-btn ghost', onClick: () => setCertifyFor(null),
+            h(Button, {
+              kind: 'ghost', onClick: () => setCertifyFor(null),
             }, t('cancel')),
           )
         : null,
@@ -443,13 +443,13 @@ export function ModelPanel(props: {
 
     children.push(
       h('div', { className: 'ow-row' },
-        h('button', {
-          className: 'ow-btn',
+        h(Button, {
+          kind: 'default',
           disabled: !!busy,
           onClick: doSaveEdit,
         }, busy ? t('busy') : t('save')),
-        h('button', {
-          className: 'ow-btn ghost',
+        h(Button, {
+          kind: 'ghost',
           onClick: () => { setEdit(null); setError(''); setInfo('') },
         }, t('cancel')),
       ),
@@ -486,24 +486,24 @@ export function ModelPanel(props: {
     h(
       'div',
       { className: 'ow-row' },
-      h('span', { className: 'ow-stat' }, `${t('objects')} ${(model['objects'] ?? []).length}`),
-      h('span', { className: 'ow-stat' }, `${t('relations')} ${(model['relations'] ?? []).length}`),
-      h('span', { className: 'ow-stat' }, `${t('dictionaries')} ${(model['dictionaries'] ?? []).length}`),
-      h('span', { className: 'ow-stat' }, `${t('behaviors')} ${(model['behaviors'] ?? []).length}`),
-      h('span', { className: 'ow-stat' }, `${t('scoreRules')} ${(model['scoreRules'] ?? []).length}`),
-      h('span', { className: 'ow-stat' }, `${t('exclusionRules')} ${(model['exclusionRules'] ?? []).length}`),
-      h('span', { className: 'ow-stat' }, `${t('skillTemplates')} ${(model['skillTemplates'] ?? []).length}`),
-      h('span', { className: 'ow-stat' }, `${t('scenarios')} ${(model['scenarios'] ?? []).length}`),
+      h(Stat, {}, `${t('objects')} ${(model['objects'] ?? []).length}`),
+      h(Stat, {}, `${t('relations')} ${(model['relations'] ?? []).length}`),
+      h(Stat, {}, `${t('dictionaries')} ${(model['dictionaries'] ?? []).length}`),
+      h(Stat, {}, `${t('behaviors')} ${(model['behaviors'] ?? []).length}`),
+      h(Stat, {}, `${t('scoreRules')} ${(model['scoreRules'] ?? []).length}`),
+      h(Stat, {}, `${t('exclusionRules')} ${(model['exclusionRules'] ?? []).length}`),
+      h(Stat, {}, `${t('skillTemplates')} ${(model['skillTemplates'] ?? []).length}`),
+      h(Stat, {}, `${t('scenarios')} ${(model['scenarios'] ?? []).length}`),
     ),
     h(
       'div',
       { className: 'ogc-toolbar', style: { marginTop: 10 } },
-      h('button', {
-        className: 'ow-btn ghost',
+      h(Button, {
+        kind: 'ghost',
         onClick: () => setView('canvas'),
       }, t('canvasView')),
-      h('button', {
-        className: 'ow-btn',
+      h(Button, {
+        kind: 'default',
         onClick: () => setView('list'),
       }, t('listView')),
     ),
@@ -543,17 +543,16 @@ export function ModelPanel(props: {
         }),
         h('datalist', { id: 'ow-yaml-files' },
           ...Object.keys(files).map((k) => h('option', { key: k, value: k }))),
-        h('button', { className: 'ow-btn ghost', onClick: () => setYamlText(files[yamlPath] ?? '') }, t('refresh')),
+        h(Button, { kind: 'ghost', onClick: () => setYamlText(files[yamlPath] ?? '') }, t('refresh')),
       ),
       h('textarea', {
         className: 'ow-textarea',
         value: yamlText,
         onChange: (e: { target: { value: string } }) => setYamlText(e.target.value),
       }),
-      h(
-        'button',
+      h(Button,
         {
-          className: 'ow-btn',
+          kind: 'default',
           disabled: !!busy || readOnly || !yamlPath.trim() || badRelPath,
           title: readOnly
             ? t('issuedReadonly')
