@@ -572,18 +572,23 @@ test('P1 修复源断言：wire save/writeSource 自动重派生 + create_packag
   assert.ok(wb.includes('issueConfirm'), 'issue 须 confirm 文案')
   // 断言同步（用户拍板：源码断言随重构同步，红线断言不变）：
   // 旧断言「issue 按钮须 window.confirm」的意图 = 签发必须经用户确认、确认后才执行 transition；
-  // window.confirm → ConfirmDialog 替换后同一意图由 confirmDialog 确认环节 + 取消即 return 的
-  // guard 承载（签发确认语义保留：danger 确认钮 + 取消/Esc 收口 + 确认后才 transition）。
+  // window.confirm → ConfirmDialog → P2 批二本地签发模态（人工署名输入）后，同一意图由
+  // 署名必填闸（空→确认禁用 + handler return）+ 取消只关模态不调 wire + 确认后才 transition 承载。
   const issueIdx = wb.indexOf("t('issueConfirm')")
   assert.ok(issueIdx >= 0, 'issue 按钮路径须挂 issueConfirm 文案')
-  const issueSeg = wb.slice(Math.max(0, issueIdx - 300), issueIdx + 400)
-  assert.ok(!issueSeg.includes('window.confirm('), 'issue 路径不再调用 window.confirm（已换 ConfirmDialog）')
-  const cdIdx = issueSeg.indexOf('await confirmDialog(')
-  assert.ok(cdIdx >= 0, 'issue 按钮须 ConfirmDialog 确认环节（window.confirm→ConfirmDialog 同步）')
+  const issueSeg = wb.slice(Math.max(0, issueIdx - 300), issueIdx + 1200)
+  assert.ok(!issueSeg.includes('window.confirm('), 'issue 路径不再调用 window.confirm')
+  assert.ok(issueSeg.includes("t('issueBy')"), '签发模态须人工署名输入')
+  const sigIdx = issueSeg.indexOf('!issueBy.trim()')
+  assert.ok(sigIdx >= 0, '签发模态须人工署名必填（空→确认禁用）')
+  const guardIdx = issueSeg.indexOf("if (!target || by === '') return")
+  assert.ok(guardIdx >= 0, '确认 handler 须在署名/目标缺失时 return 中止签发')
   const trIdx = issueSeg.indexOf('.transition(')
   assert.ok(trIdx >= 0, 'issue 确认后须执行 transition（签发仍走 wire）')
-  assert.ok(cdIdx < trIdx, '确认环节须先于 transition')
-  assert.ok(issueSeg.slice(cdIdx, trIdx).includes('return'), '确认取消须中止签发（确认后才执行 transition 的 guard）')
+  assert.ok(sigIdx < trIdx, '人工署名必填闸须先于 transition')
+  assert.ok(guardIdx < trIdx, '确认前的 return guard 须先于 transition')
+  assert.ok(issueSeg.slice(sigIdx, trIdx).includes('return'), '署名缺失须 return 中止（确认后才执行 transition 的 guard）')
+  assert.ok(issueSeg.slice(0, trIdx).includes('onClick: closeIssue'), '取消只关模态、不调 wire（确认才 transition）')
 
   for (const pkg of ['core', 'backend', 'workbench']) {
     const pj = JSON.parse(readFileSync(join(REPO, pkg, 'package.json'), 'utf8'))
