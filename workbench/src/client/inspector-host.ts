@@ -1,4 +1,5 @@
 import { h, Fragment } from './react'
+import { InlineAlert } from './ui'
 import { InspectorView } from './inspector'
 import type { OgGraph, OgNode, OgEdge } from './graph'
 
@@ -47,8 +48,8 @@ export function InspectorHost(props: {
           h('b', { className: 'ow-note' }, `${t('pkgIssues')}（${pkgIssues.length}）`),
           ...pkgIssues.slice(0, 8).map((i, k) =>
             h(
-              'div',
-              { key: k, className: i.level === 'warn' ? 'ogc-issue warn' : 'ogc-issue' },
+              InlineAlert,
+              { key: k, tone: i.level === 'warn' ? 'warn' : 'err' },
               h('b', null, i.code),
               ' ',
               i.message,

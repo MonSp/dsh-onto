@@ -5,7 +5,7 @@
  * ───────────────────────────────────────────────────────────────────────── */
 import { h, useState, useEffect } from '../react'
 import type { Ctx } from '../types'
-import { Tag, ErrorBanner, TimeCell, confirmDialog, Button, Input, Select } from '../ui'
+import { Tag, ErrorBanner, TimeCell, confirmDialog, Button, Input, Select, EmptyState } from '../ui'
 import { unwrap, errText } from '../helpers'
 
 interface ReleaseView {
@@ -230,7 +230,7 @@ export function ReleasePanel(props: {
             ),
           ),
         )
-      : h('p', { className: 'ow-note' }, t('empty')),
+      : h(EmptyState, { text: t('empty') }),
     view && view.history.length > 0
       ? h(
           'div',
