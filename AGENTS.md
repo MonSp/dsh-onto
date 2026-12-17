@@ -42,7 +42,8 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
    改权重）→ `compare_runs`（或 CLI `runs compare`）出命中增删与分数 delta →
    `export_audit` 落盘 `runs/exports/` 且人审面含 ruleId/证据链/审计项 → 工具 content +
    render 禁语零命中 → `run_scenarios` 批量 aml+med+tax 全场景过装配断言 → workbench
-   运行与复核 → 场景运行（专家视图「场景运行」tab）运行记录/两轮对比/导出 locator 可见。
+   运行与复核 → 场景运行（专家视图「场景运行」tab）运行记录过滤分页（当前包/全部 + 场景 + runId 搜索）/
+   独立对比视图 Card（diff-eval）/详情抽屉（摘要 · 导出审计 locator · 治理链 · 金标判定）可见。
 6. 第二业务插件（`apps/tax` / `mock-services/tax-api`）：`node --test mock-services/tax-api/tax-api.test.mjs`
    + `cd apps/tax && pnpm run build && node --test tests/*.test.mjs`（含 connector→场景 e2e）；
    `scripts/dump-tax-config.ps1` 断言 TAX 在、backend/workbench 不在（TAX 手写连接器保持零改动）。
@@ -57,10 +58,11 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
    tests/*.test.mjs`（报表投影同分、toolview/报表页注册断言）。
 9. 浏览器 E2E（真实用户自然语言旅程，page-system）：`node tests/browser-e2e/run.mjs`
    全绿（报告 `tests/browser-e2e/.out/report.md`）——七旅程：生成业务页五面（运行/复核/
-   动作/对象/报表）+ Agent 自然语言对话全链 + workbench 治理面（金标判定/元素盖章/
+   动作/对象/报表）+ Agent 自然语言对话全链 + workbench 治理面（详情抽屉内金标判定/元素盖章/
    两轮对比评测槽，dsh-onto@3082 第二宿主）；含红线回归（humanReviewRequired 上墙、
    批准卡回显上下文摘要、演练/模拟如实标注、禁语零命中、truncated/缺失种子显式）与
-   新面断言（决定三路径、派生控件五控件/审批双按钮、diff-eval/证据态列、盖章署名必填）。
+   新面断言（决定三路径、派生控件五控件/审批双按钮、diff-eval/证据态列、盖章署名必填、
+   运行记录过滤分页 + 独立对比视图 + 详情抽屉开合）。
    生成源跟发布线（wst-ops@1.1.0 + seed-release 跟版激活），勿退回 packages/wst/1.0.0。
    跑法与运维口径见 `tests/browser-e2e/README.md`。
 
