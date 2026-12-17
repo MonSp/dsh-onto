@@ -48,7 +48,7 @@ cd runtime;  pnpm install; pnpm run build; cd ..
 ```
 
 以下命令均从**仓库根**执行，`<pkg>` 指你的包版本目录（如 `packages/wst/1.0.0`）。
-构建侧工作台（backend/workbench 组合）另有「接入」tab，与下述 CLI 同一口径（采样/预览/生成/回放按钮转发），
+构建侧工作台（backend/workbench 组合）另有「知识与经验 → 接入」子页签（专家视图为「接入」tab），与下述 CLI 同一口径（采样/预览/生成/回放按钮转发），
 可选用；本文以 CLI 为准。
 
 ## 2. 形态声明：api-sources 的 `shape`

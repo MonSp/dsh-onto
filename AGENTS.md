@@ -31,8 +31,9 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
    （agent 工具/技能纯函数，419 项全绿，含 attack-surface 不变量表与声明漂移对账
    ——防线改动必须全表重放）。`runtime` 另跑 `node --test tests/*.test.mjs`（141 项全绿）。
 3. `scripts/dump-config.ps1` — 硬断言 `@dsh-onto/backend`、`@dsh-onto/workbench` 均在组合结果中。
-4. `scripts/dev-web.ps1` 启动 → 浏览器冒烟（可 Tabbit）：侧栏「dsh-onto」→ 九个 tab
-   （包管理/建模/知识库/校验派生/审核计量/场景运行/审计复核/接入/经验）；选中 aml-analysis@1.0.0 → 场景运行
+4. `scripts/dev-web.ps1` 启动 → 浏览器冒烟（可 Tabbit）：侧栏「dsh-onto」→ 五段任务流
+   （概览/建模/验证与签发/运行与复核/知识与经验；左轨底部「专家视图」开关可切回原九个 tab：
+   包管理/建模/知识库/校验派生/审核计量/场景运行/审计复核/接入/经验）；选中 aml-analysis@1.0.0 →「运行与复核」子页签「场景运行」
    用 `examples/aml-run.json` 跑 SCN-AML-FIND-CLUES，候选/证据链/审计/人审字段齐全。
    再开一个会话让 agent 调 `run_scenario` 工具（数据同上），工具结果含 ruleId/证据链/
    humanReviewRequired=true、禁语扫描零命中。
@@ -41,14 +42,14 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
    改权重）→ `compare_runs`（或 CLI `runs compare`）出命中增删与分数 delta →
    `export_audit` 落盘 `runs/exports/` 且人审面含 ruleId/证据链/审计项 → 工具 content +
    render 禁语零命中 → `run_scenarios` 批量 aml+med+tax 全场景过装配断言 → workbench
-   场景运行 tab 运行记录/两轮对比/导出 locator 可见。
+   运行与复核 → 场景运行（专家视图「场景运行」tab）运行记录/两轮对比/导出 locator 可见。
 6. 第二业务插件（`apps/tax` / `mock-services/tax-api`）：`node --test mock-services/tax-api/tax-api.test.mjs`
    + `cd apps/tax && pnpm run build && node --test tests/*.test.mjs`（含 connector→场景 e2e）；
    `scripts/dump-tax-config.ps1` 断言 TAX 在、backend/workbench 不在（TAX 手写连接器保持零改动）。
 7. 自助接入链（api-to-plugin）：`node --test mock-services/wst-api/wst-api.test.mjs` +
    `node core/dist/cli.js source map preview --dir packages/wst/1.0.0 --data <样本> --strict` +
    `replay --check` + `plugin generate` 生成插件 `pnpm run build && node --test tests/*.test.mjs`
-   （夹具→场景 e2e 同分幂等）；工作台「接入」tab 面板转发 wire 可见。
+   （夹具→场景 e2e 同分幂等）；工作台「知识与经验」→「接入」子页签（专家视图「接入」tab）面板转发 wire 可见。
 8. 对话报表与报表页（chat-run-report）：`cd core && node --test tests/report.test.mjs
    tests/surface.test.mjs tests/reportpage.test.mjs` + `cd backend && pnpm run test`
    （含 chat-run-report：工具面/meta 无值无短语/回退文本/surface 闸/wire 同源/strict 越权/
@@ -90,7 +91,7 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 | `diffview.ts` | RunDiffView 跨 run 对比投影（report-export-compare）：缺席侧 null 不补 0，buildRunDiffView 下沉 runstore 保客户端纯度；版本 diff 配对 `pairVersionElements`（id→显式 lineage 声明→按名 fallback，无声明不猜——TYPE-TAG 同构非同源证据，P2） |
 | `surface.ts` | A2UI 1.0 子集 surface 契约（chat-run-report）：白名单组件、数值槽位只准绑定、配额、默认模板 |
 | `reportpage.ts` | 报表页存储（chat-run-report）：`reports/` 工作区工件、surface 过闸、单段 pageId 围栏 |
-| `review-metrics.ts` | 审核计量聚合（review-metrics 批次一/消费面）：签发 IssueRecord/元素认证三态+stale/草案人审通过率/质量报告四路已记录字段 → 稳定 JSON 形状（`shapeVersion`+`summary`+`gaps` 口径缺口如实上墙，纯函数 `buildReviewMetrics` 零 IO）；`collectReviewMetrics(ws,opts)` 工作区 IO 装配（只读、不 mkdir；CLI 与 backend wire `ontoWorkspace.reviewMetrics` 同源，workbench 审核计量 tab 消费） |
+| `review-metrics.ts` | 审核计量聚合（review-metrics 批次一/消费面）：签发 IssueRecord/元素认证三态+stale/草案人审通过率/质量报告四路已记录字段 → 稳定 JSON 形状（`shapeVersion`+`summary`+`gaps` 口径缺口如实上墙，纯函数 `buildReviewMetrics` 零 IO）；`collectReviewMetrics(ws,opts)` 工作区 IO 装配（只读、不 mkdir；CLI 与 backend wire `ontoWorkspace.reviewMetrics` 同源，workbench 审核计量面板消费（验证与签发 → 审核计量 / 专家视图审核计量 tab）） |
 | `explore.ts` | T1 机器辅助构建入口（数据探查）：`probeRows`（CLI/wire probe 单点）、`suggestSourceMaps`（collection↔objectType 名匹配建议；字段跨行并集，无行/行内无字段入 `emptyCollections` 不出建议；既有对象映射集合入 `alreadyMappedCollections` 不重复建议；`includeMapped:true` 仅供旧 `source map init` 恢复整文件重写口径）、`exploreSourceRows`（probe+suggestions+preview+coverage+gaps 纯函数；既有映射不双计）、`draftsFromExploration`（SourceMap 草案 confidence 0.6 → forcedReview，只入 pending；防御跳过空样本）；0 行样本准入闸在 CLI/agent/wire 入口 |
 | `cli.ts` | `dsh-onto package/validate/derive/gate/run/runs/source/replay/plugin/knowledge/exp/review-metrics` |
 
