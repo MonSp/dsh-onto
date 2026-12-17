@@ -6,8 +6,10 @@ import { CSS } from './styles'
 import { installT } from './i18n'
 import { useSharedSelected } from './shared'
 import { unwrap, errText, selectedStore } from './helpers'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, Button, Stat, Select } from './ui'
+import type { SelectedPkg } from './helpers'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, Button, Select, Badge, Tabs } from './ui'
 import { PackagesPanel, type VersionRow } from './panels/packages'
+import { OverviewPanel, type OverviewJump } from './panels/overview'
 import { ReleasePanel } from './panels/release'
 import { ModelPanel } from './panels/model'
 import { KnowledgePanel } from './panels/knowledge'
@@ -24,6 +26,39 @@ const PANEL_ID = 'dsh-onto-workbench'
 /** 右栏「本体图谱」页型：kind 为打开名，id 为实现身份（pane.tab 的 key）。 */
 const GRAPH_TAB_ID = '@dsh-onto/workbench'
 const GRAPH_TAB_KIND = 'ontology-graph'
+
+/* ═══════════════════════════════════════════════════════════════════
+ * P2 C1 任务流 IA：5 段（默认）↔ 原 9 tab（专家视图）
+ * 单一 tab state 承载 9 旧键 + 'overview'；segmentOf(tab) 推导当前段。
+ * ═══════════════════════════════════════════════════════════════════ */
+type TabKey = 'overview' | 'model' | 'packages' | 'knowledge' | 'validate' | 'metrics' | 'run' | 'audit' | 'source' | 'experience'
+type SegmentKey = 'overview' | 'model' | 'verify' | 'run' | 'knowledge'
+
+const SEGMENTS: Array<{ key: SegmentKey; labelKey: string; ico: string; e2e: string; tabs: TabKey[] }> = [
+  { key: 'overview', labelKey: 'segOverview', ico: '◉', e2e: 'seg-overview', tabs: ['overview', 'packages'] },
+  { key: 'model', labelKey: 'segModel', ico: '▣', e2e: 'seg-model', tabs: ['model'] },
+  { key: 'verify', labelKey: 'segVerify', ico: '✓', e2e: 'seg-verify', tabs: ['validate', 'metrics'] },
+  { key: 'run', labelKey: 'segRun', ico: '▶', e2e: 'seg-run', tabs: ['run', 'audit'] },
+  { key: 'knowledge', labelKey: 'segKnowledge', ico: '▤', e2e: 'seg-knowledge', tabs: ['knowledge', 'experience', 'source'] },
+]
+
+const TAB_LABEL_KEY: Record<TabKey, string> = {
+  overview: 'tabOverview',
+  packages: 'tabPackages',
+  model: 'tabModel',
+  knowledge: 'tabKnowledge',
+  validate: 'tabValidate',
+  metrics: 'tabMetrics',
+  run: 'tabRun',
+  audit: 'tabAudit',
+  source: 'tabSource',
+  experience: 'tabExperience',
+}
+
+function segmentOf(tab: TabKey): SegmentKey {
+  for (const s of SEGMENTS) if (s.tabs.includes(tab)) return s.key
+  return 'overview'
+}
 
 export function createPlugin(React: typeof import('react')): PluginModule {
   setReact(React)
@@ -70,12 +105,103 @@ export function createPlugin(React: typeof import('react')): PluginModule {
       }
 
       /* ═══════════════════════════════════════════════════════════════
-       * 根组件：tabs + 选中包状态
+       * 包上下文条（P2 C1：常驻主区顶部，画布模式也在；只读）
+       * 当前包 name@version / 状态 / 认证 / 域 / 包切换控件 / 自动首开标注。
+       * 切换控件显式 className='ow-ctx-sel'（替换默认样式类，避免撞 J7 的 select 选择器下标）。
+       * ═══════════════════════════════════════════════════════════════ */
+
+      function PkgContextBar(props: {
+        t: (k: string) => string
+        apis: Ctx
+        selected: SelectedPkg | null
+        setSelected: (s: SelectedPkg | null) => void
+        versions: VersionRow[]
+        /** 当前面（仅在依赖中驱动认证徽章重取：离开画布盖章等写盘面后刷新 certificationSummary） */
+        tab: TabKey
+      }) {
+        const { t, apis, selected, setSelected, versions, tab } = props
+        const [cert, setCert] = useState<{ status: string; certified: number; total: number } | null>(null)
+        useEffect(() => {
+          if (!selected) {
+            setCert(null)
+            return
+          }
+          // 切包/切面先清旧值（不残留上一包/上一面的认证徽章），随后重取；alive 防护保留
+          setCert(null)
+          const mApi = apis.remote['ontoModel']
+          if (!mApi) return
+          let alive = true
+          void (async () => {
+            try {
+              const c = unwrap<{ status: string; certified: number; total: number }>(
+                await mApi.certificationSummary({ name: selected.name, version: selected.version }),
+              )
+              if (alive) setCert({ status: c.status, certified: c.certified, total: c.total })
+            } catch {
+              if (alive) setCert(null)
+            }
+          })()
+          return () => {
+            alive = false
+          }
+        }, [apis, selected, tab])
+        const cur = selected
+          ? versions.find((v) => v.name === selected.name && v.version === selected.version) ?? null
+          : null
+        const selValue = selected ? `${selected.name}@${selected.version}` : ''
+        const certLabel = cert === null ? '' : cert.status === 'certified' ? t('certCertified') : cert.status === 'partial' ? t('certPartial') : t('certPending')
+        return h(
+          'div',
+          { className: 'ow-ctx-bar', 'data-e2e': 'pkg-context' },
+          h('span', { className: 'ow-label' }, t('selected')),
+          selected
+            ? h('b', { className: 'ow-ctx-pkg ow-mono' }, selValue)
+            : h('span', { className: 'ow-note' }, t('none')),
+          selected && selected.auto === true ? h(Tag, { text: t('autoOpened') }) : null,
+          cur
+            ? h(Tag, { text: cur.status, tone: cur.status === 'ISSUED' ? 'ok' : cur.status === 'IN_REVIEW' ? 'warn' : undefined })
+            : null,
+          cert
+            ? h(Badge, {
+                text: `${t('certTitle')}: ${certLabel} ${cert.certified}/${cert.total}`,
+                tone: cert.status === 'certified' ? 'ok' : cert.status === 'partial' ? 'warn' : undefined,
+              })
+            : null,
+          cur ? h('span', { className: 'ow-note' }, `${t('domain')}: ${cur.domain}`) : null,
+          h(
+            Select,
+            {
+              className: 'ow-ctx-sel',
+              'data-e2e': 'pkg-ctx-select',
+              'aria-label': t('selected'),
+              value: selValue,
+              onChange: (e: { target: { value: string } }) => {
+                const v = e.target.value
+                if (v === '') {
+                  setSelected(null)
+                  return
+                }
+                const at = v.lastIndexOf('@')
+                if (at > 0) setSelected({ name: v.slice(0, at), version: v.slice(at + 1) })
+              },
+            },
+            h('option', { key: '', value: '' }, t('none')),
+            ...versions.map((v) =>
+              h('option', { key: `${v.name}@${v.version}`, value: `${v.name}@${v.version}` }, `${v.name}@${v.version}（${v.status}）`),
+            ),
+          ),
+        )
+      }
+
+      /* ═══════════════════════════════════════════════════════════════
+       * 根组件：tab（5 段任务流 / 专家视图）+ 选中包状态
        * ═══════════════════════════════════════════════════════════════ */
 
       function AppRoot(props: { t: (k: string) => string; ctx: Ctx }) {
         const { t, ctx: apis } = props
-        const [tab, setTab] = useState('packages')
+        // 单一 tab state：默认落「概览」（P2 C1）；expert=true 切回原 9 tab 导航
+        const [tab, setTab] = useState<TabKey>('overview')
+        const [expert, setExpert] = useState(false)
         const [versions, setVersions] = useState<VersionRow[]>([])
         // 与右栏图谱 tab 共享的包选中态（P1 修正）
         const [selected, setSelectedRaw] = useSharedSelected()
@@ -83,10 +209,9 @@ export function createPlugin(React: typeof import('react')): PluginModule {
         // 零概念上手环（P2）：知识面板选中草案 → 试算（切运行面板带 trialDraftIds）
         const [trialDraftIds, setTrialDraftIds] = useState<string[] | null>(null)
 
-        // 选中包 → 直接进画布（不再停在包表格）
-        const setSelected = (s: { name: string; version: string } | null): void => {
+        // P2 C1：选包只写共享 selectedStore，不再自动跳建模（停留当前段/子页；显式跳转由概览/上下文条提供）
+        const setSelected = (s: SelectedPkg | null): void => {
           setSelectedRaw(s)
-          if (s) setTab('model')
         }
 
         const reload = useCallback(async () => {
@@ -110,12 +235,8 @@ export function createPlugin(React: typeof import('react')): PluginModule {
           void reload()
         }, [reload])
 
-        // 已有选中包时默认进画布
-        useEffect(() => {
-          if (selected && tab === 'packages') setTab('model')
-        }, [selected])
-
-        const nav: Array<[string, string, string]> = [
+        // 专家视图：原 9 项 nav 逐字不变（顺序/标签/图标/行为）
+        const nav: Array<[TabKey, string, string]> = [
           ['model', t('tabModel'), '▣'],
           ['packages', t('tabPackages'), '☰'],
           ['knowledge', t('tabKnowledge'), '▤'],
@@ -127,7 +248,10 @@ export function createPlugin(React: typeof import('react')): PluginModule {
           ['experience', t('tabExperience'), '◎'],
         ]
 
+        const seg = segmentOf(tab)
         const isCanvas = tab === 'model'
+        const tabsForSeg = SEGMENTS.find((s) => s.key === seg)?.tabs ?? ['overview']
+        const showTabs = !expert && tabsForSeg.length > 1
 
         return h(
           'div',
@@ -136,75 +260,141 @@ export function createPlugin(React: typeof import('react')): PluginModule {
             'nav',
             { className: 'ow-nav', 'aria-label': t('title') },
             h('div', { className: 'brand' }, 'dsh-onto'),
-            ...nav.map(([key, label, ico]) =>
-              h(Button,
+            ...(expert
+              ? nav.map(([key, label, ico]) =>
+                  h(
+                    Button,
+                    {
+                      key,
+                      type: 'button',
+                      className: tab === key ? 'on' : '',
+                      onClick: () => setTab(key),
+                      title: label,
+                    },
+                    h('span', { className: 'ico' }, ico),
+                    label,
+                  ),
+                )
+              : SEGMENTS.map((s) =>
+                  h(
+                    Button,
+                    {
+                      key: s.key,
+                      type: 'button',
+                      className: seg === s.key ? 'on seg' : 'seg',
+                      'data-e2e': s.e2e,
+                      onClick: () => {
+                        if (segmentOf(tab) !== s.key) setTab(s.tabs[0])
+                      },
+                      title: t(s.labelKey),
+                    },
+                    h('span', { className: 'ico' }, s.ico),
+                    t(s.labelKey),
+                  ),
+                )),
+            h(
+              'div',
+              { className: 'ow-nav-foot' },
+              h(
+                Button,
                 {
-                  key,
                   type: 'button',
-                  className: tab === key ? 'on' : '',
-                  onClick: () => setTab(key),
-                  title: label,
+                  className: 'ow-expert',
+                  'aria-pressed': expert,
+                  'aria-label': t('expertView'),
+                  'data-e2e': 'expert-toggle',
+                  onClick: () => {
+                    if (!expert) {
+                      // 从概览（tab 不在 9 项内）打开专家视图 → 落包管理；其余保持当前 tab
+                      if (tab === 'overview') setTab('packages')
+                      setExpert(true)
+                    } else {
+                      setExpert(false)
+                    }
+                  },
+                  title: t('expertView'),
                 },
-                h('span', { className: 'ico' }, ico),
-                label,
+                h('span', { className: 'ico' }, '⚙'),
+                t('expertView'),
               ),
             ),
           ),
           h(
             'div',
             { className: isCanvas ? 'ow-main canvas' : 'ow-main' },
+            h(PkgContextBar, { t, apis, selected, setSelected, versions, tab }),
+            listError ? h(ErrorBanner, { text: `包列表：${listError}` }) : null,
             isCanvas
-              ? null
+              ? h(
+                  'div',
+                  { className: 'ow-main-body' },
+                  h(ModelPanel, { key: 'model', t, apis, selected }),
+                )
               : h(
                   'div',
-                  { className: 'ow-wrap', style: { paddingBottom: 8 } },
+                  { className: 'ow-main-body' },
                   h(
                     'div',
-                    { className: 'ow-head' },
-                    h('h2', { className: 'ow-h1' }, t('title')),
-                    h('span', { className: 'ow-sub' }, t('subtitle')),
-                    selected
-                      ? h(Stat, {}, `${t('selected')}: ${selected.name}@${selected.version}`)
-                      : h(Stat, {}, t('none')),
+                    { className: 'ow-wrap', style: { paddingBottom: 8 } },
+                    h(
+                      'div',
+                      { className: 'ow-head' },
+                      h('h2', { className: 'ow-h1' }, t('title')),
+                      h('span', { className: 'ow-sub' }, t('subtitle')),
+                    ),
                   ),
-                ),
-            isCanvas && listError ? h(ErrorBanner, { text: `包列表：${listError}` }) : null,
-            !isCanvas && listError ? h(ErrorBanner, { text: `包列表：${listError}` }) : null,
-            isCanvas
-              ? h(ModelPanel, { key: 'model', t, apis, selected })
-              : h(
-                  'div',
-                  { className: 'ow-wrap' },
-                  tab === 'packages'
-                    ? h(
-                        'div',
-                        null,
-                        h(PackagesPanel, { t, apis, versions, reload, selected, setSelected }),
-                        h(ReleasePanel, { t, apis }),
-                      )
-                    : tab === 'knowledge'
-                      ? h(KnowledgePanel, {
-                          t, apis, selected,
-                          onTrial: (ids: string[]) => {
-                            setTrialDraftIds(ids)
-                            setTab('run')
-                          },
+                  h(
+                    'div',
+                    { className: 'ow-wrap' },
+                    showTabs
+                      ? h(Tabs, {
+                          items: tabsForSeg.map((k) => ({ key: k, label: t(TAB_LABEL_KEY[k]) })),
+                          value: tab,
+                          onChange: (k) => setTab(k as TabKey),
                         })
-                      : tab === 'validate'
-                        ? h(ValidatePanel, { t, apis, selected })
-                        : tab === 'metrics'
-                          ? h(MetricsPanel, { t, apis })
-                          : tab === 'audit'
-                          ? h(AuditPanel, { t, apis })
-                          : tab === 'source'
-                          ? h(SourcePanel, { t, apis, selected })
-                          : tab === 'experience'
-                            ? h(ExperiencePanel, { t, apis })
-                            : h(RunPanel, {
-                                t, apis, selected,
-                                trialDraftIds,
-                                onTrialDone: () => setTrialDraftIds(null),
-                              }),
+                      : null,
+                    tab === 'overview'
+                      ? h(OverviewPanel, {
+                          t,
+                          apis,
+                          versions,
+                          selected,
+                          setSelected,
+                          onJump: (k: OverviewJump) => setTab(k),
+                        })
+                      : tab === 'packages'
+                        ? h(
+                            'div',
+                            null,
+                            h(PackagesPanel, { t, apis, versions, reload, selected, setSelected }),
+                            h(ReleasePanel, { t, apis }),
+                          )
+                        : tab === 'knowledge'
+                          ? h(KnowledgePanel, {
+                              t,
+                              apis,
+                              selected,
+                              onTrial: (ids: string[]) => {
+                                setTrialDraftIds(ids)
+                                setTab('run')
+                              },
+                            })
+                          : tab === 'validate'
+                            ? h(ValidatePanel, { t, apis, selected })
+                            : tab === 'metrics'
+                              ? h(MetricsPanel, { t, apis })
+                              : tab === 'audit'
+                                ? h(AuditPanel, { t, apis })
+                                : tab === 'source'
+                                  ? h(SourcePanel, { t, apis, selected })
+                                  : tab === 'experience'
+                                    ? h(ExperiencePanel, { t, apis })
+                                    : h(RunPanel, {
+                                        t, apis, selected,
+                                        trialDraftIds,
+                                        onTrialDone: () => setTrialDraftIds(null),
+                                      }),
+                  ),
                 ),
           ),
         )
@@ -227,9 +417,9 @@ export function createPlugin(React: typeof import('react')): PluginModule {
               const rows = Array.isArray(out) ? out : []
               setVersions(rows)
               setListError('')
-              // 未选包时自动选第一个（右栏首开即有图）
+              // 未选包时自动选第一个（右栏首开即有图）——显式标注 auto（上下文条「自动首开」；手动选择清除）
               if (!selectedStore.get() && rows.length > 0) {
-                selectedStore.set({ name: rows[0].name, version: rows[0].version })
+                selectedStore.set({ name: rows[0].name, version: rows[0].version, auto: true })
               }
             } catch (e) {
               setListError(errText(e))

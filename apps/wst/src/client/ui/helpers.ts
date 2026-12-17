@@ -83,6 +83,8 @@ export function shortId(v: string | null | undefined, head = 10, tail = 6): stri
 export interface SelectedPkg {
   name: string
   version: string
+  /** 右栏图谱自动首开选中（非用户手动）：上下文条以「自动首开」标注；任何手动选择写入不带该字段的对象即清除。 */
+  auto?: true
 }
 
 export const selectedStore = {
