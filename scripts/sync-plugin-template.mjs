@@ -18,7 +18,7 @@
  *
  * 注：scaffold 生成链本身（plugin generate 重新产出）属 P1，本脚本不改 scaffold.test.mjs。
  */
-import { readFileSync, writeFileSync, copyFileSync } from 'node:fs'
+import { readFileSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -29,6 +29,24 @@ const APPS = ['ebc', 'ucr', 'wst']
 const SYNC_FILES = ['report.ts', 'styles.ts', 'react.ts', 'types.ts']
 /** 各 app 存在常量/注册 id 差异：只做 drift 报告，禁止覆盖。 */
 const REPORT_ONLY_FILES = ['app.ts']
+/**
+ * P1 批二：ui-kit 权威副本（workbench/src）→ apps `src/client/ui/`——
+ * 与 scaffold 生成链同源同改写（index/helpers 落 ui/ 目录：'./react'、'./types'
+ * 升一级；'./helpers'、'./i18n' 同目录不动）。app.ts 迁移（Button/EmptyState/
+ * installT）按既有 drift 口径不覆盖、由镜像迁移维护。
+ */
+const KIT_SRC = join(ROOT, 'workbench', 'src')
+const KIT_FILES = [
+  ['ui-kit/tokens.ts', 'src/client/ui/tokens.ts', []],
+  ['client/ui.ts', 'src/client/ui/index.ts', [
+    ["from './react'", "from '../react'"],
+    ["from './types'", "from '../types'"],
+  ]],
+  ['client/helpers.ts', 'src/client/ui/helpers.ts', [
+    ["from './types'", "from '../types'"],
+  ]],
+  ['client/i18n.ts', 'src/client/ui/i18n.ts', []],
+]
 
 const check = process.argv.includes('--check')
 
@@ -103,6 +121,39 @@ for (const app of APPS) {
       `[drift]   apps/${app}/src/client/${file}：仅模板 ${d.onlyTemplate} 行 / 仅 app ${d.onlyApp} 行`
       + '（常量/注册 id 差异；只报告不覆盖）',
     )
+  }
+
+  // P1 批二：kit 拷贝腿（workbench 权威副本 → apps/src/client/ui/，与 scaffold 同改写）
+  for (const [rel, dest, fixes] of KIT_FILES) {
+    const srcPath = join(KIT_SRC, ...rel.split('/'))
+    const dstPath = join(ROOT, 'apps', app, ...dest.split('/'))
+    let text = readFileSync(srcPath, 'utf8')
+    for (const [from, to] of fixes) {
+      if (!text.includes(from)) {
+        console.error(`[fatal]   kit import 改写锚缺失（${rel}）: ${from}`)
+        process.exit(1)
+      }
+      text = text.split(from).join(to)
+    }
+    let dstText
+    try {
+      dstText = readFileSync(dstPath, 'utf8')
+    } catch {
+      dstText = null
+    }
+    if (dstText === text) {
+      console.log(`[ok]      apps/${app}/${dest} 与 kit 同源`)
+      continue
+    }
+    if (check) {
+      console.log(`[drift]   apps/${app}/${dest} ≠ kit（--check 不写文件）`)
+      failed++
+    } else {
+      mkdirSync(dirname(dstPath), { recursive: true })
+      writeFileSync(dstPath, text, 'utf8')
+      console.log(`[synced]  kit ${rel} → apps/${app}/${dest}`)
+      synced++
+    }
   }
 }
 
