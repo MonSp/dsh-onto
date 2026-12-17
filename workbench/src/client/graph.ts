@@ -612,7 +612,7 @@ const dimE = (!!focusSet || !!selected) && !on
               stroke,
               strokeWidth: isSel ? 2.6 : 1.5,
               strokeDasharray: nd.draft ? '3 2' : undefined,
-              filter: isSel ? 'drop-shadow(0 2px 6px rgba(59,111,212,.3))' : undefined,
+              filter: isSel ? 'drop-shadow(0 2px 6px rgba(77,107,254,.3))' : undefined,
             }),
             // 度数指示：中心小点
             h('circle', {
