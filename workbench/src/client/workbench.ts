@@ -17,6 +17,7 @@ import { StatusBoard } from './status-board'
 import { FocusBars } from './focus-bars'
 import { SkelCard } from './skel-card'
 import { StageTop } from './stage-top'
+import { CanvasArea } from './canvas-area'
 
 /* ═══════════════════════════════════════════════════════════════
  * GraphWorkbench —— 画布工作台（主区建模视图与右栏图谱 tab 共用）
@@ -349,142 +350,51 @@ export function GraphWorkbench(props: {
         onExitFocus: exitScenarioFocus,
       }),
       ...canvasChildren,
-      h(
-        'div',
-        { className: 'ogc-canvas-area' },
-        graph
-          ? h(
-              'div',
-              { className: 'ogc-box', style: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, border: 'none' } },
-              focusScenario && pipeline.length > 0
-                ? h(
-                    'div',
-                    {
-                      className: 'ogc-step-bar',
-                      style: {
-                        display: 'flex',
-                        gap: 4,
-                        padding: '8px 8px 4px',
-                        overflowX: 'auto',
-                        flexShrink: 0,
-                      },
-                    },
-                    ...pipeline.map((step, i) =>
-                      h(
-                        'div',
-                        {
-                          key: step.stepId || i,
-                          style: {
-                            flex: '1 0 auto',
-                            minWidth: 72,
-                            textAlign: 'center',
-                            background: playIndex === i ? C.brandStrong : C.bgSurface,
-                            border: `1.5px solid ${playIndex === i ? C.brandStrong : C.brand}`,
-                            borderRadius: 8,
-                            padding: '4px 6px',
-                          },
-                        },
-                        h('div', {
-                          style: {
-                            fontSize: 12,
-                            fontWeight: 750,
-                            color: playIndex === i ? C.bgSurface : C.brandStrong,
-                            lineHeight: 1.2,
-                          },
-                        }, step.stepId),
-                        h('div', {
-                          style: {
-                            fontSize: 10,
-                            fontWeight: 650,
-                            color: playIndex === i ? C.brandSoft : C.labelStrong,
-                            lineHeight: 1.2,
-                          },
-                        }, step.stepType.replace(/_/g, ' ')),
-                      ),
-                    ),
-                  )
-                : null,
-              h(GraphCanvas, {
-                t,
-                graph: visibleGraph,
-                selected: selNode,
-                selectedEdge,
-                onSelect: (id: string | null) => {
-                  if (id) {
-                    const nd = g.nodes.find((n) => n.id === id)
-                    if (nd && nd.kind === 'scenario') {
-                      enterScenarioFocus(id)
-                      return
-                    }
-                  }
-                  setSelNode(id)
-                  if (id) {
-                    setSelectedEdge(null)
-                    if (focusScenario) exitScenarioFocus()
-                  }
-                },
-                onSelectEdge: (e: OgEdge | null) => {
-                  setSelectedEdge(e)
-                  if (e) setSelNode(null)
-                },
-                onDraftAction: draftAction,
-                actionOff: !!busy || readOnly,
-                focusId,
-                onViewportResetKey: vpReset,
-                focusSet,
-                playSet,
-                layoutMode: effectiveLayout,
-                pipeline: focusScenario ? pipeline : undefined,
-                scenarioId: focusScenario ?? undefined,
-                labelMode,
-              }),
-              h(
-                'div',
-                { className: 'ogc-legend' },
-                h('span', null, h('i', { className: 'ogc-dot', style: { background: C.bgSurface, border: `1.5px solid ${C.brand}` } }), ' O1'),
-                h('span', null, h('i', { className: 'ogc-dot', style: { background: C.bgSurface, border: `1.5px solid ${C.warnEdge}` } }), ' O2'),
-                h('span', null, h('i', { className: 'ogc-dot', style: { background: C.bgSurface, border: `1.5px solid ${C.graphO3}` } }), ' O3'),
-                h('span', null, h('i', { className: 'ogc-dot', style: { background: C.bgSurface, border: `1.5px dashed ${C.graphQueue}` } }), ` ${t('queue')}`),
-                h('span', null, h('i', { className: 'ogc-dot', style: { background: C.bgSurface, border: `1.5px solid ${C.errEdge}` } }), ' error / run-hit'),
-                h('span', null, h('i', { className: 'ogc-dot', style: { background: C.fill, border: `1.5px dashed ${C.graphDerived}` } }), ` ${t('derivedView')}`),
-              ),
-              h(
-                'div',
-                { className: 'ogc-edge-legend', style: { width: '100%', borderTop: `1px solid ${C.lineSoft}`, marginTop: 4, paddingTop: 6 } },
-                h('span', { style: { fontWeight: 650, marginRight: 4 } }, `${t('edgeLegend')}:`),
-                h(
-                  'button',
-                  {
-                    key: 'cross',
-                    type: 'button',
-                    className: edgeKindFilter === 'cross' ? 'on' : '',
-                    onClick: () => setEdgeKindFilter(edgeKindFilter === 'cross' ? null : 'cross'),
-                    title: 'cross-layer O1-O2-O3',
-                  },
-                  h('i', { style: { borderTopColor: C.brand, borderTopWidth: 3 } }),
-                  t('edgeCross'),
-                ),
-                ...edgeKinds.map((k) =>
-                  h(
-                    'button',
-                    {
-                      key: k,
-                      type: 'button',
-                      className: edgeKindFilter === k ? 'on' : '',
-                      onClick: () => setEdgeKindFilter(edgeKindFilter === k ? null : k),
-                      title: k,
-                    },
-                    h('i', { style: { borderTopColor: OG_EDGE[k] ?? PALETTE.edgeLine } }),
-                    k,
-                  ),
-                ),
-                edgeKindFilter
-                  ? h('button', { type: 'button', onClick: () => setEdgeKindFilter(null) }, '×')
-                  : null,
-              ),
-            )
-          : h('p', { className: 'ow-note', style: { padding: 24 } }, t('loading')),
-      ),
+      // P1 批一 · 拆分步骤 8：画布区（step-bar + GraphCanvas + 双图例）JSX 迁 CanvasArea
+      h(CanvasArea, {
+        t,
+        loading: !graph,
+        pipeline,
+        playIndex,
+        focusScenario,
+        edgeKinds,
+        edgeKindFilter,
+        setEdgeKindFilter,
+        canvas: {
+          t,
+          graph: visibleGraph,
+          selected: selNode,
+          selectedEdge,
+          onSelect: (id: string | null) => {
+            if (id) {
+              const nd = g.nodes.find((n) => n.id === id)
+              if (nd && nd.kind === 'scenario') {
+                enterScenarioFocus(id)
+                return
+              }
+            }
+            setSelNode(id)
+            if (id) {
+              setSelectedEdge(null)
+              if (focusScenario) exitScenarioFocus()
+            }
+          },
+          onSelectEdge: (e: OgEdge | null) => {
+            setSelectedEdge(e)
+            if (e) setSelNode(null)
+          },
+          onDraftAction: draftAction,
+          actionOff: !!busy || readOnly,
+          focusId,
+          onViewportResetKey: vpReset,
+          focusSet,
+          playSet,
+          layoutMode: effectiveLayout,
+          pipeline: focusScenario ? pipeline : undefined,
+          scenarioId: focusScenario ?? undefined,
+          labelMode,
+        },
+      }),
       // 悬浮栈：状态板 +（有选中时）检视器/包问题——可拖拽、状态板可折叠
       h(
         'div',
