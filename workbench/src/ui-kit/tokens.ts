@@ -19,8 +19,11 @@
 
 /** key → [hex, host?]；host=true 表示宿主 DSW 已定义同名变量（本仓只引用不定义）。 */
 const SPEC = {
+  /* ── brand：用户已拍板 DeepSeek 蓝 #4d6bfe（P1 替换批，覆盖 #3b6fd4）；
+   *    host=false → 本仓 :root 显式定义，实际渲染恒为拍板值，防宿主日后注入覆盖
+   *    （宿主当前未定义 --dsw-alias-brand——harness ui-theme 实测） ── */
+  brand: ['#4d6bfe', false],
   /* ── 宿主已有（引用 + 现值回退；fill 回退按笔记 §1.2 统一为 #eef2ff） ── */
-  brand: ['#3b6fd4', true],
   line: ['#e5e7eb', true],
   labelPrimary: ['#1c2333', true],
   labelSecondary: ['#6b7280', true],
@@ -96,8 +99,9 @@ export const TOKEN_VARS_CSS = `:root{${built.defs.join(';')}}`
 
 /* ═══ ⑥ DeepSeek 视觉档（笔记 §1.3 取值表）：字号阶/间距/圆角/阴影 单点定义 ═══
  * 均为本仓新增变量（宿主 DSW 无同名定义——已核对 harness ui-theme）；
- * brand 蓝核验结论：宿主未定义 --dsw-alias-brand，design-platform 侧
- * brand-primary-new=rgb(65,118,230) 与笔记推断 #4d6bfe 不一致 → 本轮保持 #3b6fd4，待核验。 */
+ * brand 蓝已由用户拍板 #4d6bfe 并显式定义（见 SPEC，替换批落地）；
+ * brandStrong/brandSoft 衍生色（step-bar 高亮）暂维持 #1d4ed8/#dbeafe，
+ * 是否随主色再调归视觉档复盘。 */
 const FONT_SIZE = { xs: '12px', sm: '13px', md: '14px', lg: '16px', xl: '20px' }
 const SPACE = { 1: '4px', 2: '8px', 3: '12px', 4: '16px', 6: '24px' }
 const RADIUS = { sm: '6px', md: '8px', lg: '10px', xl: '14px', full: '999px' }
