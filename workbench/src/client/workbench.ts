@@ -45,6 +45,8 @@ export function GraphWorkbench(props: {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
+  /** P1 ④：窄屏（<1100px）悬浮栈抽屉开合（宽屏不受影响，触发钮由 CSS 隐藏）。 */
+  const [narrowOpen, setNarrowOpen] = useState(false)
   const [pkg, setPkg] = useState<Record<string, unknown> | null>(null)
   // P1 批一 · 拆分步骤 2（笔记 §2.5）：状态板数据/只读刷新/唯一写盘入口收进 useStatus
   const {
@@ -618,6 +620,14 @@ export function GraphWorkbench(props: {
               title: t('listView'),
             }, `☰ ${t('listView')}`)
           : null,
+        // P1 ④：窄屏（<1100px）悬浮栈改可展开抽屉——触发钮仅窄屏显示（CSS 切换 display），
+        // 原 display:none 直接隐藏（状态板/检视器窄屏无替代入口）已废除
+        h('button', {
+          className: 'ow-btn ghost ogc-drawer-trigger',
+          'aria-expanded': narrowOpen,
+          onClick: () => setNarrowOpen((v) => !v),
+          title: t('narrowPanels'),
+        }, `◫ ${t('narrowPanels')}`),
         h(
           'div',
           { className: 'ogc-search' },
@@ -907,7 +917,7 @@ export function GraphWorkbench(props: {
       h(
         'div',
         {
-          className: 'ogc-floats',
+          className: `ogc-floats${narrowOpen ? ' narrow-open' : ''}`,
           'data-panel': 'floats',
           style: panelStyle('floats'),
         },
