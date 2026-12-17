@@ -28,6 +28,10 @@
       '.ow-in{padding:6px 10px;border:1px solid var(--dsw-alias-line,#d1d5db);border-radius:8px;font-size:13px;flex:1;min-width:120px;background:transparent;color:inherit;}',
       '.ow-btn{padding:6px 14px;border-radius:8px;border:1px solid var(--dsw-alias-brand,#3b6fd4);background:var(--dsw-alias-brand,#3b6fd4);color:#fff;cursor:pointer;font-size:13px;}',
       '.ow-btn.ghost{background:transparent;color:var(--dsw-alias-brand,#3b6fd4);}',
+      /* P0 ④：主按钮（`ow-btn primary` 两处引用此前无定义，视觉与普通 ow-btn 无区分） */
+      '.ow-btn.primary{background:var(--dsw-alias-brand,#3b6fd4);border-color:transparent;color:#fff;font-weight:650;box-shadow:0 2px 6px rgba(59,111,212,.28);}',
+      '.ow-btn.primary:hover:not(:disabled){filter:brightness(1.07);}',
+      '.ow-btn.primary:active:not(:disabled){filter:brightness(.94);}',
       '.ow-btn:disabled{opacity:.5;cursor:default;}',
       '.ow-table{width:100%;border-collapse:collapse;font-size:12.5px;}',
       '.ow-table th,.ow-table td{border-bottom:1px solid var(--dsw-alias-line,#e5e7eb);padding:6px 8px;text-align:left;vertical-align:top;}',
@@ -37,6 +41,9 @@
       '.ow-tag.err{background:#fee2e2;color:#b91c1c;}',
       '.ow-tag.ok{background:#dcfce7;color:#166534;}',
       '.ow-mono{font-family:var(--dsw-font-mono,monospace);font-size:12px;white-space:pre-wrap;word-break:break-all;}',
+      /* P0 ⑤ 展示格式化载体：时间格不折行；ID 格可点复制（完整值在 title） */
+      '.ow-time{white-space:nowrap;}',
+      '.ow-id{cursor:copy;font-family:var(--dsw-font-mono,monospace);}',
       '.ow-h2{margin:0;font-size:15px;font-weight:650;}',
       '.ow-note{font-size:12px;color:var(--dsw-alias-label-secondary,#6b7280);line-height:1.6;}',
       '.ow-textarea{width:100%;min-height:110px;padding:8px 10px;border:1px solid var(--dsw-alias-line,#d1d5db);border-radius:8px;font-size:12px;font-family:var(--dsw-font-mono,monospace);background:transparent;color:inherit;box-sizing:border-box;}',
@@ -160,11 +167,16 @@
       '.ogc-playbar select{padding:3px 6px;border-radius:6px;border:1px solid #d1d5db;font-size:12px;background:#fff;}',
       '.ogc-step-card{border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;background:#f8fafc;font-size:12px;line-height:1.5;}',
       '.ogc-step-card .tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:650;background:#eef2ff;color:#3b6fd4;margin-right:6px;}',
+      /* P0 ④：pipeline 播放步骤条（此前仅靠内联样式，类名本身无定义） */
+      '.ogc-step-bar{display:flex;gap:4px;align-items:stretch;padding:8px 8px 4px;overflow-x:auto;flex-shrink:0;border-bottom:1px dashed var(--dsw-alias-line,#e5e7eb);margin-bottom:4px;}',
       '.ogc-node:hover text{text-decoration:underline;}',
       '.ogc-lbl{font-size:10px;fill:var(--dsw-alias-label-primary,#1c2333);pointer-events:none;}',
       '.ogc-edge{stroke-width:1;fill:none;}',
       '.ogc-act{cursor:pointer;}',
       '.ogc-act.off{cursor:default;}',
+      /* P0 ④：草稿节点下方 ✓/✕ 人审动作组（此前类名未定义，悬停无反馈） */
+      '.ogc-node-acts{cursor:pointer;}',
+      '.ogc-node-acts .ogc-act:not(.off):hover rect{filter:brightness(.93);}',
       '@media (max-width:1100px){.ogc-studio{grid-template-columns:48px minmax(0,1fr);}.ogc-floats{display:none;}}',
       '@media (max-width:900px){.ogc-grid{grid-template-columns:1fr;}}',
     ].join('\n')

@@ -2,7 +2,7 @@ import { h, useState, useEffect, useCallback, useMemo, useRef } from './react'
 import type { ReactNode } from './types'
 import type { Ctx } from './types'
 import { Tag, Field, ErrorBanner, OkBanner, Loading, Row, Card } from './ui'
-import { unwrap, errText, fmt } from './helpers'
+import { unwrap, errText, fmt, fmtNum } from './helpers'
 import {
   GraphCanvas, OG_EDGE, isCrossLayerEdge,
   type OgGraph, type OgNode, type OgEdge, type ScStepLike,
@@ -169,8 +169,10 @@ export function GraphWorkbench(props: {
     const rApi = apis.remote['ontoRuntime']
     if (vApi) {
       try {
+        // P0 ③：状态板挂载/刷新一律走只读 summary（buildQualityReport，不落盘）——
+        // 打开/切换包不再写 quality-report.json；写盘 validate 只在用户点「执行校验」时发生。
         const out = unwrap<{ report: Record<string, unknown> }>(
-          await vApi.validate({ name: selected.name, version: selected.version }),
+          await vApi.summary({ name: selected.name, version: selected.version }),
         )
         const rep = out.report as { score?: number; errors?: unknown[]; warnings?: unknown[] }
         setQuality({ score: rep.score, errors: rep.errors ?? [], warnings: rep.warnings ?? [] })
@@ -199,6 +201,22 @@ export function GraphWorkbench(props: {
       }
     }
   }, [apis, selected])
+
+  // P0 ③：状态板「执行校验」是唯一写盘入口（writeQualityReport 落 quality-report.json），
+  // 用户显式点击才发生；写完回读只读 summary 刷新状态板。挂载/轮询一律走 loadStatus（summary）。
+  const runValidate = useCallback(async () => {
+    if (!selected) return
+    const vApi = apis.remote['ontoValidate']
+    if (!vApi) return
+    setError('')
+    try {
+      await vApi.validate({ name: selected.name, version: selected.version })
+    } catch (e) {
+      // 写盘失败必须上墙（复用 ogc-stage-banners 的 ErrorBanner toast，与 derive 按钮同机制）
+      setError(errText(e))
+    }
+    await loadStatus()
+  }, [apis, selected, loadStatus])
 
   useEffect(() => {
     void loadGraph()
@@ -1046,7 +1064,7 @@ export function GraphWorkbench(props: {
                 h('div', { className: 'sb-row' },
                   h('span', null, t('qualityScore')),
                   h('b', { className: errN === 0 && quality ? 'ok' : 'warn' },
-                    quality && typeof quality.score === 'number' ? String(quality.score) : '—')),
+                    quality && typeof quality.score === 'number' ? fmtNum(quality.score) : '—')),
                 h('div', { className: 'sb-row' },
                   h('span', null, t('validateErrors')),
                   h('b', { className: errN === 0 ? 'ok' : 'err' }, String(errN))),
@@ -1063,7 +1081,7 @@ export function GraphWorkbench(props: {
                 h(
                   'div',
                   { className: 'ogc-board-actions' },
-                  h('button', { disabled: !!busy, onClick: () => void loadStatus() }, t('validateBtn')),
+                  h('button', { disabled: !!busy, onClick: () => void runValidate() }, t('validateBtn')),
                   h('button', {
                     disabled: !!busy,
                     onClick: () => {

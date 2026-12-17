@@ -31,8 +31,8 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
    （agent 工具/技能纯函数，419 项全绿，含 attack-surface 不变量表与声明漂移对账
    ——防线改动必须全表重放）。`runtime` 另跑 `node --test tests/*.test.mjs`（141 项全绿）。
 3. `scripts/dump-config.ps1` — 硬断言 `@dsh-onto/backend`、`@dsh-onto/workbench` 均在组合结果中。
-4. `scripts/dev-web.ps1` 启动 → 浏览器冒烟（可 Tabbit）：侧栏「dsh-onto」→ 五个 tab
-   （包管理/建模/知识库/校验派生/场景运行）；选中 aml-analysis@1.0.0 → 场景运行
+4. `scripts/dev-web.ps1` 启动 → 浏览器冒烟（可 Tabbit）：侧栏「dsh-onto」→ 九个 tab
+   （包管理/建模/知识库/校验派生/审核计量/场景运行/审计复核/接入/经验）；选中 aml-analysis@1.0.0 → 场景运行
    用 `examples/aml-run.json` 跑 SCN-AML-FIND-CLUES，候选/证据链/审计/人审字段齐全。
    再开一个会话让 agent 调 `run_scenario` 工具（数据同上），工具结果含 ruleId/证据链/
    humanReviewRequired=true、禁语扫描零命中。

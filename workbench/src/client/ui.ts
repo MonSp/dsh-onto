@@ -1,9 +1,70 @@
 import { h, useState, useEffect, useRef } from './react'
 import type { ReactNode } from './types'
+import { fmtTime, shortId } from './helpers'
+import { t } from './i18n'
 
 /* ═══════════════════════════════════════════════════════════════════
  * 小组件
  * ═══════════════════════════════════════════════════════════════════ */
+
+/**
+ * P0 ⑤ 时间格：ISO → 相对/本地化显示；原值（ISO 原文）在 title 可查。
+ */
+export function TimeCell(props: { value?: string | null; className?: string }) {
+  const raw = props.value
+  const cls = props.className ? `ow-time ${props.className}` : 'ow-time'
+  if (!raw) return h('span', { className: cls }, '—')
+  return h('span', { className: cls, title: raw }, fmtTime(raw))
+}
+
+/**
+ * P0 ⑤ 长 ID/digest 格：截断显示（shortId）+ title 完整值 + 点击复制完整值。
+ * 完整值不丢：title 可查、点击可复制。
+ */
+export function IdCell(props: { value?: string | null; head?: number; tail?: number; className?: string }) {
+  const [copied, setCopied] = useState(false)
+  const full = props.value ?? ''
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 1200)
+    return () => clearTimeout(timer)
+  }, [copied])
+  const copy = (): void => {
+    if (!full) return
+    // 复制成功才显示「已复制」：writeText resolve 才置位；不可用/失败回退 execCommand，
+    // 仍失败则不显示成功态（title 完整值兜底始终保留）。
+    const ok = (): void => setCopied(true)
+    const fallback = (): void => {
+      try {
+        const ta = document.createElement('textarea')
+        ta.value = full
+        ta.setAttribute('readonly', '')
+        ta.style.position = 'fixed'
+        ta.style.opacity = '0'
+        document.body.appendChild(ta)
+        ta.select()
+        const done = document.execCommand('copy')
+        document.body.removeChild(ta)
+        if (done) ok()
+      } catch {
+        /* 剪贴板不可用：不显示成功态，title 仍可查完整值 */
+      }
+    }
+    try {
+      const p = navigator.clipboard?.writeText(full)
+      if (p && typeof p.then === 'function') p.then(ok, fallback)
+      else fallback()
+    } catch {
+      fallback()
+    }
+  }
+  const cls = props.className ? `ow-id ${props.className}` : 'ow-id'
+  return h(
+    'span',
+    { className: cls, title: `${full}\n${t(copied ? 'idCopied' : 'idCopy')}`, onClick: copy },
+    copied ? `✓ ${t('idCopied')}` : shortId(full, props.head ?? 10, props.tail ?? 6),
+  )
+}
 
 export function Tag(props: { text: string; tone?: 'ok' | 'warn' | 'err' }) {
   const cls = props.tone ? `ow-tag ${props.tone}` : 'ow-tag'

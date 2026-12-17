@@ -6,7 +6,7 @@
  * ───────────────────────────────────────────────────────────────────────── */
 import { h, useState, useEffect } from '../react'
 import type { Ctx } from '../types'
-import { Tag, ErrorBanner } from '../ui'
+import { Tag, ErrorBanner, IdCell, TimeCell } from '../ui'
 import { unwrap, errText } from '../helpers'
 
 /** outcome 原 token → locale key（展示本地化；提交值仍传原 token）。 */
@@ -231,7 +231,7 @@ export function ExperiencePanel(props: {
               h(
                 'tr',
                 { key: r.runId },
-                h('td', { className: 'ow-mono' }, r.runId),
+                h('td', { className: 'ow-mono' }, h(IdCell, { value: r.runId })),
                 h('td', null, r.scenarioId),
                 h('td', null, r.packageScope),
                 h('td', null, h(Tag, {
@@ -239,10 +239,10 @@ export function ExperiencePanel(props: {
                   tone: r.outcome === 'success' ? 'ok' : r.outcome === 'failure' ? 'err' : 'warn',
                 })),
                 h('td', null, r.counterexample ? '✓' : '—'),
-                h('td', { className: 'ow-mono' }, r.reusedFrom ?? '—'),
+                h('td', { className: 'ow-mono' }, r.reusedFrom ? h(IdCell, { value: r.reusedFrom }) : '—'),
                 h('td', null, r.misTransferJudged ? '✓' : '—'),
                 h('td', null, r.reviewFocus.join(', ') || '—'),
-                h('td', null, r.savedAt),
+                h('td', null, h(TimeCell, { value: r.savedAt })),
                 h('td', null, h(
                   'button',
                   {
@@ -261,7 +261,9 @@ export function ExperiencePanel(props: {
       ? h(
           'div',
           { className: 'ow-row' },
-          h('span', { className: 'ow-stat' }, `${viewRun}${viewNote === null ? `（${t('expCreateTitle')}）` : ''}`),
+          h('span', { className: 'ow-stat' },
+            h(IdCell, { value: viewRun }),
+            viewNote === null ? `（${t('expCreateTitle')}）` : ''),
           h('select', {
             className: 'ow-sel',
             value: formOutcome,

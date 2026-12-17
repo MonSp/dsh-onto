@@ -1,4 +1,4 @@
-/** Minimal TAX run styles (subset of workbench ow-* tokens). */
+/** txri-gov page styles for generated plugins — the minimal TAX run styles plus the full txri-* component set (shared verbatim by ebc/ucr/wst; prefix inherited from the TAX sample, not TAX-specific). */
 export const CSS = `
 .txri-gov { font-size: 13px; line-height: 1.45; color: inherit; }
 .txri-gov h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }

@@ -2,7 +2,7 @@ import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
 import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView } from '../ui'
-import { unwrap, errText, fmt } from '../helpers'
+import { unwrap, errText, fmt, fmtNum } from '../helpers'
 
 /* ═══════════════════════════════════════════════════════════════
  * 校验派生
@@ -14,6 +14,8 @@ export function ValidatePanel(props: {
   selected: { name: string; version: string } | null
 }) {
   const { t, apis, selected } = props
+  const vApi = apis.remote['ontoValidate']
+  const dApi = apis.remote['ontoDerive']
   const [report, setReport] = useState<Record<string, unknown> | null>(null)
   const [gate, setGate] = useState<Record<string, unknown> | null>(null)
   const [deriveInfo, setDeriveInfo] = useState('')
@@ -21,6 +23,44 @@ export function ValidatePanel(props: {
   const [error, setError] = useState('')
   // D11：签发前一键预检清单（校验写盘 → 派生 → 加载门禁；签发动作仍人工）
   const [preflight, setPreflight] = useState<string[] | null>(null)
+
+  // P0 ③：面板挂载/切包一律只读——summary（质量分，不落盘）+ gate（派生漂移提示）；
+  // 写盘 validate 只由「执行校验」「签发前预检」两个显式按钮触发（见下）。
+  useEffect(() => {
+    if (!selected || !vApi) return
+    let alive = true
+    void (async () => {
+      try {
+        const out = unwrap<{ report: Record<string, unknown> }>(
+          await vApi.summary({ name: selected.name, version: selected.version }),
+        )
+        if (alive) setReport(out.report)
+      } catch {
+        // 只读摘要失败不打断面板，但必须清空——防切包后跨包串显上一包分数/错误清单
+        if (alive) setReport(null)
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [apis, selected])
+  useEffect(() => {
+    if (!selected || !dApi) return
+    let alive = true
+    void (async () => {
+      try {
+        const g = unwrap<Record<string, unknown>>(
+          await dApi.gate({ name: selected.name, version: selected.version }),
+        )
+        if (alive) setGate(g)
+      } catch {
+        if (alive) setGate(null)
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [apis, selected])
 
   const act = async (label: string, fn: () => Promise<void>) => {
     setBusy(label)
@@ -35,8 +75,6 @@ export function ValidatePanel(props: {
   }
 
   if (!selected) return h('div', { className: 'ow-card' }, h('p', { className: 'ow-note' }, t('none')))
-  const vApi = apis.remote['ontoValidate']
-  const dApi = apis.remote['ontoDerive']
   const r = report as { score?: number; passed?: boolean; errors?: Array<Record<string, string>>; warnings?: Array<Record<string, string>>; info?: Array<Record<string, string>> } | null
 
   return h(
@@ -107,7 +145,7 @@ export function ValidatePanel(props: {
               const warnN = (vr.warnings ?? []).length
               lines.push(
                 errN === 0
-                  ? `✓ 校验：质量分 ${String(vr.score ?? '')}，错误 0，警告 ${warnN}`
+                  ? `✓ 校验：质量分 ${fmtNum(vr.score)}，错误 0，警告 ${warnN}`
                   : `✗ 校验：错误 ${errN} —— 先修复再签发`,
               )
               if (errN > 0) {
@@ -155,7 +193,7 @@ export function ValidatePanel(props: {
           h(
             'div',
             { className: 'ow-row' },
-            h(Tag, { text: `${t('score')} ${String(r.score ?? '')}`, tone: r.passed ? 'ok' : 'err' }),
+            h(Tag, { text: `${t('score')} ${fmtNum(r.score)}`, tone: r.passed ? 'ok' : 'err' }),
             h('span', { className: 'ow-stat' }, `${t('errors')} ${r.errors?.length ?? 0}`),
             h('span', { className: 'ow-stat' }, `${t('warnings')} ${r.warnings?.length ?? 0}`),
           ),

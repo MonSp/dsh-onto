@@ -1,8 +1,8 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView } from '../ui'
-import { unwrap, errText, fmt } from '../helpers'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, TimeCell, IdCell } from '../ui'
+import { unwrap, errText, fmt, fmtNum } from '../helpers'
 
 /* ═══════════════════════════════════════════════════════════════
  * 场景运行
@@ -270,7 +270,7 @@ export function RunPanel(props: {
               tone: answerability.answerable ? 'ok' : 'warn',
             }),
             h('span', { className: 'ow-stat' },
-              `${t('coverage')}: ${fmt(answerability.coverage)}（${answerability.satisfied}/${answerability.checked}，threshold ${answerability.threshold}）`),
+              `${t('coverage')}: ${fmt(answerability.coverage)}（${answerability.satisfied}/${answerability.checked}，threshold ${fmtNum(answerability.threshold)}）`),
           ),
           answerability.requiredInputs.length > 0
             ? h('p', { className: 'ow-note' }, `${t('requiredInputs')}: ${answerability.requiredInputs.join('、')}`)
@@ -439,15 +439,15 @@ export function RunPanel(props: {
                   type: 'radio', name: 'onto-run-b', checked: selB === r.runId,
                   onChange: () => setSelB(r.runId),
                 })),
-                h('td', { className: 'ow-mono' }, r.runId),
+                h('td', { className: 'ow-mono' }, h(IdCell, { value: r.runId })),
                 h('td', null, r.scenarioId),
                 h('td', null, `${r.package.name}@${r.package.version}`),
-                h('td', { className: 'ow-mono' }, r.datasetDigest),
+                h('td', { className: 'ow-mono' }, h(IdCell, { value: r.datasetDigest })),
                 h('td', null, h(Tag, {
                   text: r.auditPassed ? t('passed') : t('failed'),
                   tone: r.auditPassed ? 'ok' : 'err',
                 })),
-                h('td', null, r.savedAt),
+                h('td', null, h(TimeCell, { value: r.savedAt })),
                 h('td', null, h(
                   'button',
                   {

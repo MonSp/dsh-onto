@@ -1,6 +1,7 @@
 import { h } from './react'
 import type { ReactNode } from './types'
 import { Tag } from './ui'
+import { fmtNum } from './helpers'
 import type { OgGraph, OgNode, OgEdge } from './graph'
 
 /** issue.where → 当前节点（graph.issues.where 已在 core 归一为「节点 ID | 'package'」；PREFIX 形态为兼容保留）。 */
@@ -124,7 +125,7 @@ export function InspectorView(props: {
     if (el['idRule']) rows.push(kv(t('idRule'), el['idRule']))
     if (el['from'] !== undefined && el['to'] !== undefined) rows.push(kv(t('from'), `${el['from']} → ${el['to']}`))
     if (el['anchor'] !== undefined) rows.push(kv(t('anchor'), el['anchor']))
-    if (el['weight'] !== undefined) rows.push(kv(t('weight'), `${el['weight']}  ${String(el['expression'] ?? '')}`))
+    if (el['weight'] !== undefined) rows.push(kv(t('weight'), `${typeof el['weight'] === 'number' ? fmtNum(el['weight']) : String(el['weight'])}  ${String(el['expression'] ?? '')}`))
     if (el['condition'] !== undefined) rows.push(kv(t('condition'), el['condition']))
     if (el['goal'] !== undefined) rows.push(kv(t('goal'), el['goal']))
     if (el['boundary'] !== undefined) rows.push(kv(t('boundary'), el['boundary']))

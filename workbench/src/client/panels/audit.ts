@@ -1,6 +1,6 @@
 import { h, useState } from '../react'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, IdCell } from '../ui'
 import { unwrap, errText, fmt } from '../helpers'
 
 /* ═══════════════════════════════════════════════════════════════
@@ -222,7 +222,7 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
           h(
             'div',
             { className: 'ow-row' },
-            h('span', { className: 'ow-stat' }, `${view.runId}（${view.signed ? t('auditP1b') : t('auditP1a')}）`),
+            h('span', { className: 'ow-stat' }, h(IdCell, { value: view.runId }), `（${view.signed ? t('auditP1b') : t('auditP1a')}）`),
             h(Tag, {
               text: `${t('auditReviewTag')}: ${view.reviewOk ? t('passed') : t('failed')}`,
               tone: view.reviewOk ? 'ok' : 'err',
@@ -268,8 +268,8 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
                       text: f.role === 'unlisted' ? t('auditUnlisted') : f.role === 'member' ? t('auditRoleMember') : f.role === 'manifest' ? t('auditRoleManifest') : t('auditRoleSig'),
                       tone: f.role === 'unlisted' ? 'err' : undefined,
                     })),
-                    h('td', { className: 'ow-mono' }, f.present ? (f.sha256 ?? '').slice(0, 12) : t('auditMissing')),
-                    h('td', { className: 'ow-mono' }, (f.listedSha256 ?? '').slice(0, 12) || '—'),
+                    h('td', { className: 'ow-mono' }, f.present && f.sha256 ? h(IdCell, { value: f.sha256, head: 12, tail: 0 }) : f.present ? '—' : t('auditMissing')),
+                    h('td', { className: 'ow-mono' }, f.listedSha256 ? h(IdCell, { value: f.listedSha256, head: 12, tail: 0 }) : '—'),
                     h('td', null, h(Tag, { text: f.ok ? t('passed') : t('failed'), tone: f.ok ? 'ok' : 'err' })),
                   ),
                 ),
