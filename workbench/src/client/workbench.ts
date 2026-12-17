@@ -18,6 +18,8 @@ import { FocusBars } from './focus-bars'
 import { SkelCard } from './skel-card'
 import { StageTop } from './stage-top'
 import { CanvasArea } from './canvas-area'
+import { InspectorHost } from './inspector-host'
+import { DerivedPanel } from './derived-panel'
 
 /* ═══════════════════════════════════════════════════════════════
  * GraphWorkbench —— 画布工作台（主区建模视图与右栏图谱 tab 共用）
@@ -418,133 +420,47 @@ export function GraphWorkbench(props: {
           onDerive: runDerive,
           handlers: floatHandlers,
         }),
-        // 有选中才浮出详情；未选中不占位
-        nodeObj || selectedEdge || (focusScenario && playIndex >= 0 && pipeline[playIndex])
-          ? h(InspectorView, {
-              t,
-              graph: g,
-              node: nodeObj,
-              edge: selectedEdge,
-              pkg,
-              candidates,
-              busy,
-              readOnly,
-              onDraftAction: draftAction,
-              onClear: clearGraphSel,
-              stepDetail: focusScenario && playIndex >= 0 && pipeline[playIndex]
-                ? {
-                    stepId: pipeline[playIndex].stepId,
-                    stepType: pipeline[playIndex].stepType,
-                    order: pipeline[playIndex].order,
-                    label: pipeline[playIndex].label,
-                    refs: Array.from(playSet ?? []),
-                  }
-                : null,
-            })
-          : null,
-        pkgIssues.length > 0
-          ? h(
-              'div',
-              { className: 'ogc-float-issues' },
-              h('b', { className: 'ow-note' }, `${t('pkgIssues')}（${pkgIssues.length}）`),
-              ...pkgIssues.slice(0, 8).map((i, k) =>
-                h(
-                  'div',
-                  { key: k, className: i.level === 'warn' ? 'ogc-issue warn' : 'ogc-issue' },
-                  h('b', null, i.code),
-                  ' ',
-                  i.message,
-                )),
-            )
-          : null,
+        // P1 批一 · 拆分步骤 9a：检视器条件渲染 + 包问题浮层迁 InspectorHost
+        h(InspectorHost, {
+          t,
+          show: !!(nodeObj || selectedEdge || (focusScenario && playIndex >= 0 && pipeline[playIndex])),
+          graph: g,
+          node: nodeObj,
+          edge: selectedEdge,
+          pkg,
+          candidates,
+          busy,
+          readOnly,
+          onDraftAction: draftAction,
+          onClear: clearGraphSel,
+          stepDetail: focusScenario && playIndex >= 0 && pipeline[playIndex]
+            ? {
+                stepId: pipeline[playIndex].stepId,
+                stepType: pipeline[playIndex].stepType,
+                order: pipeline[playIndex].order,
+                label: pipeline[playIndex].label,
+                refs: Array.from(playSet ?? []),
+              }
+            : null,
+          pkgIssues,
+        }),
       ),
-      h(
-        'div',
-        {
-          className: `ogc-derived${derivedOpen ? ' on' : ''}${derivedCollapsed ? ' collapsed' : ''}`,
-          'data-panel': 'derived',
-          style: panelStyle('derived'),
+      // P1 批一 · 拆分步骤 9b：派生浮层 JSX 迁 DerivedPanel（层计数/派生事件原样）
+      h(DerivedPanel, {
+        t,
+        open: derivedOpen,
+        collapsed: derivedCollapsed,
+        onToggleCollapse: () => setDerivedCollapsed((v) => !v),
+        onClose: () => {
+          setDerivedOpen(false)
+          setDerivedCollapsed(false)
         },
-        h(
-          'div',
-          {
-            className: 'ogc-float-handle',
-            onPointerDown: onPanelHandleDown,
-            onPointerMove: onPanelHandleMove,
-            onPointerUp: onPanelHandleUp,
-            onPointerCancel: onPanelHandleUp,
-            onDoubleClick: onPanelHandleDoubleClick,
-            title: '拖动；双击复位',
-          },
-          h('h4', null, t('derivedView')),
-          h(
-            'span',
-            { className: 'ogc-float-btns' },
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'ogc-float-toggle',
-                onPointerDown: (e: { stopPropagation?: () => void }) => e.stopPropagation?.(),
-                onClick: (e: { stopPropagation?: () => void }) => {
-                  e.stopPropagation?.()
-                  setDerivedCollapsed((v) => !v)
-                },
-                title: derivedCollapsed ? '展开' : '收起',
-              },
-              derivedCollapsed ? '+' : '−',
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'ogc-float-toggle',
-                onPointerDown: (e: { stopPropagation?: () => void }) => e.stopPropagation?.(),
-                onClick: (e: { stopPropagation?: () => void }) => {
-                  e.stopPropagation?.()
-                  setDerivedOpen(false)
-                  setDerivedCollapsed(false)
-                },
-                title: '关闭',
-              },
-              '×',
-            ),
-          ),
-        ),
-        derivedCollapsed
-          ? null
-          : h(
-              'div',
-              { className: 'ogc-derived-body' },
-              h('p', { className: 'note' }, t('derivedHint')),
-              h(
-                'div',
-                { className: 'ow-row' },
-                h('span', { className: 'ow-stat' }, `${t('modelLayers')} O1 ${layerCounts.O1} · O2 ${layerCounts.O2} · O3 ${layerCounts.O3}`),
-                h('span', { className: 'ow-stat' }, `${t('derivedEvents')}: ${derivedRuns.length}`),
-                h('span', { className: 'ow-stat' }, `run-hit ${runHitN}`),
-              ),
-              derivedRuns.length === 0
-                ? h('p', { className: 'ow-note' }, t('derivedEmpty'))
-                : h(
-                    'div',
-                    { className: 'ow-row', style: { alignItems: 'flex-start' } },
-                    ...derivedRuns.map((r, i) =>
-                      h(
-                        'div',
-                        {
-                          key: i,
-                          className: 'ow-stat',
-                          style: { flexDirection: 'column', alignItems: 'flex-start', gap: 2, maxWidth: 240 },
-                        },
-                        h('b', { className: 'ow-mono', style: { fontSize: 11 } }, String(r['runId'] ?? '—')),
-                        h('span', { className: 'ow-note' },
-                          `${String(r['scenarioId'] ?? r['scenario'] ?? '')} · ${String(r['auditPassed'] ?? r['passed'] ?? '')}`),
-                      ),
-                    ),
-                  ),
-            ),
-      ),
+        handlers: floatHandlers,
+        style: panelStyle('derived'),
+        layerCounts,
+        derivedRuns,
+        runHitN,
+      }),
     ),
   )
 }
