@@ -1,0 +1,1369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>dsh-onto · 画布优先建模工作室</title>
+<style>
+  :root {
+    --bg: #f3f4f8;
+    --surface: #ffffff;
+    --ink: #1c2333;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --line-strong: #d1d5db;
+    --accent: #3b6fd4;
+    --accent-soft: #eef2ff;
+    --o1: #3b6fd4;
+    --o2: #d97706;
+    --o3: #16a34a;
+    --draft: #9ca3af;
+    --danger: #dc2626;
+    --warn-bg: #fef3c7;
+    --warn-ink: #92400e;
+    --ok-bg: #dcfce7;
+    --ok-ink: #166534;
+    --radius: 10px;
+    --rail: 56px;
+    --inspector: 320px;
+    --font: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    --mono: "SF Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 1.5;
+    overflow: hidden;
+  }
+
+  button {
+    font-family: inherit;
+    cursor: pointer;
+    border: none;
+    background: none;
+    color: inherit;
+  }
+
+  .app {
+    display: grid;
+    grid-template-columns: var(--rail) 1fr var(--inspector);
+    grid-template-rows: 52px 1fr;
+    height: 100vh;
+    min-height: 640px;
+  }
+
+  /* ── top bar ── */
+  .top {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 16px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    z-index: 5;
+  }
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+  .brand strong { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
+  .brand span { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .pkg-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .pkg-chip .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--o2);
+  }
+  .top-spacer { flex: 1; }
+  .view-toggle {
+    display: inline-flex;
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+    gap: 2px;
+  }
+  .view-toggle button {
+    padding: 5px 12px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .view-toggle button.on {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(28,35,51,.06);
+    font-weight: 600;
+  }
+  .draft-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: #f3f4f6;
+    border: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .draft-badge b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .btn-primary {
+    padding: 7px 14px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .btn-primary:hover { filter: brightness(1.05); }
+  .btn-primary:disabled {
+    opacity: .45;
+    cursor: default;
+    filter: none;
+  }
+  .btn-ghost {
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    font-size: 12.5px;
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-ghost.danger:hover { border-color: var(--danger); color: var(--danger); }
+
+  /* ── left rail ── */
+  .rail {
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px 0;
+    gap: 6px;
+  }
+  .rail-btn {
+    width: 40px; height: 40px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    position: relative;
+  }
+  .rail-btn:hover { background: var(--bg); color: var(--ink); }
+  .rail-btn.on {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .rail-btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .rail-btn .tip {
+    position: absolute;
+    left: calc(100% + 8px);
+    top: 50%;
+    transform: translateY(-50%);
+    background: var(--ink);
+    color: #fff;
+    font-size: 11px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .12s;
+    z-index: 20;
+  }
+  .rail-btn:hover .tip { opacity: 1; }
+  .rail-sep {
+    width: 24px;
+    height: 1px;
+    background: var(--line);
+    margin: 6px 0;
+  }
+  .layer-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    position: absolute;
+    right: 8px; top: 8px;
+    border: 1.5px solid var(--surface);
+  }
+
+  /* ── canvas ── */
+  .stage {
+    position: relative;
+    background:
+      radial-gradient(circle at 1px 1px, #d7dbe6 1px, transparent 0) 0 0 / 22px 22px,
+      var(--bg);
+    overflow: hidden;
+    min-width: 0;
+  }
+  .canvas-toolbar {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    right: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    z-index: 3;
+    pointer-events: none;
+  }
+  .canvas-toolbar > * { pointer-events: auto; }
+  .hint {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--muted);
+    background: rgba(255,255,255,.85);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 5px 10px;
+    backdrop-filter: blur(6px);
+  }
+
+  .graph {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .graph svg { width: 100%; height: 100%; display: block; }
+
+  .node {
+    cursor: pointer;
+  }
+  .node .body {
+    fill: var(--surface);
+    stroke-width: 1.5;
+    rx: 8;
+  }
+  .node.o1 .body { stroke: var(--o1); }
+  .node.o2 .body { stroke: var(--o2); }
+  .node.o3 .body { stroke: var(--o3); }
+  .node.draft .body {
+    stroke: var(--draft);
+    stroke-dasharray: 4 3;
+    fill: #fafafa;
+  }
+  .node.selected .body {
+    stroke-width: 2.5;
+    filter: drop-shadow(0 0 0.5px var(--accent));
+  }
+  .node.o1.selected .body { stroke: var(--o1); }
+  .node.o2.selected .body { stroke: var(--o2); }
+  .node.o3.selected .body { stroke: var(--o3); }
+  .node text {
+    font-family: var(--font);
+    font-size: 12px;
+    fill: var(--ink);
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+    font-weight: 500;
+  }
+  .node .sub {
+    font-size: 9.5px;
+    fill: var(--muted);
+    font-weight: 400;
+    font-family: var(--mono);
+  }
+  .edge {
+    fill: none;
+    stroke: #a8b0c3;
+    stroke-width: 1.25;
+    opacity: .7;
+  }
+  .edge.dashed { stroke-dasharray: 3 3; opacity: .45; }
+  .node-actions {
+    cursor: pointer;
+  }
+  .node-actions circle {
+    fill: var(--surface);
+    stroke-width: 1.5;
+  }
+  .node-actions text {
+    font-size: 11px;
+    font-weight: 700;
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+  }
+  .node-actions .ok { stroke: var(--o3); fill: var(--ok-bg); }
+  .node-actions .ok-t { fill: var(--o3); }
+  .node-actions .no { stroke: var(--danger); fill: #fee2e2; }
+  .node-actions .no-t { fill: var(--danger); }
+
+  .legend {
+    position: absolute;
+    left: 14px;
+    bottom: 14px;
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    padding: 8px 12px;
+    background: rgba(255,255,255,.92);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font-size: 11.5px;
+    color: var(--muted);
+    z-index: 3;
+  }
+  .legend i {
+    display: inline-block;
+    width: 9px; height: 9px;
+    border-radius: 50%;
+    margin-right: 5px;
+    vertical-align: -1px;
+  }
+  .legend .l1 { background: var(--o1); }
+  .legend .l2 { background: var(--o2); }
+  .legend .l3 { background: var(--o3); }
+  .legend .ld {
+    background: transparent;
+    border: 1.5px dashed var(--draft);
+  }
+  .legend .ldv {
+    background: #ede9fe;
+    border: 1.5px solid #7c3aed;
+  }
+
+  /* OBM-style status board (presentation, not a modeling layer) */
+  .status-board {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 200px;
+    background: rgba(255,255,255,.94);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px;
+    z-index: 4;
+    backdrop-filter: blur(6px);
+  }
+  .status-board h4 {
+    margin: 0 0 8px;
+    font-size: 11px;
+    font-weight: 650;
+    color: var(--muted);
+    letter-spacing: .04em;
+  }
+  .sb-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 5px 0;
+    border-bottom: 1px dashed var(--line);
+    font-size: 12px;
+  }
+  .sb-row:last-child { border-bottom: none; }
+  .sb-row span { color: var(--muted); }
+  .sb-row b {
+    font-variant-numeric: tabular-nums;
+    font-weight: 650;
+    font-size: 14px;
+  }
+  .sb-row b.ok { color: var(--ok-ink); }
+  .sb-row b.warn { color: var(--warn-ink); }
+  .sb-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .sb-actions button {
+    flex: 1;
+    font-size: 11.5px;
+    padding: 5px 0;
+    border-radius: 6px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    font-weight: 500;
+  }
+  .sb-actions button:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Derived presentation overlay (events / reports from derive) */
+  .derived-panel {
+    position: absolute;
+    left: 14px;
+    bottom: 52px;
+    width: min(420px, calc(100% - 28px));
+    background: rgba(255,255,255,.96);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px;
+    z-index: 4;
+    display: none;
+    box-shadow: 0 8px 24px rgba(28,35,51,.06);
+  }
+  .derived-panel.on { display: block; }
+  .derived-panel h4 {
+    margin: 0 0 4px;
+    font-size: 13px;
+    font-weight: 650;
+  }
+  .derived-panel .note {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin: 0 0 10px;
+    line-height: 1.5;
+  }
+  .derived-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .derived-card {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 10px;
+    background: #fafbfc;
+  }
+  .derived-card .k {
+    font-size: 10.5px;
+    color: var(--muted);
+    font-weight: 600;
+    margin-bottom: 3px;
+  }
+  .derived-card .v {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .derived-card .m {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--muted);
+    margin-top: 3px;
+    word-break: break-all;
+  }
+  .node.derived {
+    opacity: .92;
+  }
+  .node.derived .body {
+    fill: #f5f3ff;
+    stroke: #7c3aed;
+    stroke-dasharray: 5 3;
+  }
+  .node.derived text { fill: #5b21b6; }
+
+  .toast {
+    position: absolute;
+    top: 64px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-8px);
+    background: var(--ink);
+    color: #fff;
+    font-size: 12.5px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    opacity: 0;
+    pointer-events: none;
+    transition: .2s;
+    z-index: 10;
+    max-width: 80%;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ── list view ── */
+  .list-view {
+    position: absolute;
+    inset: 0;
+    padding: 64px 24px 24px;
+    overflow: auto;
+    background: var(--bg);
+    display: none;
+  }
+  .list-view.on { display: block; }
+  .stage.list-mode .graph,
+  .stage.list-mode .legend,
+  .stage.list-mode .hint { display: none; }
+
+  .elem-group {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    margin-bottom: 12px;
+    overflow: hidden;
+  }
+  .elem-group h3 {
+    margin: 0;
+    padding: 12px 16px;
+    font-size: 13px;
+    font-weight: 650;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: var(--bg);
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .elem-group table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  .elem-group th, .elem-group td {
+    text-align: left;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  .elem-group tr:last-child td { border-bottom: none; }
+  .elem-group th {
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 600;
+    background: #fafbfc;
+  }
+  .mono { font-family: var(--mono); font-size: 11.5px; }
+
+  /* ── inspector ── */
+  .inspector {
+    background: var(--surface);
+    border-left: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .insp-head {
+    padding: 14px 16px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .insp-kicker {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+  .insp-title {
+    font-size: 14px;
+    font-weight: 650;
+    word-break: break-all;
+    line-height: 1.35;
+  }
+  .insp-id {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 4px;
+    word-break: break-all;
+  }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .tag {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-weight: 600;
+  }
+  .tag.o1 { background: #eef2ff; color: var(--o1); }
+  .tag.o2 { background: #fef3c7; color: var(--o2); }
+  .tag.o3 { background: #dcfce7; color: var(--o3); }
+  .tag.draft { background: #f3f4f6; color: #4b5563; border: 1px dashed var(--draft); }
+  .tag.conf { background: var(--bg); color: var(--muted); font-family: var(--mono); font-weight: 500; }
+
+  .insp-body {
+    flex: 1;
+    overflow: auto;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .field label {
+    display: block;
+    font-size: 11.5px;
+    color: var(--muted);
+    font-weight: 600;
+    margin-bottom: 5px;
+  }
+  .field input, .field textarea, .field select {
+    width: 100%;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 13px;
+    font-family: inherit;
+    background: #fafbfc;
+    color: var(--ink);
+    outline: none;
+  }
+  .field input:focus, .field textarea:focus {
+    border-color: var(--accent);
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(59,111,212,.12);
+  }
+  .field textarea {
+    min-height: 72px;
+    resize: vertical;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .field.row2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .field.row2 > div label { margin-bottom: 5px; }
+  .field input.short { max-width: 100%; }
+  .insp-foot {
+    padding: 12px 16px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    gap: 8px;
+    background: #fafbfc;
+  }
+  .insp-foot .btn-primary { flex: 1; }
+  .insp-empty {
+    padding: 32px 20px;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: center;
+    line-height: 1.7;
+  }
+  .insp-empty strong {
+    display: block;
+    color: var(--ink);
+    font-weight: 600;
+    margin-bottom: 6px;
+    font-size: 13.5px;
+  }
+  .meta-line {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    padding: 8px 0;
+    border-bottom: 1px dashed var(--line);
+  }
+  .meta-line span { color: var(--muted); }
+  .meta-line b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .note {
+    font-size: 12px;
+    color: var(--muted);
+    background: var(--bg);
+    border-radius: 8px;
+    padding: 10px 12px;
+    line-height: 1.55;
+  }
+  .note strong { color: var(--ink); font-weight: 600; }
+
+  @media (max-width: 1100px) {
+    .app { grid-template-columns: var(--rail) 1fr; }
+    .inspector {
+      position: fixed;
+      right: 0; top: 52px; bottom: 0;
+      width: min(var(--inspector), 92vw);
+      transform: translateX(100%);
+      transition: transform .18s ease;
+      z-index: 30;
+      box-shadow: -8px 0 24px rgba(28,35,51,.08);
+    }
+    .inspector.open { transform: translateX(0); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- TOP -->
+  <header class="top">
+    <div class="brand">
+      <strong>dsh-onto</strong>
+      <span>画布优先建模</span>
+    </div>
+    <div class="pkg-chip" title="当前包">
+      <span class="dot"></span>
+      aml-analysis@1.0.0 · DRAFT
+    </div>
+    <span class="pkg-chip" style="background:#f3f4f6;color:var(--muted);border:1px solid var(--line)" title="主模型只含 O1/O2/O3；事件与报表为派生展现">
+      主模型 O1/O2/O3 · 事件/报表=派生
+    </span>
+    <div class="top-spacer"></div>
+    <div class="view-toggle" role="tablist" aria-label="视图">
+      <button type="button" class="on" data-view="canvas" id="tabCanvas">图谱画布</button>
+      <button type="button" data-view="list" id="tabList">清单视图</button>
+    </div>
+    <div class="draft-badge" id="draftBadge">待审草案 <b id="draftCount">1</b></div>
+    <button type="button" class="btn-primary" id="approveAll">批准全部并物化</button>
+  </header>
+
+  <!-- RAIL -->
+  <aside class="rail" aria-label="工具">
+    <button type="button" class="rail-btn on" data-tool="select" title="选择">
+      <svg viewBox="0 0 24 24"><path d="M4 4l7 16 2-7 7-2L4 4z"/></svg>
+      <span class="tip">选择</span>
+    </button>
+    <button type="button" class="rail-btn" data-tool="pan" title="平移">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      <span class="tip">平移画布</span>
+    </button>
+    <div class="rail-sep"></div>
+    <button type="button" class="rail-btn on" data-layer="all" title="全部层">
+      <svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4"/><path d="M4 16l8 4 8-4"/></svg>
+      <span class="tip">全部层</span>
+    </button>
+    <button type="button" class="rail-btn" data-layer="O1" title="O1 对象">
+      <svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>
+      <span class="layer-dot" style="background:var(--o1)"></span>
+      <span class="tip">O1 对象</span>
+    </button>
+    <button type="button" class="rail-btn" data-layer="O2" title="O2 规则">
+      <svg viewBox="0 0 24 24"><path d="M12 4l8 14H4L12 4z"/></svg>
+      <span class="layer-dot" style="background:var(--o2)"></span>
+      <span class="tip">O2 规则</span>
+    </button>
+    <button type="button" class="rail-btn" data-layer="O3" title="O3 场景">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></svg>
+      <span class="layer-dot" style="background:var(--o3)"></span>
+      <span class="tip">O3 场景</span>
+    </button>
+    <div class="rail-sep"></div>
+    <button type="button" class="rail-btn on" id="toggleDrafts" title="显示待审草案">
+      <svg viewBox="0 0 24 24"><path d="M8 6h11M8 12h11M8 18h7"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>
+      <span class="tip">待审草案</span>
+    </button>
+    <button type="button" class="rail-btn" id="fitBtn" title="适应视图">
+      <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+      <span class="tip">适应视图</span>
+    </button>
+    <div class="rail-sep"></div>
+    <button type="button" class="rail-btn" id="toggleDerived" title="派生展现（事件/报表）">
+      <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h14"/><circle cx="18" cy="12" r="2"/></svg>
+      <span class="layer-dot" style="background:#7c3aed"></span>
+      <span class="tip">派生展现</span>
+    </button>
+  </aside>
+
+  <!-- CANVAS -->
+  <main class="stage" id="stage">
+    <div class="canvas-toolbar">
+      <div class="hint">点节点编辑 · 虚线为待审草案 · 主对话可继续口述起草</div>
+    </div>
+
+    <!-- OBM-pattern status board: gates live beside canvas, not as a modeling layer -->
+    <aside class="status-board" aria-label="质量与门禁">
+      <h4>包状态 · 门禁</h4>
+      <div class="sb-row"><span>质量分</span><b class="ok">96</b></div>
+      <div class="sb-row"><span>校验错误</span><b class="ok">0</b></div>
+      <div class="sb-row"><span>派生 / 门禁</span><b class="ok">ok</b></div>
+      <div class="sb-row"><span>待审草案</span><b class="warn" id="sbDrafts">1</b></div>
+      <div class="sb-row"><span>需人审运行</span><b>2</b></div>
+      <div class="sb-actions">
+        <button type="button" id="sbValidate">执行校验</button>
+        <button type="button" id="sbDerive">执行派生</button>
+      </div>
+    </aside>
+
+    <div class="graph" id="graph">
+      <svg viewBox="0 0 900 640" preserveAspectRatio="xMidYMid meet" id="svgRoot">
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+            <path d="M0,0 L7,3 L0,6" fill="none" stroke="#a8b0c3" stroke-width="1.2"/>
+          </marker>
+        </defs>
+
+        <!-- edges -->
+        <g id="edges">
+          <path class="edge" d="M180 140 C 240 140, 260 200, 320 200" marker-end="url(#arrow)"/>
+          <path class="edge" d="M180 140 C 240 140, 260 90, 320 90" marker-end="url(#arrow)"/>
+          <path class="edge" d="M420 90 C 480 90, 500 140, 560 140" marker-end="url(#arrow)"/>
+          <path class="edge" d="M420 200 C 480 200, 500 160, 560 160" marker-end="url(#arrow)"/>
+          <path class="edge" d="M180 320 C 250 320, 280 240, 320 210" marker-end="url(#arrow)"/>
+          <path class="edge dashed" d="M660 150 C 720 200, 700 300, 640 360" marker-end="url(#arrow)"/>
+          <path class="edge" d="M320 360 C 380 400, 420 430, 480 450" marker-end="url(#arrow)"/>
+          <path class="edge" d="M480 450 C 540 470, 580 480, 620 490" marker-end="url(#arrow)"/>
+        </g>
+
+        <!-- O1 nodes -->
+        <g class="node o1" data-id="OBJ-AML-CUSTOMER" data-kind="O1" transform="translate(70,110)">
+          <rect class="body" width="110" height="56" rx="8"/>
+          <text x="55" y="24">客户</text>
+          <text class="sub" x="55" y="42">6 attrs</text>
+        </g>
+        <g class="node o1" data-id="OBJ-AML-ACCOUNT" data-kind="O1" transform="translate(70,290)">
+          <rect class="body" width="110" height="56" rx="8"/>
+          <text x="55" y="24">账户</text>
+          <text class="sub" x="55" y="42">5 attrs</text>
+        </g>
+        <g class="node o1" data-id="OBJ-AML-TXN" data-kind="O1" transform="translate(320,172)">
+          <rect class="body" width="110" height="56" rx="8"/>
+          <text x="55" y="24">交易</text>
+          <text class="sub" x="55" y="42">7 attrs</text>
+        </g>
+        <g class="node o1" data-id="OBJ-AML-MERCHANT" data-kind="O1" transform="translate(320,62)">
+          <rect class="body" width="110" height="56" rx="8"/>
+          <text x="55" y="24">商户</text>
+          <text class="sub" x="55" y="42">4 attrs</text>
+        </g>
+        <g class="node o1" data-id="OBJ-AML-LIST-HIT" data-kind="O1" transform="translate(320,332)">
+          <rect class="body" width="110" height="56" rx="8"/>
+          <text x="55" y="24">名单命中</text>
+          <text class="sub" x="55" y="42">4 attrs</text>
+        </g>
+
+        <!-- O2 nodes -->
+        <g class="node o2 selected" data-id="RULE-AML-SCORE-FANOUT" data-kind="O2" transform="translate(560,112)">
+          <rect class="body" width="140" height="56" rx="8"/>
+          <text x="70" y="24">分散转入集中转出</text>
+          <text class="sub" x="70" y="42">w=0.25 · thr 0.6</text>
+        </g>
+        <g class="node o2" data-id="RULE-AML-SCORE-FASTFLOW" data-kind="O2" transform="translate(560,220)">
+          <rect class="body" width="140" height="56" rx="8"/>
+          <text x="70" y="24">快进快出</text>
+          <text class="sub" x="70" y="42">w=0.20</text>
+        </g>
+        <g class="node o2" data-id="RULE-AML-SCORE-NIGHT" data-kind="O2" transform="translate(740,112)">
+          <rect class="body" width="100" height="56" rx="8"/>
+          <text x="50" y="24">夜间占比</text>
+          <text class="sub" x="50" y="42">w=0.20</text>
+        </g>
+        <g class="node o2" data-id="RULE-AML-EXCL-SALARY" data-kind="O2" transform="translate(740,220)">
+          <rect class="body" width="100" height="56" rx="8"/>
+          <text x="50" y="24">代发工资降权</text>
+          <text class="sub" x="50" y="42">排除</text>
+        </g>
+
+        <!-- O3 -->
+        <g class="node o3" data-id="SCN-AML-FIND-CLUES" data-kind="O3" transform="translate(430,422)">
+          <rect class="body" width="150" height="56" rx="8"/>
+          <text x="75" y="24">识别可疑交易线索</text>
+          <text class="sub" x="75" y="42">SCN-AML-FIND-CLUES</text>
+        </g>
+        <g class="node o3" data-id="SKL-AML-NARRATIVE" data-kind="O3" transform="translate(640,462)">
+          <rect class="body" width="130" height="56" rx="8"/>
+          <text x="65" y="24">线索叙述</text>
+          <text class="sub" x="65" y="42">SKL</text>
+        </g>
+
+        <!-- draft -->
+        <g class="node draft" data-id="DRAFT-REDLINE-NIGHT" data-kind="draft" data-draft="1" transform="translate(600,330)">
+          <rect class="body" width="150" height="56" rx="8"/>
+          <text x="75" y="24">红线：夜间占比…</text>
+          <text class="sub" x="75" y="42">RedLine · conf 0.88</text>
+          <g class="node-actions" data-action="approve">
+            <circle class="ok" cx="128" cy="8" r="10"/>
+            <text class="ok-t" x="128" y="8">✓</text>
+          </g>
+          <g class="node-actions" data-action="reject">
+            <circle class="no" cx="148" cy="28" r="10"/>
+            <text class="no-t" x="148" y="28">✕</text>
+          </g>
+        </g>
+
+        <!-- Derived presentation only: events & reports (not primary model layers) -->
+        <g class="node derived" data-id="EVT-AML-TXN-POSTED" data-kind="derived" data-derived="event" transform="translate(70,430)" style="display:none">
+          <rect class="body" width="130" height="48" rx="8"/>
+          <text x="65" y="20">交易已入账</text>
+          <text class="sub" x="65" y="36">EVT · 派生</text>
+        </g>
+        <g class="node derived" data-id="EVT-AML-ALERT-CREATED" data-kind="derived" data-derived="event" transform="translate(70,500)" style="display:none">
+          <rect class="body" width="130" height="48" rx="8"/>
+          <text x="65" y="20">告警已生成</text>
+          <text class="sub" x="65" y="36">EVT · 派生</text>
+        </g>
+        <g class="node derived" data-id="QR-AML-ALERT-QUEUE" data-kind="derived" data-derived="report" transform="translate(740,430)" style="display:none">
+          <rect class="body" width="130" height="48" rx="8"/>
+          <text x="65" y="20">告警队列</text>
+          <text class="sub" x="65" y="36">QR · 派生</text>
+        </g>
+        <g class="node derived" data-id="QR-AML-MONITOR-SCORE" data-kind="derived" data-derived="report" transform="translate(740,500)" style="display:none">
+          <rect class="body" width="130" height="48" rx="8"/>
+          <text x="65" y="20">监测得分</text>
+          <text class="sub" x="65" y="36">QR · 派生</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="legend">
+      <span><i class="l1"></i>O1 对象</span>
+      <span><i class="l2"></i>O2 规则</span>
+      <span><i class="l3"></i>O3 场景</span>
+      <span><i class="ld"></i>待审草案</span>
+      <span><i class="ldv"></i>派生展现（事件/报表）</span>
+    </div>
+
+    <div class="derived-panel" id="derivedPanel">
+      <h4>派生展现 · 非主模型</h4>
+      <p class="note">事件与报表不进 O1/O2/O3 源文件；由 <code>derived/**</code> 与运行留痕投影。手改派生物 → <code>DERIVED_DRIFT</code> 拒绝加载，重新派生即恢复。</p>
+      <div class="derived-grid">
+        <div class="derived-card">
+          <div class="k">事件 · 由行为产出</div>
+          <div class="v">交易已入账 / 告警已生成</div>
+          <div class="m">EVT-* · producer=BHV</div>
+        </div>
+        <div class="derived-card">
+          <div class="k">报表 · 查询投影</div>
+          <div class="v">告警队列 / 监测得分</div>
+          <div class="m">QR-* · 只读</div>
+        </div>
+        <div class="derived-card">
+          <div class="k">场景编排</div>
+          <div class="v">仍属 O3 源模型</div>
+          <div class="m">SCN-* · 非派生</div>
+        </div>
+        <div class="derived-card">
+          <div class="k">关系</div>
+          <div class="v">O1 关联 + 图谱边</div>
+          <div class="m">REL/关联 · 主模型</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- LIST VIEW -->
+    <div class="list-view" id="listView">
+      <div class="elem-group">
+        <h3>对象 <span class="count">5</span></h3>
+        <table>
+          <thead><tr><th>ID</th><th>名称</th><th>类型</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">OBJ-AML-CUSTOMER</td><td>客户</td><td>6 attrs</td><td><button class="btn-ghost">编辑</button></td></tr>
+            <tr><td class="mono">OBJ-AML-ACCOUNT</td><td>账户</td><td>5 attrs</td><td><button class="btn-ghost">编辑</button></td></tr>
+            <tr><td class="mono">OBJ-AML-TXN</td><td>交易</td><td>7 attrs</td><td><button class="btn-ghost">编辑</button></td></tr>
+            <tr><td class="mono">OBJ-AML-MERCHANT</td><td>商户</td><td>4 attrs</td><td><button class="btn-ghost">编辑</button></td></tr>
+            <tr><td class="mono">OBJ-AML-LIST-HIT</td><td>名单命中</td><td>4 attrs</td><td><button class="btn-ghost">编辑</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="elem-group">
+        <h3>打分规则 <span class="count">4</span></h3>
+        <table>
+          <thead><tr><th>ID</th><th>名称</th><th>权重</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">RULE-AML-SCORE-FANOUT</td><td>分散转入集中转出</td><td>0.25</td><td><button class="btn-ghost">编辑</button></td></tr>
+            <tr><td class="mono">RULE-AML-SCORE-FASTFLOW</td><td>快进快出</td><td>0.20</td><td><button class="btn-ghost">编辑</button></td></tr>
+            <tr><td class="mono">RULE-AML-SCORE-NIGHT</td><td>夜间占比</td><td>0.20</td><td><button class="btn-ghost">编辑</button></td></tr>
+            <tr><td class="mono">RULE-AML-SCORE-LISTHIT</td><td>命中名单</td><td>0.40</td><td><button class="btn-ghost">编辑</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="elem-group">
+        <h3>场景 <span class="count">1</span></h3>
+        <table>
+          <thead><tr><th>ID</th><th>目标</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">SCN-AML-FIND-CLUES</td><td>从客户/账户出发识别可疑交易线索</td><td><button class="btn-ghost">编辑</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </main>
+
+  <!-- INSPECTOR -->
+  <aside class="inspector" id="inspector">
+    <div class="insp-head" id="inspHead">
+      <div class="insp-kicker" id="inspKicker">O2 打分规则</div>
+      <div class="insp-title" id="inspTitle">分散转入集中转出</div>
+      <div class="insp-id" id="inspId">RULE-AML-SCORE-FANOUT</div>
+      <div class="tags" id="inspTags">
+        <span class="tag o2">O2</span>
+        <span class="tag conf">w 0.25</span>
+        <span class="tag conf">thr 0.60</span>
+      </div>
+    </div>
+
+    <div class="insp-body" id="inspBody">
+      <!-- filled by JS -->
+    </div>
+
+    <div class="insp-foot" id="inspFoot">
+      <button type="button" class="btn-primary" id="saveNode">保存节点</button>
+      <button type="button" class="btn-ghost danger" id="deleteNode">删除</button>
+    </div>
+  </aside>
+</div>
+
+<script>
+(function () {
+  const NODES = {
+    "RULE-AML-SCORE-FANOUT": {
+      kind: "O2", kicker: "O2 打分规则", title: "分散转入集中转出",
+      tags: [["o2","O2"],["conf","w 0.25"],["conf","thr 0.60"]],
+      fields: [
+        { label: "名称", value: "分散转入集中转出" },
+        { label: "权重（合计须 = 1.0）", value: "0.25", short: true },
+        { label: "阈值", value: "0.6", short: true },
+        { label: "表达式", value: "min(1, inboundCount/10) * min(1, outboundAmount/100000)", textarea: true },
+        { label: "证据模板", value: "近 {windowDays} 日转入 {inboundCount} 笔", textarea: true },
+      ],
+      meta: [["命中回指","ruleId"],["引擎路径","排除 → 打分"],["人审","humanReviewRequired"]],
+      note: "<strong>结构化编辑，不是 JSON。</strong>保存后同事务重派生；权重改动会改变 ruleShape，影响经验召回同构判断。",
+      draft: false,
+    },
+    "OBJ-AML-CUSTOMER": {
+      kind: "O1", kicker: "O1 对象类型", title: "客户",
+      tags: [["o1","O1"],["conf","6 attrs"]],
+      fields: [
+        { label: "名称", value: "客户" },
+        { label: "ID 规则", value: "<cust_no>" },
+        { label: "属性（每行 name:type）", value: "custNo:string\ncustName:string\ncustType:enum\nidNo:string\nopenDate:date\nriskLevel:enum", textarea: true },
+        { label: "生命周期", value: "active\nclosed", textarea: true },
+      ],
+      meta: [["引用关系","9 条 REL"],["字典","dict-cust-type"]],
+      note: "对象是本体锚点。属性改动会触发引用闭合校验。",
+      draft: false,
+    },
+    "OBJ-AML-ACCOUNT": {
+      kind: "O1", kicker: "O1 对象类型", title: "账户",
+      tags: [["o1","O1"],["conf","5 attrs"]],
+      fields: [
+        { label: "名称", value: "账户" },
+        { label: "ID 规则", value: "<bank_code>:<acct_no>" },
+        { label: "属性", value: "acctNo:string\nacctType:enum\nopenDate:date\nstatus:enum\ncurrency:enum", textarea: true },
+      ],
+      meta: [["锚定行为","转账/取现/开户"]],
+      note: "ID 规则决定跨系统稳定键。",
+      draft: false,
+    },
+    "OBJ-AML-TXN": {
+      kind: "O1", kicker: "O1 对象类型", title: "交易",
+      tags: [["o1","O1"],["conf","7 attrs"]],
+      fields: [
+        { label: "名称", value: "交易" },
+        { label: "ID 规则", value: "<txn_id>" },
+        { label: "属性", value: "txnId:string\namount:number\ndirection:enum\nchannel:enum\nbookedAt:date\ncounterpartyAcct:string\nmerchantId:string", textarea: true },
+      ],
+      meta: [["规则消费","FANOUT / FASTFLOW / NIGHT"]],
+      note: "打分规则主要读这里。counterpartyAcct 是常见待核实字段。",
+      draft: false,
+    },
+    "OBJ-AML-MERCHANT": {
+      kind: "O1", kicker: "O1 对象类型", title: "商户",
+      tags: [["o1","O1"],["conf","4 attrs"]],
+      fields: [
+        { label: "名称", value: "商户" },
+        { label: "属性", value: "merchantId:string\nmcc:string\nname:string\nstatus:enum", textarea: true },
+      ],
+      meta: [["关系","交易流向商户"]],
+      note: "可选增强层，不阻塞主场景。",
+      draft: false,
+    },
+    "OBJ-AML-LIST-HIT": {
+      kind: "O1", kicker: "O1 对象类型", title: "名单命中",
+      tags: [["o1","O1"],["conf","4 attrs"]],
+      fields: [
+        { label: "名称", value: "名单命中" },
+        { label: "属性", value: "listId:string\nlistType:enum\nhitAt:date\nsource:string", textarea: true },
+      ],
+      meta: [["驱动规则","RULE-AML-SCORE-LISTHIT"]],
+      note: "外部名单库接入点。",
+      draft: false,
+    },
+    "RULE-AML-SCORE-FASTFLOW": {
+      kind: "O2", kicker: "O2 打分规则", title: "快进快出",
+      tags: [["o2","O2"],["conf","w 0.20"]],
+      fields: [
+        { label: "名称", value: "快进快出" },
+        { label: "权重", value: "0.20", short: true },
+        { label: "表达式", value: "min(1, fastInOutRatio)", textarea: true },
+        { label: "证据模板", value: "资金在 {windowHours} 小时内进出占比 {fastInOutRatio}", textarea: true },
+      ],
+      meta: [["阈值","0.55"]],
+      note: "与 FANOUT 共享交易窗口参数。",
+      draft: false,
+    },
+    "RULE-AML-SCORE-NIGHT": {
+      kind: "O2", kicker: "O2 打分规则", title: "夜间占比",
+      tags: [["o2","O2"],["conf","w 0.20"]],
+      fields: [
+        { label: "名称", value: "夜间占比" },
+        { label: "权重", value: "0.20", short: true },
+        { label: "表达式", value: "min(1, nightRatio/0.4)", textarea: true },
+        { label: "证据模板", value: "夜间交易占比 {nightRatio}", textarea: true },
+      ],
+      meta: [["关联草案","红线：夜间占比"]],
+      note: "存在同主题待审红线，批准前先看冲突。",
+      draft: false,
+    },
+    "RULE-AML-EXCL-SALARY": {
+      kind: "O2", kicker: "O2 排除规则", title: "代发工资降权",
+      tags: [["o2","O2"],["conf","downweight"]],
+      fields: [
+        { label: "名称", value: "代发工资降权" },
+        { label: "动作", value: "downweight" },
+        { label: "系数", value: "0.3", short: true },
+        { label: "条件", value: "tag == 'salary'", textarea: true },
+      ],
+      meta: [["时机","打分前"]],
+      note: "排除在打分前执行，避免工资流水误伤。",
+      draft: false,
+    },
+    "SCN-AML-FIND-CLUES": {
+      kind: "O3", kicker: "O3 场景卡", title: "识别可疑交易线索",
+      tags: [["o3","O3"],["conf","需人审"]],
+      fields: [
+        { label: "目标", value: "从客户/账户出发识别可疑交易线索", textarea: true },
+        { label: "边界", value: "仅输出候选线索；报送与否人工决定", textarea: true },
+        { label: "输出契约必含", value: "candidateList\nriskScore\nevidenceChains\npendingChecks", textarea: true },
+        { label: "禁语红线", value: "认定洗钱\n确定为地下钱庄", textarea: true },
+        { label: "复核门禁 ≤", value: "0.75", short: true },
+      ],
+      meta: [["pipeline","最小步派发"],["审计","O1/O2/O3 闭合"]],
+      note: "<strong>humanReviewRequired 恒为 true。</strong>场景只产线索，认定永远在人工。",
+      draft: false,
+    },
+    "SKL-AML-NARRATIVE": {
+      kind: "O3", kicker: "O3 方法论模板", title: "线索叙述",
+      tags: [["o3","O3"],["conf","SKL"]],
+      fields: [
+        { label: "名称", value: "线索叙述" },
+        { label: "正文要点", value: "1. 先陈述资金路径\n2. 回指 ruleId 与证据\n3. 禁用结论性表述", textarea: true },
+      ],
+      meta: [["消费场景","SCN-AML-FIND-CLUES"]],
+      note: "叙述模板，不参与打分。",
+      draft: false,
+    },
+    "DRAFT-REDLINE-NIGHT": {
+      kind: "draft", kicker: "待审草案 · RedLine", title: "红线：夜间交易占比不得超过 0.45",
+      tags: [["draft","待审"],["conf","0.88"]],
+      fields: [
+        { label: "名称", value: "红线:制度规定：夜间交易占比不得超过 0.45" },
+        { label: "载荷 phrases", value: "制度规定：夜间交易占比不得超过 0.45", textarea: true },
+        { label: "依据", value: "政策文档 r5-redline · LLM 解析", textarea: true },
+      ],
+      meta: [["层","O3 RedLine"],["来源","knowledge queue"]],
+      note: "<strong>虚线节点。</strong>点右侧 ✓ 批准物化，或 ✕ 驳回；也可在检视器改完再批。",
+      draft: true,
+    },
+  };
+
+  const els = {
+    stage: document.getElementById("stage"),
+    inspector: document.getElementById("inspector"),
+    inspKicker: document.getElementById("inspKicker"),
+    inspTitle: document.getElementById("inspTitle"),
+    inspId: document.getElementById("inspId"),
+    inspTags: document.getElementById("inspTags"),
+    inspBody: document.getElementById("inspBody"),
+    inspFoot: document.getElementById("inspFoot"),
+    draftCount: document.getElementById("draftCount"),
+    toast: document.getElementById("toast"),
+    listView: document.getElementById("listView"),
+    approveAll: document.getElementById("approveAll"),
+  };
+
+  let selectedId = "RULE-AML-SCORE-FANOUT";
+  let showDrafts = true;
+  let showDerived = false;
+  let layer = "all";
+  let drafts = 1;
+
+  function toast(msg) {
+    els.toast.textContent = msg;
+    els.toast.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => els.toast.classList.remove("show"), 2200);
+  }
+
+  function renderInspector(id) {
+    const n = NODES[id];
+    if (!n) {
+      els.inspKicker.textContent = "";
+      els.inspTitle.textContent = "未选择节点";
+      els.inspId.textContent = "";
+      els.inspTags.innerHTML = "";
+      els.inspBody.innerHTML = '<div class="insp-empty"><strong>点画布上的节点查看检视器</strong>结构化字段直接编辑，不再面对裸 JSON。</div>';
+      els.inspFoot.style.display = "none";
+      return;
+    }
+    els.inspFoot.style.display = "flex";
+    els.inspKicker.textContent = n.kicker;
+    els.inspTitle.textContent = n.title;
+    els.inspId.textContent = id;
+    els.inspTags.innerHTML = n.tags.map(([c, t]) => `<span class="tag ${c}">${t}</span>`).join("");
+
+    let html = "";
+    for (const f of n.fields) {
+      if (f.textarea) {
+        html += `<div class="field"><label>${f.label}</label><textarea>${escapeHtml(f.value)}</textarea></div>`;
+      } else if (f.short) {
+        html += `<div class="field row2"><div><label>${f.label}</label><input class="short" value="${escapeAttr(f.value)}" /></div><div></div></div>`;
+      } else {
+        html += `<div class="field"><label>${f.label}</label><input value="${escapeAttr(f.value)}" /></div>`;
+      }
+    }
+    if (n.meta) {
+      html += `<div style="margin-top:4px">` + n.meta.map(([k, v]) =>
+        `<div class="meta-line"><span>${k}</span><b>${v}</b></div>`).join("") + `</div>`;
+    }
+    if (n.note) {
+      html += `<div class="note">${n.note}</div>`;
+    }
+    if (n.draft) {
+      html += `<div class="note" style="background:#fef3c7;color:#92400e"><strong>批准判据：</strong>点头必须指代本条草案本身。推进类台词不构成批准。</div>`;
+    }
+    els.inspBody.innerHTML = html;
+
+    // draft actions in foot
+    if (n.draft) {
+      els.inspFoot.innerHTML =
+        `<button type="button" class="btn-primary" id="approveOne">批准并物化</button>
+         <button type="button" class="btn-ghost danger" id="rejectOne">驳回</button>`;
+      document.getElementById("approveOne").onclick = () => resolveDraft(id, true);
+      document.getElementById("rejectOne").onclick = () => resolveDraft(id, false);
+    } else {
+      els.inspFoot.innerHTML =
+        `<button type="button" class="btn-primary" id="saveNode">保存节点</button>
+         <button type="button" class="btn-ghost danger" id="deleteNode">删除</button>`;
+      document.getElementById("saveNode").onclick = () => toast(`已保存 ${id} · 同事务重派生`);
+      document.getElementById("deleteNode").onclick = () => toast("删除需确认；引用闭合由校验器把关");
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function escapeAttr(s) {
+    return escapeHtml(s).replace(/"/g, "&quot;");
+  }
+
+  function selectNode(id) {
+    selectedId = id;
+    document.querySelectorAll(".node").forEach((n) => {
+      n.classList.toggle("selected", n.getAttribute("data-id") === id);
+    });
+    renderInspector(id);
+    if (window.matchMedia("(max-width: 1100px)").matches) {
+      els.inspector.classList.add("open");
+    }
+  }
+
+  function resolveDraft(id, approve) {
+    const g = document.querySelector(`.node[data-id="${id}"]`);
+    if (g) g.remove();
+    drafts = Math.max(0, drafts - 1);
+    els.draftCount.textContent = String(drafts);
+    const sb = document.getElementById("sbDrafts");
+    if (sb) sb.textContent = String(drafts);
+    if (drafts === 0) els.approveAll.disabled = true;
+    toast(approve ? "已批准并物化 · 自动重派生" : "已驳回 · 不写入包");
+    selectNode("RULE-AML-SCORE-NIGHT");
+  }
+
+  // node clicks
+  document.getElementById("svgRoot").addEventListener("click", (e) => {
+    const action = e.target.closest("[data-action]");
+    if (action) {
+      e.stopPropagation();
+      const node = action.closest(".node");
+      const id = node && node.getAttribute("data-id");
+      if (!id) return;
+      resolveDraft(id, action.getAttribute("data-action") === "approve");
+      return;
+    }
+    const node = e.target.closest(".node");
+    if (!node) return;
+    const id = node.getAttribute("data-id");
+    if (!id) return;
+    // filter layer
+    const kind = node.getAttribute("data-kind");
+    if (layer !== "all" && kind !== layer && kind !== "draft") return;
+    selectNode(id);
+  });
+
+  // view toggle
+  document.getElementById("tabCanvas").onclick = () => setView("canvas");
+  document.getElementById("tabList").onclick = () => setView("list");
+  function setView(v) {
+    document.getElementById("tabCanvas").classList.toggle("on", v === "canvas");
+    document.getElementById("tabList").classList.toggle("on", v === "list");
+    els.listView.classList.toggle("on", v === "list");
+    els.stage.classList.toggle("list-mode", v === "list");
+  }
+
+  // layers
+  document.querySelectorAll("[data-layer]").forEach((btn) => {
+    btn.onclick = () => {
+      layer = btn.getAttribute("data-layer");
+      document.querySelectorAll("[data-layer]").forEach((b) => b.classList.toggle("on", b === btn));
+      applyFilters();
+    };
+  });
+  document.getElementById("toggleDrafts").onclick = (e) => {
+    showDrafts = !showDrafts;
+    e.currentTarget.classList.toggle("on", showDrafts);
+    applyFilters();
+  };
+  document.getElementById("fitBtn").onclick = () => toast("已适应视图");
+  document.getElementById("sbValidate").onclick = () => toast("校验 0 错误 · 质量分 96");
+  document.getElementById("sbDerive").onclick = () => toast("派生完成 · 门禁 ok");
+  document.querySelectorAll("[data-tool]").forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("on", b === btn));
+    };
+  });
+  document.getElementById("toggleDerived").onclick = (e) => {
+    showDerived = !showDerived;
+    e.currentTarget.classList.toggle("on", showDerived);
+    document.getElementById("derivedPanel").classList.toggle("on", showDerived);
+    applyFilters();
+    toast(showDerived ? "已显示派生展现（事件/报表）" : "已隐藏派生展现");
+  };
+
+  function applyFilters() {
+    document.querySelectorAll(".node").forEach((n) => {
+      const kind = n.getAttribute("data-kind");
+      const isDraft = kind === "draft";
+      const isDerived = kind === "derived";
+      let show = true;
+      if (isDerived) {
+        show = showDerived;
+      } else if (isDraft) {
+        show = showDrafts;
+      } else if (layer !== "all") {
+        show = kind === layer;
+      }
+      n.style.display = show ? "" : "none";
+    });
+  }
+
+  els.approveAll.onclick = () => {
+    if (drafts === 0) return;
+    document.querySelectorAll('.node[data-draft="1"]').forEach((n) => n.remove());
+    drafts = 0;
+    els.draftCount.textContent = "0";
+    const sb = document.getElementById("sbDrafts");
+    if (sb) sb.textContent = "0";
+    els.approveAll.disabled = true;
+    toast("1 条草案已批准物化 · DERIVED 已刷新");
+    selectNode("SCN-AML-FIND-CLUES");
+  };
+
+  // init
+  renderInspector(selectedId);
+  applyFilters();
+})();
+</script>
+</body>
+</html>

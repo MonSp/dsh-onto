@@ -164,7 +164,7 @@ dsh-onto/
               backend and business plugins depend on it — never the reverse)
   backend/    @dsh-onto/backend — dsh bundle: development wires (model/knowledge/issue/release)
               + assembly shell over @dsh-onto/runtime (onto* landing point; 406 tests)
-  workbench/  @dsh-onto/workbench — dsh bundle: Web UI (seven tabs + persistent right-rail ontology graph)
+  workbench/  @dsh-onto/workbench — dsh bundle: Web UI (nine tabs + persistent right-rail ontology graph)
   apps/       business plugins as separate dsh bundles:
                 aml/  @dsh-aml/app  — governance workbench (review queue, actions)
                 tax/  @dsh-tax/app  — RUN-only minimal run page + Agent same path
@@ -205,8 +205,8 @@ dsh-onto\scripts\dump-config.ps1
 dsh-onto\scripts\dev-web.ps1
 ```
 
-The workbench exposes seven tabs: **Packages · Modeling · Knowledge · Validate & Derive ·
-Scenarios · Access · Experience** (plus a persistent **Ontology graph** in the right rail).
+The workbench exposes nine tabs: **Packages · Modeling · Knowledge · Validate & Derive ·
+Review Metrics · Scenarios · Audit Review · Access · Experience** (plus a persistent **Ontology graph** in the right rail).
 
 ### Second sample: TAX business plugin (RUN-only)
 

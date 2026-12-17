@@ -5,7 +5,7 @@
  * ───────────────────────────────────────────────────────────────────────── */
 import { h, useState, useEffect } from '../react'
 import type { Ctx } from '../types'
-import { Tag, ErrorBanner } from '../ui'
+import { Tag, ErrorBanner, TimeCell } from '../ui'
 import { unwrap, errText } from '../helpers'
 
 interface ReleaseView {
@@ -244,7 +244,7 @@ export function ReleasePanel(props: {
                   h('td', { className: 'ow-mono' }, `${hst.package.name}@${hst.package.version}`),
                   h('td', { className: 'ow-mono' }, hst.from ?? '—'),
                   h('td', { className: 'ow-mono' }, hst.to ?? '—'),
-                  h('td', null, hst.at.slice(0, 19).replace('T', ' ')),
+                  h('td', null, h(TimeCell, { value: hst.at })),
                   h('td', { className: 'ow-mono' }, hst.by)))),
           ),
         )

@@ -297,7 +297,7 @@ Progress/Timeline/Tabs + Chart bars/line/donut 多系列、when 条件显隐、�
 | 插件 | `apps/aml` | `apps/tax` |
 | 数据 | mock / ext-api | `mock-services/tax-api` + `SRC-TAX-CORE` |
 | profile | `dsh-onto` | `dsh-tax` |
-| 验收 | 五 tab + agent `run_scenario` | 页面 + Agent 同 ruleId；`dump-tax-config` |
+| 验收 | 九 tab + agent `run_scenario` | 页面 + Agent 同 ruleId；`dump-tax-config` |
 | 文档 | architecture / ops-manual | **plugin-authoring** + 本指南 |
 
 **建议顺序：** ① 用 AML workbench 理解 O1/O2/O3 与人审 → ② 跟 TAX 指南走冷启动 → ③ 复制 TAX 模板接你的域。
