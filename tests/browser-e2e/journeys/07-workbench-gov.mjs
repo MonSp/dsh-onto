@@ -84,8 +84,32 @@ export default {
     })
 
     const text0 = await bodyText(c)
-    c.expect('工作台导航在场（包管理/建模/知识库/校验派生/场景运行）',
-      ['包管理', '建模', '知识库', '校验派生', '场景运行'].every((t) => text0.includes(t)), text0.slice(0, 300))
+    // P2 C1 任务流 IA：默认 5 段导航（概览/建模/验证与签发/运行与复核/知识与经验）
+    c.expect('工作台五段导航在场（概览/建模/验证与签发/运行与复核/知识与经验）',
+      ['概览', '建模', '验证与签发', '运行与复核', '知识与经验'].every((t) => text0.includes(t)), text0.slice(0, 300))
+
+    // P2 C1：点左轨底部「专家视图」开关 → 切回原 9 项导航（后续步骤沿用原 9 项按钮可及名，零改动）
+    const expert = await c.step('用户点左轨底部「专家视图」开关 → 切回原 9 项专家导航', async () => {
+      const r = await c.program(`
+        const toggle = page.locator('[data-e2e="expert-toggle"]')
+        const present = await toggle.count()
+        const pressedBefore = present > 0 ? await toggle.first().getAttribute('aria-pressed') : null
+        if (present > 0) {
+          await toggle.first().click()
+          await page.waitForTimeout(800)
+        }
+        const navText = present > 0 ? await page.locator('.ow-nav').first().innerText() : ''
+        return { present, pressedBefore, navText }
+      `, { fatal: true, timeoutMs: 60000 })
+      await c.shot('expert-nav')
+      return r
+    })
+    c.expect('专家视图开关在场（左轨底部，aria-pressed 切换）',
+      (expert?.present ?? 0) > 0 && expert?.pressedBefore === 'false', JSON.stringify(expert ?? {}))
+    c.expect('专家视图 9 项导航在场（包管理/建模/知识库/校验派生/审核计量/场景运行/审计复核/接入/经验）',
+      ['包管理', '建模', '知识库', '校验派生', '审核计量', '场景运行', '审计复核', '接入', '经验']
+        .every((t) => String(expert?.navText ?? '').includes(t)),
+      String(expert?.navText ?? '').slice(0, 300))
 
     // 选包：建模/场景运行面板都要 selected 包——优先选 DRAFT 行（盖章按钮才可用；ISSUED 只读）
     const sel = await c.step('用户在「包管理」选一个业务包（优先 DRAFT——ISSUED 只读）', async () => {
