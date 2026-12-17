@@ -11,6 +11,19 @@ type TextareaAttrs = import('react').TextareaHTMLAttributes<HTMLTextAreaElement>
 type SelectAttrs = import('react').SelectHTMLAttributes<HTMLSelectElement>
 
 /* ═══════════════════════════════════════════════════════════════════
+ * className 口径（kit 统一；P1 批三）：
+ *  - 缺省与空串 '' 同义 → 视为「未提供」；
+ *  - 契约基类组件（Button 给出 kind / Stat / TimeCell / IdCell）：基类恒在，
+ *    非空 className 原样追加为 `基类 额外类`；
+ *  - 类名替换壳（Input / Textarea / Select / Radio、Button 缺省 kind）：缺省/'' →
+ *    默认契约类（ow-in / ow-sel / ow-textarea；Radio 与无 kind Button 无默认类），
+ *    非空 className 原样使用（替换默认类）。
+ *  非空字符串一律原样保留，不裁剪、不改写。
+ * ═══════════════════════════════════════════════════════════════════ */
+const hasClass = (v: string | undefined): v is string => typeof v === 'string' && v !== ''
+const withBase = (base: string, extra?: string): string => (hasClass(extra) ? `${base} ${extra}` : base)
+
+/* ═══════════════════════════════════════════════════════════════════
  * 小组件
  * ═══════════════════════════════════════════════════════════════════ */
 
@@ -19,7 +32,7 @@ type SelectAttrs = import('react').SelectHTMLAttributes<HTMLSelectElement>
  */
 export function TimeCell(props: { value?: string | null; className?: string }) {
   const raw = props.value
-  const cls = props.className ? `ow-time ${props.className}` : 'ow-time'
+  const cls = withBase('ow-time', props.className)
   if (!raw) return h('span', { className: cls }, '—')
   return h('span', { className: cls, title: raw }, fmtTime(raw))
 }
@@ -65,7 +78,7 @@ export function IdCell(props: { value?: string | null; head?: number; tail?: num
       fallback()
     }
   }
-  const cls = props.className ? `ow-id ${props.className}` : 'ow-id'
+  const cls = withBase('ow-id', props.className)
   return h(
     'span',
     { className: cls, title: `${full}\n${t(copied ? 'idCopied' : 'idCopy')}`, onClick: copy },
@@ -261,8 +274,8 @@ export function Button(props: {
     : `ow-btn ${kind}`
   const cls =
     base === null
-      ? (typeof className === 'string' && className !== '' ? className : undefined)
-      : className ? `${base} ${className}` : base
+      ? (hasClass(className) ? className : undefined)
+      : withBase(base, className)
   const btnProps = (cls === undefined ? rest : { ...rest, className: cls }) as unknown as ButtonAttrs
   return h('button', btnProps, children)
 }
@@ -279,19 +292,19 @@ export function Badge(props: { text: string; tone?: 'ok' | 'warn' | 'err' | 'inf
  * ow-in / ow-sel / ow-textarea，给定则原样（source.ts 带内联 style 的下拉为关键用例）。 */
 export function Input(props: { className?: string; [key: string]: unknown }) {
   const { className, ...rest } = props
-  const cls = typeof className === 'string' && className !== '' ? className : 'ow-in'
+  const cls = hasClass(className) ? className : 'ow-in'
   return h('input', { ...rest, className: cls } as unknown as InputAttrs)
 }
 
 export function Textarea(props: { className?: string; [key: string]: unknown }) {
   const { className, ...rest } = props
-  const cls = typeof className === 'string' && className !== '' ? className : 'ow-textarea'
+  const cls = hasClass(className) ? className : 'ow-textarea'
   return h('textarea', { ...rest, className: cls } as unknown as TextareaAttrs)
 }
 
 export function Select(props: { className?: string; children?: ReactNode; [key: string]: unknown }) {
   const { className, children, ...rest } = props
-  const cls = typeof className === 'string' && className !== '' ? className : 'ow-sel'
+  const cls = hasClass(className) ? className : 'ow-sel'
   return h('select', { ...rest, className: cls } as unknown as SelectAttrs, children)
 }
 
@@ -300,7 +313,7 @@ export function Select(props: { className?: string; children?: ReactNode; [key: 
 export function Radio(props: { className?: string; [key: string]: unknown }) {
   const { className, ...rest } = props
   const radioProps = { ...rest, type: 'radio' } as unknown as InputAttrs
-  if (typeof className === 'string' && className !== '') radioProps.className = className
+  if (hasClass(className)) radioProps.className = className
   return h('input', radioProps)
 }
 
@@ -313,18 +326,42 @@ export function Checkbox(props: { checked?: boolean; onChange?: (v: boolean) => 
   })
 }
 
-/** Table：列定义 + 空态内置（空表头不裸奔，笔记 §3.2 空态口径）。 */
+/**
+ * Table 列定义（P1 批三 扩展）：
+ *  - key：缺省单元格取 row[key]（String(row[key] ?? '—')，既有语义不变）；
+ *  - label：表头文案；
+ *  - className：列级 td 类名（如 'ow-mono'；缺省/'' 不写 className）；
+ *  - renderer：单元格渲染器——给定时整格内容由它返回（ReactNode，可为多子节点数组/
+ *    组件控件，元素须自带 key）；不再套用缺省 '—' 兜底，空值处理由调用方负责。
+ */
+export type TableColumn = {
+  key: string
+  label: string
+  className?: string
+  renderer?: (row: Record<string, unknown>, i: number) => ReactNode
+}
+
+/**
+ * Table：列定义 + 空态内置（空表头不裸奔，笔记 §3.2 空态口径）。
+ *  - columns → thead；rows 非空 → 每格 renderer(row, i) 或 String(row[key] ?? '—')；
+ *  - rows 为空 → 空态行 td[colSpan=columns.length]（文案 empty ?? '—'）；
+ *    emptyRow: false 时不插空态行（裸空 tbody——旧手搭表无兜底的等价通道）；
+ *  - children 非空 → 手动行通道（tbody 内由调用方给 tr；不套空态）；
+ *  - rowKey 缺省以行下标为 key；根类固定 ow-table。
+ */
 export function Table(props: {
-  columns: Array<{ key: string; label: string }>
+  columns: TableColumn[]
   rows?: Array<Record<string, unknown>>
   rowKey?: (row: Record<string, unknown>, i: number) => string
   empty?: ReactNode
+  emptyRow?: boolean
   children?: ReactNode
 }) {
   const rows = props.rows ?? []
   const head = h('thead', null, h('tr', null, ...props.columns.map((c) => h('th', { key: c.key }, c.label))))
   if (props.children) return h('table', { className: 'ow-table' }, head, h('tbody', null, props.children))
   if (rows.length === 0) {
+    if (props.emptyRow === false) return h('table', { className: 'ow-table' }, head, h('tbody', null))
     return h('table', { className: 'ow-table' }, head, h('tbody', null,
       h('tr', null, h('td', { colSpan: props.columns.length }, props.empty ?? '—'))))
   }
@@ -334,7 +371,12 @@ export function Table(props: {
     head,
     h('tbody', null, ...rows.map((r, i) =>
       h('tr', { key: props.rowKey ? props.rowKey(r, i) : i },
-        ...props.columns.map((c) => h('td', { key: c.key }, String(r[c.key] ?? '—')))))),
+        ...props.columns.map((c) => {
+          const cell = c.renderer ? c.renderer(r, i) : String(r[c.key] ?? '—')
+          const tdProps: Record<string, unknown> = { key: c.key }
+          if (hasClass(c.className)) tdProps['className'] = c.className
+          return h('td', tdProps, cell)
+        })))),
   )
 }
 
@@ -356,11 +398,8 @@ export function InlineAlert(props: { tone?: 'info' | 'warn' | 'err'; children?: 
  * 其余属性（title/style/children…）全量透传——契约零变化）。 */
 export function Stat(props: { tone?: 'ok' | 'warn' | 'err'; className?: string; [key: string]: unknown }) {
   const { tone, className, children, ...rest } = props
-  const cls = tone
-    ? `ow-stat ${tone}`
-    : typeof className === 'string' && className !== ''
-      ? className
-      : 'ow-stat'
+  // 契约基类 ow-stat 恒在；tone 与额外 className 均可叠加（原实现在 tone 给出时吞掉 className）
+  const cls = withBase(tone ? `ow-stat ${tone}` : 'ow-stat', className)
   const spanProps = { ...rest, className: cls } as unknown as SpanAttrs
   return h('span', spanProps, children as ReactNode)
 }

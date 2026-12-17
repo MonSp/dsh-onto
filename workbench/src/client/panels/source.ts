@@ -1,7 +1,7 @@
 import { h, useState, useEffect } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, ErrorBanner, OkBanner, Loading, Field, Button, Stat, Input, Select, Textarea } from '../ui'
+import { Tag, ErrorBanner, OkBanner, Loading, Field, Button, Stat, Input, Select, Textarea, Table } from '../ui'
 import { unwrap, errText } from '../helpers'
 import { C } from '../../ui-kit/tokens'
 
@@ -183,19 +183,19 @@ export function SourcePanel(props: {
   const sel = { padding: '5px 8px', borderRadius: 8, border: `1px solid ${C.lineStrong}`, fontSize: 12.5, background: C.bgSurface, color: 'inherit' }
 
   const issueTable = (issues: Issue[]): ReactNode =>
-    h(
-      'table',
-      { className: 'ow-table' },
-      h('thead', null, h('tr', null,
-        h('th', null, 'code'),
-        h('th', null, 'where'),
-        h('th', null, 'message'))),
-      h('tbody', null, ...issues.map((i, k) =>
-        h('tr', { key: k },
-          h('td', null, h(Tag, { text: i.code ?? '', tone: i.level === 'error' ? 'err' : i.level === 'warn' ? 'warn' : undefined })),
-          h('td', { className: 'ow-mono' }, i.where ?? ''),
-          h('td', null, i.message ?? '')))),
-    )
+    h(Table, {
+      columns: [
+        {
+          key: 'code',
+          label: 'code',
+          renderer: (r) => h(Tag, { text: String(r['code'] ?? ''), tone: r['level'] === 'error' ? 'err' : r['level'] === 'warn' ? 'warn' : undefined }),
+        },
+        { key: 'where', label: 'where', className: 'ow-mono' },
+        { key: 'message', label: 'message' },
+      ],
+      rows: issues.map((i) => ({ code: i.code ?? '', level: i.level, where: i.where ?? '', message: i.message ?? '' })),
+      emptyRow: false,
+    })
 
   const probeNode = probe
     ? h(
@@ -210,21 +210,22 @@ export function SourcePanel(props: {
             h('div', { className: 'ow-row' },
               h('b', null, c),
               h(Stat, {}, `${t('srcRows')}: ${rep.rows}`)),
-            h(
-              'table',
-              { className: 'ow-table' },
-              h('thead', null, h('tr', null,
-                h('th', null, t('srcField')),
-                h('th', null, t('srcTypes')),
-                h('th', null, t('srcNonNull')),
-                h('th', null, t('srcSampleVals')))),
-              h('tbody', null, ...Object.entries(rep.fields).map(([f, fr]) =>
-                h('tr', { key: f },
-                  h('td', { className: 'ow-mono' }, f),
-                  h('td', null, fr.types.join(' | ')),
-                  h('td', null, String(fr.nonNull)),
-                  h('td', { className: 'ow-mono' }, fr.samples.map((s) => truncate(s)).join(' , '))))),
-            ),
+            h(Table, {
+              columns: [
+                { key: 'field', label: t('srcField'), className: 'ow-mono' },
+                { key: 'types', label: t('srcTypes') },
+                { key: 'nonNull', label: t('srcNonNull') },
+                { key: 'samples', label: t('srcSampleVals'), className: 'ow-mono' },
+              ],
+              rows: Object.entries(rep.fields).map(([f, fr]) => ({
+                field: f,
+                types: fr.types.join(' | '),
+                nonNull: String(fr.nonNull),
+                samples: fr.samples.map((s) => truncate(s)).join(' , '),
+              })),
+              rowKey: (r) => String(r['field']),
+              emptyRow: false,
+            }),
           ),
         ),
       )
@@ -237,6 +238,7 @@ export function SourcePanel(props: {
     evidence?: Evidence[]
     businessWindow?: { from: string; to: string }
   } | null
+  const pvEvidence = pv?.evidence ?? []
 
   const previewNode = pv
     ? h(
@@ -252,21 +254,20 @@ export function SourcePanel(props: {
           ? h('p', { className: 'ow-note' }, '—')
           : issueTable(pv.diagnostics ?? []),
         h('div', { className: 'ow-label' }, t('srcEvidence')),
-        (pv.evidence ?? []).length === 0
+        pvEvidence.length === 0
           ? h('p', { className: 'ow-note' }, '—')
-          : h(
-              'table',
-              { className: 'ow-table' },
-              h('thead', null, h('tr', null,
-                h('th', null, t('srcFeature')),
-                h('th', null, t('srcVerdict')),
-                h('th', null, t('srcBasis')))),
-              h('tbody', null, ...(pv.evidence ?? []).map((e, k) =>
-                h('tr', { key: k },
-                  h('td', { className: 'ow-mono' }, e.feature),
-                  h('td', null, h(Tag, { text: e.verdict, tone: e.verdict === 'ready' ? 'ok' : 'warn' })),
-                  h('td', null, e.basis)))),
-            ),
+          : h(Table, {
+              columns: [
+                { key: 'feature', label: t('srcFeature'), className: 'ow-mono', renderer: (_, k) => pvEvidence[k].feature },
+                {
+                  key: 'verdict',
+                  label: t('srcVerdict'),
+                  renderer: (_, k) => h(Tag, { text: pvEvidence[k].verdict, tone: pvEvidence[k].verdict === 'ready' ? 'ok' : 'warn' }),
+                },
+                { key: 'basis', label: t('srcBasis'), renderer: (_, k) => pvEvidence[k].basis },
+              ],
+              rows: pvEvidence.map((e) => ({ ...e })),
+            }),
       )
     : null
 
@@ -285,6 +286,8 @@ export function SourcePanel(props: {
     coverage?: Array<{ objectType: string; total: number; mapped: number; unmapped: number; requiredMissing: string[] }>
     gaps?: string[]
   } | null
+  const exSuggestions = ex?.suggestions ?? []
+  const exCoverage = ex?.coverage ?? []
 
   const exploreNode = ex
     ? h(
@@ -293,45 +296,43 @@ export function SourcePanel(props: {
         h('div', { className: 'ow-label' }, t('srcExploreTitle')),
         h('p', { className: 'ow-note' }, `${t('srcOrigin')}: ${ex.origin ?? ''}`),
         h('div', { className: 'ow-label' }, t('srcExploreBtn')),
-        (ex.suggestions ?? []).length === 0
+        exSuggestions.length === 0
           ? h('p', { className: 'ow-note' }, '—')
-          : h(
-              'table',
-              { className: 'ow-table' },
-              h('thead', null, h('tr', null,
-                h('th', null, t('srcExploreCollection')),
-                h('th', null, t('srcRows')),
-                h('th', null, t('srcExploreObjectType')),
-                h('th', null, t('srcExploreIdTemplate')),
-                h('th', null, t('srcExploreTimeField')),
-                h('th', null, t('srcExploreConfidence')),
-                h('th', null, t('srcExploreBasis')))),
-              h('tbody', null, ...(ex.suggestions ?? []).map((s, k) =>
-                h('tr', { key: k },
-                  h('td', { className: 'ow-mono' }, s.collection),
-                  h('td', null, String(s.rows)),
-                  h('td', { className: 'ow-mono' }, s.objectType),
-                  h('td', { className: 'ow-mono' }, s.map.idTemplate ?? ''),
-                  h('td', { className: 'ow-mono' }, s.map.timeField ?? '—'),
-                  h('td', null, String(s.confidence ?? '')),
-                  h('td', null, (s.basis ?? []).join('；'))))),
-            ),
+          : h(Table, {
+              columns: [
+                { key: 'collection', label: t('srcExploreCollection'), className: 'ow-mono' },
+                { key: 'rows', label: t('srcRows') },
+                { key: 'objectType', label: t('srcExploreObjectType'), className: 'ow-mono' },
+                { key: 'idTemplate', label: t('srcExploreIdTemplate'), className: 'ow-mono' },
+                { key: 'timeField', label: t('srcExploreTimeField'), className: 'ow-mono' },
+                { key: 'confidence', label: t('srcExploreConfidence') },
+                { key: 'basis', label: t('srcExploreBasis') },
+              ],
+              rows: exSuggestions.map((s) => ({
+                collection: s.collection,
+                rows: String(s.rows),
+                objectType: s.objectType,
+                idTemplate: s.map.idTemplate ?? '',
+                timeField: s.map.timeField ?? '—',
+                confidence: String(s.confidence ?? ''),
+                basis: (s.basis ?? []).join('；'),
+              })),
+            }),
         h('div', { className: 'ow-label' }, t('srcExploreCoverage')),
-        (ex.coverage ?? []).length === 0
+        exCoverage.length === 0
           ? h('p', { className: 'ow-note' }, '—')
-          : h(
-              'table',
-              { className: 'ow-table' },
-              h('thead', null, h('tr', null,
-                h('th', null, t('srcExploreObjectType')),
-                h('th', null, `${t('srcExploreTotal')} / ${t('srcExploreMapped')} / ${t('srcExploreUnmapped')}`),
-                h('th', null, t('srcExploreRequiredMissing')))),
-              h('tbody', null, ...(ex.coverage ?? []).map((c, k) =>
-                h('tr', { key: k },
-                  h('td', { className: 'ow-mono' }, c.objectType),
-                  h('td', null, `${c.total} / ${c.mapped} / ${c.unmapped}`),
-                  h('td', { className: 'ow-mono' }, c.requiredMissing.length > 0 ? c.requiredMissing.join(', ') : '—')))),
-            ),
+          : h(Table, {
+              columns: [
+                { key: 'objectType', label: t('srcExploreObjectType'), className: 'ow-mono' },
+                { key: 'counts', label: `${t('srcExploreTotal')} / ${t('srcExploreMapped')} / ${t('srcExploreUnmapped')}` },
+                { key: 'requiredMissing', label: t('srcExploreRequiredMissing'), className: 'ow-mono' },
+              ],
+              rows: exCoverage.map((c) => ({
+                objectType: c.objectType,
+                counts: `${c.total} / ${c.mapped} / ${c.unmapped}`,
+                requiredMissing: c.requiredMissing.length > 0 ? c.requiredMissing.join(', ') : '—',
+              })),
+            }),
         (ex.preview?.diagnostics ?? []).length > 0
           ? h('div', null, h('div', { className: 'ow-label' }, t('srcDiagnostics')), issueTable(ex.preview?.diagnostics ?? []))
           : null,
@@ -364,6 +365,7 @@ export function SourcePanel(props: {
     scopedOut?: { objectTypes: string[]; objectsDropped: number; candidatesDropped: number }
     against?: Record<string, unknown>
   } | null
+  const rpDiffs = rp?.comparison?.diffs ?? []
 
   const replayNode = rp
     ? h(
@@ -380,19 +382,14 @@ export function SourcePanel(props: {
           ? h('div', null,
               h(Tag, { text: rp.comparison.ok ? t('srcCheckOk') : t('srcCheckFail'), tone: rp.comparison.ok ? 'ok' : 'err' }),
               rp.comparison.diffs.length > 0
-                ? h(
-                    'table',
-                    { className: 'ow-table' },
-                    h('thead', null, h('tr', null,
-                      h('th', null, t('srcDiffs')),
-                      h('th', null, 'expected'),
-                      h('th', null, 'actual'))),
-                    h('tbody', null, ...rp.comparison.diffs.map((d, k) =>
-                      h('tr', { key: k },
-                        h('td', { className: 'ow-mono' }, d.where),
-                        h('td', { className: 'ow-mono' }, d.expected),
-                        h('td', { className: 'ow-mono' }, d.actual)))),
-                  )
+                ? h(Table, {
+                    columns: [
+                      { key: 'where', label: t('srcDiffs'), className: 'ow-mono' },
+                      { key: 'expected', label: 'expected', className: 'ow-mono' },
+                      { key: 'actual', label: 'actual', className: 'ow-mono' },
+                    ],
+                    rows: rpDiffs.map((d) => ({ where: d.where, expected: d.expected, actual: d.actual })),
+                  })
                 : null)
           : null,
         (rp.diagnostics ?? []).length > 0

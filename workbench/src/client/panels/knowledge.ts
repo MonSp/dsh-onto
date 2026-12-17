@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef, Fragment } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, Button, Input, Select, Textarea } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, Button, Input, Select, Textarea, Table } from '../ui'
 import { unwrap, errText, fmt } from '../helpers'
 import { C } from '../../ui-kit/tokens'
 
@@ -261,77 +261,63 @@ export function KnowledgePanel(props: {
     h(
       Card,
       { title: t('tabKnowledge') },
-      h(
-        'table',
-        { className: 'ow-table' },
-        h('thead', null, h('tr', null,
-          h('th', null, t('sourceName')), h('th', null, t('sourceType')), h('th', null, t('status')),
-          h('th', null, t('parseReport')), h('th', null, t('actions'))),
-        ),
-        h(
-          'tbody',
-          null,
-          sources.length === 0
-            ? h('tr', null, h('td', { colSpan: 5 }, t('empty')))
-            : sources.map((s) =>
-                h(
-                  'tr',
-                  { key: s.id },
-                  h('td', null, s.name),
-                  h('td', null, s.sourceType),
-                  h('td', null, s.parseStatus),
-                  h('td', { className: 'ow-note' }, parseReports[s.id] ?? '—'),
-                  h(
-                    'td',
-                    null,
-                    h('span', { className: 'ow-actions' },
-                      h(Button, {
-                        kind: 'ghost',
-                        disabled: !!busy,
-                        onClick: () =>
-                          void act('parse', async () => {
-                            const r = unwrap<{ engine: string; report: { received: number; accepted: number; idempotentSkipped: number; invalidDropped: number; engine: string } }>(
-                              await api!.parseSource({ sourceId: s.id }),
-                            )
-                            setParseReports((m) => ({ ...m, [s.id]: formatReport(r.report) }))
-                            setInfo(formatReport(r.report))
-                          }),
-                      }, t('parse')),
-                      h(Button, {
-                        kind: 'ghost',
-                        disabled: !!busy,
-                        onClick: () =>
-                          void act('parseApi', async () => {
-                            const r = unwrap<{ engine: string; report: { received: number; accepted: number; idempotentSkipped: number; invalidDropped: number; engine: string } }>(
-                              await api!.parseSource({ sourceId: s.id, useApi: true }),
-                            )
-                            setParseReports((m) => ({ ...m, [s.id]: formatReport(r.report) }))
-                            setInfo(formatReport(r.report))
-                          }),
-                      }, t('parseApi')),
-                    ),
-                  ),
-                ),
-              ),
-        ),
-      ),
+      h(Table, {
+        columns: [
+          { key: 'name', label: t('sourceName'), renderer: (_, i) => sources[i].name },
+          { key: 'sourceType', label: t('sourceType'), renderer: (_, i) => sources[i].sourceType },
+          { key: 'status', label: t('status'), renderer: (_, i) => sources[i].parseStatus },
+          { key: 'parseReport', label: t('parseReport'), className: 'ow-note', renderer: (_, i) => parseReports[sources[i].id] ?? '—' },
+          {
+            key: 'actions',
+            label: t('actions'),
+            renderer: (_, i) => h('span', { className: 'ow-actions' },
+              h(Button, {
+                kind: 'ghost',
+                disabled: !!busy,
+                onClick: () =>
+                  void act('parse', async () => {
+                    const r = unwrap<{ engine: string; report: { received: number; accepted: number; idempotentSkipped: number; invalidDropped: number; engine: string } }>(
+                      await api!.parseSource({ sourceId: sources[i].id }),
+                    )
+                    setParseReports((m) => ({ ...m, [sources[i].id]: formatReport(r.report) }))
+                    setInfo(formatReport(r.report))
+                  }),
+              }, t('parse')),
+              h(Button, {
+                kind: 'ghost',
+                disabled: !!busy,
+                onClick: () =>
+                  void act('parseApi', async () => {
+                    const r = unwrap<{ engine: string; report: { received: number; accepted: number; idempotentSkipped: number; invalidDropped: number; engine: string } }>(
+                      await api!.parseSource({ sourceId: sources[i].id, useApi: true }),
+                    )
+                    setParseReports((m) => ({ ...m, [sources[i].id]: formatReport(r.report) }))
+                    setInfo(formatReport(r.report))
+                  }),
+              }, t('parseApi')),
+            ),
+          },
+        ],
+        rows: sources.map((s) => ({ id: s.id })),
+        rowKey: (_, i) => sources[i].id,
+        empty: t('empty'),
+      }),
     ),
     h(
       Card,
       { title: t('queue') },
-      h(
-        'table',
-        { className: 'ow-table' },
-        h('thead', null, h('tr', null,
-          h('th', null, t('layer')), h('th', null, t('kind')), h('th', null, t('name')),
-          h('th', null, t('confidence')), h('th', null, t('status')), h('th', null, t('actions'))),
-        ),
-        h(
-          'tbody',
-          null,
-          queue.length === 0
-            ? h('tr', null, h('td', { colSpan: 6 }, t('empty')))
-            : queue.map((c) => {
+      h(Table, {
+        columns: [
+          { key: 'layer', label: t('layer') },
+          { key: 'kind', label: t('kind') },
+          { key: 'name', label: t('name') },
+          { key: 'confidence', label: t('confidence') },
+          { key: 'status', label: t('status') },
+          { key: 'actions', label: t('actions') },
+        ],
+        children: queue.length === 0
+          ? h('tr', null, h('td', { colSpan: 6 }, t('empty')))
+          : queue.map((c) => {
                 const id = String(c['id'])
                 const status = String(c['status'])
                 const row: ReactNode[] = [
@@ -459,8 +445,7 @@ export function KnowledgePanel(props: {
                   ...extras,
                 )
               }),
-        ),
-      ),
+      }),
       h(Button,
         {
           kind: 'ghost',

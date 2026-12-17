@@ -1,6 +1,6 @@
 import { h, useState } from '../react'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, IdCell, Button, Stat, Input } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, IdCell, Button, Stat, Input, Table } from '../ui'
 import { unwrap, errText, fmt } from '../helpers'
 
 /* ═══════════════════════════════════════════════════════════════
@@ -143,27 +143,26 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
       : h(
           Card,
           { title },
-          h(
-            'table',
-            { className: 'ow-table' },
-            h('thead', null, h('tr', null, h('th', null, t('name')), h('th', null, t('status')), h('th', null, t('info')))),
-            h(
-              'tbody',
-              null,
-              ...rows.map((r) =>
-                h(
-                  'tr',
-                  { key: r.name },
-                  h('td', null, r.name),
-                  h('td', null, h(Tag, { text: r.ok ? t('passed') : t('failed'), tone: r.ok ? 'ok' : 'err' })),
-                  h('td', { className: 'ow-mono' }, r.detail),
-                ),
-              ),
-            ),
-          ),
+          h(Table, {
+            columns: [
+              { key: 'name', label: t('name'), renderer: (r) => String(r['name'] ?? '') },
+              {
+                key: 'status',
+                label: t('status'),
+                renderer: (r) => h(Tag, { text: r['ok'] ? t('passed') : t('failed'), tone: r['ok'] ? 'ok' : 'err' }),
+              },
+              { key: 'detail', label: t('info'), className: 'ow-mono', renderer: (r) => String(r['detail'] ?? '') },
+            ],
+            rows: rows.map((r) => ({ name: r.name, ok: r.ok, detail: r.detail })),
+            rowKey: (r) => String(r['name']),
+          }),
         )
 
   const res = view?.run?.result ?? null
+  const reviewFiles = view?.files ?? []
+  const cands = res ? arr(res.candidates).filter(isObj) : []
+  const auditChecks = res ? arr(res.audit?.checks).filter(isObj) : []
+  const chainDecisions = view?.chain?.decisions ?? []
 
   return h(
     'div',
@@ -248,32 +247,39 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
           h(
             Card,
             { title: t('auditFilesTitle') },
-            h(
-              'table',
-              { className: 'ow-table' },
-              h('thead', null, h('tr', null,
-                h('th', null, t('name')), h('th', null, t('auditRole')), h('th', null, t('auditSha')),
-                h('th', null, t('auditListed')), h('th', null, t('status'))),
-              ),
-              h(
-                'tbody',
-                null,
-                ...view.files.map((f) =>
-                  h(
-                    'tr',
-                    { key: f.name },
-                    h('td', null, f.name),
-                    h('td', null, h(Tag, {
-                      text: f.role === 'unlisted' ? t('auditUnlisted') : f.role === 'member' ? t('auditRoleMember') : f.role === 'manifest' ? t('auditRoleManifest') : t('auditRoleSig'),
-                      tone: f.role === 'unlisted' ? 'err' : undefined,
-                    })),
-                    h('td', { className: 'ow-mono' }, f.present && f.sha256 ? h(IdCell, { value: f.sha256, head: 12, tail: 0 }) : f.present ? '—' : t('auditMissing')),
-                    h('td', { className: 'ow-mono' }, f.listedSha256 ? h(IdCell, { value: f.listedSha256, head: 12, tail: 0 }) : '—'),
-                    h('td', null, h(Tag, { text: f.ok ? t('passed') : t('failed'), tone: f.ok ? 'ok' : 'err' })),
-                  ),
-                ),
-              ),
-            ),
+            h(Table, {
+              columns: [
+                { key: 'name', label: t('name'), renderer: (_, i) => reviewFiles[i].name },
+                {
+                  key: 'role',
+                  label: t('auditRole'),
+                  renderer: (_, i) => h(Tag, {
+                    text: reviewFiles[i].role === 'unlisted' ? t('auditUnlisted') : reviewFiles[i].role === 'member' ? t('auditRoleMember') : reviewFiles[i].role === 'manifest' ? t('auditRoleManifest') : t('auditRoleSig'),
+                    tone: reviewFiles[i].role === 'unlisted' ? 'err' : undefined,
+                  }),
+                },
+                {
+                  key: 'sha',
+                  label: t('auditSha'),
+                  className: 'ow-mono',
+                  renderer: (_, i) => reviewFiles[i].present && reviewFiles[i].sha256 ? h(IdCell, { value: reviewFiles[i].sha256, head: 12, tail: 0 }) : reviewFiles[i].present ? '—' : t('auditMissing'),
+                },
+                {
+                  key: 'listed',
+                  label: t('auditListed'),
+                  className: 'ow-mono',
+                  renderer: (_, i) => reviewFiles[i].listedSha256 ? h(IdCell, { value: reviewFiles[i].listedSha256, head: 12, tail: 0 }) : '—',
+                },
+                {
+                  key: 'status',
+                  label: t('status'),
+                  renderer: (_, i) => h(Tag, { text: reviewFiles[i].ok ? t('passed') : t('failed'), tone: reviewFiles[i].ok ? 'ok' : 'err' }),
+                },
+              ],
+              rows: reviewFiles.map((f) => ({ ...f })),
+              rowKey: (_, i) => reviewFiles[i].name,
+              emptyRow: false,
+            }),
           ),
           checkTable(t('auditChecksTitle'), view.checks),
           checkTable(t('auditSigTitle'), view.signatureChecks),
@@ -282,80 +288,67 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
             ? h(
                 Card,
                 { title: t('auditRunTitle') },
-                h(
-                  'table',
-                  { className: 'ow-table' },
-                  h('thead', null, h('tr', null,
-                    h('th', null, t('chainCandidateId')), h('th', null, t('riskScore')), h('th', null, t('hits')),
-                    h('th', null, t('evidenceChains')), h('th', null, t('pending')), h('th', null, t('narrative'))),
-                  ),
-                  h(
-                    'tbody',
-                    null,
-                    ...arr(res.candidates).filter(isObj).map((c, i) =>
-                      h(
-                        'tr',
-                        { key: str(c['candidateId'] ?? i) },
-                        h('td', null, str(c['candidateId'])),
-                        h('td', null, h(Tag, { text: fmt(c['riskScore'] as number), tone: (c['riskScore'] as number) >= 0.75 ? 'err' : undefined })),
-                        h('td', { className: 'ow-mono' }, arr(c['hitRuleIds']).map(str).join('\n') || '—'),
-                        h('td', { className: 'ow-mono' }, arr(c['evidenceChains']).filter(isObj).map((e) => `${str(e['ruleId'])}: ${str(e['evidence'])}`).join('\n') || '—'),
-                        h('td', { className: 'ow-mono' }, arr(c['pendingChecks']).filter(isObj).map((p) => str(p['note'])).join('\n') || '—'),
-                        h('td', { className: 'ow-mono' }, arr(c['narrative']).map(str).join('\n')),
-                      ),
-                    ),
-                  ),
-                ),
+                h(Table, {
+                  columns: [
+                    { key: 'candidateId', label: t('chainCandidateId') },
+                    {
+                      key: 'riskScore',
+                      label: t('riskScore'),
+                      renderer: (c) => h(Tag, { text: fmt(c['riskScore'] as number), tone: (c['riskScore'] as number) >= 0.75 ? 'err' : undefined }),
+                    },
+                    { key: 'hits', label: t('hits'), className: 'ow-mono', renderer: (c) => arr(c['hitRuleIds']).map(str).join('\n') || '—' },
+                    {
+                      key: 'evidenceChains',
+                      label: t('evidenceChains'),
+                      className: 'ow-mono',
+                      renderer: (c) => arr(c['evidenceChains']).filter(isObj).map((e) => `${str(e['ruleId'])}: ${str(e['evidence'])}`).join('\n') || '—',
+                    },
+                    {
+                      key: 'pending',
+                      label: t('pending'),
+                      className: 'ow-mono',
+                      renderer: (c) => arr(c['pendingChecks']).filter(isObj).map((p) => str(p['note'])).join('\n') || '—',
+                    },
+                    { key: 'narrative', label: t('narrative'), className: 'ow-mono', renderer: (c) => arr(c['narrative']).map(str).join('\n') },
+                  ],
+                  rows: cands,
+                  rowKey: (c, i) => str(c['candidateId'] ?? i),
+                  emptyRow: false,
+                }),
                 arr(res.excluded).length > 0
                   ? h('p', { className: 'ow-note' }, `${t('excluded')}: ${arr(res.excluded).filter(isObj).map((x) => `${str(x['candidateId'])}←${str(x['ruleId'])}`).join(', ')}`)
                   : null,
-                h(
-                  'table',
-                  { className: 'ow-table' },
-                  h('thead', null, h('tr', null, h('th', null, t('audit')), h('th', null, t('status')), h('th', null, t('info')))),
-                  h(
-                    'tbody',
-                    null,
-                    ...arr(res.audit?.checks).filter(isObj).map((a, i) =>
-                      h(
-                        'tr',
-                        { key: str(a['check'] ?? i) },
-                        h('td', null, str(a['check'])),
-                        h('td', null, h(Tag, { text: a['closed'] === true ? t('passed') : t('failed'), tone: a['closed'] === true ? 'ok' : 'err' })),
-                        h('td', { className: 'ow-mono' }, str(a['detail'])),
-                      ),
-                    ),
-                  ),
-                ),
+                h(Table, {
+                  columns: [
+                    { key: 'check', label: t('audit'), renderer: (a) => str(a['check']) },
+                    {
+                      key: 'status',
+                      label: t('status'),
+                      renderer: (a) => h(Tag, { text: a['closed'] === true ? t('passed') : t('failed'), tone: a['closed'] === true ? 'ok' : 'err' }),
+                    },
+                    { key: 'detail', label: t('info'), className: 'ow-mono', renderer: (a) => str(a['detail']) },
+                  ],
+                  rows: auditChecks,
+                  rowKey: (a, i) => str(a['check'] ?? i),
+                  emptyRow: false,
+                }),
                 h('p', { className: 'ow-note' }, `${t('auditMapping')}: ${view.run?.mappingReceipt?.provenance ?? '—'} · mappingApplied=${String(view.run?.mappingReceipt?.mappingApplied ?? '—')}`),
               )
             : null,
-          view.chain && view.chain.decisions.length > 0
+          chainDecisions.length > 0
             ? h(
                 Card,
                 { title: t('auditDecisions') },
-                h(
-                  'table',
-                  { className: 'ow-table' },
-                  h('thead', null, h('tr', null,
-                    h('th', null, t('chainDecisionId')), h('th', null, t('chainDecision')),
-                    h('th', null, t('chainReviewer')), h('th', null, t('info'))),
-                  ),
-                  h(
-                    'tbody',
-                    null,
-                    ...view.chain.decisions.map((d, i) =>
-                      h(
-                        'tr',
-                        { key: String(d['decisionId'] ?? i) },
-                        h('td', null, String(d['decisionId'] ?? '')),
-                        h('td', null, String(d['decision'] ?? '')),
-                        h('td', null, String(d['reviewer'] ?? '')),
-                        h('td', { className: 'ow-mono' }, String(d['reason'] ?? '')),
-                      ),
-                    ),
-                  ),
-                ),
+                h(Table, {
+                  columns: [
+                    { key: 'decisionId', label: t('chainDecisionId'), renderer: (_, i) => String(chainDecisions[i]['decisionId'] ?? '') },
+                    { key: 'decision', label: t('chainDecision'), renderer: (_, i) => String(chainDecisions[i]['decision'] ?? '') },
+                    { key: 'reviewer', label: t('chainReviewer'), renderer: (_, i) => String(chainDecisions[i]['reviewer'] ?? '') },
+                    { key: 'reason', label: t('info'), className: 'ow-mono', renderer: (_, i) => String(chainDecisions[i]['reason'] ?? '') },
+                  ],
+                  rows: chainDecisions,
+                  rowKey: (d, i) => String(d['decisionId'] ?? i),
+                }),
               )
             : null,
           view.manifest

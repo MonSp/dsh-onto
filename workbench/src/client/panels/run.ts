@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, TimeCell, IdCell, Button, Stat, Input, Select, Textarea, Radio, EmptyState } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, TimeCell, IdCell, Button, Stat, Input, Select, Textarea, Radio, EmptyState, Table } from '../ui'
 import { unwrap, errText, fmt, fmtNum } from '../helpers'
 import { C } from '../../ui-kit/tokens'
 
@@ -132,6 +132,8 @@ export function RunPanel(props: {
       passed: boolean
     }
   } | null
+  const resCands = res?.candidates ?? []
+  const resAuditChecks = res?.audit?.checks ?? []
 
   return h(
     'div',
@@ -274,19 +276,22 @@ export function RunPanel(props: {
             ? h('p', { className: 'ow-note' }, `${t('requiredInputs')}: ${answerability.requiredInputs.join('、')}`)
             : null,
           answerability.gaps.length > 0
-            ? h(
-                'table',
-                { className: 'ow-table' },
-                h('thead', null, h('tr', null,
-                  h('th', null, 'kind'), h('th', null, 'name'), h('th', null, t('gaps')), h('th', null, t('suggestedAction')))),
-                h('tbody', null, ...answerability.gaps.map((g, i) => {
+            ? h(Table, {
+                columns: [
+                  { key: 'kind', label: 'kind', renderer: (r) => String(r['kind'] ?? '') },
+                  { key: 'name', label: 'name', renderer: (r) => String(r['name'] ?? '') },
+                  { key: 'detail', label: t('gaps'), renderer: (r) => String(r['detail'] ?? '') },
+                  { key: 'action', label: t('suggestedAction'), renderer: (r) => String(r['action'] ?? '') },
+                ],
+                rows: answerability.gaps.map((g) => {
                   const action = g.suggestedAction === 'clarify' ? t('actionClarify')
                     : g.suggestedAction === 'query-objects' ? t('actionQuery')
                     : g.suggestedAction === 'switch-scenario' ? t('actionSwitch')
                     : g.suggestedAction
-                  return h('tr', { key: `ag-${i}` }, h('td', null, g.kind), h('td', null, g.name), h('td', null, g.detail), h('td', null, action))
-                })),
-              )
+                  return { kind: g.kind, name: g.name, detail: g.detail, action }
+                }),
+                rowKey: (_, i) => `ag-${i}`,
+              })
             : null,
         )
       : null,
@@ -324,58 +329,57 @@ export function RunPanel(props: {
             }),
             h(Stat, {}, `review≤${String(res.reviewGate?.threshold ?? '')}: ${(res.reviewGate?.requireReviewFor ?? []).join(', ') || '—'}`),
           ),
-          h(
-            'table',
-            { className: 'ow-table' },
-            h('thead', null, h('tr', null,
-              h('th', null, t('chainCandidateId')), h('th', null, t('riskScore')), h('th', null, t('hits')),
-              h('th', null, t('evidenceChains')), h('th', null, t('pending')), h('th', null, t('narrative'))),
-            ),
-            h(
-              'tbody',
-              null,
-              ...(res.candidates ?? []).map((c) =>
-                h(
-                  'tr',
-                  { key: c.candidateId },
-                  h('td', null, c.candidateId),
-                  h('td', null, h(Tag, { text: fmt(c.riskScore), tone: c.riskScore >= 0.75 ? 'err' : undefined })),
-                  h('td', { className: 'ow-mono' }, (c.hitRuleIds ?? []).join('\n') || '—'),
-                  h('td', { className: 'ow-mono' }, (c.evidenceChains ?? []).map((e) => {
-                    // 六证据态上墙（断链显式化）：每条证据链标证据态；缺标显式「未标注」不裸显
-                    const s = (e as { evidenceState?: string }).evidenceState
-                    return `[${evLabel(t, s)}] ${e.ruleId}: ${e.evidence}`
-                  }).join('\n') || '—'),
-                  h('td', { className: 'ow-mono' }, (c.pendingChecks ?? []).map((p) => p.note).join('\n') || '—'),
-                  h('td', { className: 'ow-mono' }, (c.narrative ?? []).map((n, i) => {
-                    const states = (c as { narrativeStates?: string[] }).narrativeStates
-                    return `[${evLabel(t, states?.[i])}] ${n}`
-                  }).join('\n')),
-                ),
-              ),
-            ),
-          ),
+          h(Table, {
+            columns: [
+              { key: 'candidateId', label: t('chainCandidateId'), renderer: (_, i) => resCands[i].candidateId },
+              {
+                key: 'riskScore',
+                label: t('riskScore'),
+                renderer: (_, i) => h(Tag, { text: fmt(resCands[i].riskScore), tone: resCands[i].riskScore >= 0.75 ? 'err' : undefined }),
+              },
+              { key: 'hits', label: t('hits'), className: 'ow-mono', renderer: (_, i) => (resCands[i].hitRuleIds ?? []).join('\n') || '—' },
+              {
+                key: 'evidenceChains',
+                label: t('evidenceChains'),
+                className: 'ow-mono',
+                renderer: (_, i) => (resCands[i].evidenceChains ?? []).map((e) => {
+                  // 六证据态上墙（断链显式化）：每条证据链标证据态；缺标显式「未标注」不裸显
+                  const s = (e as { evidenceState?: string }).evidenceState
+                  return `[${evLabel(t, s)}] ${e.ruleId}: ${e.evidence}`
+                }).join('\n') || '—',
+              },
+              { key: 'pending', label: t('pending'), className: 'ow-mono', renderer: (_, i) => (resCands[i].pendingChecks ?? []).map((p) => p.note).join('\n') || '—' },
+              {
+                key: 'narrative',
+                label: t('narrative'),
+                className: 'ow-mono',
+                renderer: (_, i) => (resCands[i].narrative ?? []).map((n, k) => {
+                  const states = (resCands[i] as { narrativeStates?: string[] }).narrativeStates
+                  return `[${evLabel(t, states?.[k])}] ${n}`
+                }).join('\n'),
+              },
+            ],
+            rows: resCands.map((c) => ({ ...c })),
+            rowKey: (_, i) => resCands[i].candidateId,
+            emptyRow: false,
+          }),
           (res.excluded ?? []).length > 0
             ? h('p', { className: 'ow-note' }, `${t('excluded')}: ${(res.excluded ?? []).map((x) => `${cand(x)}←${x.ruleId}`).join(', ')}`)
             : null,
-          h(
-            'table',
-            { className: 'ow-table' },
-            h('thead', null, h('tr', null, h('th', null, t('audit')), h('th', null, t('status')), h('th', null, t('info')))),
-            h(
-              'tbody',
-              null,
-              ...(res.audit?.checks ?? []).map((a) =>
-                h(
-                  'tr',
-                  { key: a.check },
-                  h('td', null, a.check),
-                  h('td', null, h(Tag, { text: a.closed ? t('passed') : t('failed'), tone: a.closed ? 'ok' : 'err' })),
-                  h('td', { className: 'ow-mono' }, a.detail),
-                ),
-              ),
-            ),
-          ),
+          h(Table, {
+            columns: [
+              { key: 'check', label: t('audit'), renderer: (_, i) => resAuditChecks[i].check },
+              {
+                key: 'status',
+                label: t('status'),
+                renderer: (_, i) => h(Tag, { text: resAuditChecks[i].closed ? t('passed') : t('failed'), tone: resAuditChecks[i].closed ? 'ok' : 'err' }),
+              },
+              { key: 'detail', label: t('info'), className: 'ow-mono', renderer: (_, i) => resAuditChecks[i].detail },
+            ],
+            rows: resAuditChecks.map((a) => ({ ...a })),
+            rowKey: (_, i) => resAuditChecks[i].check,
+            emptyRow: false,
+          }),
         )
       : null,
     // 持久运行记录（S2.5）：列表 + 两轮对比 + 审计导出（只读薄视图）。
@@ -410,91 +414,99 @@ export function RunPanel(props: {
       h(Button, { kind: 'ghost', disabled: !!busy, onClick: () => loadRuns() }, t('refresh')),
     ),
     runs.length > 0
-      ? h(
-          'table',
-          { className: 'ow-table' },
-          h(
-            'thead',
-            null,
-            h('tr', null,
-              h('th', null, 'A'), h('th', null, 'B'), h('th', null, 'runId'), h('th', null, t('scenario')),
-              h('th', null, t('name')), h('th', null, t('digest')), h('th', null, t('audit')),
-              h('th', null, t('savedAt')), h('th', null, t('actions'))),
-          ),
-          h(
-            'tbody',
-            null,
-            ...runs.map((r) =>
-              h(
-                'tr',
-                { key: r.runId },
-                h('td', null, h(Radio, {
-                  name: 'onto-run-a', checked: selA === r.runId,
-                  onChange: () => setSelA(r.runId),
-                })),
-                h('td', null, h(Radio, {
-                  name: 'onto-run-b', checked: selB === r.runId,
-                  onChange: () => setSelB(r.runId),
-                })),
-                h('td', { className: 'ow-mono' }, h(IdCell, { value: r.runId })),
-                h('td', null, r.scenarioId),
-                h('td', null, `${r.package.name}@${r.package.version}`),
-                h('td', { className: 'ow-mono' }, h(IdCell, { value: r.datasetDigest })),
-                h('td', null, h(Tag, {
-                  text: r.auditPassed ? t('passed') : t('failed'),
-                  tone: r.auditPassed ? 'ok' : 'err',
-                })),
-                h('td', null, h(TimeCell, { value: r.savedAt })),
-                h('td', null, h(Button,
-                  {
-                    kind: 'ghost',
-                    disabled: !!busy,
-                    onClick: () =>
-                      void (async () => {
-                        setBusy('export')
-                        setError('')
-                        try {
-                          const out = unwrap<{ locator: string; manifestLocator: string; chainLocator?: string }>(
-                            await api!.exportAudit({ runId: r.runId }),
-                          )
-                          setExportInfo(
-                            [out.locator, out.chainLocator, out.manifestLocator].filter(Boolean).join(' + '),
-                          )
-                        } catch (e) {
-                          setError(errText(e))
-                        } finally {
-                          setBusy('')
-                        }
-                      })(),
-                  },
-                  t('exportAuditBtn'),
-                ), h(Button,
-                  {
-                    kind: 'ghost',
-                    disabled: !!busy,
-                    onClick: () =>
-                      void (async () => {
-                        setBusy('chain')
-                        setError('')
-                        try {
-                          const out = unwrap<Record<string, unknown>>(
-                            await api!.reviewChain({ runId: r.runId }),
-                          )
-                          setChain(out)
-                          setChainRunId(r.runId)
-                        } catch (e) {
-                          setError(errText(e))
-                        } finally {
-                          setBusy('')
-                        }
-                      })(),
-                  },
-                  t('reviewChainBtn'),
-                )),
-              ),
-            ),
-          ),
-        )
+      ? h(Table, {
+          columns: [
+            {
+              key: 'runA',
+              label: 'A',
+              renderer: (_, i) => h(Radio, {
+                name: 'onto-run-a', checked: selA === runs[i].runId,
+                onChange: () => setSelA(runs[i].runId),
+              }),
+            },
+            {
+              key: 'runB',
+              label: 'B',
+              renderer: (_, i) => h(Radio, {
+                name: 'onto-run-b', checked: selB === runs[i].runId,
+                onChange: () => setSelB(runs[i].runId),
+              }),
+            },
+            { key: 'runId', label: 'runId', className: 'ow-mono', renderer: (_, i) => h(IdCell, { value: runs[i].runId }) },
+            { key: 'scenario', label: t('scenario'), renderer: (_, i) => runs[i].scenarioId },
+            { key: 'name', label: t('name'), renderer: (_, i) => `${runs[i].package.name}@${runs[i].package.version}` },
+            { key: 'digest', label: t('digest'), className: 'ow-mono', renderer: (_, i) => h(IdCell, { value: runs[i].datasetDigest }) },
+            {
+              key: 'audit',
+              label: t('audit'),
+              renderer: (_, i) => h(Tag, {
+                text: runs[i].auditPassed ? t('passed') : t('failed'),
+                tone: runs[i].auditPassed ? 'ok' : 'err',
+              }),
+            },
+            { key: 'savedAt', label: t('savedAt'), renderer: (_, i) => h(TimeCell, { value: runs[i].savedAt }) },
+            {
+              key: 'actions',
+              label: t('actions'),
+              renderer: (_, i) => {
+                const r = runs[i]
+                return [
+                  h(Button,
+                    {
+                      key: 'export',
+                      kind: 'ghost',
+                      disabled: !!busy,
+                      onClick: () =>
+                        void (async () => {
+                          setBusy('export')
+                          setError('')
+                          try {
+                            const out = unwrap<{ locator: string; manifestLocator: string; chainLocator?: string }>(
+                              await api!.exportAudit({ runId: r.runId }),
+                            )
+                            setExportInfo(
+                              [out.locator, out.chainLocator, out.manifestLocator].filter(Boolean).join(' + '),
+                            )
+                          } catch (e) {
+                            setError(errText(e))
+                          } finally {
+                            setBusy('')
+                          }
+                        })(),
+                    },
+                    t('exportAuditBtn'),
+                  ),
+                  h(Button,
+                    {
+                      key: 'chain',
+                      kind: 'ghost',
+                      disabled: !!busy,
+                      onClick: () =>
+                        void (async () => {
+                          setBusy('chain')
+                          setError('')
+                          try {
+                            const out = unwrap<Record<string, unknown>>(
+                              await api!.reviewChain({ runId: r.runId }),
+                            )
+                            setChain(out)
+                            setChainRunId(r.runId)
+                          } catch (e) {
+                            setError(errText(e))
+                          } finally {
+                            setBusy('')
+                          }
+                        })(),
+                    },
+                    t('reviewChainBtn'),
+                  ),
+                ]
+              },
+            },
+          ],
+          rows: runs.map((r) => ({ ...r })),
+          rowKey: (_, i) => runs[i].runId,
+        })
       : h(EmptyState, { text: t('empty') }),
     exportInfo
       ? h('p', { className: 'ow-note ow-mono' }, `${t('locator')}: ${exportInfo}`)
@@ -604,55 +616,64 @@ export function RunPanel(props: {
       h('p', { className: 'ow-note ow-mono' }, chainRunId),
       empty ? h('p', { className: 'ow-note' }, t('chainEmpty')) : null,
       c.decisions.length > 0
-        ? h('table', { className: 'ow-table' },
-            h('thead', null, h('tr', null,
-              h('th', null, t('chainDecision')), h('th', null, t('chainDecisionId')), h('th', null, t('chainReason')),
-              h('th', null, t('chainCandidates')), h('th', null, t('chainReviewer')), h('th', null, t('chainSnapshot')))),
-            h('tbody', null, ...c.decisions.map((d) =>
-              h('tr', { key: d.decisionId },
-                h('td', null, h(Tag, { text: d.decision, tone: d.decision === 'approved' ? 'ok' : d.decision === 'returned' ? 'warn' : 'err' })),
-                h('td', { className: 'ow-mono' }, d.decisionId),
-                h('td', null, d.reason ?? '—'),
-                h('td', { className: 'ow-mono' }, d.candidateIds.join(', ')),
-                h('td', { className: 'ow-mono' }, d.reviewer),
-                h('td', { className: 'ow-mono' }, `${d.snapshotDigest.slice(0, 8)} / ${d.ruleFingerprint.slice(0, 8)}`),
-              ))))
+        ? h(Table, {
+            columns: [
+              {
+                key: 'decision',
+                label: t('chainDecision'),
+                renderer: (_, i) => h(Tag, { text: c.decisions[i].decision, tone: c.decisions[i].decision === 'approved' ? 'ok' : c.decisions[i].decision === 'returned' ? 'warn' : 'err' }),
+              },
+              { key: 'decisionId', label: t('chainDecisionId'), className: 'ow-mono', renderer: (_, i) => c.decisions[i].decisionId },
+              { key: 'reason', label: t('chainReason'), renderer: (_, i) => c.decisions[i].reason ?? '—' },
+              { key: 'candidates', label: t('chainCandidates'), className: 'ow-mono', renderer: (_, i) => c.decisions[i].candidateIds.join(', ') },
+              { key: 'reviewer', label: t('chainReviewer'), className: 'ow-mono', renderer: (_, i) => c.decisions[i].reviewer },
+              { key: 'snapshot', label: t('chainSnapshot'), className: 'ow-mono', renderer: (_, i) => `${c.decisions[i].snapshotDigest.slice(0, 8)} / ${c.decisions[i].ruleFingerprint.slice(0, 8)}` },
+            ],
+            rows: c.decisions.map((d) => ({ ...d })),
+            rowKey: (_, i) => c.decisions[i].decisionId,
+          })
         : null,
       c.proposals.length > 0
-        ? h('table', { className: 'ow-table' },
-            h('thead', null, h('tr', null,
-              h('th', null, t('chainProposal')), h('th', null, t('chainDecisionId')), h('th', null, t('chainCandidateId')),
-              h('th', null, t('chainOperation')), h('th', null, t('chainBehObject')), h('th', null, t('chainStatus')))),
-            h('tbody', null, ...c.proposals.map((p) =>
-              h('tr', { key: p.proposalId },
-                h('td', { className: 'ow-mono' }, p.proposalId),
-                h('td', { className: 'ow-mono' }, p.decisionId),
-                h('td', { className: 'ow-mono' }, p.candidateId),
-                h('td', { className: 'ow-mono' }, p.operationId),
-                h('td', { className: 'ow-mono' }, `${p.behaviorId} → ${p.objectRef}`),
-                h('td', null, h(Tag, {
-                  text: p.status,
-                  tone: p.status === 'consumed' ? 'ok' : p.status === 'pending' ? 'warn' : undefined,
-                })),
-              ))))
+        ? h(Table, {
+            columns: [
+              { key: 'proposalId', label: t('chainProposal'), className: 'ow-mono', renderer: (_, i) => c.proposals[i].proposalId },
+              { key: 'decisionId', label: t('chainDecisionId'), className: 'ow-mono', renderer: (_, i) => c.proposals[i].decisionId },
+              { key: 'candidateId', label: t('chainCandidateId'), className: 'ow-mono', renderer: (_, i) => c.proposals[i].candidateId },
+              { key: 'operationId', label: t('chainOperation'), className: 'ow-mono', renderer: (_, i) => c.proposals[i].operationId },
+              { key: 'behObj', label: t('chainBehObject'), className: 'ow-mono', renderer: (_, i) => `${c.proposals[i].behaviorId} → ${c.proposals[i].objectRef}` },
+              {
+                key: 'status',
+                label: t('chainStatus'),
+                renderer: (_, i) => h(Tag, {
+                  text: c.proposals[i].status,
+                  tone: c.proposals[i].status === 'consumed' ? 'ok' : c.proposals[i].status === 'pending' ? 'warn' : undefined,
+                }),
+              },
+            ],
+            rows: c.proposals.map((p) => ({ ...p })),
+            rowKey: (_, i) => c.proposals[i].proposalId,
+          })
         : null,
       c.actions.length > 0
-        ? h('table', { className: 'ow-table' },
-            h('thead', null, h('tr', null,
-              h('th', null, t('chainAction')), h('th', null, t('chainProposalId')), h('th', null, t('chainStatus')),
-              h('th', null, t('chainBehObject')), h('th', null, t('chainExternalRef')), h('th', null, t('chainApproval')))),
-            h('tbody', null, ...c.actions.map((a) =>
-              h('tr', { key: a.actionId },
-                h('td', { className: 'ow-mono' }, a.actionId),
-                h('td', { className: 'ow-mono' }, a.proposalId ?? '—'),
-                h('td', null, h(Tag, {
-                  text: a.status,
-                  tone: a.status === 'succeeded' ? 'ok' : a.status === 'executing' ? 'warn' : 'err',
-                })),
-                h('td', { className: 'ow-mono' }, `${a.behaviorId} → ${a.objectRef}`),
-                h('td', { className: 'ow-mono' }, a.externalRef ?? '—'),
-                h('td', { className: 'ow-mono' }, a.approvalDigest ? a.approvalDigest.slice(0, 12) : '—'),
-              ))))
+        ? h(Table, {
+            columns: [
+              { key: 'actionId', label: t('chainAction'), className: 'ow-mono', renderer: (_, i) => c.actions[i].actionId },
+              { key: 'proposalId', label: t('chainProposalId'), className: 'ow-mono', renderer: (_, i) => c.actions[i].proposalId ?? '—' },
+              {
+                key: 'status',
+                label: t('chainStatus'),
+                renderer: (_, i) => h(Tag, {
+                  text: c.actions[i].status,
+                  tone: c.actions[i].status === 'succeeded' ? 'ok' : c.actions[i].status === 'executing' ? 'warn' : 'err',
+                }),
+              },
+              { key: 'behObj', label: t('chainBehObject'), className: 'ow-mono', renderer: (_, i) => `${c.actions[i].behaviorId} → ${c.actions[i].objectRef}` },
+              { key: 'externalRef', label: t('chainExternalRef'), className: 'ow-mono', renderer: (_, i) => c.actions[i].externalRef ?? '—' },
+              { key: 'approval', label: t('chainApproval'), className: 'ow-mono', renderer: (_, i) => (c.actions[i].approvalDigest ? c.actions[i].approvalDigest.slice(0, 12) : '—') },
+            ],
+            rows: c.actions.map((a) => ({ ...a })),
+            rowKey: (_, i) => c.actions[i].actionId,
+          })
         : null,
     ].filter(Boolean) as ReactNode[]
   }
@@ -712,33 +733,48 @@ export function RunPanel(props: {
       // 评测槽（断链④）：accuracy/steps/token 随对比面上墙
       h('p', { className: 'ow-note ow-mono', 'data-e2e': 'diff-eval' },
         `A [${evalLine(d.evalA)}] → B [${evalLine(d.evalB)}]`),
-      h(
-        'table',
-        { className: 'ow-table' },
-        h('thead', null, h('tr', null,
-          h('th', null, t('chainCandidateId')), h('th', null, t('scoreAB')), h('th', null, t('hits')), h('th', null, t('pending')),
-          h('th', null, t('evidenceStates')))),
-        h(
-          'tbody',
-          null,
-          ...d.candidates.map((c) =>
-            h(
-              'tr',
-              { key: c.candidateId },
-              h('td', null, c.candidateId),
-              h('td', { className: 'ow-mono' },
-                `${c.riskScoreA === null ? '—' : fmt(c.riskScoreA)} → ${c.riskScoreB === null ? '—' : fmt(c.riskScoreB)}${c.riskScoreDelta === null ? '' : ` (Δ=${fmt(c.riskScoreDelta)})`}`),
-              h('td', { className: 'ow-mono' },
-                [...c.hitRuleIdsAdded.map((x) => `+${x}`), ...c.hitRuleIdsRemoved.map((x) => `-${x}`)].join('\n') || '—'),
-              h('td', { className: 'ow-mono' },
-                [...c.pendingChecksAdded.map((x) => `+${x}`), ...c.pendingChecksRemoved.map((x) => `-${x}`)].join('\n') || '—'),
-              // 六证据态（断链④）：两侧证据链证据态对照（本地化；缺席侧 —，未标注显式）
-              h('td', { className: 'ow-mono' },
-                `${evStatesCell(t, c.evidenceStatesA)} → ${evStatesCell(t, c.evidenceStatesB)}`),
-            ),
-          ),
-        ),
-      ),
+      h(Table, {
+        columns: [
+          { key: 'candidateId', label: t('chainCandidateId'), renderer: (_, i) => d.candidates[i].candidateId },
+          {
+            key: 'scoreAB',
+            label: t('scoreAB'),
+            className: 'ow-mono',
+            renderer: (_, i) => {
+              const c = d.candidates[i]
+              return `${c.riskScoreA === null ? '—' : fmt(c.riskScoreA)} → ${c.riskScoreB === null ? '—' : fmt(c.riskScoreB)}${c.riskScoreDelta === null ? '' : ` (Δ=${fmt(c.riskScoreDelta)})`}`
+            },
+          },
+          {
+            key: 'hits',
+            label: t('hits'),
+            className: 'ow-mono',
+            renderer: (_, i) => {
+              const c = d.candidates[i]
+              return [...c.hitRuleIdsAdded.map((x) => `+${x}`), ...c.hitRuleIdsRemoved.map((x) => `-${x}`)].join('\n') || '—'
+            },
+          },
+          {
+            key: 'pending',
+            label: t('pending'),
+            className: 'ow-mono',
+            renderer: (_, i) => {
+              const c = d.candidates[i]
+              return [...c.pendingChecksAdded.map((x) => `+${x}`), ...c.pendingChecksRemoved.map((x) => `-${x}`)].join('\n') || '—'
+            },
+          },
+          {
+            key: 'evidenceStates',
+            label: t('evidenceStates'),
+            className: 'ow-mono',
+            // 六证据态（断链④）：两侧证据链证据态对照（本地化；缺席侧 —，未标注显式）
+            renderer: (_, i) => `${evStatesCell(t, d.candidates[i].evidenceStatesA)} → ${evStatesCell(t, d.candidates[i].evidenceStatesB)}`,
+          },
+        ],
+        rows: d.candidates.map((c) => ({ ...c })),
+        rowKey: (_, i) => d.candidates[i].candidateId,
+        emptyRow: false,
+      }),
       d.excludedAdded.length + d.excludedRemoved.length > 0
         ? h('p', { className: 'ow-note' },
             `${t('excluded')}: ${[

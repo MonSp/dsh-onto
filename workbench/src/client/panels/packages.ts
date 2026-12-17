@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, confirmDialog, Button, Input, Textarea } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, confirmDialog, Button, Input, Textarea, Table } from '../ui'
 import { unwrap, errText, fmt } from '../helpers'
 
 export interface VersionRow {
@@ -105,121 +105,126 @@ export function PackagesPanel(props: {
         busy === 'create' ? t('busy') : t('create'),
       ),
     ),
-    h(
-      'table',
-      { className: 'ow-table' },
-      h(
-        'thead',
-        null,
-        h('tr', null,
-          h('th', null, t('name')), h('th', null, t('version')), h('th', null, t('domain')),
-          h('th', null, t('status')), h('th', null, t('actions'))),
-      ),
-      h(
-        'tbody',
-        null,
-        versions.length === 0
-          ? h('tr', null, h('td', { colSpan: 5 }, t('empty')))
-          : versions.map((v) =>
-              h(
-                'tr',
-                { key: `${v.name}@${v.version}` },
-                h('td', null, v.name),
-                h('td', null, v.version),
-                h('td', null, v.domain),
-                h('td', null,
-                  h(Tag, {
-                    text: v.status,
-                    tone: v.status === 'ISSUED' ? 'ok' : v.status === 'IN_REVIEW' ? 'warn' : undefined,
-                  }),
-                  props.selected && props.selected.name === v.name && props.selected.version === v.version
-                    ? h(Tag, { text: '✓', tone: 'ok' })
-                    : null,
-                  (() => {
-                    // P0-3 认证三态徽章（wire rollup 单点口径）
-                    const cert = certMap[`${v.name}@${v.version}`]
-                    if (!cert) return null
-                    const label = cert.status === 'certified' ? t('certCertified') : cert.status === 'partial' ? t('certPartial') : t('certPending')
-                    return h(Tag, {
-                      text: `${t('certTitle')}: ${label} ${cert.certified}/${cert.total}`,
-                      tone: cert.status === 'certified' ? 'ok' : cert.status === 'partial' ? 'warn' : undefined,
-                    })
-                  })(),
-                ),
-                h(
-                  'td',
-                  null,
-                  h(Button, {
-                    kind: 'ghost',
-                    onClick: () => props.setSelected({ name: v.name, version: v.version }),
-                  }, t('select')),
-                  ' ',
-                  v.status === 'DRAFT'
-                    ? h(Button, {
-                        kind: 'ghost',
-                        disabled: !!busy,
-                        onClick: () =>
-                          void call('review', async () => {
-                            unwrap(await api!.transition({ name: v.name, version: v.version, to: 'IN_REVIEW' }))
-                          }),
-                      }, t('toReview'))
-                    : null,
-                  v.status === 'IN_REVIEW'
-                    ? h(Button, {
-                        kind: 'ghost',
-                        disabled: !!busy || !issuedBy.trim(),
-                        title: t('issueBy'),
-                        onClick: () =>
-                          void call('issue', async () => {
-                            // P1 ②：window.confirm → ConfirmDialog（文案原样，签发仍人工）
-                            if (!(await confirmDialog({
-                              message: `${t('issueConfirm')}\n${v.name}@${v.version}`,
-                              danger: true,
-                            }))) return
-                            unwrap(await api!.transition({
-                              name: v.name,
-                              version: v.version,
-                              to: 'ISSUED',
-                              issuedBy: issuedBy.trim(),
-                            }))
-                          }),
-                      }, t('issue'))
-                    : null,
-                  ' ',
-                  h(Button, {
-                    kind: 'ghost',
-                    disabled: !!busy || !forkTo.trim(),
-                    onClick: () =>
-                      void call('fork', async () => {
-                        unwrap(await api!.forkVersion({ name: v.name, fromVersion: v.version, toVersion: forkTo.trim() }))
-                      }),
-                  }, t('fork')),
-                  ' ',
-                  h(Button, {
+    h(Table, {
+      columns: [
+        { key: 'name', label: t('name'), renderer: (_, i) => versions[i].name },
+        { key: 'version', label: t('version'), renderer: (_, i) => versions[i].version },
+        { key: 'domain', label: t('domain'), renderer: (_, i) => versions[i].domain },
+        {
+          key: 'status',
+          label: t('status'),
+          renderer: (_, i) => {
+            const v = versions[i]
+            const cert = certMap[`${v.name}@${v.version}`]
+            return [
+              h(Tag, {
+                key: 'st',
+                text: v.status,
+                tone: v.status === 'ISSUED' ? 'ok' : v.status === 'IN_REVIEW' ? 'warn' : undefined,
+              }),
+              props.selected && props.selected.name === v.name && props.selected.version === v.version
+                ? h(Tag, { key: 'sel', text: '✓', tone: 'ok' })
+                : null,
+              (() => {
+                // P0-3 认证三态徽章（wire rollup 单点口径）
+                if (!cert) return null
+                const label = cert.status === 'certified' ? t('certCertified') : cert.status === 'partial' ? t('certPartial') : t('certPending')
+                return h(Tag, {
+                  key: 'cert',
+                  text: `${t('certTitle')}: ${label} ${cert.certified}/${cert.total}`,
+                  tone: cert.status === 'certified' ? 'ok' : cert.status === 'partial' ? 'warn' : undefined,
+                })
+              })(),
+            ]
+          },
+        },
+        {
+          key: 'actions',
+          label: t('actions'),
+          renderer: (_, i) => {
+            const v = versions[i]
+            return [
+              h(Button, {
+                key: 'select',
+                kind: 'ghost',
+                onClick: () => props.setSelected({ name: v.name, version: v.version }),
+              }, t('select')),
+              ' ',
+              v.status === 'DRAFT'
+                ? h(Button, {
+                    key: 'review',
                     kind: 'ghost',
                     disabled: !!busy,
                     onClick: () =>
-                      void call('export', async () => {
-                        const r = unwrap<{ archive: unknown }>(await api!.exportVersion({ name: v.name, version: v.version }))
-                        setExportText(JSON.stringify(r.archive, null, 2))
+                      void call('review', async () => {
+                        unwrap(await api!.transition({ name: v.name, version: v.version, to: 'IN_REVIEW' }))
                       }),
-                  }, t('exportBtn')),
-                  ' ',
-                  // P2 版本 diff：A/B 选择（仿 run 两轮对比交互）
-                  h(Button, {
+                  }, t('toReview'))
+                : null,
+              v.status === 'IN_REVIEW'
+                ? h(Button, {
+                    key: 'issue',
                     kind: 'ghost',
-                    onClick: () => setDiffA({ name: v.name, version: v.version }),
-                  }, t('verDiffBtnA')),
-                  ' ',
-                  h(Button, {
-                    kind: 'ghost',
-                    onClick: () => setDiffB({ name: v.name, version: v.version }),
-                  }, t('verDiffBtnB')),
-                ),
-              ),
-            ),
-      ),
-    ),
+                    disabled: !!busy || !issuedBy.trim(),
+                    title: t('issueBy'),
+                    onClick: () =>
+                      void call('issue', async () => {
+                        // P1 ②：window.confirm → ConfirmDialog（文案原样，签发仍人工）
+                        if (!(await confirmDialog({
+                          message: `${t('issueConfirm')}\n${v.name}@${v.version}`,
+                          danger: true,
+                        }))) return
+                        unwrap(await api!.transition({
+                          name: v.name,
+                          version: v.version,
+                          to: 'ISSUED',
+                          issuedBy: issuedBy.trim(),
+                        }))
+                      }),
+                  }, t('issue'))
+                : null,
+              ' ',
+              h(Button, {
+                key: 'fork',
+                kind: 'ghost',
+                disabled: !!busy || !forkTo.trim(),
+                onClick: () =>
+                  void call('fork', async () => {
+                    unwrap(await api!.forkVersion({ name: v.name, fromVersion: v.version, toVersion: forkTo.trim() }))
+                  }),
+              }, t('fork')),
+              ' ',
+              h(Button, {
+                key: 'export',
+                kind: 'ghost',
+                disabled: !!busy,
+                onClick: () =>
+                  void call('export', async () => {
+                    const r = unwrap<{ archive: unknown }>(await api!.exportVersion({ name: v.name, version: v.version }))
+                    setExportText(JSON.stringify(r.archive, null, 2))
+                  }),
+              }, t('exportBtn')),
+              ' ',
+              // P2 版本 diff：A/B 选择（仿 run 两轮对比交互）
+              h(Button, {
+                key: 'diffA',
+                kind: 'ghost',
+                onClick: () => setDiffA({ name: v.name, version: v.version }),
+              }, t('verDiffBtnA')),
+              ' ',
+              h(Button, {
+                key: 'diffB',
+                kind: 'ghost',
+                onClick: () => setDiffB({ name: v.name, version: v.version }),
+              }, t('verDiffBtnB')),
+            ]
+          },
+        },
+      ],
+      rows: versions.map((v) => ({ name: v.name, version: v.version, domain: v.domain })),
+      rowKey: (_, i) => `${versions[i].name}@${versions[i].version}`,
+      empty: t('empty'),
+    }),
     h(
       Row,
       { label: t('issueBy') },
@@ -268,24 +273,32 @@ export function PackagesPanel(props: {
         }, busy === 'diff' ? t('busy') : t('verDiffRun')),
       ),
       diffPairs.length > 0
-        ? h(
-            'table',
-            { className: 'ow-table' },
-            h('thead', null, h('tr', null,
-              h('th', null, t('verDiffKind')), h('th', null, t('verDiffVia')),
-              h('th', null, t('verDiffSideA')), h('th', null, t('verDiffSideB')))),
-            h('tbody', null, diffPairs.map((p, i) =>
-              h('tr', { key: i },
-                h('td', null, p.kind),
-                h('td', null, p.via === 'id' ? t('verDiffViaId') : p.via === 'lineage' ? t('verDiffViaLineage') : p.via === 'name' ? t('verDiffViaName') : t('verDiffUnpaired'),
-                  // lineage 声明未兑现（断链显式化）：悬空/歧义/被其他轮配走（双侧都列）——上墙提示，不得静默降级
-                  p.lineageUnfulfilled?.length ? ` ⚠ ${t('verDiffLineageUnfulfilled')}: ${p.lineageUnfulfilled.join('、')}` : null),
-                // lineage 报告（BKN）：声明随行上墙——有声明才落标记，无声明不虚构
-                h('td', null, p.a ? `${p.a.id}${p.a.name ? `（${p.a.name}）` : ''}${p.a.lineageOf ? ` [${t('verDiffLineageOf')} ${p.a.lineageOf}]` : ''}` : t('verDiffUnpaired')),
-                h('td', null, p.b ? `${p.b.id}${p.b.name ? `（${p.b.name}）` : ''}${p.b.lineageOf ? ` [${t('verDiffLineageOf')} ${p.b.lineageOf}]` : ''}` : t('verDiffUnpaired')),
-              ),
-            )),
-          )
+        ? h(Table, {
+            columns: [
+              { key: 'kind', label: t('verDiffKind'), renderer: (r) => String(r['kind'] ?? '') },
+              {
+                key: 'via',
+                label: t('verDiffVia'),
+                renderer: (r) => {
+                  const via = String(r['via'])
+                  const label = via === 'id' ? t('verDiffViaId') : via === 'lineage' ? t('verDiffViaLineage') : via === 'name' ? t('verDiffViaName') : t('verDiffUnpaired')
+                  const warn = r['warn']
+                  return typeof warn === 'string' && warn !== '' ? [label, warn] : label
+                },
+              },
+              { key: 'sideA', label: t('verDiffSideA'), renderer: (r) => String(r['sideA'] ?? '') },
+              { key: 'sideB', label: t('verDiffSideB'), renderer: (r) => String(r['sideB'] ?? '') },
+            ],
+            rows: diffPairs.map((p) => ({
+              kind: p.kind,
+              via: p.via,
+              // 多子节点 td 的警示后缀（无警示为空串，不产生额外节点）
+              warn: p.lineageUnfulfilled?.length ? ` ⚠ ${t('verDiffLineageUnfulfilled')}: ${p.lineageUnfulfilled.join('、')}` : '',
+              // lineage 报告（BKN）：声明随行上墙——有声明才落标记，无声明不虚构
+              sideA: p.a ? `${p.a.id}${p.a.name ? `（${p.a.name}）` : ''}${p.a.lineageOf ? ` [${t('verDiffLineageOf')} ${p.a.lineageOf}]` : ''}` : t('verDiffUnpaired'),
+              sideB: p.b ? `${p.b.id}${p.b.name ? `（${p.b.name}）` : ''}${p.b.lineageOf ? ` [${t('verDiffLineageOf')} ${p.b.lineageOf}]` : ''}` : t('verDiffUnpaired'),
+            })),
+          })
         : null,
     ),
     h(
