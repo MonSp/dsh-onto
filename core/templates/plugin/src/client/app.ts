@@ -1,6 +1,8 @@
 import { h, useState, useEffect, setReact } from './react'
 import type { ReactNode, Ctx, PluginModule } from './types'
 import { zh, en } from './locale'
+import { Button, EmptyState } from './ui'
+import { installT } from './ui/i18n'
 import { CSS } from './styles'
 import {
   createDiffToolView, createReportToolView, ComparePanel, ReportSurface, reportTextSummary,
@@ -343,7 +345,7 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
   }
 
   const resultView = (): ReactNode[] => {
-    if (!report) return [h('p', { key: 'e', className: 'txri-note' }, t('empty'))]
+    if (!report) return [h(EmptyState, { key: 'e', text: t('empty') })]
     // surface 同源回退链（issue #33 缺口5）：优先 wire getRunReport 解析结果（随包 reportSurface
     // → 工作区沉淀页 → 默认模板，与对话 show_run_report 同源）；旧后端无 surface 字段时
     // 回退本地随包 preset → 默认模板。
@@ -409,8 +411,7 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
         ...scenarios.map((s) => h('option', { key: s.id, value: s.id }, `${s.id} — ${s.name}`)),
       ),
       h('span', { className: 'txri-note' }, `${t('channel')}:`),
-      h(
-        'button',
+      h(Button,
         {
           type: 'button',
           className: channel === 'dataset' ? 'txri-primary' : '',
@@ -419,8 +420,7 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
         },
         t('channelExplore'),
       ),
-      h(
-        'button',
+      h(Button,
         {
           type: 'button',
           className: channel === 'source' ? 'txri-primary' : '',
@@ -456,13 +456,11 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
         style: { minWidth: '140px' },
         onChange: (e: { target: { value: string } }) => setSeedIdsText(e.target.value),
       }),
-      h(
-        'button',
+      h(Button,
         { type: 'button', className: 'txri-primary', disabled: !!busy || !scenarioId, onClick: () => run() },
         busy === 'run' ? t('running') : t('run'),
       ),
-      h(
-        'button',
+      h(Button,
         { type: 'button', disabled: !!busy || !scenarioId, onClick: () => precheck() },
         busy === 'answerability' ? t('running') : t('answerability'),
       ),
@@ -522,8 +520,7 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
           { key: 'rfl', className: 'txri-warnbox', 'data-e2e': 'refills-note' },
           `${t('refillsRun')}: ${refillsRunId}${refillHint !== '' ? ` · ${refillHint}` : ''}`,
           ' ',
-          h(
-            'button',
+          h(Button,
             {
               type: 'button',
               'data-e2e': 'clear-refill',
@@ -1118,7 +1115,7 @@ function ReviewPanel(props: {
       h(
         'div',
         { key: 'bar', className: 'txri-bar' },
-        h('button', { type: 'button', disabled: !!busy, onClick: () => loadRuns() }, t('refresh')),
+        h(Button, { type: 'button', disabled: !!busy, onClick: () => loadRuns() }, t('refresh')),
         h('span', { className: 'txri-note' }, `${t('runs')}: ${runs.length}`),
         ...(
           [
@@ -1129,8 +1126,7 @@ function ReviewPanel(props: {
             ['returned', t('filterReturned')],
           ] as Array<['all' | ReviewStatus, string]>
         ).map(([key, label]) =>
-          h(
-            'button',
+          h(Button,
             {
               key,
               type: 'button',
@@ -1181,8 +1177,7 @@ function ReviewPanel(props: {
                   h(
                     'td',
                     null,
-                    h(
-                      'button',
+                    h(Button,
                       {
                         type: 'button',
                         className: detail?.record.runId === r.runId ? 'txri-primary' : '',
@@ -1196,7 +1191,7 @@ function ReviewPanel(props: {
               ),
             ),
           )
-        : h('p', { key: 'empty', className: 'txri-note' }, t('empty')),
+        : h(EmptyState, { key: 'empty', text: t('empty') }),
     ]
   }
 
@@ -1230,8 +1225,7 @@ function ReviewPanel(props: {
         { key: 'sel', className: 'txri-cand-row' },
         h('span', { className: 'txri-note' }, `${t('candidates')}:`),
         ...cands.map((c) =>
-          h(
-            'button',
+          h(Button,
             {
               key: c.candidateId,
               type: 'button',
@@ -1299,8 +1293,7 @@ function ReviewPanel(props: {
                           `${t('refillSeeds')}: ${p.refill.seedIds.join(', ') || '—'}`
                           + (p.refill.sourceTypes.length ? ` · ${t('refillSources')}: ${p.refill.sourceTypes.join(', ')}` : '')),
                         ' ',
-                        h(
-                          'button',
+                        h(Button,
                           {
                             type: 'button',
                             'data-e2e': 'refill-query',
@@ -1313,8 +1306,7 @@ function ReviewPanel(props: {
                           t('refillQuery'),
                         ),
                         ' ',
-                        h(
-                          'button',
+                        h(Button,
                           {
                             type: 'button',
                             'data-e2e': 'refill-rerun',
@@ -1453,8 +1445,7 @@ function ReviewPanel(props: {
           h('span', { className: 'txri-note' }, `${t('decision')}:`),
           // outcomes 消费（OMF §6.5）：按 UI_MAP.approval.outcomes 生成决定路径按钮；缺省=三路径全量（向后兼容）
           ...decisionPaths().map((p) =>
-            h(
-              'button',
+            h(Button,
               {
                 key: p.token,
                 type: 'button',
@@ -1483,8 +1474,7 @@ function ReviewPanel(props: {
         h(
           'div',
           { className: 'txri-bar' },
-          h(
-            'button',
+          h(Button,
             {
               type: 'button',
               className: 'txri-primary',
@@ -1494,8 +1484,7 @@ function ReviewPanel(props: {
             },
             t('submitReview'),
           ),
-          h(
-            'button',
+          h(Button,
             { type: 'button', disabled: !!busy || !detail, onClick: () => exportAudit() },
             t('exportAudit'),
           ),
@@ -1627,8 +1616,7 @@ function ReviewPanel(props: {
         h(
           'div',
           { key: 'eb', className: 'txri-bar' },
-          h(
-            'button',
+          h(Button,
             {
               type: 'button',
               className: 'txri-primary',
@@ -2207,8 +2195,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
               onInput: (e: { target: { value: string } }) =>
                 setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
             }),
-            h(
-              'button',
+            h(Button,
               {
                 type: 'button',
                 disabled: busy !== '',
@@ -2261,8 +2248,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
                     'div',
                     { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '6px' } },
                     h('span', { style: { fontWeight: '600', fontSize: '12px' } }, t('popupPick')),
-                    h(
-                      'button',
+                    h(Button,
                       { type: 'button', 'data-e2e': `popup-close-${f.name}`, onClick: () => setPopupField('') },
                       t('popupClose'),
                     ),
@@ -2280,8 +2266,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
                           h(
                             'li',
                             { key: r },
-                            h(
-                              'button',
+                            h(Button,
                               {
                                 type: 'button',
                                 'data-e2e': `popup-item-${f.name}`,
@@ -2425,8 +2410,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
       { key: 'f4', className: 'txri-bar' },
       ...(hasDraftButton
         ? [
-            h(
-              'button',
+            h(Button,
               {
                 key: 'draft',
                 type: 'button',
@@ -2438,8 +2422,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
             ),
           ]
         : []),
-      h(
-        'button',
+      h(Button,
         {
           type: 'button',
           className: 'txri-primary',
@@ -2484,8 +2467,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
         h(
           'div',
           { className: 'txri-bar' },
-          h(
-            'button',
+          h(Button,
             {
               type: 'button',
               className: 'txri-primary',
@@ -2494,7 +2476,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
             },
             busy === 'execute' ? t('executing') : t('confirmExecute'),
           ),
-          h('button', { type: 'button', disabled: !!busy, onClick: () => setPrep(null) }, t('cancel')),
+          h(Button, { type: 'button', disabled: !!busy, onClick: () => setPrep(null) }, t('cancel')),
         ),
       ),
     ]
@@ -2532,8 +2514,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
                 h(
                   'td',
                   null,
-                  h(
-                    'button',
+                  h(Button,
                     {
                       type: 'button',
                       className: 'txri-primary',
@@ -2604,8 +2585,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
                 'td',
                 null,
                 needReconcile
-                  ? h(
-                      'button',
+                  ? h(Button,
                       { type: 'button', disabled: !!busy, onClick: () => reconcile(a.actionId) },
                       t('reconcile'),
                     )
@@ -2926,8 +2906,7 @@ function ObjectPanel(props: {
               'li',
               { key: `${o.type}:${o.id}` },
               h('span', { className: 'txri-mono' }, `${o.type}:${o.id} `),
-              h(
-                'button',
+              h(Button,
                 {
                   type: 'button',
                   disabled: !!busy,
@@ -3025,11 +3004,11 @@ function ObjectPanel(props: {
                 h('li', { key: p.candidateId }, h('span', { className: 'txri-mono' }, `${p.candidateId}: ${p.keys.join(', ') || '—'}`)),
               ),
             )
-          : h('p', { className: 'txri-note' }, t('empty')),
+          : h(EmptyState, { text: t('empty') }),
         h('h5', null, t('derivedRecipes')),
         projOut.derived.length
           ? h('p', { className: 'txri-mono' }, projOut.derived.join(', '))
-          : h('p', { className: 'txri-note' }, t('empty')),
+          : h(EmptyState, { text: t('empty') }),
         h('h5', null, t('featureOverrides')),
         projOut.overrides.length
           ? h(
@@ -3039,7 +3018,7 @@ function ObjectPanel(props: {
                 h('li', { key: i }, h('span', { className: 'txri-mono' }, `${o.candidateId}.${o.key}`)),
               ),
             )
-          : h('p', { className: 'txri-note' }, t('empty')),
+          : h(EmptyState, { text: t('empty') }),
       ),
     ]
   }
@@ -3077,8 +3056,7 @@ function ObjectPanel(props: {
       'div',
       { className: 'txri-bar' },
       h('span', { className: 'txri-note' }, `${t('channel')}:`),
-      h(
-        'button',
+      h(Button,
         {
           type: 'button',
           className: channel === 'dataset' ? 'txri-primary' : '',
@@ -3087,8 +3065,7 @@ function ObjectPanel(props: {
         },
         t('channelExplore'),
       ),
-      h(
-        'button',
+      h(Button,
         {
           type: 'button',
           className: channel === 'source' ? 'txri-primary' : '',
@@ -3134,8 +3111,7 @@ function ObjectPanel(props: {
         h('option', { value: '2' }, '2'),
         h('option', { value: '3' }, '3'),
       ),
-      h(
-        'button',
+      h(Button,
         { type: 'button', className: 'txri-primary', disabled: !!busy, onClick: () => browse(0) },
         t('browse'),
       ),
@@ -3155,14 +3131,12 @@ function ObjectPanel(props: {
       'div',
       { className: 'txri-bar' },
       h('span', { className: 'txri-note' }, `${t('objects')}: ${total}`),
-      h(
-        'button',
+      h(Button,
         { type: 'button', disabled: !!busy || offset === 0, onClick: () => browse(Math.max(0, offset - pageSize)) },
         t('pagePrev'),
       ),
       h('span', { className: 'txri-note' }, total === 0 ? '—' : `${offset + 1}–${Math.min(offset + pageSize, total)}`),
-      h(
-        'button',
+      h(Button,
         { type: 'button', disabled: !!busy || offset + pageSize >= total, onClick: () => browse(offset + pageSize) },
         t('pageNext'),
       ),
@@ -3188,14 +3162,12 @@ function ObjectPanel(props: {
                 h(
                   'td',
                   null,
-                  h(
-                    'button',
+                  h(Button,
                     { type: 'button', disabled: !!busy, onClick: () => expand(o) },
                     t('expand'),
                   ),
                   ' ',
-                  h(
-                    'button',
+                  h(Button,
                     {
                       type: 'button',
                       disabled: !!busy,
@@ -3208,13 +3180,12 @@ function ObjectPanel(props: {
             ),
           ),
         )
-      : h('p', { className: 'txri-note' }, t('empty')),
+      : h(EmptyState, { text: t('empty') }),
     // 缺口2：特征投影调试入口（与 Agent project_features 同源；recipes 可选）
     h(
       'div',
       { key: 'pjbar', className: 'txri-bar' },
-      h(
-        'button',
+      h(Button,
         { type: 'button', className: 'txri-primary', disabled: !!busy, 'data-e2e': 'project-features', onClick: project },
         busy === 'project' ? t('running') : t('projectBtn'),
       ),
@@ -3240,6 +3211,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
     inject: ['slots', 'locale', 'remote', 'remote.ontoRuntime', 'layout'],
     apply(ctx: Ctx) {
       const t = ctx.locale.bind(NS)
+      installT(t)
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), '__PLUGIN_INSERT_ID__: dictionaries')
 
       ctx.effect(() => {
@@ -3279,8 +3251,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
             'div',
             { className: 'txri-bar' },
             ...tabs.map(([key, label]) =>
-              h(
-                'button',
+              h(Button,
                 {
                   key,
                   type: 'button',

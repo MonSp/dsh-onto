@@ -67,4 +67,5 @@ export const CSS = `
 .txri-gov .txri-warnbox { border-left: 3px solid #e67700; padding: 6px 10px; margin: 6px 0; font-size: 12px; opacity: 0.95; }
 .txri-gov .txri-section { border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); margin-top: 10px; padding-top: 8px; }
 .txri-gov button.txri-danger { border-color: #e03131; color: #e03131; }
+.txri-gov .ow-empty { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 64px; padding: 12px; border: 1px dashed #e5e7eb; border-radius: 8px; color: #6b7280; font-size: 13px; }
 `
