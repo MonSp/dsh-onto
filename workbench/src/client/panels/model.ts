@@ -276,7 +276,7 @@ export function ModelPanel(props: {
               let extra = ''
               if (kind === 'relations') extra = `${String(el['from'] ?? '?')} → ${String(el['to'] ?? '?')}`
               else if (kind === 'behaviors') extra = `⚓ ${String(el['anchor'] ?? '?')}`
-              else if (kind === 'scoreRules') extra = `w=${typeof el['weight'] === 'number' ? fmtNum(el['weight']) : String(el['weight'] ?? 0)} ${String(el['expression'] ?? '').slice(0, 30)}`
+              else if (kind === 'scoreRules') extra = `w=${typeof el['weight'] === 'number' ? fmtNum(el['weight'], 3) : String(el['weight'] ?? 0)} ${String(el['expression'] ?? '').slice(0, 30)}`
               else if (kind === 'exclusionRules') extra = `${String(el['action'] ?? '')} ${String(el['condition'] ?? '').slice(0, 30)}`
               else if (kind === 'skillTemplates') extra = `Σw=${Object.values((el['weights'] as Record<string, number>) ?? {}).reduce((s: number, v) => s + (typeof v === 'number' ? v : 0), 0)}`
               else if (kind === 'scenarios') extra = String(el['goal'] ?? '').slice(0, 40)
