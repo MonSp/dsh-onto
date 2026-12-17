@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, Button, Stat } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, Button, Stat, Steps, confirmDialog } from '../ui'
 import { unwrap, errText, fmt, fmtNum } from '../helpers'
 
 /* ═══════════════════════════════════════════════════════════════
@@ -12,6 +12,8 @@ export function ValidatePanel(props: {
   t: (k: string) => string
   apis: Ctx
   selected: { name: string; version: string } | null
+  /** P2 批二 W6：失败项修复入口（跳到建模面）。 */
+  onJump?: (tab: 'model') => void
 }) {
   const { t, apis, selected } = props
   const vApi = apis.remote['ontoValidate']
@@ -23,9 +25,21 @@ export function ValidatePanel(props: {
   const [error, setError] = useState('')
   // D11：签发前一键预检清单（校验写盘 → 派生 → 加载门禁；签发动作仍人工）
   const [preflight, setPreflight] = useState<string[] | null>(null)
+  // W6：一键预检步骤回显（校验 → 派生 → 门禁；失败即停，当前步停住）
+  const [preflightSteps, setPreflightSteps] = useState<Array<{ key: string; label: string; state: 'done' | 'current' | 'todo' }> | null>(null)
+
+  // 切包/重选：先清上一包状态板/结果/预检回显（防跨包串显）
+  useEffect(() => {
+    setReport(null)
+    setGate(null)
+    setDeriveInfo('')
+    setPreflight(null)
+    setPreflightSteps(null)
+    setError('')
+  }, [selected])
 
   // P0 ③：面板挂载/切包一律只读——summary（质量分，不落盘）+ gate（派生漂移提示）；
-  // 写盘 validate 只由「执行校验」「签发前预检」两个显式按钮触发（见下）。
+  // 写盘 validate 只由「一键预检」「执行校验」等显式按钮触发（见下）。
   useEffect(() => {
     if (!selected || !vApi) return
     let alive = true
@@ -76,6 +90,15 @@ export function ValidatePanel(props: {
 
   if (!selected) return h('div', { className: 'ow-card' }, h('p', { className: 'ow-note' }, t('none')))
   const r = report as { score?: number; passed?: boolean; errors?: Array<Record<string, string>>; warnings?: Array<Record<string, string>>; info?: Array<Record<string, string>> } | null
+  const errN = r ? (r.errors?.length ?? 0) : null
+  const gateTag = gate === null
+    ? h(Tag, { text: `${t('deriveGate')}: ${t('gateUnknown')}` })
+    : gate['ok'] === true
+      ? h(Tag, { text: `${t('deriveGate')}: ${t('gateOk')}`, tone: 'ok' })
+      : h(Tag, {
+          text: `${t('deriveGate')}: ${t('drift')}${gate['reason'] ? `: ${String(gate['reason'])}` : ''}`,
+          tone: 'err',
+        })
 
   return h(
     'div',
@@ -83,12 +106,93 @@ export function ValidatePanel(props: {
     h('h3', { className: 'ow-h2' }, t('tabValidate')),
     h('div', { className: 'ow-row' }, h(Loading, { text: busy ? `${t('busy')} (${busy})` : '' })),
     h(ErrorBanner, { text: error }),
+    // W6 首屏状态板：质量分 / passed Tag / 错误数 / 警告数 / 派生门禁（drift 显式上墙）
+    h(
+      'div',
+      { className: 'ow-row' },
+      h(Tag, { text: `${t('score')} ${fmtNum(r?.score)}`, tone: r ? (r.passed ? 'ok' : 'err') : undefined }),
+      h(Tag, {
+        text: r === null ? t('gateUnknown') : r.passed ? t('passed') : t('failed'),
+        tone: r === null ? undefined : r.passed ? 'ok' : 'err',
+      }),
+      h(Stat, {}, `${t('errors')} ${errN === null ? '—' : errN}`),
+      h(Stat, {}, `${t('warnings')} ${r ? (r.warnings?.length ?? 0) : '—'}`),
+      gateTag,
+    ),
+    // 主 CTA「一键预检」（primary）+ 次级 ghost 组（单独执行校验 / 派生 / 门禁）
     h(
       'div',
       { className: 'ow-row' },
       h(Button,
         {
-          kind: 'default',
+          kind: 'primary',
+          disabled: !!busy,
+          onClick: () =>
+            void (async () => {
+              // 写盘前显式确认：明示将写入 quality-report.json 并重派生 derived/；取消不写盘
+              if (!(await confirmDialog({ message: t('preflightConfirm') }))) return
+              await act('preflight', async () => {
+                const lines: string[] = []
+                // 步骤 1/3：校验（写盘 quality-report.json）
+                setPreflightSteps([
+                  { key: 'validate', label: t('stepValidate'), state: 'current' },
+                  { key: 'derive', label: t('stepDerive'), state: 'todo' },
+                  { key: 'gate', label: t('stepGate'), state: 'todo' },
+                ])
+                const vOut = unwrap<{ report: Record<string, unknown> }>(
+                  await vApi!.validate({ name: selected.name, version: selected.version }),
+                )
+                setReport(vOut.report)
+                const vr = vOut.report as { score?: number; errors?: unknown[]; warnings?: unknown[] }
+                const eN = (vr.errors ?? []).length
+                const warnN = (vr.warnings ?? []).length
+                lines.push(
+                  eN === 0
+                    ? `✓ 校验：质量分 ${fmtNum(vr.score)}，错误 0，警告 ${warnN}`
+                    : `✗ 校验：错误 ${eN} —— 先修复再签发`,
+                )
+                if (eN > 0) {
+                  // 失败即停：不派生、不写 derived/（当前步停在校验）
+                  setPreflight(lines)
+                  return
+                }
+                // 步骤 2/3：派生（写 derived/** + manifest）
+                setPreflightSteps([
+                  { key: 'validate', label: t('stepValidate'), state: 'done' },
+                  { key: 'derive', label: t('stepDerive'), state: 'current' },
+                  { key: 'gate', label: t('stepGate'), state: 'todo' },
+                ])
+                const dOut = unwrap<{ sources: number; derived: number; sourceDigest: string }>(
+                  await dApi!.derive({ name: selected.name, version: selected.version }),
+                )
+                setDeriveInfo(`sources=${dOut.sources} derived=${dOut.derived} digest=${dOut.sourceDigest.slice(0, 12)}…`)
+                lines.push(`✓ 派生：sources=${dOut.sources}，derived=${dOut.derived}`)
+                // 步骤 3/3：加载门禁
+                setPreflightSteps([
+                  { key: 'validate', label: t('stepValidate'), state: 'done' },
+                  { key: 'derive', label: t('stepDerive'), state: 'done' },
+                  { key: 'gate', label: t('stepGate'), state: 'current' },
+                ])
+                const g = unwrap<Record<string, unknown>>(
+                  await dApi!.gate({ name: selected.name, version: selected.version }),
+                )
+                setGate(g)
+                lines.push(g['ok'] ? '✓ 加载门禁通过' : `✗ 加载门禁：${String(g['reason'] ?? '')}`)
+                if (g['ok']) lines.push('→ 可「提交评审」→ 人工签发（签发只能人工）')
+                setPreflightSteps([
+                  { key: 'validate', label: t('stepValidate'), state: 'done' },
+                  { key: 'derive', label: t('stepDerive'), state: 'done' },
+                  { key: 'gate', label: t('stepGate'), state: g['ok'] ? 'done' : 'current' },
+                ])
+                setPreflight(lines)
+              })
+            })(),
+        },
+        busy === 'preflight' ? t('busy') : t('preflightRun'),
+      ),
+      h(Button,
+        {
+          kind: 'ghost',
           disabled: !!busy,
           onClick: () =>
             void act('validate', async () => {
@@ -100,7 +204,7 @@ export function ValidatePanel(props: {
       ),
       h(Button,
         {
-          kind: 'default',
+          kind: 'ghost',
           disabled: !!busy,
           onClick: () =>
             void act('derive', async () => {
@@ -124,49 +228,14 @@ export function ValidatePanel(props: {
         },
         busy === 'gate' ? t('busy') : t('gateBtn'),
       ),
-      h(Button,
-        {
-          kind: 'default',
-          disabled: !!busy,
-          onClick: () =>
-            void act('preflight', async () => {
-              const lines: string[] = []
-              // 1) 校验写盘（质量报告落盘，同「执行校验」）
-              const vOut = unwrap<{ report: Record<string, unknown> }>(
-                await vApi!.validate({ name: selected.name, version: selected.version }),
-              )
-              setReport(vOut.report)
-              const vr = vOut.report as { score?: number; errors?: unknown[]; warnings?: unknown[] }
-              const errN = (vr.errors ?? []).length
-              const warnN = (vr.warnings ?? []).length
-              lines.push(
-                errN === 0
-                  ? `✓ 校验：质量分 ${fmtNum(vr.score)}，错误 0，警告 ${warnN}`
-                  : `✗ 校验：错误 ${errN} —— 先修复再签发`,
-              )
-              if (errN > 0) {
-                setPreflight(lines)
-                return
-              }
-              // 2) 派生（写 derived/** + manifest）
-              const dOut = unwrap<{ sources: number; derived: number; sourceDigest: string }>(
-                await dApi!.derive({ name: selected.name, version: selected.version }),
-              )
-              setDeriveInfo(`sources=${dOut.sources} derived=${dOut.derived} digest=${dOut.sourceDigest.slice(0, 12)}…`)
-              lines.push(`✓ 派生：sources=${dOut.sources}，derived=${dOut.derived}`)
-              // 3) 加载门禁
-              const g = unwrap<Record<string, unknown>>(
-                await dApi!.gate({ name: selected.name, version: selected.version }),
-              )
-              setGate(g)
-              lines.push(g['ok'] ? '✓ 加载门禁通过' : `✗ 加载门禁：${String(g['reason'] ?? '')}`)
-              if (g['ok']) lines.push('→ 可「提交评审」→ 人工签发（签发只能人工）')
-              setPreflight(lines)
-            }),
-        },
-        busy === 'preflight' ? t('busy') : t('preflightBtn'),
-      ),
     ),
+    // 预检步骤回显（校验 → 派生 → 门禁；静态 Steps，无点击）
+    preflightSteps
+      ? h(Steps, {
+          steps: preflightSteps,
+          current: preflightSteps.findIndex((s) => s.state === 'current'),
+        })
+      : null,
     preflight
       ? h(
           'div',
@@ -175,24 +244,12 @@ export function ValidatePanel(props: {
         )
       : null,
     deriveInfo ? h('p', { className: 'ow-note' }, deriveInfo) : null,
-    gate
-      ? h(
-          'p',
-          { className: 'ow-note' },
-          (gate['ok'] ? t('gateOk') : `${t('drift')}: ${String(gate['reason'] ?? '')}`),
-        )
-      : null,
     r
       ? h(
           'div',
           null,
-          h(
-            'div',
-            { className: 'ow-row' },
-            h(Tag, { text: `${t('score')} ${fmtNum(r.score)}`, tone: r.passed ? 'ok' : 'err' }),
-            h(Stat, {}, `${t('errors')} ${r.errors?.length ?? 0}`),
-            h(Stat, {}, `${t('warnings')} ${r.warnings?.length ?? 0}`),
-          ),
+          // 无 error 时给出「可提交评审 / 签发」指引（签发仍人工）
+          errN === 0 ? h('p', { className: 'ow-note' }, t('validateOkHint')) : null,
           ...(['errors', 'warnings', 'info'] as const).map((level) =>
             h(
               'div',
@@ -210,6 +267,17 @@ export function ValidatePanel(props: {
                       { key: i },
                       h('td', null, h(Tag, { text: issue['code'] ?? '', tone: level === 'errors' ? 'err' : level === 'warnings' ? 'warn' : undefined })),
                       h('td', { className: 'ow-mono' }, `${issue['where'] ?? ''} ${issue['message'] ?? ''}`),
+                      level === 'errors'
+                        ? h(
+                            'td',
+                            null,
+                            h(Button, {
+                              kind: 'ghost',
+                              disabled: !props.onJump,
+                              onClick: () => props.onJump?.('model'),
+                            }, t('goFixModel')),
+                          )
+                        : null,
                     ),
                   ),
                 ),

@@ -380,7 +380,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
                               },
                             })
                           : tab === 'validate'
-                            ? h(ValidatePanel, { t, apis, selected })
+                            ? h(ValidatePanel, { t, apis, selected, onJump: (k) => setTab(k) })
                             : tab === 'metrics'
                               ? h(MetricsPanel, { t, apis })
                               : tab === 'audit'
