@@ -3,6 +3,7 @@ import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
 import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, TimeCell, IdCell } from '../ui'
 import { unwrap, errText, fmt, fmtNum } from '../helpers'
+import { C } from '../../ui-kit/tokens'
 
 /* ═══════════════════════════════════════════════════════════════
  * 场景运行
@@ -143,7 +144,7 @@ export function RunPanel(props: {
     trialDraftIds && trialDraftIds.length > 0
       ? h(
           'div',
-          { className: 'ow-note', style: { border: '1px solid #c7d2fe', background: '#eef2ff', padding: '8px 10px', borderRadius: 6 } },
+          { className: 'ow-note', style: { border: `1px solid ${C.fillStrong}`, background: C.fill, padding: '8px 10px', borderRadius: 6 } },
           `${t('trialBanner')}（${trialDraftIds.length}）`,
           h(
             'button',
@@ -301,7 +302,7 @@ export function RunPanel(props: {
             return h('button', {
               key: x.hid,
               className: 'ow-btn ghost',
-              style: isCurrent ? { outline: '2px solid var(--dsw-alias-brand,#3b6fd4)' } : undefined,
+              style: isCurrent ? { outline: `2px solid ${C.brand}` } : undefined,
               disabled: !!busy,
               onClick: () => setViewHid(x.hid === viewHid ? '' : x.hid),
             }, x.label)
