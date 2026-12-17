@@ -570,7 +570,20 @@ test('P1 修复源断言：wire save/writeSource 自动重派生 + create_packag
 
   const wb = readWorkbenchClientSrc()
   assert.ok(wb.includes('issueConfirm'), 'issue 须 confirm 文案')
-  assert.ok(wb.includes("window.confirm(`${t('issueConfirm')}"), 'issue 按钮须 window.confirm')
+  // 断言同步（用户拍板：源码断言随重构同步，红线断言不变）：
+  // 旧断言「issue 按钮须 window.confirm」的意图 = 签发必须经用户确认、确认后才执行 transition；
+  // window.confirm → ConfirmDialog 替换后同一意图由 confirmDialog 确认环节 + 取消即 return 的
+  // guard 承载（签发确认语义保留：danger 确认钮 + 取消/Esc 收口 + 确认后才 transition）。
+  const issueIdx = wb.indexOf("t('issueConfirm')")
+  assert.ok(issueIdx >= 0, 'issue 按钮路径须挂 issueConfirm 文案')
+  const issueSeg = wb.slice(Math.max(0, issueIdx - 300), issueIdx + 400)
+  assert.ok(!issueSeg.includes('window.confirm('), 'issue 路径不再调用 window.confirm（已换 ConfirmDialog）')
+  const cdIdx = issueSeg.indexOf('await confirmDialog(')
+  assert.ok(cdIdx >= 0, 'issue 按钮须 ConfirmDialog 确认环节（window.confirm→ConfirmDialog 同步）')
+  const trIdx = issueSeg.indexOf('.transition(')
+  assert.ok(trIdx >= 0, 'issue 确认后须执行 transition（签发仍走 wire）')
+  assert.ok(cdIdx < trIdx, '确认环节须先于 transition')
+  assert.ok(issueSeg.slice(cdIdx, trIdx).includes('return'), '确认取消须中止签发（确认后才执行 transition 的 guard）')
 
   for (const pkg of ['core', 'backend', 'workbench']) {
     const pj = JSON.parse(readFileSync(join(REPO, pkg, 'package.json'), 'utf8'))
