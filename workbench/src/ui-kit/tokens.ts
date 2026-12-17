@@ -33,11 +33,11 @@ const SPEC = {
   /* ── 新增：文字层级 ── */
   labelTertiary: ['#9aa3b2', false],
   labelStrong: ['#374151', false],
-  /* ── 新增：背景四档（页面/表面/画布/次级） ── */
-  bgPage: ['#f3f4f8', false],
+  /* ── 新增：背景四档（页面/表面/画布/次级）——⑥ DeepSeek 视觉档切值（笔记 §1.3） ── */
+  bgPage: ['#f7f8fa', false],
   bgSurface: ['#ffffff', false],
   bgCanvas: ['#f6f7fb', false],
-  bgSubtle: ['#f3f4f6', false],
+  bgSubtle: ['#f0f1f5', false],
   /* ── 新增：品牌衍生（step-bar 高亮/试算横幅描边） ── */
   brandStrong: ['#1d4ed8', false],
   brandSoft: ['#dbeafe', false],
@@ -93,6 +93,28 @@ export const PALETTE = built.palette
 
 /** 新增 token 的 `:root` 定义（仅宿主没有的语义色；⑥ 切值单点改 SPEC 即可）。 */
 export const TOKEN_VARS_CSS = `:root{${built.defs.join(';')}}`
+
+/* ═══ ⑥ DeepSeek 视觉档（笔记 §1.3 取值表）：字号阶/间距/圆角/阴影 单点定义 ═══
+ * 均为本仓新增变量（宿主 DSW 无同名定义——已核对 harness ui-theme）；
+ * brand 蓝核验结论：宿主未定义 --dsw-alias-brand，design-platform 侧
+ * brand-primary-new=rgb(65,118,230) 与笔记推断 #4d6bfe 不一致 → 本轮保持 #3b6fd4，待核验。 */
+const FONT_SIZE = { xs: '12px', sm: '13px', md: '14px', lg: '16px', xl: '20px' }
+const SPACE = { 1: '4px', 2: '8px', 3: '12px', 4: '16px', 6: '24px' }
+const RADIUS = { sm: '6px', md: '8px', lg: '10px', xl: '14px', full: '999px' }
+const SHADOW = {
+  sm: '0 1px 2px rgba(28,35,51,.04)',
+  md: '0 4px 14px rgba(28,35,51,.08)',
+  lg: '0 12px 32px rgba(28,35,51,.18)',
+}
+function defs(map: Record<string, string>, prefix: string): string[] {
+  return Object.entries(map).map(([k, v]) => `${prefix}${k}:${v}`)
+}
+export const TYPE_VARS_CSS = `:root{${[
+  ...defs(FONT_SIZE, '--dsw-font-size-'),
+  ...defs(SPACE, '--dsw-space-'),
+  ...defs(RADIUS, '--dsw-radius-'),
+  ...defs(SHADOW, '--dsw-alias-shadow-'),
+].join(';')}}`
 
 /**
  * graph.ts SVG 调色板（原值逐项保留 = ① 零视觉 diff；不走 var() 因 SVG 属性不解析）。
