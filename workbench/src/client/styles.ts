@@ -212,6 +212,10 @@ import { C, TOKEN_VARS_CSS } from '../ui-kit/tokens'
       '.ow-confirm-title{font-size:14px;font-weight:650;}',
       '.ow-confirm-msg{font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word;}',
       '.ow-confirm-actions{display:flex;justify-content:flex-end;gap:8px;}',
-      '@media (max-width:1100px){.ogc-studio{grid-template-columns:48px minmax(0,1fr);}.ogc-floats{display:none;}}',
+      /* P1 ④：窄屏 <1100px 悬浮栈（状态板/检视器）改可展开抽屉——不再 display:none；
+         触发钮 .ogc-drawer-trigger 宽屏隐藏、窄屏出现（workbench.ts stage-top） */
+      '.ogc-drawer-trigger{display:none;}',
+      '@media (max-width:1100px){.ogc-studio{grid-template-columns:48px minmax(0,1fr);}}',
+      '@media (max-width:1100px){.ogc-floats{position:fixed;top:0;right:0;bottom:0;width:min(320px,88vw);max-height:100vh;height:100%;z-index:1260;pointer-events:auto;background:var(--dsw-alias-bg-surface,#ffffff);border-left:1px solid var(--dsw-alias-line,#e5e7eb);box-shadow:0 12px 32px rgba(28,35,51,.18);transform:translateX(105%);transition:transform .18s ease-out;padding:8px;box-sizing:border-box;}.ogc-floats.narrow-open{transform:none;}.ogc-drawer-trigger{display:inline-flex;}}',
       '@media (max-width:900px){.ogc-grid{grid-template-columns:1fr;}}',
     ].join('\n')
