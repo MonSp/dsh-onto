@@ -11,7 +11,10 @@
  *  - 新增语义色在 :root 定义（宿主无同名变量 → 渲染即回退现值，定义与回退同值双保险），
  *    ⑥ DeepSeek 视觉档切值时只改本文件 SPEC 单点；
  *  - SVG presentation attribute 不解析 var()，graph.ts 调色板走 PALETTE 常量；
- *  - 产物层纪律：本文件由 esbuild 内联进 client.js（classic script），不新增运行时依赖。
+ *  - 产物层纪律：本文件由 esbuild 内联进 client.js（classic script），不新增运行时依赖；
+ *  - 镜像纪律：本文件经 scripts/sync-plugin-template.mjs 与 core/src/scaffold.ts 原样拷贝为
+ *    apps/{ebc,ucr,wst}/src/client/ui/tokens.ts 及生成物 src/client/ui/tokens.ts——apps 侧
+ *    当前零导入者（kit 组件暂未消费 tokens），属同源镜像须保留，勿当死代码删除。
  *
  * 字号阶/间距/圆角/阴影的取值切换（--dsw-font-size-* / --dsw-space-* / --dsw-radius-* /
  * shadow 三档）按任务口径归 ⑥ 视觉档，本文件①阶段不含。
@@ -41,9 +44,11 @@ const SPEC = {
   bgSurface: ['#ffffff', false],
   bgCanvas: ['#f6f7fb', false],
   bgSubtle: ['#f0f1f5', false],
-  /* ── 新增：品牌衍生（step-bar 高亮/试算横幅描边） ── */
-  brandStrong: ['#1d4ed8', false],
-  brandSoft: ['#dbeafe', false],
+  /* ── 新增：品牌衍生（step-bar 高亮/试算横幅描边）——P1 批三随 brand #4d6bfe 复调：
+   *    brand 同色相族（≈230°）派生——strong=brand 压明度/降饱和（L 65%→53%），
+   *    soft=brand 与白 ≈1:5 混色浅底（strong on soft 对比度 4.8:1） ── */
+  brandStrong: ['#2f56e0', false],
+  brandSoft: ['#dfe6ff', false],
   fillStrong: ['#c7d2fe', false],
   /* ── 新增：状态色三档制（ok/warn/err 的 bg/fg/border + 深字/描边强调） ── */
   okBg: ['#dcfce7', false],
@@ -100,8 +105,7 @@ export const TOKEN_VARS_CSS = `:root{${built.defs.join(';')}}`
 /* ═══ ⑥ DeepSeek 视觉档（笔记 §1.3 取值表）：字号阶/间距/圆角/阴影 单点定义 ═══
  * 均为本仓新增变量（宿主 DSW 无同名定义——已核对 harness ui-theme）；
  * brand 蓝已由用户拍板 #4d6bfe 并显式定义（见 SPEC，替换批落地）；
- * brandStrong/brandSoft 衍生色（step-bar 高亮）暂维持 #1d4ed8/#dbeafe，
- * 是否随主色再调归视觉档复盘。 */
+ * brandStrong/brandSoft 已随主色复调为 #2f56e0/#dfe6ff（同色相族派生，见 SPEC 注释）。 */
 const FONT_SIZE = { xs: '12px', sm: '13px', md: '14px', lg: '16px', xl: '20px' }
 const SPACE = { 1: '4px', 2: '8px', 3: '12px', 4: '16px', 6: '24px' }
 const RADIUS = { sm: '6px', md: '8px', lg: '10px', xl: '14px', full: '999px' }

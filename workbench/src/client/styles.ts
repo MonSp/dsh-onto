@@ -123,8 +123,6 @@ import { C, TOKEN_VARS_CSS, TYPE_VARS_CSS } from '../ui-kit/tokens'
       '.ogc-insp h4{margin:0;font-size:var(--dsw-font-size-sm, 13px);font-weight:650;word-break:break-all;}',
       '.ogc-kv{display:flex;gap:var(--dsw-space-2, 8px);font-size:var(--dsw-font-size-xs, 12px);}',
       `.ogc-kv b{color:${C.labelSecondary};font-weight:600;min-width:52px;flex-shrink:0;}`,
-      `.ogc-issue{border-left:3px solid ${C.errEdge};padding:var(--dsw-space-1, 4px) var(--dsw-space-2, 8px);margin:var(--dsw-space-1, 4px) 0;font-size:var(--dsw-font-size-xs, 12px);background:${C.errBg};color:${C.errFgStrong};border-radius:0 6px 6px 0;word-break:break-word;}`,
-      `.ogc-issue.warn{border-left-color:${C.warnEdge};background:${C.warnBg};color:${C.warnFgStrong};}`,
       '.ogc-skel{display:flex;gap:var(--dsw-space-2, 8px);flex-wrap:wrap;align-items:center;font-size:var(--dsw-font-size-xs, 12px);padding:0; border:none; background:transparent;}',
       `.ogc-board h4{margin:0;font-size:var(--dsw-font-size-xs, 12px);font-weight:650;color:${C.labelSecondary};letter-spacing:.04em;}`,
       `.ogc-board .sb-row{display:flex;justify-content:space-between;align-items:baseline;font-size:var(--dsw-font-size-xs, 12px);gap:var(--dsw-space-2, 8px);padding:var(--dsw-space-1, 4px) 0;border-bottom:1px dashed ${C.line};}`,
