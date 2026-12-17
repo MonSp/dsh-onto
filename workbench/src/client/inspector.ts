@@ -2,6 +2,7 @@ import { h } from './react'
 import type { ReactNode } from './types'
 import { Tag } from './ui'
 import { fmtNum } from './helpers'
+import { C } from '../ui-kit/tokens'
 import type { OgGraph, OgNode, OgEdge } from './graph'
 
 /** issue.where → 当前节点（graph.issues.where 已在 core 归一为「节点 ID | 'package'」；PREFIX 形态为兼容保留）。 */
@@ -98,7 +99,7 @@ export function InspectorView(props: {
       'div',
       { className: 'ogc-insp' },
       h('p', { className: 'ow-note', style: { textAlign: 'center', padding: '28px 12px', lineHeight: 1.7 } },
-        h('b', { style: { display: 'block', color: '#1c2333', marginBottom: 6 } }, t('noSelection')),
+        h('b', { style: { display: 'block', color: C.labelPrimary, marginBottom: 6 } }, t('noSelection')),
         t('zoomHint')),
     )
   }

@@ -3,6 +3,7 @@ import type { ReactNode } from './types'
 import type { Ctx } from './types'
 import { Tag, Field, ErrorBanner, OkBanner, Loading, Row, Card } from './ui'
 import { unwrap, errText, fmt, fmtNum } from './helpers'
+import { C, PALETTE } from '../ui-kit/tokens'
 import {
   GraphCanvas, OG_EDGE, isCrossLayerEdge,
   type OgGraph, type OgNode, type OgEdge, type ScStepLike,
@@ -773,9 +774,9 @@ export function GraphWorkbench(props: {
             style: {
               padding: '5px 8px',
               borderRadius: 8,
-              border: '1px solid #d1d5db',
+              border: `1px solid ${C.lineStrong}`,
               fontSize: 12.5,
-              background: '#fff',
+              background: C.bgSurface,
               color: 'inherit',
             },
           },
@@ -797,9 +798,9 @@ export function GraphWorkbench(props: {
             style: {
               padding: '5px 8px',
               borderRadius: 8,
-              border: '1px solid #d1d5db',
+              border: `1px solid ${C.lineStrong}`,
               fontSize: 12.5,
-              background: '#fff',
+              background: C.bgSurface,
               color: 'inherit',
             },
           },
@@ -911,8 +912,8 @@ export function GraphWorkbench(props: {
                             flex: '1 0 auto',
                             minWidth: 72,
                             textAlign: 'center',
-                            background: playIndex === i ? '#1d4ed8' : '#ffffff',
-                            border: `1.5px solid ${playIndex === i ? '#1d4ed8' : '#3b6fd4'}`,
+                            background: playIndex === i ? C.brandStrong : C.bgSurface,
+                            border: `1.5px solid ${playIndex === i ? C.brandStrong : C.brand}`,
                             borderRadius: 8,
                             padding: '4px 6px',
                           },
@@ -921,7 +922,7 @@ export function GraphWorkbench(props: {
                           style: {
                             fontSize: 12,
                             fontWeight: 750,
-                            color: playIndex === i ? '#ffffff' : '#1d4ed8',
+                            color: playIndex === i ? C.bgSurface : C.brandStrong,
                             lineHeight: 1.2,
                           },
                         }, step.stepId),
@@ -929,7 +930,7 @@ export function GraphWorkbench(props: {
                           style: {
                             fontSize: 10,
                             fontWeight: 650,
-                            color: playIndex === i ? '#dbeafe' : '#374151',
+                            color: playIndex === i ? C.brandSoft : C.labelStrong,
                             lineHeight: 1.2,
                           },
                         }, step.stepType.replace(/_/g, ' ')),
@@ -974,16 +975,16 @@ export function GraphWorkbench(props: {
               h(
                 'div',
                 { className: 'ogc-legend' },
-                h('span', null, h('i', { className: 'ogc-dot', style: { background: '#fff', border: '1.5px solid #3b6fd4' } }), ' O1'),
-                h('span', null, h('i', { className: 'ogc-dot', style: { background: '#fff', border: '1.5px solid #d97706' } }), ' O2'),
-                h('span', null, h('i', { className: 'ogc-dot', style: { background: '#fff', border: '1.5px solid #16a34a' } }), ' O3'),
-                h('span', null, h('i', { className: 'ogc-dot', style: { background: '#fff', border: '1.5px dashed #999' } }), ` ${t('queue')}`),
-                h('span', null, h('i', { className: 'ogc-dot', style: { background: '#fff', border: '1.5px solid #dc2626' } }), ' error / run-hit'),
-                h('span', null, h('i', { className: 'ogc-dot', style: { background: '#f5f3ff', border: '1.5px dashed #7c3aed' } }), ` ${t('derivedView')}`),
+                h('span', null, h('i', { className: 'ogc-dot', style: { background: C.bgSurface, border: `1.5px solid ${C.brand}` } }), ' O1'),
+                h('span', null, h('i', { className: 'ogc-dot', style: { background: C.bgSurface, border: `1.5px solid ${C.warnEdge}` } }), ' O2'),
+                h('span', null, h('i', { className: 'ogc-dot', style: { background: C.bgSurface, border: `1.5px solid ${C.graphO3}` } }), ' O3'),
+                h('span', null, h('i', { className: 'ogc-dot', style: { background: C.bgSurface, border: `1.5px dashed ${C.graphQueue}` } }), ` ${t('queue')}`),
+                h('span', null, h('i', { className: 'ogc-dot', style: { background: C.bgSurface, border: `1.5px solid ${C.errEdge}` } }), ' error / run-hit'),
+                h('span', null, h('i', { className: 'ogc-dot', style: { background: C.fill, border: `1.5px dashed ${C.graphDerived}` } }), ` ${t('derivedView')}`),
               ),
               h(
                 'div',
-                { className: 'ogc-edge-legend', style: { width: '100%', borderTop: '1px solid #f0f1f4', marginTop: 4, paddingTop: 6 } },
+                { className: 'ogc-edge-legend', style: { width: '100%', borderTop: `1px solid ${C.lineSoft}`, marginTop: 4, paddingTop: 6 } },
                 h('span', { style: { fontWeight: 650, marginRight: 4 } }, `${t('edgeLegend')}:`),
                 h(
                   'button',
@@ -994,7 +995,7 @@ export function GraphWorkbench(props: {
                     onClick: () => setEdgeKindFilter(edgeKindFilter === 'cross' ? null : 'cross'),
                     title: 'cross-layer O1-O2-O3',
                   },
-                  h('i', { style: { borderTopColor: '#3b6fd4', borderTopWidth: 3 } }),
+                  h('i', { style: { borderTopColor: C.brand, borderTopWidth: 3 } }),
                   t('edgeCross'),
                 ),
                 ...edgeKinds.map((k) =>
@@ -1007,7 +1008,7 @@ export function GraphWorkbench(props: {
                       onClick: () => setEdgeKindFilter(edgeKindFilter === k ? null : k),
                       title: k,
                     },
-                    h('i', { style: { borderTopColor: OG_EDGE[k] ?? '#a8b0c3' } }),
+                    h('i', { style: { borderTopColor: OG_EDGE[k] ?? PALETTE.edgeLine } }),
                     k,
                   ),
                 ),

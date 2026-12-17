@@ -1,5 +1,6 @@
 import { h, useMemo, useState, useRef, useCallback, useEffect } from './react'
 import type { ReactNode } from './types'
+import { C, PALETTE, GRAPH_PALETTE } from '../ui-kit/tokens'
 
 /* ═══════════════════════════════════════════════════════════════
  * 图谱画布（conversational-modeling P1）：分层力导 GraphCanvas + 检视器
@@ -46,22 +47,26 @@ export interface OgGraph {
 
 export const OG_W = 1040
 export const OG_H = 720
-/** 原型口径：白底 + 彩描边。 */
-export const OG_FILL: Record<string, string> = { O1: '#ffffff', O2: '#ffffff', O3: '#ffffff', draft: '#fafafa' }
-export const OG_STROKE: Record<string, string> = { O1: '#3b6fd4', O2: '#d97706', O3: '#16a34a', draft: '#9ca3af' }
+/** 原型口径：白底 + 彩描边（P1 ①：调色板数据源收口到 ui-kit，原值保留=零视觉 diff）。 */
+export const OG_FILL: Record<string, string> = {
+  O1: GRAPH_PALETTE.fillO1, O2: GRAPH_PALETTE.fillO2, O3: GRAPH_PALETTE.fillO3, draft: GRAPH_PALETTE.fillDraft,
+}
+export const OG_STROKE: Record<string, string> = {
+  O1: PALETTE.brand, O2: PALETTE.warnEdge, O3: PALETTE.graphO3, draft: GRAPH_PALETTE.strokeDraft,
+}
 export const OG_EDGE: Record<string, string> = {
-  relation: '#a8b0c3',
-  anchor: '#c4b5a0',
-  dict: '#c4b5a0',
-  'skill-rule': '#c4b5a0',
-  'scenario-step': '#a8b0c3',
+  relation: GRAPH_PALETTE.edgeRelation,
+  anchor: GRAPH_PALETTE.edgeAnchor,
+  dict: GRAPH_PALETTE.edgeAnchor,
+  'skill-rule': GRAPH_PALETTE.edgeAnchor,
+  'scenario-step': GRAPH_PALETTE.edgeScenarioStep,
   // v0.2.1 full-chain: scenario semantic refs (synced with core buildModelGraph)
-  'behavior-ref': '#7c9cbf',
-  'score-ref': '#d4a574',
-  'exclusion-ref': '#c48a8a',
-  feature: '#5b9fd4',
-  ref: '#c5cbd6',
-  applies: '#c5cbd6',
+  'behavior-ref': GRAPH_PALETTE.edgeBehaviorRef,
+  'score-ref': GRAPH_PALETTE.edgeScoreRef,
+  'exclusion-ref': GRAPH_PALETTE.edgeExclusionRef,
+  feature: GRAPH_PALETTE.edgeFeature,
+  ref: GRAPH_PALETTE.edgeRef,
+  applies: GRAPH_PALETTE.edgeRef,
 }
 
 /** Cross-layer edge (O1-O2-O3): thicker for full-chain visibility. */
@@ -522,7 +527,7 @@ export function GraphCanvas(props: {
           h(
             'marker',
             { id: 'ogc-ar', viewBox: '0 0 8 8', refX: 7, refY: 3.5, markerWidth: 6, markerHeight: 6, orient: 'auto' },
-            h('path', { d: 'M1,1 L6,3.5 L1,6', fill: 'none', stroke: '#b0b7c3', strokeWidth: 1.1, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+            h('path', { d: 'M1,1 L6,3.5 L1,6', fill: 'none', stroke: GRAPH_PALETTE.edgeArrow, strokeWidth: 1.1, strokeLinecap: 'round', strokeLinejoin: 'round' }),
           ),
         ),
         // 列头由画布上方 HTML 条渲染（更清晰）
@@ -546,7 +551,7 @@ const dimE = (!!focusSet || !!selected) && !on
               className: `ogc-edge${dimE ? ' dim' : ''}${hot ? ' hot' : ''}${cross ? ' cross' : ''}`,
               d,
               fill: 'none',
-              stroke: OG_EDGE[e.kind] ?? '#c5cbd6',
+              stroke: OG_EDGE[e.kind] ?? GRAPH_PALETTE.edgeDefault,
               strokeWidth: hot || playing ? 2.4 : cross ? 1.6 : 1.15,
               markerEnd: 'url(#ogc-ar)',
               style: { pointerEvents: 'none', opacity: op },
@@ -569,15 +574,15 @@ const dimE = (!!focusSet || !!selected) && !on
           const short = nd.name.length > 8 ? `${nd.name.slice(0, 7)}…` : nd.name
           const stroke =
             nd.runHit || nd.issueLevel === 'error'
-              ? '#dc2626'
+              ? PALETTE.errEdge
               : nd.issueLevel === 'warn'
-                ? '#d97706'
-                : OG_STROKE[nd.draft ? 'draft' : nd.layer] ?? '#9aa3b2'
+                ? PALETTE.warnEdge
+                : OG_STROKE[nd.draft ? 'draft' : nd.layer] ?? PALETTE.labelTertiary
           const fillC =
-            nd.draft ? '#fafafa'
-            : nd.layer === 'O1' ? '#eaf0fb'
-            : nd.layer === 'O2' ? '#fdf3e4'
-            : '#e8f7ef'
+            nd.draft ? GRAPH_PALETTE.fillDraft
+            : nd.layer === 'O1' ? GRAPH_PALETTE.nodeO1
+            : nd.layer === 'O2' ? GRAPH_PALETTE.nodeO2
+            : GRAPH_PALETTE.nodeO3
           const isSel = selected === nd.id || !!(playSet && playSet.has(nd.id))
           const dimFinal = (!!focusSet || !!selected) && !neighbor.has(nd.id)
           const deg = degree.get(nd.id) ?? 0
@@ -627,9 +632,9 @@ const dimE = (!!focusSet || !!selected) && !on
                 style: {
                   fontSize: '11px',
                   fontWeight: isSel ? 700 : 500,
-                  fill: dimFinal ? '#9ca3af' : '#1c2333',
+                  fill: dimFinal ? GRAPH_PALETTE.nodeLabelDim : PALETTE.labelPrimary,
                   paintOrder: 'stroke',
-                  stroke: '#ffffff',
+                  stroke: PALETTE.bgSurface,
                   strokeWidth: 3,
                   strokeLinejoin: 'round',
                 },
@@ -670,8 +675,8 @@ const dimE = (!!focusSet || !!selected) && !on
           return h(
             'g',
             { key: `act-${nd.id}`, className: 'ogc-node-acts', transform: `translate(${p.x},${p.y + 16})` },
-            actBtn(0, '✓', 'approve', '#ecfdf5', '#16a34a', t('approveMat')),
-            actBtn(bw + gap, '✕', 'reject', '#fef2f2', '#dc2626', t('reject')),
+            actBtn(0, '✓', 'approve', GRAPH_PALETTE.approveBg, PALETTE.graphO3, t('approveMat')),
+            actBtn(bw + gap, '✕', 'reject', GRAPH_PALETTE.rejectBg, PALETTE.errEdge, t('reject')),
           )
         }),
       ),
@@ -680,8 +685,8 @@ const dimE = (!!focusSet || !!selected) && !on
       'div',
       {
         style: {
-          position: 'absolute', left: 12, bottom: 44, fontSize: 11, color: '#6b7280',
-          background: 'rgba(255,255,255,.92)', border: '1px solid #e5e7eb', borderRadius: 8,
+          position: 'absolute', left: 12, bottom: 44, fontSize: 11, color: C.labelSecondary,
+          background: 'rgba(255,255,255,.92)', border: `1px solid ${C.line}`, borderRadius: 8,
           padding: '4px 8px', pointerEvents: 'none',
         },
       },
@@ -692,8 +697,8 @@ const dimE = (!!focusSet || !!selected) && !on
           'div',
           {
             style: {
-              position: 'absolute', left: 12, top: 12, fontSize: 11, color: '#3b6fd4',
-              background: '#eef2ff', border: '1px solid #c7d7f8', borderRadius: 8,
+              position: 'absolute', left: 12, top: 12, fontSize: 11, color: C.brand,
+              background: C.fill, border: `1px solid ${C.lineFocus}`, borderRadius: 8,
               padding: '4px 8px', pointerEvents: 'none',
             },
           },

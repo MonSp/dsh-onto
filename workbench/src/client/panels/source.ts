@@ -3,6 +3,7 @@ import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
 import { Tag, ErrorBanner, OkBanner, Loading, Field } from '../ui'
 import { unwrap, errText } from '../helpers'
+import { C } from '../../ui-kit/tokens'
 
 /* ═══════════════════════════════════════════════════════════════════════════
  * 接入（api-to-plugin S2.6 薄面板）：采样表 / 映射预览诊断表 / 生成 / 回放
@@ -179,7 +180,7 @@ export function SourcePanel(props: {
     })
   }
 
-  const sel = { padding: '5px 8px', borderRadius: 8, border: '1px solid #d1d5db', fontSize: 12.5, background: '#fff', color: 'inherit' }
+  const sel = { padding: '5px 8px', borderRadius: 8, border: `1px solid ${C.lineStrong}`, fontSize: 12.5, background: C.bgSurface, color: 'inherit' }
 
   const issueTable = (issues: Issue[]): ReactNode =>
     h(

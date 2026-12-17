@@ -3,6 +3,7 @@ import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
 import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView } from '../ui'
 import { unwrap, errText, fmt } from '../helpers'
+import { C } from '../../ui-kit/tokens'
 
 /* ═══════════════════════════════════════════════════════════════
  * 知识库 —— 批量上传 / 解析报告 / 草案编辑 / diff 预览 / merge
@@ -441,7 +442,7 @@ export function KnowledgePanel(props: {
                           h('div', { key: String(p['id']) },
                             h('p', {
                               className: 'ow-note',
-                              style: { color: p['ok'] ? '#166534' : '#b91c1c', margin: '4px 0 0' },
+                              style: { color: p['ok'] ? C.okFg : C.errFg, margin: '4px 0 0' },
                             }, p['ok'] ? String(p['summary']) : `✗ ${String(p['error'] ?? '')}`),
                             p['element']
                               ? h('pre', { className: 'ow-mono' }, JSON.stringify(p['element'], null, 2))
@@ -504,7 +505,7 @@ export function KnowledgePanel(props: {
               h('div', { key: String(p['id']) },
                 h('p', {
                   className: 'ow-note',
-                  style: { color: p['ok'] ? '#166534' : '#b91c1c', margin: '4px 0 0' },
+                  style: { color: p['ok'] ? C.okFg : C.errFg, margin: '4px 0 0' },
                 }, p['ok'] ? String(p['summary']) : `✗ ${String(p['error'] ?? '')}`),
                 p['element']
                   ? h('pre', { className: 'ow-mono' }, JSON.stringify(p['element'], null, 2))
