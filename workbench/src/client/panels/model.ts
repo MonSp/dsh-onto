@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, confirmDialog } from '../ui'
 import { unwrap, errText, fmt, fmtNum } from '../helpers'
 import { GraphWorkbench } from '../workbench'
 import {
@@ -160,11 +160,15 @@ export function ModelPanel(props: {
     setError('')
   }
 
-  const doDelete = (kind: ElemKind, idx: number) => {
+  const doDelete = async (kind: ElemKind, idx: number) => {
     if (readOnly) return
     const el = (model[kind] ?? [])[idx]
     if (!el) return
-    if (!window.confirm(`${t('confirmDelete')}\n${String(el['id'])}「${String(el['name'])}」`)) return
+    // P1 ②：window.confirm → ConfirmDialog（异步语义保留；文案原样）
+    if (!(await confirmDialog({
+      message: `${t('confirmDelete')}\n${String(el['id'])}「${String(el['name'])}」`,
+      danger: true,
+    }))) return
     void savePkg((p) => {
       const arr = (p[kind] as Array<Record<string, unknown>>) ?? []
       arr.splice(idx, 1)

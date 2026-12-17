@@ -224,5 +224,305 @@ export function PipelineView(props: {
 }
 
 /* ═══════════════════════════════════════════════════════════════════
+ * B1 组件层（P1 批一；笔记 §3 落位表）——纯 h()，React 走 react.ts factory 注入。
+ * 纪律：类名沿用 ow-*（E2E 契约锚 select.ow-sel / ow-textarea / ow-btn 不变）、
+ * data-e2e 透传、accessible name 不得变；Button/Field/Table 大规模调用点替换
+ * 按笔记排期在后两步，本批交付组件面 + ConfirmDialog 七处全量接线。
+ * ═══════════════════════════════════════════════════════════════════ */
+
+/** Button：kind 映射既有 ow-btn 类（default=基类，primary/ghost/danger 为修饰）。 */
+export function Button(props: {
+  kind?: 'primary' | 'default' | 'ghost' | 'danger' | 'icon'
+  disabled?: boolean
+  title?: string
+  type?: 'button' | 'submit'
+  onClick?: () => void
+  'data-e2e'?: string
+  children?: ReactNode
+}) {
+  const kind = props.kind ?? 'default'
+  const cls =
+    kind === 'default' ? 'ow-btn'
+    : kind === 'icon' ? 'ow-btn ow-btn-icon'
+    : `ow-btn ${kind}`
+  return h(
+    'button',
+    {
+      className: cls,
+      disabled: props.disabled,
+      title: props.title,
+      type: props.type ?? 'button',
+      onClick: props.onClick,
+      ...(props['data-e2e'] ? { 'data-e2e': props['data-e2e'] } : {}),
+    },
+    props.children,
+  )
+}
+
+/** Badge：认证/口径徽章（文案原样透传——J7 认证三态断言依赖）。 */
+export function Badge(props: { text: string; tone?: 'ok' | 'warn' | 'err' | 'info'; title?: string }) {
+  const cls = props.tone ? `ow-tag ${props.tone}` : 'ow-tag'
+  return h('span', { className: cls, title: props.title }, props.text)
+}
+
+/** Field 系：原生 attrs 透传，类名保持 ow-in / ow-sel / ow-textarea（契约锚）。 */
+export function Input(props: {
+  value?: string
+  onChange?: (v: string) => void
+  placeholder?: string
+  className?: string
+  disabled?: boolean
+  title?: string
+  'data-e2e'?: string
+}) {
+  return h('input', {
+    className: props.className ?? 'ow-in',
+    value: props.value,
+    placeholder: props.placeholder,
+    disabled: props.disabled,
+    title: props.title,
+    ...(props['data-e2e'] ? { 'data-e2e': props['data-e2e'] } : {}),
+    onChange: (e: { target: { value: string } }) => props.onChange?.(e.target.value),
+  })
+}
+
+export function Textarea(props: {
+  value?: string
+  onChange?: (v: string) => void
+  className?: string
+  rows?: number
+  'data-e2e'?: string
+}) {
+  return h('textarea', {
+    className: props.className ?? 'ow-textarea',
+    value: props.value,
+    rows: props.rows,
+    ...(props['data-e2e'] ? { 'data-e2e': props['data-e2e'] } : {}),
+    onChange: (e: { target: { value: string } }) => props.onChange?.(e.target.value),
+  })
+}
+
+export function Select(props: {
+  value?: string
+  onChange?: (v: string) => void
+  className?: string
+  disabled?: boolean
+  children?: ReactNode
+}) {
+  return h(
+    'select',
+    {
+      className: props.className ?? 'ow-sel',
+      value: props.value,
+      disabled: props.disabled,
+      onChange: (e: { target: { value: string } }) => props.onChange?.(e.target.value),
+    },
+    props.children,
+  )
+}
+
+export function Checkbox(props: { checked?: boolean; onChange?: (v: boolean) => void; title?: string }) {
+  return h('input', {
+    type: 'checkbox',
+    checked: props.checked ?? false,
+    title: props.title,
+    onChange: (e: { target: { checked: boolean } }) => props.onChange?.(e.target.checked),
+  })
+}
+
+/** Table：列定义 + 空态内置（空表头不裸奔，笔记 §3.2 空态口径）。 */
+export function Table(props: {
+  columns: Array<{ key: string; label: string }>
+  rows?: Array<Record<string, unknown>>
+  rowKey?: (row: Record<string, unknown>, i: number) => string
+  empty?: ReactNode
+  children?: ReactNode
+}) {
+  const rows = props.rows ?? []
+  const head = h('thead', null, h('tr', null, ...props.columns.map((c) => h('th', { key: c.key }, c.label))))
+  if (props.children) return h('table', { className: 'ow-table' }, head, h('tbody', null, props.children))
+  if (rows.length === 0) {
+    return h('table', { className: 'ow-table' }, head, h('tbody', null,
+      h('tr', null, h('td', { colSpan: props.columns.length }, props.empty ?? '—'))))
+  }
+  return h(
+    'table',
+    { className: 'ow-table' },
+    head,
+    h('tbody', null, ...rows.map((r, i) =>
+      h('tr', { key: props.rowKey ? props.rowKey(r, i) : i },
+        ...props.columns.map((c) => h('td', { key: c.key }, String(r[c.key] ?? '—')))))),
+  )
+}
+
+/** EmptyState：空态收口渲染入口（四步引导属 P2）。 */
+export function EmptyState(props: { text: string; action?: ReactNode }) {
+  return h('div', { className: 'ow-empty' }, h('span', null, props.text), props.action ?? null)
+}
+
+/** InlineAlert：持久问题用 Inline（与瞬时回执 Toast 分工）。 */
+export function InlineAlert(props: { tone?: 'info' | 'warn' | 'err'; children?: ReactNode }) {
+  return h(
+    'div',
+    { className: `ow-alert ow-alert-${props.tone ?? 'info'}`, role: props.tone === 'err' ? 'alert' : undefined },
+    props.children,
+  )
+}
+
+/** Stat：指标胶囊（label+value；tone 走同族语义色）。 */
+export function Stat(props: { label?: string; value: ReactNode; tone?: 'ok' | 'warn' | 'err'; title?: string }) {
+  return h(
+    'span',
+    { className: props.tone ? `ow-stat ${props.tone}` : 'ow-stat', title: props.title },
+    props.label ? `${props.label}: ${props.value}` : props.value,
+  )
+}
+
+/** Tabs：面板内页签（批一交付不接线——rail IA 属 P2 C1）。 */
+export function Tabs(props: {
+  items: Array<{ key: string; label: string; badge?: string }>
+  value: string
+  onChange: (k: string) => void
+}) {
+  return h(
+    'div',
+    { className: 'ow-tabs' },
+    ...props.items.map((it) =>
+      h(
+        'button',
+        {
+          key: it.key,
+          type: 'button',
+          className: props.value === it.key ? 'ow-tab on' : 'ow-tab',
+          onClick: () => props.onChange(it.key),
+        },
+        it.label,
+        it.badge ? h('span', { className: 'ow-tag info', style: { marginLeft: 6 } }, it.badge) : null,
+      )),
+  )
+}
+
+/** Steps：横向步骤条（对应 ogc-step-bar 形态；批一交付不接线）。 */
+export function Steps(props: {
+  steps: Array<{ key: string; label: string; state?: 'done' | 'current' | 'todo' }>
+  current: number
+}) {
+  return h(
+    'div',
+    { className: 'ow-steps' },
+    ...props.steps.map((s, i) =>
+      h(
+        'span',
+        {
+          key: s.key,
+          className: `ow-step${i === props.current ? ' on' : ''}${(s.state ?? (i < props.current ? 'done' : 'todo')) === 'done' ? ' done' : ''}`,
+        },
+        s.label,
+      )),
+  )
+}
+
+/** Drawer：窄屏抽屉（P1 ④ 交付；side=right/bottom，遮罩点击关闭）。 */
+export function Drawer(props: {
+  open: boolean
+  onClose: () => void
+  title?: string
+  side?: 'right' | 'bottom'
+  children?: ReactNode
+}) {
+  if (!props.open) return null
+  return h(
+    'div',
+    { className: 'ow-drawer-mask', onClick: () => props.onClose() },
+    h(
+      'div',
+      {
+        className: `ow-drawer ow-drawer-${props.side ?? 'right'}`,
+        role: 'dialog',
+        'aria-label': props.title,
+        onClick: (e: { stopPropagation: () => void }) => e.stopPropagation(),
+      },
+      h(
+        'div',
+        { className: 'ow-drawer-head' },
+        h('b', null, props.title ?? ''),
+        h('button', { type: 'button', className: 'ow-btn ghost', onClick: () => props.onClose() }, t('cancel')),
+      ),
+      h('div', { className: 'ow-drawer-body' }, props.children),
+    ),
+  )
+}
+
+/**
+ * ConfirmDialog：替换 window.confirm（笔记 §3.2 七处），保留异步语义。
+ * DOM 覆盖层实现（无 react-dom portal；classic-script 纪律），文案走 i18n t()；
+ * Esc/遮罩点击 = 取消；重入时旧确认按取消收口。
+ */
+export type ConfirmOptions = {
+  title?: string
+  message: string
+  confirmText?: string
+  cancelText?: string
+  danger?: boolean
+}
+let activeConfirmClose: ((v: boolean) => void) | null = null
+
+export function confirmDialog(opts: ConfirmOptions): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    activeConfirmClose?.(false)
+    const mask = document.createElement('div')
+    mask.className = 'ow-confirm-mask'
+    const box = document.createElement('div')
+    box.className = `ow-confirm${opts.danger ? ' danger' : ''}`
+    box.setAttribute('role', 'alertdialog')
+    box.setAttribute('aria-modal', 'true')
+    if (opts.title) {
+      const title = document.createElement('b')
+      title.className = 'ow-confirm-title'
+      title.textContent = opts.title
+      box.append(title)
+    }
+    const msg = document.createElement('div')
+    msg.className = 'ow-confirm-msg'
+    msg.textContent = opts.message
+    const row = document.createElement('div')
+    row.className = 'ow-confirm-actions'
+    const cancel = document.createElement('button')
+    cancel.type = 'button'
+    cancel.className = 'ow-btn ghost'
+    cancel.textContent = opts.cancelText ?? t('cancel')
+    const ok = document.createElement('button')
+    ok.type = 'button'
+    ok.className = opts.danger ? 'ow-btn danger' : 'ow-btn primary'
+    ok.textContent = opts.confirmText ?? t('confirmOk')
+    row.append(cancel, ok)
+    box.append(msg, row)
+    mask.append(box)
+    document.body.append(mask)
+
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') close(false)
+    }
+    const close = (v: boolean): void => {
+      document.removeEventListener('keydown', onKey)
+      mask.remove()
+      activeConfirmClose = null
+      resolve(v)
+    }
+    activeConfirmClose = close
+    cancel.onclick = () => close(false)
+    ok.onclick = () => close(true)
+    mask.onclick = (e: MouseEvent) => {
+      if (e.target === mask) close(false)
+    }
+    document.addEventListener('keydown', onKey)
+    ok.focus()
+  })
+}
+
+/** 命名空间形态（笔记签名）：ConfirmDialog.confirm(...)。 */
+export const ConfirmDialog = { confirm: confirmDialog }
+
+/* ═══════════════════════════════════════════════════════════════════
  * 包管理
  * ═══════════════════════════════════════════════════════════════════ */

@@ -5,7 +5,7 @@
  * ───────────────────────────────────────────────────────────────────────── */
 import { h, useState, useEffect } from '../react'
 import type { Ctx } from '../types'
-import { Tag, ErrorBanner, TimeCell } from '../ui'
+import { Tag, ErrorBanner, TimeCell, confirmDialog } from '../ui'
 import { unwrap, errText } from '../helpers'
 
 interface ReleaseView {
@@ -78,10 +78,13 @@ export function ReleasePanel(props: {
     })()
   }
 
-  const publish = () => {
+  const publish = async () => {
     const hasSource = pubSourceId.trim() !== ''
     const target = `${pubName.trim()}@${pubVersion.trim()}`
-    if (!window.confirm(`${t('relConfirmPublish')}\n${target}${hasSource ? ` · ${pubSourceId.trim()}` : ''}`)) return
+    // P1 ②：window.confirm → ConfirmDialog（文案原样）
+    if (!(await confirmDialog({
+      message: `${t('relConfirmPublish')}\n${target}${hasSource ? ` · ${pubSourceId.trim()}` : ''}`,
+    }))) return
     act(
       'publish',
       () =>
@@ -200,8 +203,8 @@ export function ReleasePanel(props: {
                     h('button', {
                       className: 'ow-btn ghost',
                       disabled: !!busy || !v.hasManifest || p.activeVersion === v.version,
-                      onClick: () => {
-                        if (!window.confirm(`${t('relConfirmActivate')}\n${p.name}@${v.version}`)) return
+                      onClick: async () => {
+                        if (!(await confirmDialog({ message: `${t('relConfirmActivate')}\n${p.name}@${v.version}` }))) return
                         act('activate', () => api!.activateRelease({ name: p.name, version: v.version }), t('relActivated'))
                       },
                     }, t('relActivateBtn')),
@@ -210,8 +213,11 @@ export function ReleasePanel(props: {
                       ? h('button', {
                           className: 'ow-btn ghost',
                           disabled: !!busy || p.activeVersion === null,
-                          onClick: () => {
-                            if (!window.confirm(`${t('relConfirmRollback')}\n${p.name}（${t('relActive')}: ${p.activeVersion ?? '—'}）`)) return
+                          onClick: async () => {
+                            if (!(await confirmDialog({
+                              message: `${t('relConfirmRollback')}\n${p.name}（${t('relActive')}: ${p.activeVersion ?? '—'}）`,
+                              danger: true,
+                            }))) return
                             act('rollback', () => api!.rollbackRelease({ name: p.name }), (res) => {
                               const r = res as { rolledBackTo: string; previous: string | null }
                               return `${t('relRolledBack')}: ${p.name} ${r.previous ?? '—'} → ${r.rolledBackTo} · humanReviewRequired=true`

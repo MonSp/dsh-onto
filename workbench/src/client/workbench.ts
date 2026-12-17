@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from './react'
 import type { ReactNode } from './types'
 import type { Ctx } from './types'
-import { Tag, Field, ErrorBanner, OkBanner, Loading, Row, Card } from './ui'
+import { Tag, Field, ErrorBanner, OkBanner, Loading, Row, Card, confirmDialog } from './ui'
 import { unwrap, errText, fmt, fmtNum } from './helpers'
 import { C, PALETTE } from '../ui-kit/tokens'
 import {
@@ -294,17 +294,18 @@ export function GraphWorkbench(props: {
 
   /**
    * E3-1 批量人审：画布全部虚线节点一次批准 + 单次 materialize 同批物化（权重归一批语义）。
-   * P2-1：① 批量前 window.confirm（防误触整包写入）；② 逐条 review 失败不中断
+   * P2-1：① 批量前确认框（防误触整包写入；P1 起走 ConfirmDialog）；② 逐条 review 失败不中断
    * （CONCLUSION_BLOCKED 等单条拒绝不拖死整批），失败项汇总进回执。
    */
-  const batchApprove = (): void => {
+  const batchApprove = async (): Promise<void> => {
     if (!selected || readOnly || !kApi || !graph) return
     const ids = graph.nodes.filter((nd) => nd.draft).map((nd) => nd.id)
     if (ids.length === 0) {
       setInfo(t('empty'))
       return
     }
-    if (!window.confirm(`${t('approveAllConfirm')}\n${ids.length}`)) return
+    // P1 ②：window.confirm → ConfirmDialog（文案原样；批量物化前防误触语义保留）
+    if (!(await confirmDialog({ message: `${t('approveAllConfirm')}\n${ids.length}` }))) return
     void (async () => {
       setBusy('batch')
       setError('')

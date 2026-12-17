@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, confirmDialog } from '../ui'
 import { unwrap, errText, fmt } from '../helpers'
 
 export interface VersionRow {
@@ -172,7 +172,11 @@ export function PackagesPanel(props: {
                         title: t('issueBy'),
                         onClick: () =>
                           void call('issue', async () => {
-                            if (!window.confirm(`${t('issueConfirm')}\n${v.name}@${v.version}`)) return
+                            // P1 ②：window.confirm → ConfirmDialog（文案原样，签发仍人工）
+                            if (!(await confirmDialog({
+                              message: `${t('issueConfirm')}\n${v.name}@${v.version}`,
+                              danger: true,
+                            }))) return
                             unwrap(await api!.transition({
                               name: v.name,
                               version: v.version,
