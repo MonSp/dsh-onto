@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, confirmDialog, Button, Stat, Input, Select, Textarea } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, confirmDialog, Button, Stat, Input, Select, Textarea, EmptyState } from '../ui'
 import { unwrap, errText, fmt, fmtNum } from '../helpers'
 import { GraphWorkbench } from '../workbench'
 import {
@@ -266,7 +266,7 @@ export function ModelPanel(props: {
         }, `+ ${t('addElement')}`),
       ),
       arr.length === 0
-        ? h('p', { className: 'ow-note' }, t('empty'))
+        ? h(EmptyState, { text: t('empty') })
         : h(
             'table',
             { className: 'ow-table' },

@@ -6,7 +6,7 @@
  * ───────────────────────────────────────────────────────────────────────── */
 import { h, useState, useEffect } from '../react'
 import type { Ctx } from '../types'
-import { Tag, ErrorBanner, IdCell, TimeCell, Button, Stat, Input, Select } from '../ui'
+import { Tag, ErrorBanner, IdCell, TimeCell, Button, Stat, Input, Select, EmptyState } from '../ui'
 import { unwrap, errText } from '../helpers'
 
 /** outcome 原 token → locale key（展示本地化；提交值仍传原 token）。 */
@@ -255,7 +255,7 @@ export function ExperiencePanel(props: {
             ),
           ),
         )
-      : h('p', { className: 'ow-note' }, t('empty')),
+      : h(EmptyState, { text: t('empty') }),
     viewRun
       ? h(
           'div',

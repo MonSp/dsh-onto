@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, TimeCell, IdCell, Button, Stat, Input, Select, Textarea, Radio } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, TimeCell, IdCell, Button, Stat, Input, Select, Textarea, Radio, EmptyState } from '../ui'
 import { unwrap, errText, fmt, fmtNum } from '../helpers'
 import { C } from '../../ui-kit/tokens'
 
@@ -495,7 +495,7 @@ export function RunPanel(props: {
             ),
           ),
         )
-      : h('p', { className: 'ow-note' }, t('empty')),
+      : h(EmptyState, { text: t('empty') }),
     exportInfo
       ? h('p', { className: 'ow-note ow-mono' }, `${t('locator')}: ${exportInfo}`)
       : null,

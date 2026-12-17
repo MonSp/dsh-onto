@@ -1,6 +1,6 @@
 import { h } from './react'
 import type { ReactNode } from './types'
-import { Tag, Button } from './ui'
+import { Tag, Button, InlineAlert } from './ui'
 import { fmtNum } from './helpers'
 import { C } from '../ui-kit/tokens'
 import type { OgGraph, OgNode, OgEdge } from './graph'
@@ -140,7 +140,7 @@ export function InspectorView(props: {
       h('div', { key: 'issues' },
         h('b', { className: 'ow-note' }, t('nodeIssues')),
         ...issues.map((i, k) =>
-          h('div', { key: k, className: i.level === 'warn' ? 'ogc-issue warn' : 'ogc-issue' },
+          h(InlineAlert, { key: k, tone: i.level === 'warn' ? 'warn' : 'err' },
             h('b', null, `${i.code} @ ${i.where}`), ' ', i.message))),
     )
   }
