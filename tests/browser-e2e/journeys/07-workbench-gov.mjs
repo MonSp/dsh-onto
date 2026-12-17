@@ -91,7 +91,24 @@ export default {
     const sel = await c.step('用户在「包管理」选一个业务包（优先 DRAFT——ISSUED 只读）', async () => {
       const r = await c.program(`
         await page.getByRole('button', { name: /包管理/ }).first().click()
-        await page.waitForTimeout(1500)
+        // P1 批二（PM 已批准）：固定 waitForTimeout(1500) → 三态条件轮询（上限 10s）。
+        // 三态终止：① 可选行>0（数据就绪，立即停）②「包列表：」错误横幅（加载失败，立即停）
+        // ③ 空态占位（持续至 10s 上限才停——占位行在 listVersions 在途时即同步渲染，
+        //    过早停止会把「慢加载」误判为「真无包」，反而制造跳过误报；到上限后交由
+        //    下方空态守卫按原判据裁决）。新 bundle 首跳 >1.5s 的偶发误报由 ① 的
+        //    10s 窗口消除；空态守卫判据（rows/selectable/emptyRow/listErr）与红线断言零改动。
+        const _t0 = Date.now()
+        for (;;) {
+          const _rs = page.locator('table tr')
+          const _rn = await _rs.count()
+          let _sel = 0
+          for (let _i = 0; _i < _rn; _i++) {
+            if (await _rs.nth(_i).getByRole('button', { name: '选择', exact: true }).count()) { _sel++; break }
+          }
+          const _err = await page.locator('[role="alert"]:has-text("包列表：")').count()
+          if (_sel > 0 || _err > 0 || Date.now() - _t0 >= 10000) break
+          await page.waitForTimeout(250)
+        }
         const rows = page.locator('table tr')
         const n = await rows.count()
         let pickedDraft = false
