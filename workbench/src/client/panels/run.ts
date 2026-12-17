@@ -271,7 +271,7 @@ export function RunPanel(props: {
               tone: answerability.answerable ? 'ok' : 'warn',
             }),
             h('span', { className: 'ow-stat' },
-              `${t('coverage')}: ${fmt(answerability.coverage)}（${answerability.satisfied}/${answerability.checked}，threshold ${fmtNum(answerability.threshold)}）`),
+              `${t('coverage')}: ${fmt(answerability.coverage)}（${answerability.satisfied}/${answerability.checked}，threshold ${fmtNum(answerability.threshold, 3)}）`),
           ),
           answerability.requiredInputs.length > 0
             ? h('p', { className: 'ow-note' }, `${t('requiredInputs')}: ${answerability.requiredInputs.join('、')}`)

@@ -34,12 +34,15 @@ export function fmt(n: number | undefined, digits = 3): string {
 /**
  * 浮点按量纲取 2–3 位，杜绝 0.36800000000000005 类裸显。
  * 整数原样；|n|<1 取 3 位（风险分/覆盖率量纲），其余取 2 位；非有限值显式「—」。
+ * 极小值（0<|n|<0.001）：默认走有效位显示（toPrecision(2)），不显 0.000；
+ * 调用方显式传 digits（threshold/权重类）时按调用方精度走，不走极小值分支。
  */
 export function fmtNum(n: number | null | undefined, digits?: number): string {
   if (n === null || n === undefined || typeof n !== 'number' || !Number.isFinite(n)) return '—'
   if (Number.isInteger(n)) return String(n)
-  const d = digits ?? (Math.abs(n) < 1 ? 3 : 2)
-  return n.toFixed(d)
+  if (digits !== undefined) return n.toFixed(digits)
+  if (n !== 0 && Math.abs(n) < 0.001) return n.toPrecision(2)
+  return n.toFixed(Math.abs(n) < 1 ? 3 : 2)
 }
 
 /**

@@ -126,7 +126,7 @@ export function InspectorView(props: {
     if (el['idRule']) rows.push(kv(t('idRule'), el['idRule']))
     if (el['from'] !== undefined && el['to'] !== undefined) rows.push(kv(t('from'), `${el['from']} → ${el['to']}`))
     if (el['anchor'] !== undefined) rows.push(kv(t('anchor'), el['anchor']))
-    if (el['weight'] !== undefined) rows.push(kv(t('weight'), `${typeof el['weight'] === 'number' ? fmtNum(el['weight']) : String(el['weight'])}  ${String(el['expression'] ?? '')}`))
+    if (el['weight'] !== undefined) rows.push(kv(t('weight'), `${typeof el['weight'] === 'number' ? fmtNum(el['weight'], 3) : String(el['weight'])}  ${String(el['expression'] ?? '')}`))
     if (el['condition'] !== undefined) rows.push(kv(t('condition'), el['condition']))
     if (el['goal'] !== undefined) rows.push(kv(t('goal'), el['goal']))
     if (el['boundary'] !== undefined) rows.push(kv(t('boundary'), el['boundary']))
