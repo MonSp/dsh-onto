@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, confirmDialog, Button, Stat } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, confirmDialog, Button, Stat, Input, Select, Textarea } from '../ui'
 import { unwrap, errText, fmt, fmtNum } from '../helpers'
 import { GraphWorkbench } from '../workbench'
 import {
@@ -321,13 +321,13 @@ export function ModelPanel(props: {
         ? h('div', { className: 'ow-row', 'data-e2e': 'certify-form' },
             // 表头回显锁定目标（非当前下标——移位后仍如实显示将要盖的元素，配合拒盖闸）
             h('span', { className: 'ow-note' }, `${t('certifyTitle')}: ${certifyFor.elementId}`),
-            h('input', {
-              className: 'ow-in', placeholder: t('certifyBy'), value: certifyFor.by,
+            h(Input, {
+               placeholder: t('certifyBy'), value: certifyFor.by,
               style: { maxWidth: '180px' },
               onChange: (e: { target: { value: string } }) => setCertifyFor({ ...certifyFor, by: e.target.value }),
             }),
-            h('input', {
-              className: 'ow-in', placeholder: t('certifyNote'), value: certifyFor.note,
+            h(Input, {
+               placeholder: t('certifyNote'), value: certifyFor.note,
               style: { maxWidth: '220px' },
               onChange: (e: { target: { value: string } }) => setCertifyFor({ ...certifyFor, note: e.target.value }),
             }),
@@ -352,16 +352,16 @@ export function ModelPanel(props: {
       setEdit({ ...edit!, data: { ...edit!.data, [k]: e.target.value } })
     const textField = (k: string, label: string, ph = '') =>
       h(Field, { label },
-        h('input', { className: 'ow-in', placeholder: ph, value: d[k] ?? '', onChange: set(k) }))
+        h(Input, {  placeholder: ph, value: d[k] ?? '', onChange: set(k) }))
     const areaField = (k: string, label: string, ph = '', minH = 70) =>
       h(Field, { label },
-        h('textarea', {
-          className: 'ow-textarea', placeholder: ph,
+        h(Textarea, {
+           placeholder: ph,
           style: { minHeight: minH }, value: d[k] ?? '', onChange: set(k),
         }))
     const selectField = (k: string, label: string, opts: string[]) =>
       h(Field, { label },
-        h('select', { className: 'ow-sel', value: d[k] ?? '', onChange: set(k) },
+        h(Select, {  value: d[k] ?? '', onChange: set(k) },
           ...opts.map((o) => h('option', { key: o, value: o }, o))))
 
     const isEdit = edit!.idx >= 0
@@ -371,7 +371,7 @@ export function ModelPanel(props: {
         h('span', { className: 'ow-note' }, t(ELEM_LABEL[kind])),
       ),
       h(Field, { label: 'ID' },
-        h('input', { className: 'ow-in', value: d['id'] ?? '', onChange: set('id'), disabled: false })),
+        h(Input, {  value: d['id'] ?? '', onChange: set('id'), disabled: false })),
       textField('name', t('name')),
     ]
 
@@ -398,16 +398,16 @@ export function ModelPanel(props: {
       children.push(areaField('description', t('info'), '', 50))
     } else if (kind === 'scoreRules') {
       children.push(h(Field, { label: t('weight') },
-        h('input', { className: 'ow-in', style: { maxWidth: 110 }, value: d['weight'] ?? '', onChange: set('weight') })))
+        h(Input, {  style: { maxWidth: 110 }, value: d['weight'] ?? '', onChange: set('weight') })))
       children.push(textField('expression', t('expression'), 'min(1, inboundCount/10)'))
       children.push(h(Field, { label: t('threshold') },
-        h('input', { className: 'ow-in', style: { maxWidth: 110 }, value: d['threshold'] ?? '', onChange: set('threshold') })))
+        h(Input, {  style: { maxWidth: 110 }, value: d['threshold'] ?? '', onChange: set('threshold') })))
       children.push(areaField('evidenceTemplate', t('evidence'), '近 {windowDays} 日转入 {inboundCount} 笔', 50))
       children.push(areaField('description', t('info'), '', 50))
     } else if (kind === 'exclusionRules') {
       children.push(selectField('action', t('ruleAction'), ['drop', 'downweight']))
       children.push(h(Field, { label: t('factor') },
-        h('input', { className: 'ow-in', style: { maxWidth: 110 }, value: d['factor'] ?? '', onChange: set('factor') })))
+        h(Input, {  style: { maxWidth: 110 }, value: d['factor'] ?? '', onChange: set('factor') })))
       children.push(textField('condition', t('condition'), "tag == 'salary'"))
       children.push(areaField('description', t('info'), '', 50))
     } else if (kind === 'skillTemplates') {
@@ -424,7 +424,7 @@ export function ModelPanel(props: {
       children.push(areaField('forbiddenPhrases', t('forbiddenList'), '认定洗钱\n确定为地下钱庄', 60))
       children.push(selectField('reviewRequired', t('reviewRequired'), ['yes', 'no']))
       children.push(h(Field, { label: t('reviewGate') + ' ≤' },
-        h('input', { className: 'ow-in', style: { maxWidth: 110 }, value: d['reviewThreshold'] ?? '', onChange: set('reviewThreshold') })))
+        h(Input, {  style: { maxWidth: 110 }, value: d['reviewThreshold'] ?? '', onChange: set('reviewThreshold') })))
       children.push(areaField('auditChecks', t('auditChecks'), 'O1_CLOSED\nO2_CLOSED\nO3_CLOSED', 50))
       // pipeline：JSON 可编辑 + 只读可视化
       children.push(areaField('pipeline', t('pipeline'), '[]', 90))
@@ -531,8 +531,8 @@ export function ModelPanel(props: {
       h(
         Row,
         null,
-        h('input', {
-          className: 'ow-in',
+        h(Input, {
+          
           list: 'ow-yaml-files',
           placeholder: t('yamlPath'),
           value: yamlPath,
@@ -545,8 +545,8 @@ export function ModelPanel(props: {
           ...Object.keys(files).map((k) => h('option', { key: k, value: k }))),
         h(Button, { kind: 'ghost', onClick: () => setYamlText(files[yamlPath] ?? '') }, t('refresh')),
       ),
-      h('textarea', {
-        className: 'ow-textarea',
+      h(Textarea, {
+        
         value: yamlText,
         onChange: (e: { target: { value: string } }) => setYamlText(e.target.value),
       }),

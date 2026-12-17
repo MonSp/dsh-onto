@@ -1,7 +1,7 @@
 import { h, useState, useEffect } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, ErrorBanner, OkBanner, Loading, Field, Button, Stat } from '../ui'
+import { Tag, ErrorBanner, OkBanner, Loading, Field, Button, Stat, Input, Select, Textarea } from '../ui'
 import { unwrap, errText } from '../helpers'
 import { C } from '../../ui-kit/tokens'
 
@@ -419,13 +419,13 @@ export function SourcePanel(props: {
       'div',
       { className: 'ow-row' },
       h(Field, { label: t('srcPackage') },
-        h('select', { className: 'ow-sel', value: pick, onChange: (e: { target: { value: string } }) => setPick(e.target.value), style: sel },
+        h(Select, {  value: pick, onChange: (e: { target: { value: string } }) => setPick(e.target.value), style: sel },
           ...versions.map((v) => h('option', { key: `${v.name}@${v.version}`, value: `${v.name}@${v.version}` }, `${v.name}@${v.version}（${v.status}）`)))),
       h(Field, { label: t('srcSource') },
-        h('select', { className: 'ow-sel', value: sourceId, onChange: (e: { target: { value: string } }) => setSourceId(e.target.value), style: sel },
+        h(Select, {  value: sourceId, onChange: (e: { target: { value: string } }) => setSourceId(e.target.value), style: sel },
           ...apiSources.map((s) => h('option', { key: s.id, value: s.id }, s.hasShape ? s.name : `${s.name}（no shape）`)))),
       h(Field, { label: t('srcScenario') },
-        h('select', { className: 'ow-sel', value: scenarioId, onChange: (e: { target: { value: string } }) => setScenarioId(e.target.value), style: sel },
+        h(Select, {  value: scenarioId, onChange: (e: { target: { value: string } }) => setScenarioId(e.target.value), style: sel },
           ...scenarios.map((s) => h('option', { key: s.id, value: s.id }, s.name)))),
     ),
     // 样本输入
@@ -433,15 +433,15 @@ export function SourcePanel(props: {
       'div',
       { className: 'ow-row' },
       h(Field, { label: t('srcUrl') },
-        h('input', { className: 'ow-in', value: url, placeholder: 'http://…', onChange: (e: { target: { value: string } }) => setUrl(e.target.value) })),
+        h(Input, {  value: url, placeholder: 'http://…', onChange: (e: { target: { value: string } }) => setUrl(e.target.value) })),
       h(Field, { label: t('srcSamples') },
-        h('input', { className: 'ow-in', value: samples, onChange: (e: { target: { value: string } }) => setSamples(e.target.value) })),
+        h(Input, {  value: samples, onChange: (e: { target: { value: string } }) => setSamples(e.target.value) })),
       h(Field, { label: t('srcCollections') },
-        h('input', { className: 'ow-in', value: collectionsText, placeholder: 'bins,alerts', onChange: (e: { target: { value: string } }) => setCollectionsText(e.target.value) })),
+        h(Input, {  value: collectionsText, placeholder: 'bins,alerts', onChange: (e: { target: { value: string } }) => setCollectionsText(e.target.value) })),
     ),
     h(Field, { label: t('srcJson') },
-      h('textarea', {
-        className: 'ow-textarea',
+      h(Textarea, {
+        
         style: { minHeight: 72 },
         value: jsonText,
         placeholder: '{ "bins": [ … ] }',
@@ -459,7 +459,7 @@ export function SourcePanel(props: {
       'div',
       { className: 'ow-row' },
       h(Field, { label: t('srcOutDir') },
-        h('input', { className: 'ow-in', value: outDir, onChange: (e: { target: { value: string } }) => setOutDir(e.target.value) })),
+        h(Input, {  value: outDir, onChange: (e: { target: { value: string } }) => setOutDir(e.target.value) })),
       h('label', { className: 'ow-note', style: { display: 'flex', gap: 6, alignItems: 'center' } },
         h('input', { type: 'checkbox', checked: force, onChange: (e: { target: { checked: boolean } }) => setForce(e.target.checked) }),
         t('srcForce')),
@@ -468,11 +468,11 @@ export function SourcePanel(props: {
       'div',
       { className: 'ow-row' },
       h(Field, { label: t('srcFixturePath') },
-        h('input', { className: 'ow-in', value: fixturePath, onChange: (e: { target: { value: string } }) => setFixturePath(e.target.value) })),
+        h(Input, {  value: fixturePath, onChange: (e: { target: { value: string } }) => setFixturePath(e.target.value) })),
       h(Field, { label: t('srcScopeTypes') },
-        h('input', { className: 'ow-in', value: scopeTypesText, onChange: (e: { target: { value: string } }) => setScopeTypesText(e.target.value) })),
+        h(Input, {  value: scopeTypesText, onChange: (e: { target: { value: string } }) => setScopeTypesText(e.target.value) })),
       h(Field, { label: t('srcAgainstDir') },
-        h('input', { className: 'ow-in', value: againstDir, onChange: (e: { target: { value: string } }) => setAgainstDir(e.target.value) })),
+        h(Input, {  value: againstDir, onChange: (e: { target: { value: string } }) => setAgainstDir(e.target.value) })),
     ),
     h(
       'div',

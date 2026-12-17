@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef, Fragment } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, Button } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, Button, Input, Select, Textarea } from '../ui'
 import { unwrap, errText, fmt } from '../helpers'
 import { C } from '../../ui-kit/tokens'
 
@@ -204,15 +204,15 @@ export function KnowledgePanel(props: {
       h(
         Row,
         null,
-        h('select', {
-          className: 'ow-sel',
+        h(Select, {
+          
           value: sourceType,
           onChange: (e: { target: { value: string } }) => setSourceType(e.target.value),
         }, ...['LEGACY_SYS', 'CASE_SAMPLE', 'POLICY', 'SCHEMA_API', 'WORK_ORDER', 'CONVERSATION', 'DOCUMENT'].map((k) => h('option', { key: k, value: k }, k))),
-        h('input', { className: 'ow-in', placeholder: t('sourceName'), value: sourceName, onChange: (e: { target: { value: string } }) => setSourceName(e.target.value) }),
+        h(Input, {  placeholder: t('sourceName'), value: sourceName, onChange: (e: { target: { value: string } }) => setSourceName(e.target.value) }),
       ),
-      h('textarea', {
-        className: 'ow-textarea',
+      h(Textarea, {
+        
         placeholder: t('content'),
         value: content,
         onChange: (e: { target: { value: string } }) => setContent(e.target.value),
@@ -238,11 +238,11 @@ export function KnowledgePanel(props: {
       ),
       h('div', { className: 'ow-row' },
         h('label', { className: 'ow-label', htmlFor: 'ow-batch-files' }, t('batchUpload')),
-        h('input', {
+        h(Input, {
           id: 'ow-batch-files',
           type: 'file',
           multiple: true,
-          className: 'ow-in',
+          
           style: { flex: 'none', minWidth: 260 },
           onChange: (e: { target: { files: FileList | null } }) =>
             setBatchFiles(e.target.files ? Array.from(e.target.files) : []),
@@ -392,8 +392,8 @@ export function KnowledgePanel(props: {
                     h('td', { colSpan: 6 },
                       h('div', { className: 'ow-form' },
                         h(Field, { label: t('payloadJson') },
-                          h('textarea', {
-                            className: 'ow-textarea',
+                          h(Textarea, {
+                            
                             style: { minHeight: 140 },
                             value: editText,
                             onChange: (e: { target: { value: string } }) => setEditText(e.target.value),
@@ -411,8 +411,8 @@ export function KnowledgePanel(props: {
                     h('td', { colSpan: 6 },
                       h('div', { className: 'ow-form' },
                         h(Field, { label: t('mergeInto') },
-                          h('input', {
-                            className: 'ow-in',
+                          h(Input, {
+                            
                             list: 'ow-elem-names',
                             placeholder: t('elementName'),
                             value: mergeInto,

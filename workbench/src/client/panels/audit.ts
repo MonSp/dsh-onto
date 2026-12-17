@@ -1,6 +1,6 @@
 import { h, useState } from '../react'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, IdCell, Button, Stat } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, IdCell, Button, Stat, Input } from '../ui'
 import { unwrap, errText, fmt } from '../helpers'
 
 /* ═══════════════════════════════════════════════════════════════
@@ -179,10 +179,10 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
       h(
         Row,
         null,
-        h('input', {
+        h(Input, {
           type: 'file',
           multiple: true,
-          className: 'ow-in',
+          
           style: { flex: 'none', minWidth: 260 },
           onChange: (e: { target: { files: FileList | null } }) =>
             setPkgFiles(e.target.files ? Array.from(e.target.files) : []),
@@ -195,9 +195,9 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
       h(
         Row,
         { label: t('auditTrustRoot') },
-        h('input', {
+        h(Input, {
           type: 'file',
-          className: 'ow-in',
+          
           style: { flex: 'none', minWidth: 220 },
           onChange: (e: { target: { files: FileList | null } }) => {
             setTrustFile(e.target.files && e.target.files.length > 0 ? e.target.files[0] : null)
