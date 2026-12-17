@@ -6,7 +6,7 @@
  * ───────────────────────────────────────────────────────────────────────── */
 import { h, useState, useEffect } from '../react'
 import type { Ctx } from '../types'
-import { Tag, ErrorBanner, IdCell, TimeCell, Button, Stat, Input, Select, EmptyState } from '../ui'
+import { Tag, ErrorBanner, IdCell, TimeCell, Button, Stat, Input, Select, EmptyState, Table } from '../ui'
 import { unwrap, errText } from '../helpers'
 
 /** outcome 原 token → locale key（展示本地化；提交值仍传原 token）。 */
@@ -212,49 +212,42 @@ export function ExperiencePanel(props: {
     h('p', { className: 'ow-note' }, t('expAbstractHint')),
     abstractOut ? h('p', { className: 'ow-note' }, abstractOut) : null,
     rows.length > 0
-      ? h(
-          'table',
-          { className: 'ow-table' },
-          h(
-            'thead',
-            null,
-            h('tr', null,
-              h('th', null, 'runId'), h('th', null, t('scenario')), h('th', null, 'scope'),
-              h('th', null, t('expOutcome')), h('th', null, t('expCounter')),
-              h('th', null, t('expReused')), h('th', null, t('expMis')),
-              h('th', null, t('expFocus')), h('th', null, t('savedAt')), h('th', null, t('actions'))),
-          ),
-          h(
-            'tbody',
-            null,
-            ...rows.map((r) =>
-              h(
-                'tr',
-                { key: r.runId },
-                h('td', { className: 'ow-mono' }, h(IdCell, { value: r.runId })),
-                h('td', null, r.scenarioId),
-                h('td', null, r.packageScope),
-                h('td', null, h(Tag, {
-                  text: outcomeText(t, r.outcome),
-                  tone: r.outcome === 'success' ? 'ok' : r.outcome === 'failure' ? 'err' : 'warn',
-                })),
-                h('td', null, r.counterexample ? '✓' : '—'),
-                h('td', { className: 'ow-mono' }, r.reusedFrom ? h(IdCell, { value: r.reusedFrom }) : '—'),
-                h('td', null, r.misTransferJudged ? '✓' : '—'),
-                h('td', null, r.reviewFocus.join(', ') || '—'),
-                h('td', null, h(TimeCell, { value: r.savedAt })),
-                h('td', null, h(Button,
-                  {
-                    kind: 'ghost',
-                    disabled: !!busy,
-                    onClick: () => openNote(r.runId),
-                  },
-                  t('expReviewBtn'),
-                )),
-              ),
-            ),
-          ),
-        )
+      ? h(Table, {
+          columns: [
+            { key: 'runId', label: 'runId', className: 'ow-mono', renderer: (_, i) => h(IdCell, { value: rows[i].runId }) },
+            { key: 'scenarioId', label: t('scenario'), renderer: (_, i) => rows[i].scenarioId },
+            { key: 'packageScope', label: 'scope', renderer: (_, i) => rows[i].packageScope },
+            {
+              key: 'outcome',
+              label: t('expOutcome'),
+              renderer: (_, i) => h(Tag, {
+                text: outcomeText(t, rows[i].outcome),
+                tone: rows[i].outcome === 'success' ? 'ok' : rows[i].outcome === 'failure' ? 'err' : 'warn',
+              }),
+            },
+            { key: 'counterexample', label: t('expCounter'), renderer: (_, i) => (rows[i].counterexample ? '✓' : '—') },
+            {
+              key: 'reusedFrom',
+              label: t('expReused'),
+              className: 'ow-mono',
+              renderer: (_, i) => (rows[i].reusedFrom ? h(IdCell, { value: rows[i].reusedFrom }) : '—'),
+            },
+            { key: 'misTransferJudged', label: t('expMis'), renderer: (_, i) => (rows[i].misTransferJudged ? '✓' : '—') },
+            { key: 'reviewFocus', label: t('expFocus'), renderer: (_, i) => rows[i].reviewFocus.join(', ') || '—' },
+            { key: 'savedAt', label: t('savedAt'), renderer: (_, i) => h(TimeCell, { value: rows[i].savedAt }) },
+            {
+              key: 'actions',
+              label: t('actions'),
+              renderer: (_, i) => h(Button, {
+                kind: 'ghost',
+                disabled: !!busy,
+                onClick: () => openNote(rows[i].runId),
+              }, t('expReviewBtn')),
+            },
+          ],
+          rows: rows.map((r) => ({ ...r })),
+          rowKey: (_, i) => rows[i].runId,
+        })
       : h(EmptyState, { text: t('empty') }),
     viewRun
       ? h(

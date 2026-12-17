@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, confirmDialog, Button, Stat, Input, Select, Textarea, EmptyState } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, confirmDialog, Button, Stat, Input, Select, Textarea, EmptyState, Table } from '../ui'
 import { unwrap, errText, fmt, fmtNum } from '../helpers'
 import { GraphWorkbench } from '../workbench'
 import {
@@ -107,12 +107,12 @@ export function ModelPanel(props: {
   }, [apis, selected, pkg])
 
   /** ⑧ 元素认证徽章（三态）：certified 带认证人、stale 显式失效带原认证人（回溯是谁审的）、none 显式未认证。 */
-  const certBadge = (id: string): ReactNode => {
+  const certBadge = (id: string, key = 'cert'): ReactNode => {
     const st = certStates[id]
     if (st === undefined) return null
-    if (st.status === 'certified') return h(Tag, { text: `${t('certElCertified')}${st.by ? `·${st.by}` : ''}`, tone: 'ok' })
-    if (st.status === 'stale') return h(Tag, { text: `${t('certElStale')}${st.by ? `·${st.by}` : ''}`, tone: 'warn' })
-    return h(Tag, { text: t('certElNone') })
+    if (st.status === 'certified') return h(Tag, { key, text: `${t('certElCertified')}${st.by ? `·${st.by}` : ''}`, tone: 'ok' })
+    if (st.status === 'stale') return h(Tag, { key, text: `${t('certElStale')}${st.by ? `·${st.by}` : ''}`, tone: 'warn' })
+    return h(Tag, { key, text: t('certElNone') })
   }
 
   const savePkg = async (mutate: (p: Record<string, unknown>) => void, label: string): Promise<boolean> => {
@@ -267,54 +267,64 @@ export function ModelPanel(props: {
       ),
       arr.length === 0
         ? h(EmptyState, { text: t('empty') })
-        : h(
-            'table',
-            { className: 'ow-table' },
-            h('thead', null, h('tr', null,
-              h('th', null, 'ID'), h('th', null, t('name')), h('th', null, t('kind')), h('th', null, t('actions')))),
-            h('tbody', null, ...arr.map((el, i) => {
-              let extra = ''
-              if (kind === 'relations') extra = `${String(el['from'] ?? '?')} → ${String(el['to'] ?? '?')}`
-              else if (kind === 'behaviors') extra = `⚓ ${String(el['anchor'] ?? '?')}`
-              else if (kind === 'scoreRules') extra = `w=${typeof el['weight'] === 'number' ? fmtNum(el['weight'], 3) : String(el['weight'] ?? 0)} ${String(el['expression'] ?? '').slice(0, 30)}`
-              else if (kind === 'exclusionRules') extra = `${String(el['action'] ?? '')} ${String(el['condition'] ?? '').slice(0, 30)}`
-              else if (kind === 'skillTemplates') extra = `Σw=${Object.values((el['weights'] as Record<string, number>) ?? {}).reduce((s: number, v) => s + (typeof v === 'number' ? v : 0), 0)}`
-              else if (kind === 'scenarios') extra = String(el['goal'] ?? '').slice(0, 40)
-              else if (kind === 'objects') {
-                const attrs = (el['attributes'] as unknown[]) ?? []
-                extra = `${attrs.length} attrs`
-              }
-              return h('tr', { key: String(el['id']) + i },
-                h('td', { className: 'ow-mono' }, String(el['id']), ' ', certBadge(String(el['id']))),
-                h('td', null, String(el['name'])),
-                h('td', { className: 'ow-note' }, extra),
-                h('td', null,
-                  h('span', { className: 'ow-actions' },
-                    readOnly ? null : h(Button, {
-                      kind: 'ghost',
-                      disabled: !!busy,
-                      onClick: () => startEdit(kind, i),
-                    }, t('edit')),
-                    readOnly ? null : h(Button, {
-                      kind: 'ghost',
-                      disabled: !!busy,
-                      onClick: () => doDelete(kind, i),
-                    }, t('delete')),
-                    // ③ 元素级认证（P0-3）：人工盖「专家已审」章（配对四面齐：对象/打分/排除/模板）
-                    // elementId 打开即锁定（防表单期间 reload 移位错盖章）
-                    (kind === 'objects' || kind === 'scoreRules' || kind === 'exclusionRules' || kind === 'skillTemplates')
-                      ? h(Button, {
-                          kind: 'ghost',
-                          disabled: !!busy || readOnly,
-                          'data-e2e': 'certify',
-                          onClick: () => setCertifyFor({ kind, idx: i, elementId: String(arr[i]?.['id'] ?? ''), by: '', note: '' }),
-                        }, t('certifyBtn'))
-                      : null,
-                  ),
+        : h(Table, {
+            columns: [
+              {
+                key: 'id',
+                label: 'ID',
+                className: 'ow-mono',
+                renderer: (_, i) => [String(arr[i]['id']), ' ', certBadge(String(arr[i]['id']), 'cert')],
+              },
+              { key: 'name', label: t('name'), renderer: (_, i) => String(arr[i]['name']) },
+              {
+                key: 'kind',
+                label: t('kind'),
+                className: 'ow-note',
+                renderer: (_, i) => {
+                  const el = arr[i]
+                  if (kind === 'relations') return `${String(el['from'] ?? '?')} → ${String(el['to'] ?? '?')}`
+                  if (kind === 'behaviors') return `⚓ ${String(el['anchor'] ?? '?')}`
+                  if (kind === 'scoreRules') return `w=${typeof el['weight'] === 'number' ? fmtNum(el['weight'], 3) : String(el['weight'] ?? 0)} ${String(el['expression'] ?? '').slice(0, 30)}`
+                  if (kind === 'exclusionRules') return `${String(el['action'] ?? '')} ${String(el['condition'] ?? '').slice(0, 30)}`
+                  if (kind === 'skillTemplates') return `Σw=${Object.values((el['weights'] as Record<string, number>) ?? {}).reduce((s: number, v) => s + (typeof v === 'number' ? v : 0), 0)}`
+                  if (kind === 'scenarios') return String(el['goal'] ?? '').slice(0, 40)
+                  if (kind === 'objects') {
+                    const attrs = (el['attributes'] as unknown[]) ?? []
+                    return `${attrs.length} attrs`
+                  }
+                  return ''
+                },
+              },
+              {
+                key: 'actions',
+                label: t('actions'),
+                renderer: (_, i) => h('span', { className: 'ow-actions' },
+                  readOnly ? null : h(Button, {
+                    kind: 'ghost',
+                    disabled: !!busy,
+                    onClick: () => startEdit(kind, i),
+                  }, t('edit')),
+                  readOnly ? null : h(Button, {
+                    kind: 'ghost',
+                    disabled: !!busy,
+                    onClick: () => doDelete(kind, i),
+                  }, t('delete')),
+                  // ③ 元素级认证（P0-3）：人工盖「专家已审」章（配对四面齐：对象/打分/排除/模板）
+                  // elementId 打开即锁定（防表单期间 reload 移位错盖章）
+                  (kind === 'objects' || kind === 'scoreRules' || kind === 'exclusionRules' || kind === 'skillTemplates')
+                    ? h(Button, {
+                        kind: 'ghost',
+                        disabled: !!busy || readOnly,
+                        'data-e2e': 'certify',
+                        onClick: () => setCertifyFor({ kind, idx: i, elementId: String(arr[i]?.['id'] ?? ''), by: '', note: '' }),
+                      }, t('certifyBtn'))
+                    : null,
                 ),
-              )
-            })),
-          ),
+              },
+            ],
+            rows: arr,
+            rowKey: (_, i) => String(arr[i]['id']) + i,
+          }),
       edit && edit.kind === kind ? elemForm(kind) : null,
       // ③ 盖章小表单：署名（须人工）+ 备注 → wire certify（写盘重派生，防盖章即 DERIVED_DRIFT）
       certifyFor && certifyFor.kind === kind
