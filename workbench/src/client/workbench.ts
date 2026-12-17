@@ -13,6 +13,7 @@ import { useFloatPanel } from './use-float-panel'
 import { useStatus } from './use-status'
 import { usePlay, type ScStep } from './use-play'
 import { useGraphData, skelDomainFallback } from './use-graph-data'
+import { useViewport } from './use-viewport'
 import { StatusBoard } from './status-board'
 import { FocusBars } from './focus-bars'
 import { SkelCard } from './skel-card'
@@ -85,15 +86,7 @@ export function GraphWorkbench(props: {
     loadStatus,
     runValidate,
   } = useStatus({ apis, selected, setError })
-  const [layerFilter, setLayerFilter] = useState<'all' | 'O1' | 'O2' | 'O3'>('all')
   const [selectedEdge, setSelectedEdge] = useState<OgEdge | null>(null)
-  const [searchQ, setSearchQ] = useState('')
-  const [focusId, setFocusId] = useState<string | null>(null)
-  const [vpReset, setVpReset] = useState(0)
-  const [edgeKindFilter, setEdgeKindFilter] = useState<string | null>(null)
-  /** 用户布局偏好；聚焦场景时强制步骤链。 */
-  const [layoutPref, setLayoutPref] = useState<'force' | 'column' | 'chain'>('force')
-  const [labelMode, setLabelMode] = useState<'main' | 'all' | 'hover'>('main')
   // P1 批一 · 拆分步骤 1（笔记 §2.5）：悬浮面板拖拽/折叠收进 useFloatPanel——
   // 解构后 JSX 引用名（boardCollapsed/onPanelHandle*/panelStyle…）不变。
   const {
@@ -142,23 +135,38 @@ export function GraphWorkbench(props: {
     },
     bumpViewport: () => setVpReset((n) => n + 1),
   })
+  // P1 批一 · 拆分步骤 10：视口/搜索/过滤 7 态 + runSearch + visibleGraph 推导收进 useViewport
+  const {
+    layerFilter,
+    setLayerFilter,
+    searchQ,
+    setSearchQ,
+    focusId,
+    vpReset,
+    setVpReset,
+    edgeKindFilter,
+    setEdgeKindFilter,
+    layoutPref,
+    setLayoutPref,
+    labelMode,
+    setLabelMode,
+    runSearch,
+    visibleGraph,
+  } = useViewport({
+    g,
+    focusSet,
+    focusScenario,
+    onHit: (id) => {
+      setSelectedEdge(null)
+      setSelNode(id)
+    },
+    onMiss: () => setInfo(t('empty')),
+  })
 
   if (!selected) return h('p', { className: 'ow-note' }, t('none'))
 
   const nodeObj: OgNode | null = selNode ? g.nodes.find((nd) => nd.id === selNode) ?? null : null
   const edgeKinds = Array.from(new Set(g.edges.map((e) => e.kind))).sort()
-  const runSearch = (): void => {
-    const q = searchQ.trim().toLowerCase()
-    if (!q) return
-    const hit = g.nodes.find((n) => n.name.toLowerCase().includes(q) || n.id.toLowerCase().includes(q))
-    if (hit) {
-      setSelectedEdge(null)
-      setSelNode(hit.id)
-      setFocusId(`${hit.id}#${Date.now()}`)
-    } else {
-      setInfo(t('empty'))
-    }
-  }
   const clearGraphSel = (): void => {
     setSelNode(null)
     setSelectedEdge(null)
@@ -215,24 +223,6 @@ export function GraphWorkbench(props: {
       }),
     )
   }
-
-  // 层过滤后的图（画布主表面）
-  let visNodes = layerFilter === 'all'
-    ? g.nodes
-    : g.nodes.filter((n) => n.draft || n.layer === layerFilter)
-  const layerById = new Map(g.nodes.map((n) => [n.id, n.layer] as const))
-  let visEdges =
-    edgeKindFilter === 'cross'
-      ? g.edges.filter((e) => isCrossLayerEdge(e.kind, layerById.get(e.from), layerById.get(e.to)))
-      : edgeKindFilter
-        ? g.edges.filter((e) => e.kind === edgeKindFilter)
-        : g.edges
-  // 场景步骤链：只显示焦点节点（横向编排更清晰）；其余模式保留全图靠 dim
-  if (focusSet && focusScenario) {
-    visNodes = visNodes.filter((n) => focusSet.has(n.id))
-    visEdges = visEdges.filter((e) => focusSet.has(e.from) && focusSet.has(e.to))
-  }
-  const visibleGraph: OgGraph = { ...g, nodes: visNodes, edges: visEdges }
 
   const layerBtn = (key: 'all' | 'O1' | 'O2' | 'O3', label: string, tip: string): ReactNode =>
     h(
