@@ -10,6 +10,7 @@ import {
 } from './graph'
 import { InspectorView } from './inspector'
 import { useFloatPanel } from './use-float-panel'
+import { useStatus } from './use-status'
 
 /* ═══════════════════════════════════════════════════════════════
  * GraphWorkbench —— 画布工作台（主区建模视图与右栏图谱 tab 共用）
@@ -45,11 +46,17 @@ export function GraphWorkbench(props: {
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
   const [pkg, setPkg] = useState<Record<string, unknown> | null>(null)
-  const [quality, setQuality] = useState<{ score?: number; errors?: unknown[]; warnings?: unknown[] } | null>(null)
-  const [gateOk, setGateOk] = useState<boolean | null>(null)
-  const [derivedOpen, setDerivedOpen] = useState(false)
-  const [derivedRuns, setDerivedRuns] = useState<Array<Record<string, unknown>>>([])
-  const [needReviewN, setNeedReviewN] = useState<number | null>(null)
+  // P1 批一 · 拆分步骤 2（笔记 §2.5）：状态板数据/只读刷新/唯一写盘入口收进 useStatus
+  const {
+    quality,
+    gateOk,
+    derivedOpen,
+    setDerivedOpen,
+    derivedRuns,
+    needReviewN,
+    loadStatus,
+    runValidate,
+  } = useStatus({ apis, selected, setError })
   const [layerFilter, setLayerFilter] = useState<'all' | 'O1' | 'O2' | 'O3'>('all')
   const [selectedEdge, setSelectedEdge] = useState<OgEdge | null>(null)
   const [searchQ, setSearchQ] = useState('')
@@ -97,70 +104,11 @@ export function GraphWorkbench(props: {
     }
   }, [apis, selected])
 
-  // 状态板：校验分 + 门禁（OBM 门禁模式贴在画布旁，不进主模型层）
-  const loadStatus = useCallback(async () => {
-    if (!selected) return
-    const vApi = apis.remote['ontoValidate']
-    const dApi = apis.remote['ontoDerive']
-    const rApi = apis.remote['ontoRuntime']
-    if (vApi) {
-      try {
-        // P0 ③：状态板挂载/刷新一律走只读 summary（buildQualityReport，不落盘）——
-        // 打开/切换包不再写 quality-report.json；写盘 validate 只在用户点「执行校验」时发生。
-        const out = unwrap<{ report: Record<string, unknown> }>(
-          await vApi.summary({ name: selected.name, version: selected.version }),
-        )
-        const rep = out.report as { score?: number; errors?: unknown[]; warnings?: unknown[] }
-        setQuality({ score: rep.score, errors: rep.errors ?? [], warnings: rep.warnings ?? [] })
-      } catch {
-        /* 状态板校验失败不打断画布 */
-      }
-    }
-    if (dApi) {
-      try {
-        const g = unwrap<Record<string, unknown>>(
-          await dApi.gate({ name: selected.name, version: selected.version }),
-        )
-        setGateOk(g['ok'] === true)
-      } catch {
-        setGateOk(null)
-      }
-    }
-    if (rApi) {
-      try {
-        const out = unwrap<{ runs: Array<Record<string, unknown>> }>(await rApi.listRuns())
-        const runs = out.runs ?? []
-        setDerivedRuns(runs.slice(0, 6))
-        setNeedReviewN(runs.filter((r) => r['humanReviewRequired'] === true || r['needReview'] === true).length)
-      } catch {
-        setDerivedRuns([])
-      }
-    }
-  }, [apis, selected])
-
-  // P0 ③：状态板「执行校验」是唯一写盘入口（writeQualityReport 落 quality-report.json），
-  // 用户显式点击才发生；写完回读只读 summary 刷新状态板。挂载/轮询一律走 loadStatus（summary）。
-  const runValidate = useCallback(async () => {
-    if (!selected) return
-    const vApi = apis.remote['ontoValidate']
-    if (!vApi) return
-    setError('')
-    try {
-      await vApi.validate({ name: selected.name, version: selected.version })
-    } catch (e) {
-      // 写盘失败必须上墙（复用 ogc-stage-banners 的 ErrorBanner toast，与 derive 按钮同机制）
-      setError(errText(e))
-    }
-    await loadStatus()
-  }, [apis, selected, loadStatus])
+  // 状态板 loadStatus/runValidate 已迁 useStatus（拆分步骤 2）
 
   useEffect(() => {
     void loadGraph()
   }, [loadGraph])
-
-  useEffect(() => {
-    void loadStatus()
-  }, [loadStatus])
 
   // P1 订阅刷新：轮询 revision——dsh 会话起草 / 知识库人审后画布增量生长
   useEffect(() => {
