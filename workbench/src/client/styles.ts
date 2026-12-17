@@ -182,6 +182,36 @@ import { C, TOKEN_VARS_CSS } from '../ui-kit/tokens'
       /* P0 ④：草稿节点下方 ✓/✕ 人审动作组（此前类名未定义，悬停无反馈） */
       '.ogc-node-acts{cursor:pointer;}',
       '.ogc-node-acts .ogc-act:not(.off):hover rect{filter:brightness(.93);}',
+      /* P1 ② B1 组件层样式（Button danger/icon、Badge info、Stat tone、EmptyState、
+         InlineAlert、Steps、Drawer、ConfirmDialog——新类不触碰既有契约锚） */
+      `.ow-btn.danger{background:${C.errEdge};border-color:transparent;color:${C.bgSurface};font-weight:650;}`,
+      `.ow-btn.danger:hover:not(:disabled){filter:brightness(1.07);}`,
+      '.ow-btn-icon{padding:4px 8px;line-height:1;}',
+      `.ow-tag.info{background:${C.infoBg};color:${C.infoFg};}`,
+      `.ow-stat.ok{background:${C.okBg};color:${C.okFg};}`,
+      `.ow-stat.warn{background:${C.warnBg};color:${C.warnFg};}`,
+      `.ow-stat.err{background:${C.errBg};color:${C.errFg};}`,
+      `.ow-empty{display:flex;align-items:center;justify-content:center;gap:8px;min-height:64px;padding:12px;border:1px dashed ${C.line};border-radius:8px;color:${C.labelSecondary};font-size:12.5px;}`,
+      `.ow-alert{display:flex;gap:6px;align-items:flex-start;padding:8px 10px;border-radius:8px;font-size:12.5px;line-height:1.55;border:1px solid ${C.line};background:${C.bgSubtle};color:${C.labelPrimary};}`,
+      `.ow-alert-warn{border-color:${C.warnEdge};background:${C.warnBg};color:${C.warnFgStrong};}`,
+      `.ow-alert-err{border-color:${C.errEdge};background:${C.errBg};color:${C.errFgStrong};}`,
+      '.ow-steps{display:flex;gap:6px;flex-wrap:wrap;align-items:center;}',
+      `.ow-step{padding:3px 10px;border-radius:999px;border:1px solid ${C.line};font-size:12px;color:${C.labelSecondary};background:${C.bgSurface};}`,
+      `.ow-step.done{border-color:${C.okBorder};background:${C.okBg};color:${C.okFg};}`,
+      `.ow-step.on{border-color:transparent;background:${C.brand};color:${C.bgSurface};font-weight:650;}`,
+      /* Drawer（窄屏抽屉，P1 ④） */
+      '.ow-drawer-mask{position:fixed;inset:0;z-index:1250;background:rgba(28,35,51,.35);display:flex;}',
+      `.ow-drawer{background:${C.bgSurface};box-shadow:0 12px 32px rgba(28,35,51,.18);display:flex;flex-direction:column;max-width:100%;max-height:100%;}`,
+      `.ow-drawer-right{margin-left:auto;width:min(360px,92vw);height:100%;border-left:1px solid ${C.line};}`,
+      `.ow-drawer-bottom{margin-top:auto;width:100%;max-height:70vh;border-top:1px solid ${C.line};border-radius:12px 12px 0 0;}`,
+      '.ow-drawer-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;border-bottom:1px solid var(--dsw-alias-line,#e5e7eb);}',
+      '.ow-drawer-body{padding:12px 14px;overflow:auto;display:flex;flex-direction:column;gap:10px;}',
+      /* ConfirmDialog（替换 window.confirm） */
+      '.ow-confirm-mask{position:fixed;inset:0;z-index:1300;background:rgba(28,35,51,.35);display:grid;place-items:center;padding:16px;}',
+      `.ow-confirm{background:${C.bgSurface};border-radius:12px;box-shadow:0 12px 32px rgba(28,35,51,.18);min-width:280px;max-width:min(440px,92vw);padding:16px;display:flex;flex-direction:column;gap:12px;}`,
+      '.ow-confirm-title{font-size:14px;font-weight:650;}',
+      '.ow-confirm-msg{font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word;}',
+      '.ow-confirm-actions{display:flex;justify-content:flex-end;gap:8px;}',
       '@media (max-width:1100px){.ogc-studio{grid-template-columns:48px minmax(0,1fr);}.ogc-floats{display:none;}}',
       '@media (max-width:900px){.ogc-grid{grid-template-columns:1fr;}}',
     ].join('\n')
