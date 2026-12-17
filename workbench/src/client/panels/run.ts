@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, TimeCell, IdCell, Button, Stat, Input, Select, Textarea, Radio, EmptyState, Table } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, TimeCell, IdCell, Button, Stat, Input, Select, Textarea, Radio, EmptyState, Table, InlineAlert } from '../ui'
 import { unwrap, errText, fmt, fmtNum } from '../helpers'
 import { C } from '../../ui-kit/tokens'
 
@@ -26,6 +26,13 @@ function evLabel(t: (k: string) => string, s: string | null | undefined): string
 function evStatesCell(t: (k: string) => string, states: readonly (string | null | undefined)[] | null | undefined): string {
   if (states === undefined || states === null) return '—'
   return states.map((s) => evLabel(t, s)).join('|') || t('evUnmarked')
+}
+
+/** 空数据集判定（W7a）：objects/relations/behaviors/candidates 均空/缺省（含空对象/空骨架/非对象）→ 不发空跑。 */
+function isEmptyDataset(v: unknown): boolean {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return true
+  const d = v as Record<string, unknown>
+  return ['objects', 'relations', 'behaviors', 'candidates'].every((k) => !Array.isArray(d[k]) || (d[k] as unknown[]).length === 0)
 }
 
 export function RunPanel(props: {
@@ -77,6 +84,16 @@ export function RunPanel(props: {
   // 金标判定（数字链路 Web 面）：机械判定 + 读取审计 + 台账留痕；判定不作认定（人审照走复核面）
   const [goldenId, setGoldenId] = useState('')
   const [judgeOut, setJudgeOut] = useState<Record<string, unknown> | null>(null)
+  // P2 批三 W7a：数据来源三入口（文件 / 数据源 / 高级 JSON）+ 受控数据源登记 + 候选证据链折叠
+  const [inputMode, setInputMode] = useState<'file' | 'source' | 'json'>('file')
+  const [fileDataset, setFileDataset] = useState<unknown>(null)
+  const [fileErr, setFileErr] = useState('')
+  const [fileName, setFileName] = useState('')
+  const [sources, setSources] = useState<Array<{ sourceId: string; sourceKind?: string }>>([])
+  const [sourceId, setSourceId] = useState('')
+  const [sourceErr, setSourceErr] = useState('')
+  const [sourcesLoaded, setSourcesLoaded] = useState(false)
+  const [openEv, setOpenEv] = useState<Record<string, boolean>>({})
   const api = apis.remote['ontoRuntime']
 
   const loadRuns = () => {
@@ -112,6 +129,35 @@ export function RunPanel(props: {
     loadRuns()
   }, [apis])
 
+  // W7a：受控数据源登记列表（只读；受管未激活包被 assertActive 拒 → sourceErr 显式上墙）
+  useEffect(() => {
+    if (!api || !selected) return
+    let alive = true
+    setSources([])
+    setSourceId('')
+    setSourceErr('')
+    setSourcesLoaded(false)
+    void (async () => {
+      try {
+        const out = unwrap<{ sources: Array<{ sourceId: string; sourceKind?: string }> }>(
+          await api.listSourceConfigs({ name: selected.name, version: selected.version }),
+        )
+        const list = Array.isArray(out.sources) ? out.sources : []
+        if (!alive) return
+        setSources(list)
+        setSourceId((cur) => (list.some((s) => s.sourceId === cur) ? cur : list[0]?.sourceId ?? ''))
+        setSourcesLoaded(true)
+      } catch (e) {
+        if (!alive) return
+        setSourceErr(errText(e))
+        setSourcesLoaded(true)
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [apis, selected])
+
   if (!selected) return h('div', { className: 'ow-card' }, h('p', { className: 'ow-note' }, t('none')))
   const res = (viewHid ? history.find((x) => x.hid === viewHid)?.result : result) as {
     humanReviewRequired?: boolean
@@ -134,6 +180,62 @@ export function RunPanel(props: {
   } | null
   const resCands = res?.candidates ?? []
   const resAuditChecks = res?.audit?.checks ?? []
+
+  const onPickFile = (file: File | null): void => {
+    setFileErr('')
+    setFileDataset(null)
+    setFileName(file ? file.name : '')
+    if (!file) return
+    void (async () => {
+      try {
+        const text = await file.text()
+        setFileDataset(JSON.parse(text) as unknown)
+      } catch (e) {
+        setFileErr(errText(e))
+      }
+    })()
+  }
+
+  const jsonText = datasetText.trim()
+  const jsonParse = (() => {
+    if (inputMode !== 'json' || jsonText === '') return { ok: true, value: null as unknown }
+    try {
+      return { ok: true, value: JSON.parse(datasetText) as unknown }
+    } catch {
+      return { ok: false, value: null as unknown }
+    }
+  })()
+  // 运行前数据准入（W7a）：未填/空数据集/解析失败/数据源未就绪 → 不发空跑（InlineAlert 提示 + 运行禁用）
+  const dataBlockReason: string | null =
+    inputMode === 'file'
+      ? fileErr !== ''
+        ? `${t('runFileParseErr')}: ${fileErr}`
+        : fileDataset === null
+          ? t('runNoFile')
+          : isEmptyDataset(fileDataset)
+            ? t('runEmptyDataset')
+            : null
+      : inputMode === 'source'
+        ? sourceErr !== ''
+          ? sourceErr
+          : !sourcesLoaded
+            ? t('loading')
+            : sources.length === 0
+              ? t('runNoSourceRegistered')
+              : sourceId === ''
+                ? t('runNeedSource')
+                : null
+        : jsonText === ''
+          ? t('runNeedData')
+          : !jsonParse.ok
+            ? t('errInvalidJson')
+            : isEmptyDataset(jsonParse.value)
+              ? t('runEmptyDataset')
+              : null
+  const dataAlertTone: 'warn' | 'err' =
+    (inputMode === 'file' && fileErr !== '') || (inputMode === 'json' && !jsonParse.ok && jsonText !== '')
+      ? 'err'
+      : 'warn'
 
   return h(
     'div',
@@ -172,19 +274,25 @@ export function RunPanel(props: {
       h(Button,
         {
           kind: 'default',
-          disabled: !!busy || !scenarioId,
+          disabled: !!busy || !scenarioId || dataBlockReason !== null,
           onClick: () =>
             void (async () => {
+              if (dataBlockReason !== null) {
+                setError(dataBlockReason)
+                return
+              }
               setBusy('run')
               setError('')
               try {
-                const dataset = JSON.parse(datasetText) as unknown
                 const out = unwrap<{ result: Record<string, unknown>; trialNotes?: string[] }>(
                   await api!.runScenario({
                     name: selected.name,
                     version: selected.version,
                     scenarioId,
-                    dataset,
+                    // W7a：数据来源三入口——数据源走正式通道 sourceId；文件/高级 JSON 走内联 dataset（互斥）
+                    ...(inputMode === 'source'
+                      ? { sourceId }
+                      : { dataset: inputMode === 'file' ? fileDataset : (JSON.parse(datasetText) as unknown) }),
                     // 零概念上手环（P2）：试算草案临时带入（不写包、不改正式版）
                     ...(trialDraftIds && trialDraftIds.length > 0 ? { trialDraftIds } : {}),
                     // 答前可答性准入闸（P0-1）：勾选后缺数不进 pipeline
@@ -211,16 +319,18 @@ export function RunPanel(props: {
         busy === 'run' ? t('busy') : t('runBtn'),
       ),
       // 答前可答性预检（P0-1）：只读预检出缺口与建议动作，可答再进 pipeline
+      // W7a：数据源模式禁用并提示（checkAnswerable 不接受 sourceId）；内联数据集（文件/高级 JSON）可用
       h(Button,
         {
           kind: 'ghost',
-          disabled: !!busy || !scenarioId,
+          disabled: !!busy || !scenarioId || inputMode === 'source' || dataBlockReason !== null,
+          title: inputMode === 'source' ? t('runAnswerabilitySourceHint') : undefined,
           onClick: () =>
             void (async () => {
               setBusy('answerability')
               setError('')
               try {
-                const dataset = JSON.parse(datasetText) as unknown
+                const dataset = inputMode === 'file' ? fileDataset : (JSON.parse(datasetText) as unknown)
                 setAnswerability(unwrap<NonNullable<typeof answerability>>(
                   await api!.checkAnswerable({
                     name: selected.name,
@@ -238,6 +348,9 @@ export function RunPanel(props: {
         },
         busy === 'answerability' ? t('busy') : t('answerabilityBtn'),
       ),
+      inputMode === 'source'
+        ? h('span', { className: 'ow-note' }, t('runAnswerabilitySourceHint'))
+        : null,
       h(
         'label',
         { className: 'ow-note', style: { display: 'inline-flex', gap: 6, alignItems: 'center' } },
@@ -249,13 +362,90 @@ export function RunPanel(props: {
         t('enforceAnswerability'),
       ),
     ),
-    h('div', { className: 'ow-label' }, t('dataset')),
-    h(Textarea, {
-      
-      style: { minHeight: 140 },
-      value: datasetText,
-      onChange: (e: { target: { value: string } }) => setDatasetText(e.target.value),
-    }),
+    // P2 批三 W7a：数据来源三入口（文件 / 数据源 / 高级 JSON）——原裸 JSON textarea 收进「高级 JSON」
+    h(
+      'div',
+      { className: 'ow-row' },
+      h('span', { className: 'ow-label' }, t('dataset')),
+      ...([
+        ['file', 'runModeFile'],
+        ['source', 'runModeSource'],
+        ['json', 'runModeJson'],
+      ] as const).map(([m, k]) =>
+        h(Button, {
+          key: m,
+          kind: inputMode === m ? 'primary' : 'ghost',
+          'aria-pressed': inputMode === m,
+          onClick: () => {
+            setInputMode(m)
+            setAnswerability(null)
+          },
+        }, t(k)),
+      ),
+    ),
+    inputMode === 'file'
+      ? h(
+          'div',
+          null,
+          h(Input, {
+            type: 'file',
+            accept: '.json',
+            'aria-label': t('runPickFile'),
+            style: { flex: 'none', minWidth: 260 },
+            onChange: (e: { target: { files: FileList | null } }) => {
+              const f = e.target.files && e.target.files.length > 0 ? e.target.files[0] : null
+              onPickFile(f)
+            },
+          }),
+          fileName !== '' ? h('p', { className: 'ow-note' }, fileName) : null,
+        )
+      : null,
+    inputMode === 'source'
+      ? h(
+          'div',
+          null,
+          sourceErr !== ''
+            ? h(InlineAlert, { tone: 'err' }, sourceErr)
+            : !sourcesLoaded
+              ? h(Loading, { text: t('loading') })
+              : sources.length === 0
+                ? h(EmptyState, { text: t('runNoSourceRegistered') })
+                : h(
+                    'div',
+                    { className: 'ow-row' },
+                    h('span', { className: 'ow-label' }, t('srcSource')),
+                    h(Select, {
+                      className: 'ow-ctx-sel',
+                      'aria-label': t('srcSource'),
+                      value: sourceId,
+                      onChange: (e: { target: { value: string } }) => setSourceId(e.target.value),
+                    }, ...sources.map((s) => h('option', { key: s.sourceId, value: s.sourceId }, `${s.sourceId}${s.sourceKind ? `（${s.sourceKind}）` : ''}`))),
+                  ),
+        )
+      : null,
+    inputMode === 'json'
+      ? h(
+          'div',
+          null,
+          h(
+            'div',
+            { className: 'ow-row' },
+            h(Button, {
+              kind: 'ghost',
+              onClick: () => setDatasetText('{\n  "objects": [],\n  "relations": [],\n  "behaviors": [],\n  "candidates": []\n}'),
+            }, t('runSkeletonBtn')),
+            h('span', { className: 'ow-note' }, t('runSkeletonHint')),
+          ),
+          h(Textarea, {
+            style: { minHeight: 140 },
+            value: datasetText,
+            onChange: (e: { target: { value: string } }) => setDatasetText(e.target.value),
+          }),
+        )
+      : null,
+    inputMode !== 'source' && dataBlockReason !== null
+      ? h(InlineAlert, { tone: dataAlertTone }, dataBlockReason)
+      : null,
     // 可答性预检报告（P0-1）：coverage + 缺口表（含可执行建议动作），可答再进 pipeline
     answerability
       ? h(
@@ -327,42 +517,76 @@ export function RunPanel(props: {
               text: `${t('forbidden')}: ${res.audit?.forbiddenPhraseHits?.length ?? 0}`,
               tone: (res.audit?.forbiddenPhraseHits?.length ?? 0) === 0 ? 'ok' : 'err',
             }),
-            h(Stat, {}, `review≤${String(res.reviewGate?.threshold ?? '')}: ${(res.reviewGate?.requireReviewFor ?? []).join(', ') || '—'}`),
+            // token 清洗（W7a）：原机器 token（reviewGate）→ 人话（zh/en 走 locale；阈值与候选列表不丢）
+            h(Stat, {}, `${t('reviewGateLabel')} ${String(res.reviewGate?.threshold ?? '—')}${t('reviewGateSuffix')}${(res.reviewGate?.requireReviewFor ?? []).join(', ') || '—'}`),
           ),
-          h(Table, {
-            columns: [
-              { key: 'candidateId', label: t('chainCandidateId'), renderer: (_, i) => resCands[i].candidateId },
-              {
-                key: 'riskScore',
-                label: t('riskScore'),
-                renderer: (_, i) => h(Tag, { text: fmt(resCands[i].riskScore), tone: resCands[i].riskScore >= 0.75 ? 'err' : undefined }),
-              },
-              { key: 'hits', label: t('hits'), className: 'ow-mono', renderer: (_, i) => (resCands[i].hitRuleIds ?? []).join('\n') || '—' },
-              {
-                key: 'evidenceChains',
-                label: t('evidenceChains'),
-                className: 'ow-mono',
-                renderer: (_, i) => (resCands[i].evidenceChains ?? []).map((e) => {
-                  // 六证据态上墙（断链显式化）：每条证据链标证据态；缺标显式「未标注」不裸显
-                  const s = (e as { evidenceState?: string }).evidenceState
-                  return `[${evLabel(t, s)}] ${e.ruleId}: ${e.evidence}`
-                }).join('\n') || '—',
-              },
-              { key: 'pending', label: t('pending'), className: 'ow-mono', renderer: (_, i) => (resCands[i].pendingChecks ?? []).map((p) => p.note).join('\n') || '—' },
-              {
-                key: 'narrative',
-                label: t('narrative'),
-                className: 'ow-mono',
-                renderer: (_, i) => (resCands[i].narrative ?? []).map((n, k) => {
-                  const states = (resCands[i] as { narrativeStates?: string[] }).narrativeStates
-                  return `[${evLabel(t, states?.[k])}] ${n}`
-                }).join('\n'),
-              },
-            ],
-            rows: resCands.map((c) => ({ ...c })),
-            rowKey: (_, i) => resCands[i].candidateId,
-            emptyRow: false,
-          }),
+          // 候选结果卡（W7a）：每候选一张卡；证据链折叠展开；空候选 → EmptyState（不渲染空表头）
+          ...(resCands.length > 0
+            ? resCands.map((c) => {
+                const hits = c.hitRuleIds ?? []
+                const chains = c.evidenceChains ?? []
+                const pchecks = c.pendingChecks ?? []
+                const narr = c.narrative ?? []
+                const nStates = (c as { narrativeStates?: string[] }).narrativeStates
+                const evOpen = !!openEv[c.candidateId]
+                return h(
+                  Card,
+                  { key: c.candidateId, title: c.candidateId },
+                  h(
+                    'div',
+                    { className: 'ow-row' },
+                    h(Tag, { text: `${t('riskScore')}: ${fmtNum(c.riskScore)}`, tone: c.riskScore >= 0.75 ? 'err' : undefined }),
+                    c.pendingVerification ? h(Tag, { text: t('pendingVerification'), tone: 'warn' }) : null,
+                  ),
+                  h(
+                    'div',
+                    { className: 'ow-row' },
+                    h('span', { className: 'ow-label' }, t('hits')),
+                    ...(hits.length > 0
+                      ? hits.map((r) => h(Tag, { key: r, text: r }))
+                      : [h('span', { key: 'none', className: 'ow-note' }, '—')]),
+                  ),
+                  h(
+                    Button,
+                    {
+                      kind: 'ghost',
+                      'aria-expanded': evOpen,
+                      onClick: () => setOpenEv((m) => ({ ...m, [c.candidateId]: !m[c.candidateId] })),
+                    },
+                    `${t('evidenceChains')} (${chains.length})`,
+                  ),
+                  evOpen
+                    ? chains.length > 0
+                      ? h(
+                          'div',
+                          { className: 'ow-mono' },
+                          ...chains.map((e, k) => {
+                            // 六证据态上墙（断链显式化）：每条证据链标证据态；缺标显式「未标注」不裸显
+                            const s = (e as { evidenceState?: string }).evidenceState
+                            return h('div', { key: k }, `[${evLabel(t, s)}] ${e.ruleId}: ${e.evidence}`)
+                          }),
+                        )
+                      : h('p', { className: 'ow-note' }, '—')
+                    : null,
+                  pchecks.length > 0
+                    ? h(
+                        'div',
+                        null,
+                        h('div', { className: 'ow-label' }, t('pending')),
+                        ...pchecks.map((p, k) => h('p', { key: k, className: 'ow-note' }, p.note)),
+                      )
+                    : null,
+                  h(
+                    'div',
+                    null,
+                    h('div', { className: 'ow-label' }, t('narrative')),
+                    ...(narr.length > 0
+                      ? narr.map((n, k) => h('p', { key: k, className: 'ow-note' }, `[${evLabel(t, nStates?.[k])}] ${n}`))
+                      : [h('p', { key: 'none', className: 'ow-note' }, '—')]),
+                  ),
+                )
+              })
+            : [h(EmptyState, { key: 'empty-cands', text: t('noCandidates') })]),
           (res.excluded ?? []).length > 0
             ? h('p', { className: 'ow-note' }, `${t('excluded')}: ${(res.excluded ?? []).map((x) => `${cand(x)}←${x.ruleId}`).join(', ')}`)
             : null,
