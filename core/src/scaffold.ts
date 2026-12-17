@@ -193,6 +193,36 @@ export function generatePlugin(input: GeneratePluginInput): GeneratePluginResult
     files.push(rel)
   }
 
+  // P1 批二（报告 §6 D1）：ui-kit 源拷入生成物 `src/client/ui/`——生成插件自包含，
+  // 不依赖仓库路径。kit 权威副本在 workbench/src（workbench 构建受 rootDir 约束不能外引）；
+  // 落位 ui/ 目录后 import 路径按相对层级改写（index/helpers 进 ui/：'./react'、'./types'
+  // 升一级；'./helpers'、'./i18n' 与 index 同目录不动）。kit 源无 __TOKEN__ 占位，不做替换。
+  const kitSrc = resolve(here, '..', '..', 'workbench', 'src')
+  const kitFiles: Array<[string, string, Array<[string, string]>]> = [
+    ['ui-kit/tokens.ts', 'src/client/ui/tokens.ts', []],
+    ['client/ui.ts', 'src/client/ui/index.ts', [
+      ["from './react'", "from '../react'"],
+      ["from './types'", "from '../types'"],
+    ]],
+    ['client/helpers.ts', 'src/client/ui/helpers.ts', [
+      ["from './types'", "from '../types'"],
+    ]],
+    ['client/i18n.ts', 'src/client/ui/i18n.ts', []],
+  ]
+  for (const [rel, dest, fixes] of kitFiles) {
+    const srcPath = join(kitSrc, ...rel.split('/'))
+    if (!existsSync(srcPath)) throw new Error(`ui-kit 源缺失: ${srcPath}（kit 权威副本在 workbench/src）`)
+    let kitText = readFileSync(srcPath, 'utf8')
+    for (const [from, to] of fixes) {
+      if (!kitText.includes(from)) throw new Error(`kit import 改写锚缺失（${rel}）: ${from}`)
+      kitText = kitText.split(from).join(to)
+    }
+    const kitTarget = join(outDir, ...dest.split('/'))
+    mkdirSync(dirname(kitTarget), { recursive: true })
+    writeFileSync(kitTarget, kitText, 'utf8')
+    files.push(dest)
+  }
+
   // 冻结映射契约（生成物内不写转换逻辑；运行走 createMappedDataConnector + core 纯转换）
   // dataset 模式无契约可冻（纯内容包）：shape=null / maps=[]，运行走内联 dataset 通道。
   const bindingsTs = datasetMode
