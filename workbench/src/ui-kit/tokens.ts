@@ -20,8 +20,8 @@
 /** key → [hex, host?]；host=true 表示宿主 DSW 已定义同名变量（本仓只引用不定义）。 */
 const SPEC = {
   /* ── brand：用户已拍板 DeepSeek 蓝 #4d6bfe（P1 替换批，覆盖 #3b6fd4）；
-   *    host=false → 本仓 :root 显式定义，实际渲染恒为拍板值，防宿主日后注入覆盖
-   *    （宿主当前未定义 --dsw-alias-brand——harness ui-theme 实测） ── */
+   *    host=false → 本仓 :root 显式定义，当前渲染恒为拍板值；宿主若日后定义
+   *    同名变量则取决于样式表层叠顺序（宿主当前未定义——harness ui-theme 实测） ── */
   brand: ['#4d6bfe', false],
   /* ── 宿主已有（引用 + 现值回退；fill 回退按笔记 §1.2 统一为 #eef2ff） ── */
   line: ['#e5e7eb', true],
