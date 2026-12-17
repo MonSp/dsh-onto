@@ -3,6 +3,10 @@ import type { ReactNode } from './types'
 import { fmtTime, shortId } from './helpers'
 import { t } from './i18n'
 
+/** 原生属性透传壳的类型（Button/Stat 薄壳把全量属性交给 createElement）。 */
+type ButtonAttrs = import('react').ButtonHTMLAttributes<HTMLButtonElement>
+type SpanAttrs = import('react').HTMLAttributes<HTMLSpanElement>
+
 /* ═══════════════════════════════════════════════════════════════════
  * 小组件
  * ═══════════════════════════════════════════════════════════════════ */
@@ -230,33 +234,34 @@ export function PipelineView(props: {
  * 按笔记排期在后两步，本批交付组件面 + ConfirmDialog 七处全量接线。
  * ═══════════════════════════════════════════════════════════════════ */
 
-/** Button：kind 映射既有 ow-btn 类（default=基类，primary/ghost/danger 为修饰）。 */
+/** Button：h('button') 组件化薄壳（B1 调用点替换）。
+ *  - kind 给出 → kit 生成 ow-btn 类（default/primary/ghost/danger/icon），
+ *    额外类经 className 追加（如 ogc-drawer-trigger）——ow-btn 字面收敛进 kit；
+ *  - kind 缺省 → className 原样透传（非 ow-btn 类按钮：层轨 lb/浮层把手等）；
+ *  - 其余属性（style/title/type/disabled/onClick/data-e2e、aria 属性、指针事件等）
+ *    全量透传——类名/属性/accessible name 契约零变化。 */
 export function Button(props: {
-  kind?: 'primary' | 'default' | 'ghost' | 'danger' | 'icon'
-  disabled?: boolean
-  title?: string
-  type?: 'button' | 'submit'
-  onClick?: () => void
-  'data-e2e'?: string
+  kind?: 'default' | 'primary' | 'ghost' | 'danger' | 'icon'
+  className?: string
   children?: ReactNode
+  [key: string]: unknown
 }) {
-  const kind = props.kind ?? 'default'
-  const cls =
-    kind === 'default' ? 'ow-btn'
+  const { kind, className, children } = props
+  const rest: Record<string, unknown> = { ...props }
+  delete rest.kind
+  delete rest.className
+  delete rest.children
+  const base =
+    kind === undefined ? null
+    : kind === 'default' ? 'ow-btn'
     : kind === 'icon' ? 'ow-btn ow-btn-icon'
     : `ow-btn ${kind}`
-  return h(
-    'button',
-    {
-      className: cls,
-      disabled: props.disabled,
-      title: props.title,
-      type: props.type ?? 'button',
-      onClick: props.onClick,
-      ...(props['data-e2e'] ? { 'data-e2e': props['data-e2e'] } : {}),
-    },
-    props.children,
-  )
+  const cls =
+    base === null
+      ? (typeof className === 'string' && className !== '' ? className : undefined)
+      : className ? `${base} ${className}` : base
+  const btnProps = (cls === undefined ? rest : { ...rest, className: cls }) as unknown as ButtonAttrs
+  return h('button', btnProps, children)
 }
 
 /** Badge：认证/口径徽章（文案原样透传——J7 认证三态断言依赖）。 */
@@ -369,13 +374,17 @@ export function InlineAlert(props: { tone?: 'info' | 'warn' | 'err'; children?: 
   )
 }
 
-/** Stat：指标胶囊（label+value；tone 走同族语义色）。 */
-export function Stat(props: { label?: string; value: ReactNode; tone?: 'ok' | 'warn' | 'err'; title?: string }) {
-  return h(
-    'span',
-    { className: props.tone ? `ow-stat ${props.tone}` : 'ow-stat', title: props.title },
-    props.label ? `${props.label}: ${props.value}` : props.value,
-  )
+/** Stat：ow-stat 指标胶囊的组件化薄壳（默认类名由 kit 生成；tone 为可选语义色，
+ * 其余属性（title/style/children…）全量透传——契约零变化）。 */
+export function Stat(props: { tone?: 'ok' | 'warn' | 'err'; className?: string; [key: string]: unknown }) {
+  const { tone, className, children, ...rest } = props
+  const cls = tone
+    ? `ow-stat ${tone}`
+    : typeof className === 'string' && className !== ''
+      ? className
+      : 'ow-stat'
+  const spanProps = { ...rest, className: cls } as unknown as SpanAttrs
+  return h('span', spanProps, children as ReactNode)
 }
 
 /** Tabs：面板内页签（批一交付不接线——rail IA 属 P2 C1）。 */

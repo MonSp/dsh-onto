@@ -1,5 +1,5 @@
 import { h } from './react'
-import { Tag } from './ui'
+import { Tag, Button, Stat } from './ui'
 import { C } from '../ui-kit/tokens'
 
 /**
@@ -37,32 +37,32 @@ export function StageTop(props: {
       title: t('primaryModelChip'),
       style: { maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
     }, t('primaryModelChip')),
-    h('span', { className: 'ow-stat', title: t('draftCount') }, `⚡${draftCount}`),
+    h(Stat, { title: t('draftCount') }, `⚡${draftCount}`),
     !readOnly && draftCount > 0
-      ? h('button', {
-          className: 'ow-btn',
+      ? h(Button, {
+          kind: 'default',
           disabled: !!busy,
           onClick: () => props.onBatchApprove(),
           title: t('approveAll'),
         }, busy === 'batch' ? '…' : '✓')
       : null,
-    h('button', {
-      className: 'ow-btn ghost',
+    h(Button, {
+      kind: 'ghost',
       disabled: !!busy,
       onClick: () => props.onRefresh(),
       title: t('refresh'),
     }, '↻'),
     // 清单视图入口（主区画布 ↔ 元素表格/编辑表单/YAML 通道；右栏 tab 不传不渲染）
     props.onListView
-      ? h('button', {
-          className: 'ow-btn ghost',
+      ? h(Button, {
+          kind: 'ghost',
           onClick: () => props.onListView?.(),
           title: t('listView'),
         }, `☰ ${t('listView')}`)
       : null,
     // P1 ④：窄屏（<1100px）悬浮栈改可展开抽屉——触发钮仅窄屏显示（CSS 切换 display）
-    h('button', {
-      className: 'ow-btn ghost ogc-drawer-trigger',
+    h(Button, {
+      kind: 'ghost', className: 'ogc-drawer-trigger',
       'aria-expanded': narrowOpen,
       onClick: () => props.setNarrowOpen((v) => !v),
       title: t('narrowPanels'),
@@ -78,8 +78,8 @@ export function StageTop(props: {
           if (e.key === 'Enter') props.onSearch()
         },
       }),
-      h('button', { className: 'ow-btn ghost', onClick: () => props.onSearch() }, '⌕'),
-      h('button', { className: 'ow-btn ghost', onClick: () => props.onResetView() }, t('resetView')),
+      h(Button, { kind: 'ghost', onClick: () => props.onSearch() }, '⌕'),
+      h(Button, { kind: 'ghost', onClick: () => props.onResetView() }, t('resetView')),
     ),
     h(
       'div',

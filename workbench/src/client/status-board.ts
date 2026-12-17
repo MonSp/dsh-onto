@@ -1,6 +1,7 @@
 import { h } from './react'
 import { fmtNum } from './helpers'
 import type { FloatPanelHandlers } from './use-float-panel'
+import { Button } from './ui'
 
 /**
  * P1 批一 · 拆分步骤 3（笔记 §2.5）：画布状态板 JSX 迁出——sb-row 五行文案、
@@ -36,8 +37,7 @@ export function StatusBoard(props: {
         title: '拖动；双击复位',
       },
       h('h4', null, t('statusBoard')),
-      h(
-        'button',
+      h(Button,
         {
           type: 'button',
           className: 'ogc-float-toggle',
@@ -76,8 +76,8 @@ export function StatusBoard(props: {
           h(
             'div',
             { className: 'ogc-board-actions' },
-            h('button', { disabled: !!busy, onClick: () => props.onRunValidate() }, t('validateBtn')),
-            h('button', { disabled: !!busy, onClick: () => props.onDerive() }, t('deriveBtn')),
+            h(Button, { disabled: !!busy, onClick: () => props.onRunValidate() }, t('validateBtn')),
+            h(Button, { disabled: !!busy, onClick: () => props.onDerive() }, t('deriveBtn')),
           ),
         ),
   )

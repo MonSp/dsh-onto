@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, confirmDialog } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, confirmDialog, Button } from '../ui'
 import { unwrap, errText, fmt } from '../helpers'
 
 export interface VersionRow {
@@ -93,10 +93,9 @@ export function PackagesPanel(props: {
       h('input', { className: 'ow-in', placeholder: t('name'), value: name, onChange: (e: { target: { value: string } }) => setName(e.target.value) }),
       h('input', { className: 'ow-in', placeholder: t('version'), value: version, onChange: (e: { target: { value: string } }) => setVersion(e.target.value) }),
       h('input', { className: 'ow-in', placeholder: t('domain'), value: domain, onChange: (e: { target: { value: string } }) => setDomain(e.target.value) }),
-      h(
-        'button',
+      h(Button,
         {
-          className: 'ow-btn',
+          kind: 'default',
           disabled: !name || !domain || !!busy,
           onClick: () =>
             void call('create', async () => {
@@ -150,14 +149,14 @@ export function PackagesPanel(props: {
                 h(
                   'td',
                   null,
-                  h('button', {
-                    className: 'ow-btn ghost',
+                  h(Button, {
+                    kind: 'ghost',
                     onClick: () => props.setSelected({ name: v.name, version: v.version }),
                   }, t('select')),
                   ' ',
                   v.status === 'DRAFT'
-                    ? h('button', {
-                        className: 'ow-btn ghost',
+                    ? h(Button, {
+                        kind: 'ghost',
                         disabled: !!busy,
                         onClick: () =>
                           void call('review', async () => {
@@ -166,8 +165,8 @@ export function PackagesPanel(props: {
                       }, t('toReview'))
                     : null,
                   v.status === 'IN_REVIEW'
-                    ? h('button', {
-                        className: 'ow-btn ghost',
+                    ? h(Button, {
+                        kind: 'ghost',
                         disabled: !!busy || !issuedBy.trim(),
                         title: t('issueBy'),
                         onClick: () =>
@@ -187,8 +186,8 @@ export function PackagesPanel(props: {
                       }, t('issue'))
                     : null,
                   ' ',
-                  h('button', {
-                    className: 'ow-btn ghost',
+                  h(Button, {
+                    kind: 'ghost',
                     disabled: !!busy || !forkTo.trim(),
                     onClick: () =>
                       void call('fork', async () => {
@@ -196,8 +195,8 @@ export function PackagesPanel(props: {
                       }),
                   }, t('fork')),
                   ' ',
-                  h('button', {
-                    className: 'ow-btn ghost',
+                  h(Button, {
+                    kind: 'ghost',
                     disabled: !!busy,
                     onClick: () =>
                       void call('export', async () => {
@@ -207,13 +206,13 @@ export function PackagesPanel(props: {
                   }, t('exportBtn')),
                   ' ',
                   // P2 版本 diff：A/B 选择（仿 run 两轮对比交互）
-                  h('button', {
-                    className: 'ow-btn ghost',
+                  h(Button, {
+                    kind: 'ghost',
                     onClick: () => setDiffA({ name: v.name, version: v.version }),
                   }, t('verDiffBtnA')),
                   ' ',
-                  h('button', {
-                    className: 'ow-btn ghost',
+                  h(Button, {
+                    kind: 'ghost',
                     onClick: () => setDiffB({ name: v.name, version: v.version }),
                   }, t('verDiffBtnB')),
                 ),
@@ -247,8 +246,8 @@ export function PackagesPanel(props: {
           ' / ',
           diffB ? `B: ${diffB.name}@${diffB.version}` : `B: ${t('verDiffUnpaired')}`,
         ),
-        h('button', {
-          className: 'ow-btn',
+        h(Button, {
+          kind: 'default',
           disabled: !!busy || !diffA || !diffB || diffA.name !== diffB.name,
           onClick: () =>
             void (async () => {
@@ -298,10 +297,9 @@ export function PackagesPanel(props: {
         value: importText,
         onChange: (e: { target: { value: string } }) => setImportText(e.target.value),
       }),
-      h(
-        'button',
+      h(Button,
         {
-          className: 'ow-btn',
+          kind: 'default',
           disabled: !!busy || !importText.trim(),
           onClick: () =>
             void call('import', async () => {

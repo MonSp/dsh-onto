@@ -1,6 +1,6 @@
 import { h } from './react'
 import type { ReactNode } from './types'
-import { Tag } from './ui'
+import { Tag, Button } from './ui'
 import { fmtNum } from './helpers'
 import { C } from '../ui-kit/tokens'
 import type { OgGraph, OgNode, OgEdge } from './graph'
@@ -84,7 +84,7 @@ export function InspectorView(props: {
       h('div', { className: 'ow-row' },
         h(Tag, { text: t('edgeDetail'), tone: 'warn' }),
         h(Tag, { text: edge.kind }),
-        onClear ? h('button', { className: 'ow-btn ghost', onClick: onClear }, t('clearSel')) : null),
+        onClear ? h(Button, { kind: 'ghost', onClick: onClear }, t('clearSel')) : null),
       h('h4', null, `${nameOf(edge.from)} → ${nameOf(edge.to)}`),
       kv(t('edgeKind'), edge.kind),
       kv('From', edge.from),
@@ -155,15 +155,15 @@ export function InspectorView(props: {
       h('div', { key: 'act', className: 'ow-row' },
         readOnly
           ? null
-          : h('button', {
-              className: 'ow-btn',
+          : h(Button, {
+              kind: 'default',
               disabled: !!busy,
               onClick: () => onDraftAction(node.id, 'approve'),
             }, busy ? t('busy') : t('approveMat')),
         readOnly
           ? null
-          : h('button', {
-              className: 'ow-btn ghost',
+          : h(Button, {
+              kind: 'ghost',
               disabled: !!busy,
               onClick: () => onDraftAction(node.id, 'reject'),
             }, t('reject'))),

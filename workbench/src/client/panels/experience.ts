@@ -6,7 +6,7 @@
  * ───────────────────────────────────────────────────────────────────────── */
 import { h, useState, useEffect } from '../react'
 import type { Ctx } from '../types'
-import { Tag, ErrorBanner, IdCell, TimeCell } from '../ui'
+import { Tag, ErrorBanner, IdCell, TimeCell, Button, Stat } from '../ui'
 import { unwrap, errText } from '../helpers'
 
 /** outcome 原 token → locale key（展示本地化；提交值仍传原 token）。 */
@@ -183,20 +183,20 @@ export function ExperiencePanel(props: {
     h(
       'div',
       { className: 'ow-row' },
-      h('button', { className: 'ow-btn ghost', disabled: !!busy, onClick: () => load() }, t('refresh')),
+      h(Button, { kind: 'ghost', disabled: !!busy, onClick: () => load() }, t('refresh')),
       h('input', {
         className: 'ow-in',
         placeholder: t('expRunId'),
         value: newRunId,
         onChange: (e: { target: { value: string } }) => setNewRunId(e.target.value),
       }),
-      h('button', {
-        className: 'ow-btn ghost',
+      h(Button, {
+        kind: 'ghost',
         disabled: !!busy || newRunId.trim() === '',
         onClick: () => startCreate(),
       }, t('expCreateBtn')),
-      h('button', {
-        className: 'ow-btn',
+      h(Button, {
+        kind: 'default',
         disabled: !!busy,
         onClick: () => abstract(),
       }, t('expAbstractBtn')),
@@ -243,10 +243,9 @@ export function ExperiencePanel(props: {
                 h('td', null, r.misTransferJudged ? '✓' : '—'),
                 h('td', null, r.reviewFocus.join(', ') || '—'),
                 h('td', null, h(TimeCell, { value: r.savedAt })),
-                h('td', null, h(
-                  'button',
+                h('td', null, h(Button,
                   {
-                    className: 'ow-btn ghost',
+                    kind: 'ghost',
                     disabled: !!busy,
                     onClick: () => openNote(r.runId),
                   },
@@ -261,7 +260,7 @@ export function ExperiencePanel(props: {
       ? h(
           'div',
           { className: 'ow-row' },
-          h('span', { className: 'ow-stat' },
+          h(Stat, {},
             h(IdCell, { value: viewRun }),
             viewNote === null ? `（${t('expCreateTitle')}）` : ''),
           h('select', {
@@ -311,10 +310,9 @@ export function ExperiencePanel(props: {
             value: formFocus,
             onChange: (e: { target: { value: string } }) => setFormFocus(e.target.value),
           }),
-          h(
-            'button',
+          h(Button,
             {
-              className: 'ow-btn',
+              kind: 'default',
               disabled:
                 !!busy ||
                 // 新建须 outcome（人审定性）；回填至少一项

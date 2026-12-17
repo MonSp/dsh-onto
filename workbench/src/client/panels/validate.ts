@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, Button, Stat } from '../ui'
 import { unwrap, errText, fmt, fmtNum } from '../helpers'
 
 /* ═══════════════════════════════════════════════════════════════
@@ -86,10 +86,9 @@ export function ValidatePanel(props: {
     h(
       'div',
       { className: 'ow-row' },
-      h(
-        'button',
+      h(Button,
         {
-          className: 'ow-btn',
+          kind: 'default',
           disabled: !!busy,
           onClick: () =>
             void act('validate', async () => {
@@ -99,10 +98,9 @@ export function ValidatePanel(props: {
         },
         busy === 'validate' ? t('busy') : t('validateBtn'),
       ),
-      h(
-        'button',
+      h(Button,
         {
-          className: 'ow-btn',
+          kind: 'default',
           disabled: !!busy,
           onClick: () =>
             void act('derive', async () => {
@@ -114,10 +112,9 @@ export function ValidatePanel(props: {
         },
         busy === 'derive' ? t('busy') : t('deriveBtn'),
       ),
-      h(
-        'button',
+      h(Button,
         {
-          className: 'ow-btn ghost',
+          kind: 'ghost',
           disabled: !!busy,
           onClick: () =>
             void act('gate', async () => {
@@ -127,10 +124,9 @@ export function ValidatePanel(props: {
         },
         busy === 'gate' ? t('busy') : t('gateBtn'),
       ),
-      h(
-        'button',
+      h(Button,
         {
-          className: 'ow-btn',
+          kind: 'default',
           disabled: !!busy,
           onClick: () =>
             void act('preflight', async () => {
@@ -194,8 +190,8 @@ export function ValidatePanel(props: {
             'div',
             { className: 'ow-row' },
             h(Tag, { text: `${t('score')} ${fmtNum(r.score)}`, tone: r.passed ? 'ok' : 'err' }),
-            h('span', { className: 'ow-stat' }, `${t('errors')} ${r.errors?.length ?? 0}`),
-            h('span', { className: 'ow-stat' }, `${t('warnings')} ${r.warnings?.length ?? 0}`),
+            h(Stat, {}, `${t('errors')} ${r.errors?.length ?? 0}`),
+            h(Stat, {}, `${t('warnings')} ${r.warnings?.length ?? 0}`),
           ),
           ...(['errors', 'warnings', 'info'] as const).map((level) =>
             h(

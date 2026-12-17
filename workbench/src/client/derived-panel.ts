@@ -1,5 +1,6 @@
 import { h } from './react'
 import type { FloatPanelHandlers } from './use-float-panel'
+import { Button, Stat } from './ui'
 
 /**
  * P1 批一 · 拆分步骤 9b（笔记 §2.5）：派生浮层（把手/折叠/关闭 + 层计数 + 派生事件
@@ -40,8 +41,7 @@ export function DerivedPanel(props: {
       h(
         'span',
         { className: 'ogc-float-btns' },
-        h(
-          'button',
+        h(Button,
           {
             type: 'button',
             className: 'ogc-float-toggle',
@@ -54,8 +54,7 @@ export function DerivedPanel(props: {
           },
           collapsed ? '+' : '−',
         ),
-        h(
-          'button',
+        h(Button,
           {
             type: 'button',
             className: 'ogc-float-toggle',
@@ -79,9 +78,9 @@ export function DerivedPanel(props: {
           h(
             'div',
             { className: 'ow-row' },
-            h('span', { className: 'ow-stat' }, `${t('modelLayers')} O1 ${layerCounts.O1} · O2 ${layerCounts.O2} · O3 ${layerCounts.O3}`),
-            h('span', { className: 'ow-stat' }, `${t('derivedEvents')}: ${derivedRuns.length}`),
-            h('span', { className: 'ow-stat' }, `run-hit ${runHitN}`),
+            h(Stat, {}, `${t('modelLayers')} O1 ${layerCounts.O1} · O2 ${layerCounts.O2} · O3 ${layerCounts.O3}`),
+            h(Stat, {}, `${t('derivedEvents')}: ${derivedRuns.length}`),
+            h(Stat, {}, `run-hit ${runHitN}`),
           ),
           derivedRuns.length === 0
             ? h('p', { className: 'ow-note' }, t('derivedEmpty'))
@@ -90,10 +89,9 @@ export function DerivedPanel(props: {
                 { className: 'ow-row', style: { alignItems: 'flex-start' } },
                 ...derivedRuns.map((r, i) =>
                   h(
-                    'div',
+                    Stat,
                     {
                       key: i,
-                      className: 'ow-stat',
                       style: { flexDirection: 'column', alignItems: 'flex-start', gap: 2, maxWidth: 240 },
                     },
                     h('b', { className: 'ow-mono', style: { fontSize: 11 } }, String(r['runId'] ?? '—')),

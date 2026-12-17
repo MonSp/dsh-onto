@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo } from './react'
 import type { ReactNode } from './types'
 import type { Ctx } from './types'
-import { Tag, Field, ErrorBanner, OkBanner, Loading, Row, Card, confirmDialog } from './ui'
+import { Tag, Field, ErrorBanner, OkBanner, Loading, Row, Card, confirmDialog, Button } from './ui'
 import { unwrap, errText, fmt, fmtNum } from './helpers'
 import { C, PALETTE } from '../ui-kit/tokens'
 import {
@@ -225,8 +225,7 @@ export function GraphWorkbench(props: {
   }
 
   const layerBtn = (key: 'all' | 'O1' | 'O2' | 'O3', label: string, tip: string): ReactNode =>
-    h(
-      'button',
+    h(Button,
       {
         key,
         type: 'button',
@@ -283,8 +282,7 @@ export function GraphWorkbench(props: {
       layerBtn('O1', 'O1', 'O1'),
       layerBtn('O2', 'O2', 'O2'),
       layerBtn('O3', 'O3', 'O3'),
-      h(
-        'button',
+      h(Button,
         {
           type: 'button',
           className: derivedOpen ? 'lb on' : 'lb',

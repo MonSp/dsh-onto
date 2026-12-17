@@ -5,7 +5,7 @@
  * ───────────────────────────────────────────────────────────────────────── */
 import { h, useState, useEffect } from '../react'
 import type { Ctx } from '../types'
-import { Tag, ErrorBanner, TimeCell, confirmDialog } from '../ui'
+import { Tag, ErrorBanner, TimeCell, confirmDialog, Button } from '../ui'
 import { unwrap, errText } from '../helpers'
 
 interface ReleaseView {
@@ -114,7 +114,7 @@ export function ReleasePanel(props: {
     h(
       'div',
       { className: 'ow-row' },
-      h('button', { className: 'ow-btn ghost', disabled: !!busy, onClick: () => load() }, t('refresh')),
+      h(Button, { kind: 'ghost', disabled: !!busy, onClick: () => load() }, t('refresh')),
     ),
     h(
       'div',
@@ -162,8 +162,8 @@ export function ReleasePanel(props: {
           onChange: (e: { target: { checked: boolean } }) => setPubReplay(e.target.checked),
         }),
         t('relCheckReplay')),
-      h('button', {
-        className: 'ow-btn',
+      h(Button, {
+        kind: 'default',
         disabled: !!busy || !pubName.trim() || !pubVersion.trim()
           || (pubSourceId.trim() !== '' && !pubBaseUrl.trim()),
         onClick: () => publish(),
@@ -200,8 +200,8 @@ export function ReleasePanel(props: {
                     h(Tag, { text: v.status, tone: v.status === 'ISSUED' ? 'ok' : 'warn' }),
                     v.hasManifest ? h(Tag, { text: t('relManaged'), tone: 'ok' }) : null),
                   h('td', null,
-                    h('button', {
-                      className: 'ow-btn ghost',
+                    h(Button, {
+                      kind: 'ghost',
                       disabled: !!busy || !v.hasManifest || p.activeVersion === v.version,
                       onClick: async () => {
                         if (!(await confirmDialog({ message: `${t('relConfirmActivate')}\n${p.name}@${v.version}` }))) return
@@ -210,8 +210,8 @@ export function ReleasePanel(props: {
                     }, t('relActivateBtn')),
                     // 回滚作用于包级活动指针（非本行版本）——只在首行渲染一次，确认框写明语义
                     i === 0
-                      ? h('button', {
-                          className: 'ow-btn ghost',
+                      ? h(Button, {
+                          kind: 'ghost',
                           disabled: !!busy || p.activeVersion === null,
                           onClick: async () => {
                             if (!(await confirmDialog({

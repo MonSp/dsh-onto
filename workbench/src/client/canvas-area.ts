@@ -3,6 +3,7 @@ import { GraphCanvas, OG_EDGE } from './graph'
 import type { OgGraph } from './graph'
 import type { ScStep } from './use-play'
 import { C, PALETTE } from '../ui-kit/tokens'
+import { Button } from './ui'
 
 /**
  * P1 批一 · 拆分步骤 8（笔记 §2.5）：画布区 JSX 迁出——scenario-chain 步骤条、
@@ -93,8 +94,7 @@ export function CanvasArea(props: {
             'div',
             { className: 'ogc-edge-legend', style: { width: '100%', borderTop: `1px solid ${C.lineSoft}`, marginTop: 4, paddingTop: 6 } },
             h('span', { style: { fontWeight: 650, marginRight: 4 } }, `${t('edgeLegend')}:`),
-            h(
-              'button',
+            h(Button,
               {
                 key: 'cross',
                 type: 'button',
@@ -106,8 +106,7 @@ export function CanvasArea(props: {
               t('edgeCross'),
             ),
             ...edgeKinds.map((k) =>
-              h(
-                'button',
+              h(Button,
                 {
                   key: k,
                   type: 'button',
@@ -120,7 +119,7 @@ export function CanvasArea(props: {
               ),
             ),
             edgeKindFilter
-              ? h('button', { type: 'button', onClick: () => props.setEdgeKindFilter(null) }, '×')
+              ? h(Button, { type: 'button', onClick: () => props.setEdgeKindFilter(null) }, '×')
               : null,
           ),
         ),

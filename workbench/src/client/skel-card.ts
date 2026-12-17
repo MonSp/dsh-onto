@@ -1,5 +1,5 @@
 import { h } from './react'
-import { Tag, Field } from './ui'
+import { Tag, Field, Button } from './ui'
 import type { OgGraph } from './graph'
 
 /**
@@ -50,8 +50,8 @@ export function SkelCard(props: {
     ),
     readOnly || open
       ? null
-      : h('button', {
-          className: 'ow-btn ghost',
+      : h(Button, {
+          kind: 'ghost',
           disabled: !!busy,
           onClick: () => setOpen(true),
         }, t('skelEdit')),
@@ -109,8 +109,8 @@ export function SkelCard(props: {
                 onChange: (e: { target: { checked: boolean } }) => skel.setConfirmed(e.target.checked),
               }),
               t('skelConfirmed')),
-            h('button', { className: 'ow-btn', disabled: !!busy, onClick: () => props.onSave() }, t('skelSave')),
-            h('button', { className: 'ow-btn ghost', onClick: () => setOpen(false) }, t('cancel')),
+            h(Button, { kind: 'default', disabled: !!busy, onClick: () => props.onSave() }, t('skelSave')),
+            h(Button, { kind: 'ghost', onClick: () => setOpen(false) }, t('cancel')),
           ),
         )
       : null,
