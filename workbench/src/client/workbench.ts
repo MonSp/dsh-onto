@@ -13,6 +13,8 @@ import { useFloatPanel } from './use-float-panel'
 import { useStatus } from './use-status'
 import { usePlay, type ScStep } from './use-play'
 import { StatusBoard } from './status-board'
+import { FocusBars } from './focus-bars'
+import { SkelCard } from './skel-card'
 
 /* ═══════════════════════════════════════════════════════════════
  * GraphWorkbench —— 画布工作台（主区建模视图与右栏图谱 tab 共用）
@@ -338,88 +340,34 @@ export function GraphWorkbench(props: {
 
   const canvasChildren: ReactNode[] = []
   if (graph) {
+    // P1 批一 · 拆分步骤 5b：骨架门卡片 JSX 迁 SkelCard（skel state/save 留主壳，字段与按钮原样）
     canvasChildren.push(
-      h(
-        'div',
-        { key: 'skel', className: 'ogc-skel', style: { margin: 0, padding: 0 } },
-        h(Tag, {
-          text: t('skeleton'),
-          tone: graph.skeleton ? (graph.skeleton.confirmed ? 'ok' : 'warn') : undefined,
-        }),
-        h(
-          'span',
-          { className: 'ow-note' },
-          graph.skeleton
-            ? `${graph.skeleton.confirmed ? t('skelConfirmed') : t('skelUnconfirmed')} · ${graph.skeleton.ids.length} ID`
-            : t('skelNone'),
-        ),
-        readOnly || skelOpen
-          ? null
-          : h('button', {
-              className: 'ow-btn ghost',
-              disabled: !!busy,
-              onClick: () => setSkelOpen(true),
-            }, t('skelEdit')),
-        skelOpen
-          ? h(
-              'div',
-              { className: 'ow-form', style: { width: '100%', marginTop: 6 } },
-              h(Field, { label: t('skelCode') },
-                h('input', {
-                  className: 'ow-in',
-                  value: skelCode,
-                  placeholder: domain,
-                  onChange: (e: { target: { value: string } }) => setSkelCode(e.target.value),
-                })),
-              h(Field, { label: t('skelIds') },
-                h('textarea', {
-                  className: 'ow-textarea',
-                  style: { minHeight: 90 },
-                  value: skelIds,
-                  onChange: (e: { target: { value: string } }) => setSkelIds(e.target.value),
-                })),
-              h(Field, { label: t('skelGoal') },
-                h('input', {
-                  className: 'ow-in',
-                  value: skelGoal,
-                  onChange: (e: { target: { value: string } }) => setSkelGoal(e.target.value),
-                })),
-              h(Field, { label: t('skelBoundary') },
-                h('input', {
-                  className: 'ow-in',
-                  value: skelBoundary,
-                  onChange: (e: { target: { value: string } }) => setSkelBoundary(e.target.value),
-                })),
-              h(Field, { label: t('skelExpected') },
-                h('textarea', {
-                  className: 'ow-textarea',
-                  style: { minHeight: 48 },
-                  value: skelExpected,
-                  onChange: (e: { target: { value: string } }) => setSkelExpected(e.target.value),
-                })),
-              h(Field, { label: t('skelCounter') },
-                h('textarea', {
-                  className: 'ow-textarea',
-                  style: { minHeight: 48 },
-                  value: skelCounter,
-                  onChange: (e: { target: { value: string } }) => setSkelCounter(e.target.value),
-                })),
-              h(
-                'div',
-                { className: 'ow-row' },
-                h('label', { className: 'ow-note', style: { display: 'flex', gap: 6, alignItems: 'center' } },
-                  h('input', {
-                    type: 'checkbox',
-                    checked: skelConfirmed,
-                    onChange: (e: { target: { checked: boolean } }) => setSkelConfirmed(e.target.checked),
-                  }),
-                  t('skelConfirmed')),
-                h('button', { className: 'ow-btn', disabled: !!busy, onClick: saveSkeleton }, t('skelSave')),
-                h('button', { className: 'ow-btn ghost', onClick: () => setSkelOpen(false) }, t('cancel')),
-              ),
-            )
-          : null,
-      ),
+      h(SkelCard, {
+        t,
+        skeleton: graph.skeleton,
+        readOnly,
+        busy,
+        domain,
+        open: skelOpen,
+        setOpen: setSkelOpen,
+        skel: {
+          code: skelCode,
+          setCode: setSkelCode,
+          ids: skelIds,
+          setIds: setSkelIds,
+          confirmed: skelConfirmed,
+          setConfirmed: setSkelConfirmed,
+          goal: skelGoal,
+          setGoal: setSkelGoal,
+          boundary: skelBoundary,
+          setBoundary: setSkelBoundary,
+          expected: skelExpected,
+          setExpected: setSkelExpected,
+          counter: skelCounter,
+          setCounter: setSkelCounter,
+        },
+        onSave: saveSkeleton,
+      }),
     )
   }
 
@@ -627,77 +575,23 @@ export function GraphWorkbench(props: {
         ),
         readOnly ? h(Tag, { text: 'ISSUED', tone: 'ok' }) : null,
       ),
-      h(
-        'div',
-        { className: 'ogc-stage-banners' },
-        h(ErrorBanner, { text: error }),
-        h(OkBanner, { text: info }),
-        focusScenario
-          ? h(
-              'div',
-              { className: 'ogc-focus-bar', style: { marginBottom: 8 } },
-              h('span', null,
-                `${t('focusScenario')}：`,
-                h('b', null, activeSc ? String(activeSc['name'] ?? focusScenario) : focusScenario),
-                ` · ${focusSet ? focusSet.size : 0} ${t('focusNodes')}`),
-              h('button', { className: 'ow-btn ghost', onClick: exitScenarioFocus }, '✕'),
-            )
-          : null,
-        focusScenario && pipeline.length > 0
-          ? h(
-              'div',
-              { className: 'ogc-playbar', style: { marginBottom: 8 } },
-              h('button', {
-                className: 'ow-btn ghost',
-                onClick: () => setPlayIndex((i) => Math.max(0, i - 1)),
-                disabled: playIndex <= 0,
-              }, t('prevStep')),
-              h('button', {
-                className: 'ow-btn',
-                onClick: () => {
-                  if (playIndex >= pipeline.length - 1) setPlayIndex(0)
-                  setPlaying((p) => !p)
-                },
-              }, playing ? t('pause') : t('play')),
-              h('button', {
-                className: 'ow-btn ghost',
-                onClick: () => setPlayIndex((i) => Math.min(pipeline.length - 1, i + 1)),
-                disabled: playIndex >= pipeline.length - 1,
-              }, t('nextStep')),
-              h('input', {
-                type: 'range',
-                min: 0,
-                max: Math.max(0, pipeline.length - 1),
-                value: Math.max(0, playIndex),
-                onChange: (e: { target: { value: string } }) => {
-                  setPlaying(false)
-                  setPlayIndex(Number(e.target.value))
-                },
-                style: { flex: 1, minWidth: 120 },
-              }),
-              h('span', { className: 'ow-stat' },
-                `${Math.max(0, playIndex) + (playIndex >= 0 ? 1 : 0)} / ${pipeline.length} ${t('stepOf')}`),
-              h('label', { className: 'ow-note' }, t('speed')),
-              h('select', {
-                value: String(playSpeed),
-                onChange: (e: { target: { value: string } }) => setPlaySpeed(Number(e.target.value)),
-              },
-                h('option', { value: '0.5' }, '0.5×'),
-                h('option', { value: '1' }, '1×'),
-                h('option', { value: '2' }, '2×'),
-              ),
-              playIndex >= 0 && pipeline[playIndex]
-                ? h('span', { className: 'ow-stat' },
-                    h('b', null, pipeline[playIndex].stepId),
-                    ' ',
-                    pipeline[playIndex].stepType)
-                : null,
-            )
-          : null,
-        focusScenario && pipeline.length === 0
-          ? h('p', { className: 'ow-note' }, t('noPipeline'))
-          : null,
-      ),
+      // P1 批一 · 拆分步骤 5a：横幅/聚焦条/播放条 JSX 迁 FocusBars（文案与控件原样）
+      h(FocusBars, {
+        t,
+        error,
+        info,
+        focusScenario,
+        activeSc,
+        focusSet,
+        pipeline,
+        playIndex,
+        setPlayIndex,
+        playing,
+        setPlaying,
+        playSpeed,
+        setPlaySpeed,
+        onExitFocus: exitScenarioFocus,
+      }),
       ...canvasChildren,
       h(
         'div',
