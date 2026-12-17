@@ -15,6 +15,7 @@ import { usePlay, type ScStep } from './use-play'
 import { StatusBoard } from './status-board'
 import { FocusBars } from './focus-bars'
 import { SkelCard } from './skel-card'
+import { StageTop } from './stage-top'
 
 /* ═══════════════════════════════════════════════════════════════
  * GraphWorkbench —— 画布工作台（主区建模视图与右栏图谱 tab 共用）
@@ -429,6 +430,14 @@ export function GraphWorkbench(props: {
     onPanelHandleDoubleClick,
   }
 
+  /** 顶栏「重置视图」：清选中/搜索/过滤并重置视口（原 reset 按钮内联逻辑上提）。 */
+  const resetView = (): void => {
+    clearGraphSel()
+    setSearchQ('')
+    setVpReset((n) => n + 1)
+    setEdgeKindFilter(null)
+  }
+
   return h(
     'div',
     { className: 'ogc-studio' },
@@ -459,122 +468,28 @@ export function GraphWorkbench(props: {
     h(
       'div',
       { className: 'ogc-stage' },
-      h(
-        'div',
-        { className: 'ogc-stage-top' },
-        h('span', {
-          className: 'ogc-chip',
-          title: t('primaryModelChip'),
-          style: { maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-        }, t('primaryModelChip')),
-        h('span', { className: 'ow-stat', title: t('draftCount') }, `⚡${draftCount}`),
-        !readOnly && draftCount > 0
-          ? h('button', {
-              className: 'ow-btn',
-              disabled: !!busy,
-              onClick: batchApprove,
-              title: t('approveAll'),
-            }, busy === 'batch' ? '…' : '✓')
-          : null,
-        h('button', {
-          className: 'ow-btn ghost',
-          disabled: !!busy,
-          onClick: () => void loadGraph(),
-          title: t('refresh'),
-        }, '↻'),
-        // 清单视图入口（主区画布 ↔ 元素表格/编辑表单/YAML 通道；右栏 tab 不传不渲染）
-        onListView
-          ? h('button', {
-              className: 'ow-btn ghost',
-              onClick: onListView,
-              title: t('listView'),
-            }, `☰ ${t('listView')}`)
-          : null,
-        // P1 ④：窄屏（<1100px）悬浮栈改可展开抽屉——触发钮仅窄屏显示（CSS 切换 display），
-        // 原 display:none 直接隐藏（状态板/检视器窄屏无替代入口）已废除
-        h('button', {
-          className: 'ow-btn ghost ogc-drawer-trigger',
-          'aria-expanded': narrowOpen,
-          onClick: () => setNarrowOpen((v) => !v),
-          title: t('narrowPanels'),
-        }, `◫ ${t('narrowPanels')}`),
-        h(
-          'div',
-          { className: 'ogc-search' },
-          h('input', {
-            placeholder: t('searchPh'),
-            value: searchQ,
-            onChange: (e: { target: { value: string } }) => setSearchQ(e.target.value),
-            onKeyDown: (e: { key: string }) => {
-              if (e.key === 'Enter') runSearch()
-            },
-          }),
-          h('button', { className: 'ow-btn ghost', onClick: runSearch }, '⌕'),
-          h('button', {
-            className: 'ow-btn ghost',
-            onClick: () => {
-              clearGraphSel()
-              setSearchQ('')
-              setVpReset((n) => n + 1)
-              setEdgeKindFilter(null)
-            },
-          }, t('resetView')),
-        ),
-        h(
-          'div',
-          {
-            className: 'ogc-search',
-            title: focusScenario ? t('scenarioFocusHint') : t('layoutMode'),
-          },
-          h('span', { className: 'ow-note' }, t('layoutMode')),
-          h('select', {
-            value: focusScenario ? 'chain' : layoutPref,
-            disabled: !!focusScenario,
-            onChange: (e: { target: { value: string } }) => {
-              const v = e.target.value
-              if (v === 'force' || v === 'column' || v === 'chain') setLayoutPref(v)
-              setVpReset((n) => n + 1)
-            },
-            style: {
-              padding: '5px 8px',
-              borderRadius: 8,
-              border: `1px solid ${C.lineStrong}`,
-              fontSize: 12.5,
-              background: C.bgSurface,
-              color: 'inherit',
-            },
-          },
-            h('option', { value: 'force' }, t('layoutForce')),
-            h('option', { value: 'column' }, t('layoutColumn')),
-            h('option', { value: 'chain', disabled: !focusScenario }, t('layoutChain')),
-          ),
-        ),
-        h(
-          'div',
-          { className: 'ogc-search', title: t('labelDensity') },
-          h('span', { className: 'ow-note' }, t('labelDensity')),
-          h('select', {
-            value: labelMode,
-            onChange: (e: { target: { value: string } }) => {
-              const v = e.target.value
-              if (v === 'main' || v === 'all' || v === 'hover') setLabelMode(v)
-            },
-            style: {
-              padding: '5px 8px',
-              borderRadius: 8,
-              border: `1px solid ${C.lineStrong}`,
-              fontSize: 12.5,
-              background: C.bgSurface,
-              color: 'inherit',
-            },
-          },
-            h('option', { value: 'main' }, t('labelMain')),
-            h('option', { value: 'all' }, t('labelAll')),
-            h('option', { value: 'hover' }, t('labelHover')),
-          ),
-        ),
-        readOnly ? h(Tag, { text: 'ISSUED', tone: 'ok' }) : null,
-      ),
+      // P1 批一 · 拆分步骤 6：顶栏 JSX 迁 StageTop（清单视图/搜索/密度 select 文案与角色原样）
+      h(StageTop, {
+        t,
+        draftCount,
+        readOnly,
+        busy,
+        onBatchApprove: batchApprove,
+        onRefresh: () => void loadGraph(),
+        onListView,
+        narrowOpen,
+        setNarrowOpen,
+        searchQ,
+        setSearchQ,
+        onSearch: runSearch,
+        onResetView: resetView,
+        focusScenario,
+        layoutPref,
+        setLayoutPref,
+        bumpViewport: () => setVpReset((n) => n + 1),
+        labelMode,
+        setLabelMode,
+      }),
       // P1 批一 · 拆分步骤 5a：横幅/聚焦条/播放条 JSX 迁 FocusBars（文案与控件原样）
       h(FocusBars, {
         t,
