@@ -253,6 +253,15 @@ test('plugin generate：文件齐全、占位清零、契约冻结、包零改�
     // 生成插件 tsc 构建闸（type-check 生成源）+ e2e 真跑（connector 臂）：夹具→映射→场景→候选/规则/证据/人审断言
     runGeneratedTsc(outDir)
     runGeneratedE2E(outDir)
+    // P1 批三：ui-kit 源同步进生成物（tokens 与 workbench 权威副本逐字同源；ui/index 与改写后 ui.ts 同源）
+    const wbTokens = readFileSync(join(REPO_ROOT, 'workbench', 'src', 'ui-kit', 'tokens.ts'), 'utf8')
+    assert.equal(readFileSync(join(outDir, 'src', 'client', 'ui', 'tokens.ts'), 'utf8'), wbTokens, '生成物 ui/tokens.ts 须与 workbench ui-kit/tokens.ts 同源')
+    const wbUi = readFileSync(join(REPO_ROOT, 'workbench', 'src', 'client', 'ui.ts'), 'utf8')
+    assert.equal(
+      readFileSync(join(outDir, 'src', 'client', 'ui', 'index.ts'), 'utf8'),
+      wbUi.split("from './react'").join("from '../react'").split("from './types'").join("from '../types'"),
+      '生成物 ui/index.ts 须与 workbench ui.ts 同源（仅相对导入改写）',
+    )
     // 包零改动
     assert.equal(readFileSync(join(dir, 'package.yaml'), 'utf8'), before)
   } finally {
@@ -485,5 +494,61 @@ test('plugin generate dataset 模式：--fixture 指向目录 → 拒绝（不 c
     )
   } finally {
     rmWorkspace(ws.root)
+  }
+})
+
+/** ui-kit 的 react 具名导入集（`import { … } from '<spec>'`）。 */
+function reactImportNames(file, spec) {
+  const src = readFileSync(file, 'utf8')
+  const esc = spec.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const m = src.match(new RegExp(`import\\s*\\{([^}]*)\\}\\s*from\\s*'${esc}'`))
+  assert.ok(m !== null, `${file} 缺 '${spec}' 具名导入`)
+  return m[1].split(',').map((s) => s.trim().split(/\s+as\s+/)[0].trim()).filter((s) => s !== '')
+}
+
+/** TS 源文件的顶层导出名（export let/const/function/class … 及 export { a, b as c }）。 */
+function tsExportNames(file) {
+  const src = readFileSync(file, 'utf8')
+  const names = new Set()
+  for (const m of src.matchAll(/^export\s+(?:async\s+)?(?:let|const|function|class)\s+([A-Za-z_$][\w$]*)/gm)) names.add(m[1])
+  for (const m of src.matchAll(/^export\s*\{([^}]*)\}/gm)) {
+    for (const part of m[1].split(',')) {
+      const name = part.trim().split(/\s+as\s+/).pop()?.trim()
+      if (name) names.add(name)
+    }
+  }
+  return names
+}
+
+test('ui-kit react 导入 ⊆ 各 react.ts 导出（workbench/模板/apps 形状锁）', () => {
+  const kitUi = join(REPO_ROOT, 'workbench', 'src', 'client', 'ui.ts')
+  const kitImports = reactImportNames(kitUi, './react')
+  assert.ok(kitImports.length > 0, 'ui.ts 应有 react 具名导入')
+  const reactFiles = [
+    join(REPO_ROOT, 'workbench', 'src', 'client', 'react.ts'),
+    join(REPO_ROOT, 'core', 'templates', 'plugin', 'src', 'client', 'react.ts'),
+    ...['ebc', 'ucr', 'wst'].map((app) => join(REPO_ROOT, 'apps', app, 'src', 'client', 'react.ts')),
+  ]
+  for (const reactFile of reactFiles) {
+    const exports = tsExportNames(reactFile)
+    for (const name of kitImports) {
+      assert.ok(exports.has(name), `${reactFile} 缺导出 ${name}（kit ui.ts 已导入；kit 新增 react binding 时该 react.ts 须同步补齐）`)
+    }
+  }
+  // apps 镜像 ui/index.ts 的 react 导入须与权威副本同集，且 ⊆ 对应 app react.ts 导出
+  for (const app of ['ebc', 'ucr', 'wst']) {
+    const mirror = join(REPO_ROOT, 'apps', app, 'src', 'client', 'ui', 'index.ts')
+    const imports = reactImportNames(mirror, '../react')
+    assert.deepEqual([...imports].sort(), [...kitImports].sort(), `apps/${app} ui/index.ts 的 react 导入应与 ui.ts 同集`)
+    const exports = tsExportNames(join(REPO_ROOT, 'apps', app, 'src', 'client', 'react.ts'))
+    for (const name of imports) {
+      assert.ok(exports.has(name), `apps/${app}/src/client/react.ts 缺导出 ${name}`)
+    }
+  }
+  // 镜像同源：apps/{ebc,ucr,wst}/src/client/ui/tokens.ts（零导入者，但随 sync 链拷贝须保留）与权威副本逐字一致
+  const wbTokens = readFileSync(join(REPO_ROOT, 'workbench', 'src', 'ui-kit', 'tokens.ts'), 'utf8')
+  for (const app of ['ebc', 'ucr', 'wst']) {
+    const mirrorTokens = join(REPO_ROOT, 'apps', app, 'src', 'client', 'ui', 'tokens.ts')
+    assert.equal(readFileSync(mirrorTokens, 'utf8'), wbTokens, `apps/${app} ui/tokens.ts 应与 workbench ui-kit/tokens.ts 同源`)
   }
 })

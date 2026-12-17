@@ -1,4 +1,4 @@
-import { h, useState, useEffect, useCallback, useMemo } from './react'
+import { h, useState, useEffect, useCallback, useMemo, useRef } from './react'
 import type { ReactNode } from './types'
 import type { Ctx } from './types'
 import { Tag, Field, ErrorBanner, OkBanner, Loading, Row, Card, confirmDialog, Button } from './ui'
@@ -108,6 +108,10 @@ export function GraphWorkbench(props: {
 
   // P1 批一 · 拆分步骤 4：场景聚焦/播放状态与 focusSet/playSet/播放循环收进 usePlay
   //（hook 必须先于早退调用 → g/scenarios 纯推导上移；state 引用名不变）。
+  // P1 批三：bumpViewport 经 ref 转运——useViewport 的 setVpReset 在本调用之后才声明
+  //（原闭包直引是跨 TDZ 引用，潜伏隐患）；useViewport 返回后立即绑定，事件期调用行为不变。
+  const vpBumpRef = useRef<() => void>(() => {})
+  const bumpViewport = useCallback(() => vpBumpRef.current(), [])
   const EMPTY_GRAPH: OgGraph = { package: '', version: '', status: '', nodes: [], edges: [], issues: [], revision: 0 }
   const g = graph ?? EMPTY_GRAPH
   const scenarios = ((pkg ?? {}) as { scenarios?: Array<Record<string, unknown>> }).scenarios ?? []
@@ -133,7 +137,7 @@ export function GraphWorkbench(props: {
       setSelNode(null)
       setSelectedEdge(null)
     },
-    bumpViewport: () => setVpReset((n) => n + 1),
+    bumpViewport,
   })
   // P1 批一 · 拆分步骤 10：视口/搜索/过滤 7 态 + runSearch + visibleGraph 推导收进 useViewport
   const {
@@ -162,6 +166,8 @@ export function GraphWorkbench(props: {
     },
     onMiss: () => setInfo(t('empty')),
   })
+  // 延迟绑定到 useViewport 的 setVpReset（usePlay 选项与 StageTop 共用同一 bumpViewport）。
+  vpBumpRef.current = () => setVpReset((n) => n + 1)
 
   if (!selected) return h('p', { className: 'ow-note' }, t('none'))
 
@@ -318,7 +324,7 @@ export function GraphWorkbench(props: {
         focusScenario,
         layoutPref,
         setLayoutPref,
-        bumpViewport: () => setVpReset((n) => n + 1),
+        bumpViewport,
         labelMode,
         setLabelMode,
       }),
