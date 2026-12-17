@@ -11,6 +11,8 @@ import {
 import { InspectorView } from './inspector'
 import { useFloatPanel } from './use-float-panel'
 import { useStatus } from './use-status'
+import { usePlay, type ScStep } from './use-play'
+import { StatusBoard } from './status-board'
 
 /* ═══════════════════════════════════════════════════════════════
  * GraphWorkbench —— 画布工作台（主区建模视图与右栏图谱 tab 共用）
@@ -65,10 +67,6 @@ export function GraphWorkbench(props: {
   const [focusId, setFocusId] = useState<string | null>(null)
   const [vpReset, setVpReset] = useState(0)
   const [edgeKindFilter, setEdgeKindFilter] = useState<string | null>(null)
-  const [focusScenario, setFocusScenario] = useState<string | null>(null)
-  const [playIndex, setPlayIndex] = useState(-1)
-  const [playing, setPlaying] = useState(false)
-  const [playSpeed, setPlaySpeed] = useState(1)
   /** 用户布局偏好；聚焦场景时强制步骤链。 */
   const [layoutPref, setLayoutPref] = useState<'force' | 'column' | 'chain'>('force')
   const [labelMode, setLabelMode] = useState<'main' | 'all' | 'hover'>('main')
@@ -268,10 +266,38 @@ export function GraphWorkbench(props: {
     })()
   }
 
-  if (!selected) return h('p', { className: 'ow-note' }, t('none'))
-
+  // P1 批一 · 拆分步骤 4：场景聚焦/播放状态与 focusSet/playSet/播放循环收进 usePlay
+  //（hook 必须先于早退调用 → g/scenarios 纯推导上移；state 引用名不变）。
   const EMPTY_GRAPH: OgGraph = { package: '', version: '', status: '', nodes: [], edges: [], issues: [], revision: 0 }
   const g = graph ?? EMPTY_GRAPH
+  const scenarios = ((pkg ?? {}) as { scenarios?: Array<Record<string, unknown>> }).scenarios ?? []
+  const {
+    focusScenario,
+    playIndex,
+    setPlayIndex,
+    playing,
+    setPlaying,
+    playSpeed,
+    setPlaySpeed,
+    activeSc,
+    pipeline,
+    focusSet,
+    playSet,
+    enterScenarioFocus,
+    exitScenarioFocus,
+  } = usePlay({
+    scenarios,
+    nodes: g.nodes,
+    edges: g.edges,
+    clearSelection: () => {
+      setSelNode(null)
+      setSelectedEdge(null)
+    },
+    bumpViewport: () => setVpReset((n) => n + 1),
+  })
+
+  if (!selected) return h('p', { className: 'ow-note' }, t('none'))
+
   const nodeObj: OgNode | null = selNode ? g.nodes.find((nd) => nd.id === selNode) ?? null : null
   const edgeKinds = Array.from(new Set(g.edges.map((e) => e.kind))).sort()
   const runSearch = (): void => {
@@ -289,19 +315,9 @@ export function GraphWorkbench(props: {
   const clearGraphSel = (): void => {
     setSelNode(null)
     setSelectedEdge(null)
-    setFocusScenario(null)
-    setPlayIndex(-1)
-    setPlaying(false)
+    exitScenarioFocus()
   }
 
-  type ScStep = { stepId: string; stepType: string; order?: string; skillRefs?: string[]; label?: string }
-  const scenarios = ((pkg ?? {}) as { scenarios?: Array<Record<string, unknown>> }).scenarios ?? []
-  const activeSc = focusScenario
-    ? scenarios.find((s) => String(s['id']) === focusScenario) ?? null
-    : null
-  const pipeline: ScStep[] = activeSc
-    ? ((activeSc['pipeline'] as ScStep[] | undefined) ?? [])
-    : []
   /** 聚焦场景 → 步骤链；否则跟用户偏好（力导/分列；步骤链无焦点时回落分列）。 */
   const effectiveLayout: 'force' | 'column' | 'scenario-chain' = focusScenario
     ? 'scenario-chain'
@@ -309,127 +325,6 @@ export function GraphWorkbench(props: {
       ? 'force'
       : 'column'
 
-  /** 场景焦点集：场景 + pipeline 引用 + 行为/规则圈定 + 图上一跳。 */
-  const focusSet = useMemo(() => {
-    if (!focusScenario) return null
-    const sc = scenarios.find((s) => String(s['id']) === focusScenario)
-    if (!sc) return null
-    const set = new Set<string>([focusScenario])
-    const addAll = (arr: unknown): void => {
-      if (Array.isArray(arr)) arr.forEach((x) => set.add(String(x)))
-    }
-    addAll(sc['behaviorRefs'])
-    addAll(sc['scoreRefs'])
-    addAll(sc['exclusionRefs'])
-    const steps = (sc['pipeline'] as ScStep[] | undefined) ?? []
-    const hasBeh = Array.isArray(sc['behaviorRefs']) && (sc['behaviorRefs'] as unknown[]).length > 0
-    const hasScore = Array.isArray(sc['scoreRefs']) && (sc['scoreRefs'] as unknown[]).length > 0
-    const hasExcl = Array.isArray(sc['exclusionRefs']) && (sc['exclusionRefs'] as unknown[]).length > 0
-    let needBeh = false
-    let needScore = false
-    let needExcl = false
-    for (const step of steps) {
-      addAll(step.skillRefs)
-      if (step.stepType === 'BEHAVIOR_CALL' && !hasBeh) needBeh = true
-      if (step.stepType === 'RULE_EVALUATE' && step.order === 'before-scoring' && !hasExcl) needExcl = true
-      if (step.stepType === 'RULE_EVALUATE' && step.order !== 'before-scoring' && !hasScore) needScore = true
-    }
-    // 缺省圈定 = 与运行一致：该步作用于全量对应类型
-    if (needBeh || hasBeh === false && steps.some((s) => s.stepType === 'BEHAVIOR_CALL')) {
-      if (!hasBeh && steps.some((s) => s.stepType === 'BEHAVIOR_CALL')) {
-        for (const n of g.nodes) if (n.kind === 'behavior') set.add(n.id)
-      }
-    }
-    if (!hasScore && steps.some((s) => s.stepType === 'RULE_EVALUATE' && s.order !== 'before-scoring')) {
-      for (const n of g.nodes) if (n.kind === 'scoreRule') set.add(n.id)
-    }
-    if (!hasExcl && steps.some((s) => s.stepType === 'RULE_EVALUATE' && s.order === 'before-scoring')) {
-      for (const n of g.nodes) if (n.kind === 'exclusionRule') set.add(n.id)
-    }
-    // 图上与场景相连的节点（scenario-step 等）
-    for (const e of g.edges) {
-      if (e.from === focusScenario) set.add(e.to)
-      if (e.to === focusScenario) set.add(e.from)
-    }
-    // 两跳：技能→规则、行为→锚点、场景 refs→目标（v0.2.1 全链路）
-    const twoHop = new Set(['skill-rule', 'anchor', 'ref', 'behavior-ref', 'score-ref', 'exclusion-ref', 'scenario-step'])
-    for (const e of g.edges) {
-      if (twoHop.has(e.kind) && set.has(e.from)) set.add(e.to)
-      if (twoHop.has(e.kind) && set.has(e.to)) set.add(e.from)
-    }
-    // 行为锚定的对象
-    for (const e of g.edges) {
-      if (e.kind === 'anchor' && set.has(e.from)) set.add(e.to)
-      if (e.kind === 'anchor' && set.has(e.to)) set.add(e.from)
-    }
-    return set
-  }, [focusScenario, pkg, g.edges])
-
-  /** 当前播放步的高亮 ID 集。 */
-  const playSet = useMemo(() => {
-    if (!focusScenario || playIndex < 0 || !pipeline[playIndex]) return null
-    const step = pipeline[playIndex]
-    const sc = activeSc
-    const set = new Set<string>([focusScenario])
-    const addAll = (arr: unknown): void => {
-      if (Array.isArray(arr)) arr.forEach((x) => set.add(String(x)))
-    }
-    if (step.stepType === 'SKILL_RUN') addAll(step.skillRefs)
-    else if (step.stepType === 'BEHAVIOR_CALL') addAll(sc?.['behaviorRefs'])
-    else if (step.stepType === 'RULE_EVALUATE') {
-      if (step.order === 'before-scoring') addAll(sc?.['exclusionRefs'])
-      else addAll(sc?.['scoreRefs'])
-    } else if (step.stepType === 'HUMAN_REVIEW' || step.stepType === 'AUDIT_CHECK') {
-      // 保持场景 + 已出现技能
-      for (let i = 0; i <= playIndex; i++) addAll(pipeline[i].skillRefs)
-    } else if (step.stepType === 'DATA_INGEST') {
-      // 数据摄入：亮场景
-    }
-    // 行为步若未圈定，亮全部 O2 行为（与运行缺省一致）
-    if (step.stepType === 'BEHAVIOR_CALL' && !(sc?.['behaviorRefs'] as unknown[] | undefined)?.length) {
-      for (const n of g.nodes) if (n.kind === 'behavior') set.add(n.id)
-    }
-    if (step.stepType === 'RULE_EVALUATE' && step.order !== 'before-scoring'
-        && !(sc?.['scoreRefs'] as unknown[] | undefined)?.length) {
-      for (const n of g.nodes) if (n.kind === 'scoreRule') set.add(n.id)
-    }
-    if (step.stepType === 'RULE_EVALUATE' && step.order === 'before-scoring'
-        && !(sc?.['exclusionRefs'] as unknown[] | undefined)?.length) {
-      for (const n of g.nodes) if (n.kind === 'exclusionRule') set.add(n.id)
-    }
-    return set
-  }, [focusScenario, playIndex, pipeline, activeSc, g.nodes])
-
-  const enterScenarioFocus = (id: string): void => {
-    setSelNode(null)
-    setSelectedEdge(null)
-    setFocusScenario(id)
-    setPlayIndex(-1)
-    setPlaying(false)
-    setVpReset((n) => n + 1)
-  }
-
-  const exitScenarioFocus = (): void => {
-    setFocusScenario(null)
-    setPlayIndex(-1)
-    setPlaying(false)
-  }
-
-  // 播放循环
-  useEffect(() => {
-    if (!playing || pipeline.length === 0) return
-    const ms = Math.round(1400 / playSpeed)
-    const timer = setInterval(() => {
-      setPlayIndex((i) => {
-        if (i >= pipeline.length - 1) {
-          setPlaying(false)
-          return i
-        }
-        return i + 1
-      })
-    }, ms)
-    return () => clearInterval(timer)
-  }, [playing, playSpeed, pipeline.length])
   const pkgIssues = g.issues.filter((i) => i.where === 'package' && i.level !== 'info')
   const draftCount = g.nodes.filter((nd) => nd.draft).length
   const domain = skelDomainFallback(graph)
@@ -558,6 +453,33 @@ export function GraphWorkbench(props: {
       label,
       h('span', { className: 'tip' }, tip),
     )
+
+  /** 状态板「派生」按钮（写 derived/**，显式点击）→ 回读状态。 */
+  const runDerive = (): void => {
+    const dApi = apis.remote['ontoDerive']
+    if (!dApi || !selected) return
+    void (async () => {
+      setBusy('derive')
+      setError('')
+      setInfo('')
+      try {
+        unwrap(await dApi.derive({ name: selected.name, version: selected.version }))
+        await loadStatus()
+        setInfo(`✓ ${t('deriveBtn')}`)
+      } catch (e) {
+        setError(errText(e))
+      } finally {
+        setBusy('')
+      }
+    })()
+  }
+
+  const floatHandlers = {
+    onPanelHandleDown,
+    onPanelHandleMove,
+    onPanelHandleUp,
+    onPanelHandleDoubleClick,
+  }
 
   return h(
     'div',
@@ -921,86 +843,21 @@ export function GraphWorkbench(props: {
           'data-panel': 'floats',
           style: panelStyle('floats'),
         },
-        h(
-          'div',
-          { className: `ogc-board${boardCollapsed ? ' collapsed' : ''}` },
-          h(
-            'div',
-            {
-              className: 'ogc-float-handle',
-              onPointerDown: onPanelHandleDown,
-              onPointerMove: onPanelHandleMove,
-              onPointerUp: onPanelHandleUp,
-              onPointerCancel: onPanelHandleUp,
-              onDoubleClick: onPanelHandleDoubleClick,
-              title: '拖动；双击复位',
-            },
-            h('h4', null, t('statusBoard')),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'ogc-float-toggle',
-                onPointerDown: (e: { stopPropagation?: () => void }) => e.stopPropagation?.(),
-                onClick: (e: { stopPropagation?: () => void }) => {
-                  e.stopPropagation?.()
-                  setBoardCollapsed((v) => !v)
-                },
-                title: boardCollapsed ? '展开' : '收起',
-              },
-              boardCollapsed ? '+' : '−',
-            ),
-          ),
-          boardCollapsed
-            ? null
-            : h(
-                'div',
-                { className: 'ogc-board-body' },
-                h('div', { className: 'sb-row' },
-                  h('span', null, t('qualityScore')),
-                  h('b', { className: errN === 0 && quality ? 'ok' : 'warn' },
-                    quality && typeof quality.score === 'number' ? fmtNum(quality.score) : '—')),
-                h('div', { className: 'sb-row' },
-                  h('span', null, t('validateErrors')),
-                  h('b', { className: errN === 0 ? 'ok' : 'err' }, String(errN))),
-                h('div', { className: 'sb-row' },
-                  h('span', null, t('deriveGate')),
-                  h('b', { className: gateOk === true ? 'ok' : gateOk === false ? 'err' : '' },
-                    gateOk === true ? t('gateOk') : gateOk === false ? t('drift') : t('gateUnknown'))),
-                h('div', { className: 'sb-row' },
-                  h('span', null, t('draftCount')),
-                  h('b', { className: draftCount > 0 ? 'warn' : 'ok' }, String(draftCount))),
-                h('div', { className: 'sb-row' },
-                  h('span', null, t('needReviewRuns')),
-                  h('b', null, needReviewN === null ? '—' : String(needReviewN))),
-                h(
-                  'div',
-                  { className: 'ogc-board-actions' },
-                  h('button', { disabled: !!busy, onClick: () => void runValidate() }, t('validateBtn')),
-                  h('button', {
-                    disabled: !!busy,
-                    onClick: () => {
-                      const dApi = apis.remote['ontoDerive']
-                      if (!dApi || !selected) return
-                      void (async () => {
-                        setBusy('derive')
-                        setError('')
-                        setInfo('')
-                        try {
-                          unwrap(await dApi.derive({ name: selected.name, version: selected.version }))
-                          await loadStatus()
-                          setInfo(`✓ ${t('deriveBtn')}`)
-                        } catch (e) {
-                          setError(errText(e))
-                        } finally {
-                          setBusy('')
-                        }
-                      })()
-                    },
-                  }, t('deriveBtn')),
-                ),
-              ),
-        ),
+        // P1 批一 · 拆分步骤 3：状态板 JSX 迁 StatusBoard（文案/drift 三态/按钮逻辑原样）
+        h(StatusBoard, {
+          t,
+          quality,
+          gateOk,
+          errN,
+          draftCount,
+          needReviewN,
+          busy,
+          boardCollapsed,
+          onToggleCollapse: () => setBoardCollapsed((v) => !v),
+          onRunValidate: runValidate,
+          onDerive: runDerive,
+          handlers: floatHandlers,
+        }),
         // 有选中才浮出详情；未选中不占位
         nodeObj || selectedEdge || (focusScenario && playIndex >= 0 && pipeline[playIndex])
           ? h(InspectorView, {

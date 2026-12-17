@@ -117,3 +117,9 @@ export function useFloatPanel(): {
     panelStyle,
   }
 }
+
+/** 悬浮面板把手事件集（StatusBoard/DerivedPanel 等子组件 props 复用）。 */
+export type FloatPanelHandlers = Pick<
+  ReturnType<typeof useFloatPanel>,
+  'onPanelHandleDown' | 'onPanelHandleMove' | 'onPanelHandleUp' | 'onPanelHandleDoubleClick'
+>
