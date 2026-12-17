@@ -20,7 +20,7 @@
 浏览器 ── dsh Web UI（未改动）
             │  slots: main / sidebar.panellist
             ▼
-  @dsh-onto/workbench（Web UI bundle：包管理|建模|知识库|校验派生|场景运行）
+  @dsh-onto/workbench（Web UI bundle：概览|建模|验证与签发|运行与复核|知识与经验；专家视图可切回原九 tab）
             │  ctx.remote.dsh-onto{Workspace,Model,Validate,Derive,Knowledge,Runtime}
             ▼
   dsh Host（profile=dsh-onto = web 模板 + @dsh-onto/backend + @dsh-onto/workbench）
@@ -264,4 +264,4 @@ scenario:
 | `core/src/graph.ts` | 图谱构建（画布数据源）与 issue 节点定位；场景 refs 入图（缺省=全部）；规则可选 `featureSources` 画 feature→O1 边 | `tests/graph.test.mjs` |
 | `core/src/cli.ts` | `dsh-onto package/validate/derive/gate/run/runs/knowledge` | — |
 | `backend/` | dsh-onto* wire 服务 + agent 工具/skill 面（`run_scenario` 等 17 工具、SKL provider） | `tests/agent-*.test.mjs` `tests/model-face.test.mjs` |
-| `workbench/` | Web UI 九 tab | — |
+| `workbench/` | Web UI 五段任务流（+ 专家视图九 tab） | — |
