@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, confirmDialog, Button } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, confirmDialog, Button, Input, Textarea } from '../ui'
 import { unwrap, errText, fmt } from '../helpers'
 
 export interface VersionRow {
@@ -90,9 +90,9 @@ export function PackagesPanel(props: {
     h(
       Row,
       { label: t('create') },
-      h('input', { className: 'ow-in', placeholder: t('name'), value: name, onChange: (e: { target: { value: string } }) => setName(e.target.value) }),
-      h('input', { className: 'ow-in', placeholder: t('version'), value: version, onChange: (e: { target: { value: string } }) => setVersion(e.target.value) }),
-      h('input', { className: 'ow-in', placeholder: t('domain'), value: domain, onChange: (e: { target: { value: string } }) => setDomain(e.target.value) }),
+      h(Input, {  placeholder: t('name'), value: name, onChange: (e: { target: { value: string } }) => setName(e.target.value) }),
+      h(Input, {  placeholder: t('version'), value: version, onChange: (e: { target: { value: string } }) => setVersion(e.target.value) }),
+      h(Input, {  placeholder: t('domain'), value: domain, onChange: (e: { target: { value: string } }) => setDomain(e.target.value) }),
       h(Button,
         {
           kind: 'default',
@@ -223,9 +223,9 @@ export function PackagesPanel(props: {
     h(
       Row,
       { label: t('issueBy') },
-      h('input', { className: 'ow-in', value: issuedBy, onChange: (e: { target: { value: string } }) => setIssuedBy(e.target.value) }),
-      h('input', {
-        className: 'ow-in',
+      h(Input, {  value: issuedBy, onChange: (e: { target: { value: string } }) => setIssuedBy(e.target.value) }),
+      h(Input, {
+        
         placeholder: t('fork') + ' → ' + t('version'),
         value: forkTo,
         onChange: (e: { target: { value: string } }) => setForkTo(e.target.value),
@@ -292,8 +292,8 @@ export function PackagesPanel(props: {
       Card,
       { title: t('importBtn') },
       h('p', { className: 'ow-note' }, t('importHint')),
-      h('textarea', {
-        className: 'ow-textarea',
+      h(Textarea, {
+        
         value: importText,
         onChange: (e: { target: { value: string } }) => setImportText(e.target.value),
       }),

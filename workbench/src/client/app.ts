@@ -6,7 +6,7 @@ import { CSS } from './styles'
 import { installT } from './i18n'
 import { useSharedSelected } from './shared'
 import { unwrap, errText, selectedStore } from './helpers'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, Button, Stat } from './ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, Button, Stat, Select } from './ui'
 import { PackagesPanel, type VersionRow } from './panels/packages'
 import { ReleasePanel } from './panels/release'
 import { ModelPanel } from './panels/model'
@@ -244,10 +244,9 @@ export function createPlugin(React: typeof import('react')): PluginModule {
             'div',
             { className: 'ow-row' },
             h('span', { className: 'ow-label' }, t('rightSelected')),
-            h(
-              'select',
+            h(Select,
               {
-                className: 'ow-sel',
+                
                 value: selValue,
                 onChange: (e: { target: { value: string } }) => {
                   const v = e.target.value

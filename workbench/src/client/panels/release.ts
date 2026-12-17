@@ -5,7 +5,7 @@
  * ───────────────────────────────────────────────────────────────────────── */
 import { h, useState, useEffect } from '../react'
 import type { Ctx } from '../types'
-import { Tag, ErrorBanner, TimeCell, confirmDialog, Button } from '../ui'
+import { Tag, ErrorBanner, TimeCell, confirmDialog, Button, Input, Select } from '../ui'
 import { unwrap, errText } from '../helpers'
 
 interface ReleaseView {
@@ -119,27 +119,27 @@ export function ReleasePanel(props: {
     h(
       'div',
       { className: 'ow-row' },
-      h('input', {
-        className: 'ow-in',
+      h(Input, {
+        
         placeholder: t('name'),
         value: pubName,
         onChange: (e: { target: { value: string } }) => setPubName(e.target.value),
       }),
-      h('input', {
-        className: 'ow-in',
+      h(Input, {
+        
         placeholder: t('version'),
         value: pubVersion,
         onChange: (e: { target: { value: string } }) => setPubVersion(e.target.value),
       }),
-      h('input', {
-        className: 'ow-in',
+      h(Input, {
+        
         placeholder: t('relSourceId'),
         value: pubSourceId,
         onChange: (e: { target: { value: string } }) => setPubSourceId(e.target.value),
       }),
       pubSourceId.trim() !== ''
-        ? h('select', {
-            className: 'ow-sel',
+        ? h(Select, {
+            
             value: pubSourceKind,
             onChange: (e: { target: { value: string } }) =>
               setPubSourceKind(e.target.value as 'simulated' | 'formal'),
@@ -148,8 +148,8 @@ export function ReleasePanel(props: {
             h('option', { value: 'formal' }, 'formal'))
         : null,
       pubSourceId.trim() !== ''
-        ? h('input', {
-            className: 'ow-in',
+        ? h(Input, {
+            
             placeholder: t('relBaseUrl'),
             value: pubBaseUrl,
             onChange: (e: { target: { value: string } }) => setPubBaseUrl(e.target.value),

@@ -1,7 +1,7 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, TimeCell, IdCell, Button, Stat } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, TimeCell, IdCell, Button, Stat, Input, Select, Textarea, Radio } from '../ui'
 import { unwrap, errText, fmt, fmtNum } from '../helpers'
 import { C } from '../../ui-kit/tokens'
 
@@ -162,8 +162,8 @@ export function RunPanel(props: {
     h(
       Row,
       { label: t('scenario') },
-      h('select', {
-        className: 'ow-sel',
+      h(Select, {
+        
         value: scenarioId,
         onChange: (e: { target: { value: string } }) => setScenarioId(e.target.value),
       }, ...scenarios.map((s) => h('option', { key: s.id, value: s.id }, `${s.name} (${s.id})`))),
@@ -248,8 +248,8 @@ export function RunPanel(props: {
       ),
     ),
     h('div', { className: 'ow-label' }, t('dataset')),
-    h('textarea', {
-      className: 'ow-textarea',
+    h(Textarea, {
+      
       style: { minHeight: 140 },
       value: datasetText,
       onChange: (e: { target: { value: string } }) => setDatasetText(e.target.value),
@@ -428,12 +428,12 @@ export function RunPanel(props: {
               h(
                 'tr',
                 { key: r.runId },
-                h('td', null, h('input', {
-                  type: 'radio', name: 'onto-run-a', checked: selA === r.runId,
+                h('td', null, h(Radio, {
+                  name: 'onto-run-a', checked: selA === r.runId,
                   onChange: () => setSelA(r.runId),
                 })),
-                h('td', null, h('input', {
-                  type: 'radio', name: 'onto-run-b', checked: selB === r.runId,
+                h('td', null, h(Radio, {
+                  name: 'onto-run-b', checked: selB === r.runId,
                   onChange: () => setSelB(r.runId),
                 })),
                 h('td', { className: 'ow-mono' }, h(IdCell, { value: r.runId })),
@@ -506,8 +506,8 @@ export function RunPanel(props: {
       'div',
       { className: 'ow-row', 'data-e2e': 'golden-judge-form' },
       h('span', { className: 'ow-note' }, t('goldenJudgeHint')),
-      h('input', {
-        className: 'ow-in', placeholder: t('goldenId'), value: goldenId,
+      h(Input, {
+         placeholder: t('goldenId'), value: goldenId,
         style: { maxWidth: '180px' },
         onChange: (e: { target: { value: string } }) => setGoldenId(e.target.value),
       }),

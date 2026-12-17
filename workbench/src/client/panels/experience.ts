@@ -6,7 +6,7 @@
  * ───────────────────────────────────────────────────────────────────────── */
 import { h, useState, useEffect } from '../react'
 import type { Ctx } from '../types'
-import { Tag, ErrorBanner, IdCell, TimeCell, Button, Stat } from '../ui'
+import { Tag, ErrorBanner, IdCell, TimeCell, Button, Stat, Input, Select } from '../ui'
 import { unwrap, errText } from '../helpers'
 
 /** outcome 原 token → locale key（展示本地化；提交值仍传原 token）。 */
@@ -184,8 +184,8 @@ export function ExperiencePanel(props: {
       'div',
       { className: 'ow-row' },
       h(Button, { kind: 'ghost', disabled: !!busy, onClick: () => load() }, t('refresh')),
-      h('input', {
-        className: 'ow-in',
+      h(Input, {
+        
         placeholder: t('expRunId'),
         value: newRunId,
         onChange: (e: { target: { value: string } }) => setNewRunId(e.target.value),
@@ -263,8 +263,8 @@ export function ExperiencePanel(props: {
           h(Stat, {},
             h(IdCell, { value: viewRun }),
             viewNote === null ? `（${t('expCreateTitle')}）` : ''),
-          h('select', {
-            className: 'ow-sel',
+          h(Select, {
+            
             value: formOutcome,
             onChange: (e: { target: { value: string } }) => setFormOutcome(e.target.value),
           },
@@ -273,8 +273,8 @@ export function ExperiencePanel(props: {
             h('option', { value: 'partial' }, outcomeText(t, 'partial')),
             h('option', { value: 'failure' }, outcomeText(t, 'failure')),
             h('option', { value: 'pending-human' }, outcomeText(t, 'pending-human'))),
-          h('input', {
-            className: 'ow-in',
+          h(Input, {
+            
             placeholder: t('expReason'),
             value: formReason,
             onChange: (e: { target: { value: string } }) => setFormReason(e.target.value),
@@ -288,8 +288,8 @@ export function ExperiencePanel(props: {
                 }),
                 t('expCounter'))
             : null,
-          h('select', {
-            className: 'ow-sel',
+          h(Select, {
+            
             value: formMis,
             onChange: (e: { target: { value: string } }) => setFormMis(e.target.value),
           },
@@ -297,15 +297,15 @@ export function ExperiencePanel(props: {
             h('option', { value: 'true' }, `${t('expMis')} true`),
             h('option', { value: 'false' }, `${t('expMis')} false`)),
           formMis !== ''
-            ? h('input', {
-                className: 'ow-in',
+            ? h(Input, {
+                
                 placeholder: t('expMisNote'),
                 value: formNote,
                 onChange: (e: { target: { value: string } }) => setFormNote(e.target.value),
               })
             : null,
-          h('input', {
-            className: 'ow-in',
+          h(Input, {
+            
             placeholder: t('expFocus'),
             value: formFocus,
             onChange: (e: { target: { value: string } }) => setFormFocus(e.target.value),

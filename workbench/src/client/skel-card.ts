@@ -1,5 +1,5 @@
 import { h } from './react'
-import { Tag, Field, Button } from './ui'
+import { Tag, Field, Button, Input, Textarea } from './ui'
 import type { OgGraph } from './graph'
 
 /**
@@ -60,41 +60,41 @@ export function SkelCard(props: {
           'div',
           { className: 'ow-form', style: { width: '100%', marginTop: 6 } },
           h(Field, { label: t('skelCode') },
-            h('input', {
-              className: 'ow-in',
+            h(Input, {
+              
               value: skel.code,
               placeholder: domain,
               onChange: (e: { target: { value: string } }) => skel.setCode(e.target.value),
             })),
           h(Field, { label: t('skelIds') },
-            h('textarea', {
-              className: 'ow-textarea',
+            h(Textarea, {
+              
               style: { minHeight: 90 },
               value: skel.ids,
               onChange: (e: { target: { value: string } }) => skel.setIds(e.target.value),
             })),
           h(Field, { label: t('skelGoal') },
-            h('input', {
-              className: 'ow-in',
+            h(Input, {
+              
               value: skel.goal,
               onChange: (e: { target: { value: string } }) => skel.setGoal(e.target.value),
             })),
           h(Field, { label: t('skelBoundary') },
-            h('input', {
-              className: 'ow-in',
+            h(Input, {
+              
               value: skel.boundary,
               onChange: (e: { target: { value: string } }) => skel.setBoundary(e.target.value),
             })),
           h(Field, { label: t('skelExpected') },
-            h('textarea', {
-              className: 'ow-textarea',
+            h(Textarea, {
+              
               style: { minHeight: 48 },
               value: skel.expected,
               onChange: (e: { target: { value: string } }) => skel.setExpected(e.target.value),
             })),
           h(Field, { label: t('skelCounter') },
-            h('textarea', {
-              className: 'ow-textarea',
+            h(Textarea, {
+              
               style: { minHeight: 48 },
               value: skel.counter,
               onChange: (e: { target: { value: string } }) => skel.setCounter(e.target.value),
