@@ -1,7 +1,7 @@
-import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
+import { h, useState, useEffect, useCallback, useMemo, useRef, Fragment } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, confirmDialog, Button, Input, Textarea, Table } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, Button, Input, Textarea, Table } from '../ui'
 import { unwrap, errText, fmt } from '../helpers'
 
 export interface VersionRow {
@@ -11,6 +11,9 @@ export interface VersionRow {
   domain: string
   dir: string
 }
+
+type StatusFilter = 'ALL' | 'DRAFT' | 'IN_REVIEW' | 'ISSUED'
+type ImportArchive = { meta: unknown; files: Record<string, string> }
 
 export function PackagesPanel(props: {
   t: (k: string) => string
@@ -24,8 +27,6 @@ export function PackagesPanel(props: {
   const [name, setName] = useState('')
   const [version, setVersion] = useState('1.0.0')
   const [domain, setDomain] = useState('')
-  const [issuedBy, setIssuedBy] = useState('')
-  const [forkTo, setForkTo] = useState('')
   const [importText, setImportText] = useState('')
   const [exportText, setExportText] = useState('')
   const [busy, setBusy] = useState('')
@@ -36,31 +37,48 @@ export function PackagesPanel(props: {
   const [diffA, setDiffA] = useState<{ name: string; version: string } | null>(null)
   const [diffB, setDiffB] = useState<{ name: string; version: string } | null>(null)
   const [diffPairs, setDiffPairs] = useState<Array<{ kind: string; via: string; lineageUnfulfilled?: string[]; a: { id: string; name?: string; lineageOf?: string } | null; b: { id: string; name?: string; lineageOf?: string } | null }>>([])
+  // P2 批二 W4：状态筛选（默认全部）+ 搜索 + 行内 ⋯ 展开 + 签发/Fork 模态 + 导入文件预览
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL')
+  const [query, setQuery] = useState('')
+  const [openKey, setOpenKey] = useState('')
+  const [issueFor, setIssueFor] = useState<VersionRow | null>(null)
+  const [issueBy, setIssueBy] = useState('')
+  const [forkFor, setForkFor] = useState<VersionRow | null>(null)
+  const [forkTo, setForkTo] = useState('')
+  const [importPreview, setImportPreview] = useState<{ label: string; fileCount: number; archive: ImportArchive } | null>(null)
+  const [importFileErr, setImportFileErr] = useState('')
+  const [importFileKey, setImportFileKey] = useState(0)
+  const [importAdvOpen, setImportAdvOpen] = useState(false)
 
   const api = apis.remote['ontoWorkspace']
   const modelApi = apis.remote['ontoModel']
 
-  // 认证三态徽章：挂载/版本表变化时逐版本拉 rollup（wire 单点口径，防客户端双实现漂移）
+  // 认证三态徽章：挂载/版本表变化时拉 rollup（wire 单点口径，防客户端双实现漂移）
   useEffect(() => {
     if (!modelApi) return
     let alive = true
     void (async () => {
-      const out: Record<string, { status: string; certified: number; total: number }> = {}
-      for (const v of versions) {
+      const entries = await Promise.all(versions.map(async (v) => {
         try {
-          out[`${v.name}@${v.version}`] = unwrap<{ status: string; certified: number; total: number }>(
+          const c = unwrap<{ status: string; certified: number; total: number }>(
             await modelApi.certificationSummary({ name: v.name, version: v.version }),
           )
+          return [`${v.name}@${v.version}`, { status: c.status, certified: c.certified, total: c.total }] as const
         } catch {
           /* 旧包无认证面 → 徽章缺省不显示（零回归） */
+          return null
         }
-      }
-      if (alive) setCertMap(out)
+      }))
+      if (!alive) return
+      const out: Record<string, { status: string; certified: number; total: number }> = {}
+      for (const e of entries) if (e !== null) out[e[0]] = e[1]
+      setCertMap(out)
     })()
     return () => {
       alive = false
     }
   }, [modelApi, versions])
+
   const call = useCallback(
     async (label: string, fn: () => Promise<unknown>) => {
       if (!api) {
@@ -80,6 +98,290 @@ export function PackagesPanel(props: {
     },
     [apis, reload],
   )
+
+  const closeIssue = (): void => {
+    setIssueFor(null)
+    setIssueBy('')
+  }
+  const closeFork = (): void => {
+    setForkFor(null)
+    setForkTo('')
+  }
+
+  // 签发/Fork 模态：Esc 关闭（只关模态，不调 wire）
+  useEffect(() => {
+    if (!issueFor && !forkFor) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return
+      setIssueFor(null)
+      setIssueBy('')
+      setForkFor(null)
+      setForkTo('')
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [issueFor, forkFor])
+
+  const onPickImportFile = (file: File | null): void => {
+    setImportFileErr('')
+    setImportPreview(null)
+    if (!file) return
+    void (async () => {
+      try {
+        const text = await file.text()
+        const parsed = JSON.parse(text) as unknown
+        const obj = parsed as { meta?: unknown; files?: unknown } | null
+        const metaOk = obj !== null && typeof obj === 'object' && obj.meta !== null && typeof obj.meta === 'object'
+        const filesOk = obj !== null && typeof obj === 'object' && obj.files !== null && typeof obj.files === 'object' && !Array.isArray(obj.files)
+        if (!metaOk || !filesOk) {
+          setImportFileErr(t('importInvalid'))
+          return
+        }
+        const meta = obj!.meta as { name?: unknown; version?: unknown }
+        const files = obj!.files as Record<string, string>
+        const mn = typeof meta.name === 'string' && meta.name !== '' ? meta.name : '?'
+        const mv = typeof meta.version === 'string' && meta.version !== '' ? meta.version : '?'
+        setImportPreview({
+          label: `${mn}@${mv}`,
+          fileCount: Object.keys(files).length,
+          archive: { meta: obj!.meta, files },
+        })
+      } catch (e) {
+        setImportFileErr(errText(e))
+      }
+    })()
+  }
+
+  const q = query.trim().toLowerCase()
+  const filtered = versions.filter((v) =>
+    (statusFilter === 'ALL' || v.status === statusFilter)
+    && (q === '' || v.name.toLowerCase().includes(q) || v.domain.toLowerCase().includes(q)))
+  const columns = [
+    { key: 'name', label: t('name') },
+    { key: 'version', label: t('version') },
+    { key: 'domain', label: t('domain') },
+    { key: 'status', label: t('status') },
+    { key: 'actions', label: t('actions') },
+  ]
+
+  const tableBody: ReactNode[] = filtered.length === 0
+    ? [h('tr', { key: 'empty' }, h('td', { colSpan: columns.length }, t('empty')))]
+    : filtered.map((v) => {
+        const key = `${v.name}@${v.version}`
+        const expanded = openKey === key
+        const cert = certMap[key]
+        const certNode = (() => {
+          // P0-3 认证三态徽章（wire rollup 单点口径）
+          if (!cert) return null
+          const label = cert.status === 'certified' ? t('certCertified') : cert.status === 'partial' ? t('certPartial') : t('certPending')
+          return h(Tag, {
+            key: 'cert',
+            text: `${t('certTitle')}: ${label} ${cert.certified}/${cert.total}`,
+            tone: cert.status === 'certified' ? 'ok' : cert.status === 'partial' ? 'warn' : undefined,
+          })
+        })()
+        const row = h(
+          'tr',
+          null,
+          h('td', null, v.name),
+          h('td', null, v.version),
+          h('td', null, v.domain),
+          h(
+            'td',
+            null,
+            h(Tag, {
+              text: v.status,
+              tone: v.status === 'ISSUED' ? 'ok' : v.status === 'IN_REVIEW' ? 'warn' : undefined,
+            }),
+            props.selected && props.selected.name === v.name && props.selected.version === v.version
+              ? h(Tag, { text: '✓', tone: 'ok' })
+              : null,
+            certNode,
+          ),
+          h(
+            'td',
+            null,
+            h(
+              'div',
+              { className: 'ow-row' },
+              // 选择：每行常显（J7 exact「选择」契约）
+              h(Button, {
+                kind: 'ghost',
+                onClick: () => props.setSelected({ name: v.name, version: v.version }),
+              }, t('select')),
+              // 每行主操作按状态：DRAFT→提交评审（primary）；IN_REVIEW→签发（primary，开模态）；ISSUED 无额外主操作
+              v.status === 'DRAFT'
+                ? h(Button, {
+                    kind: 'primary',
+                    disabled: !!busy,
+                    onClick: () =>
+                      void call('review', async () => {
+                        unwrap(await api!.transition({ name: v.name, version: v.version, to: 'IN_REVIEW' }))
+                      }),
+                  }, t('toReview'))
+                : null,
+              v.status === 'IN_REVIEW'
+                ? h(Button, {
+                    kind: 'primary',
+                    disabled: !!busy,
+                    title: t('issueBy'),
+                    onClick: () => {
+                      setError('')
+                      setIssueBy('')
+                      setIssueFor(v)
+                    },
+                  }, t('issue'))
+                : null,
+              // 次要动作收进 ⋯（行内二级 tr 展开）
+              h(Button, {
+                kind: 'ghost',
+                'aria-label': t('moreActions'),
+                'aria-expanded': expanded,
+                title: t('moreActions'),
+                onClick: () => setOpenKey(expanded ? '' : key),
+              }, '⋯'),
+            ),
+          ),
+        )
+        const extra = expanded
+          ? h(
+              'tr',
+              { key: `${key}#x` },
+              h(
+                'td',
+                { colSpan: columns.length },
+                h(
+                  'div',
+                  { className: 'ow-row' },
+                  h(Button, {
+                    kind: 'ghost',
+                    disabled: !!busy,
+                    onClick: () => {
+                      setError('')
+                      setForkTo('')
+                      setForkFor(v)
+                    },
+                  }, t('fork')),
+                  h(Button, {
+                    kind: 'ghost',
+                    disabled: !!busy,
+                    onClick: () =>
+                      void call('export', async () => {
+                        const r = unwrap<{ archive: unknown }>(await api!.exportVersion({ name: v.name, version: v.version }))
+                        setExportText(JSON.stringify(r.archive, null, 2))
+                      }),
+                  }, t('exportBtn')),
+                  // P2 版本 diff：A/B 选择（仿 run 两轮对比交互）
+                  h(Button, {
+                    kind: 'ghost',
+                    onClick: () => setDiffA({ name: v.name, version: v.version }),
+                  }, t('verDiffBtnA')),
+                  h(Button, {
+                    kind: 'ghost',
+                    onClick: () => setDiffB({ name: v.name, version: v.version }),
+                  }, t('verDiffBtnB')),
+                ),
+              ),
+            )
+          : null
+        return h(Fragment, { key }, row, extra)
+      })
+
+  const issueModal = issueFor
+    ? h(
+        'div',
+        {
+          className: 'ow-confirm-mask',
+          onClick: (e: { target: unknown; currentTarget: unknown }) => {
+            if (e.target === e.currentTarget) closeIssue()
+          },
+        },
+        h(
+          'div',
+          { className: 'ow-confirm', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': `${t('issue')}: ${issueFor.name}@${issueFor.version}` },
+          h('b', { className: 'ow-confirm-title' }, `${t('issue')}: ${issueFor.name}@${issueFor.version}`),
+          h('div', { className: 'ow-confirm-msg' }, t('issueConfirm')),
+          h(Input, {
+            autoFocus: true,
+            'aria-label': t('issueBy'),
+            placeholder: t('issueBy'),
+            value: issueBy,
+            onChange: (e: { target: { value: string } }) => setIssueBy(e.target.value),
+          }),
+          error ? h('p', { className: 'ow-note' }, error) : null,
+          h(
+            'div',
+            { className: 'ow-confirm-actions' },
+            h(Button, { kind: 'ghost', disabled: !!busy, onClick: closeIssue }, t('cancel')),
+            h(
+              Button,
+              {
+                kind: 'danger',
+                disabled: !!busy || !issueBy.trim(),
+                onClick: () => {
+                  const by = issueBy.trim()
+                  const target = issueFor
+                  if (!target || by === '') return
+                  void call('issue', async () => {
+                    unwrap(await api!.transition({ name: target.name, version: target.version, to: 'ISSUED', issuedBy: by }))
+                    closeIssue()
+                  })
+                },
+              },
+              busy === 'issue' ? t('busy') : t('issue'),
+            ),
+          ),
+        ),
+      )
+    : null
+
+  const forkModal = forkFor
+    ? h(
+        'div',
+        {
+          className: 'ow-confirm-mask',
+          onClick: (e: { target: unknown; currentTarget: unknown }) => {
+            if (e.target === e.currentTarget) closeFork()
+          },
+        },
+        h(
+          'div',
+          { className: 'ow-confirm', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': `${t('fork')}: ${forkFor.name}@${forkFor.version}` },
+          h('b', { className: 'ow-confirm-title' }, `${t('fork')}: ${forkFor.name}@${forkFor.version}`),
+          h('div', { className: 'ow-confirm-msg' }, t('forkPrompt')),
+          h(Input, {
+            autoFocus: true,
+            'aria-label': t('version'),
+            placeholder: t('version'),
+            value: forkTo,
+            onChange: (e: { target: { value: string } }) => setForkTo(e.target.value),
+          }),
+          error ? h('p', { className: 'ow-note' }, error) : null,
+          h(
+            'div',
+            { className: 'ow-confirm-actions' },
+            h(Button, { kind: 'ghost', disabled: !!busy, onClick: closeFork }, t('cancel')),
+            h(
+              Button,
+              {
+                kind: 'primary',
+                disabled: !!busy || !forkTo.trim(),
+                onClick: () => {
+                  const to = forkTo.trim()
+                  const target = forkFor
+                  if (!target || to === '') return
+                  void call('fork', async () => {
+                    unwrap(await api!.forkVersion({ name: target.name, fromVersion: target.version, toVersion: to }))
+                    closeFork()
+                  })
+                },
+              },
+              busy === 'fork' ? t('busy') : t('fork'),
+            ),
+          ),
+        ),
+      )
+    : null
 
   return h(
     'div',
@@ -105,137 +407,25 @@ export function PackagesPanel(props: {
         busy === 'create' ? t('busy') : t('create'),
       ),
     ),
-    h(Table, {
-      columns: [
-        { key: 'name', label: t('name'), renderer: (_, i) => versions[i].name },
-        { key: 'version', label: t('version'), renderer: (_, i) => versions[i].version },
-        { key: 'domain', label: t('domain'), renderer: (_, i) => versions[i].domain },
-        {
-          key: 'status',
-          label: t('status'),
-          renderer: (_, i) => {
-            const v = versions[i]
-            const cert = certMap[`${v.name}@${v.version}`]
-            return [
-              h(Tag, {
-                key: 'st',
-                text: v.status,
-                tone: v.status === 'ISSUED' ? 'ok' : v.status === 'IN_REVIEW' ? 'warn' : undefined,
-              }),
-              props.selected && props.selected.name === v.name && props.selected.version === v.version
-                ? h(Tag, { key: 'sel', text: '✓', tone: 'ok' })
-                : null,
-              (() => {
-                // P0-3 认证三态徽章（wire rollup 单点口径）
-                if (!cert) return null
-                const label = cert.status === 'certified' ? t('certCertified') : cert.status === 'partial' ? t('certPartial') : t('certPending')
-                return h(Tag, {
-                  key: 'cert',
-                  text: `${t('certTitle')}: ${label} ${cert.certified}/${cert.total}`,
-                  tone: cert.status === 'certified' ? 'ok' : cert.status === 'partial' ? 'warn' : undefined,
-                })
-              })(),
-            ]
-          },
-        },
-        {
-          key: 'actions',
-          label: t('actions'),
-          renderer: (_, i) => {
-            const v = versions[i]
-            return [
-              h(Button, {
-                key: 'select',
-                kind: 'ghost',
-                onClick: () => props.setSelected({ name: v.name, version: v.version }),
-              }, t('select')),
-              ' ',
-              v.status === 'DRAFT'
-                ? h(Button, {
-                    key: 'review',
-                    kind: 'ghost',
-                    disabled: !!busy,
-                    onClick: () =>
-                      void call('review', async () => {
-                        unwrap(await api!.transition({ name: v.name, version: v.version, to: 'IN_REVIEW' }))
-                      }),
-                  }, t('toReview'))
-                : null,
-              v.status === 'IN_REVIEW'
-                ? h(Button, {
-                    key: 'issue',
-                    kind: 'ghost',
-                    disabled: !!busy || !issuedBy.trim(),
-                    title: t('issueBy'),
-                    onClick: () =>
-                      void call('issue', async () => {
-                        // P1 ②：window.confirm → ConfirmDialog（文案原样，签发仍人工）
-                        if (!(await confirmDialog({
-                          message: `${t('issueConfirm')}\n${v.name}@${v.version}`,
-                          danger: true,
-                        }))) return
-                        unwrap(await api!.transition({
-                          name: v.name,
-                          version: v.version,
-                          to: 'ISSUED',
-                          issuedBy: issuedBy.trim(),
-                        }))
-                      }),
-                  }, t('issue'))
-                : null,
-              ' ',
-              h(Button, {
-                key: 'fork',
-                kind: 'ghost',
-                disabled: !!busy || !forkTo.trim(),
-                onClick: () =>
-                  void call('fork', async () => {
-                    unwrap(await api!.forkVersion({ name: v.name, fromVersion: v.version, toVersion: forkTo.trim() }))
-                  }),
-              }, t('fork')),
-              ' ',
-              h(Button, {
-                key: 'export',
-                kind: 'ghost',
-                disabled: !!busy,
-                onClick: () =>
-                  void call('export', async () => {
-                    const r = unwrap<{ archive: unknown }>(await api!.exportVersion({ name: v.name, version: v.version }))
-                    setExportText(JSON.stringify(r.archive, null, 2))
-                  }),
-              }, t('exportBtn')),
-              ' ',
-              // P2 版本 diff：A/B 选择（仿 run 两轮对比交互）
-              h(Button, {
-                key: 'diffA',
-                kind: 'ghost',
-                onClick: () => setDiffA({ name: v.name, version: v.version }),
-              }, t('verDiffBtnA')),
-              ' ',
-              h(Button, {
-                key: 'diffB',
-                kind: 'ghost',
-                onClick: () => setDiffB({ name: v.name, version: v.version }),
-              }, t('verDiffBtnB')),
-            ]
-          },
-        },
-      ],
-      rows: versions.map((v) => ({ name: v.name, version: v.version, domain: v.domain })),
-      rowKey: (_, i) => `${versions[i].name}@${versions[i].version}`,
-      empty: t('empty'),
-    }),
+    // 状态筛选 chips（默认全部；J7 第 1 屏需扫到 DRAFT 行）+ 名称/域搜索（本地过滤，不引入下拉控件）
     h(
-      Row,
-      { label: t('issueBy') },
-      h(Input, {  value: issuedBy, onChange: (e: { target: { value: string } }) => setIssuedBy(e.target.value) }),
+      'div',
+      { className: 'ow-row' },
+      ...(['ALL', 'DRAFT', 'IN_REVIEW', 'ISSUED'] as const).map((s) =>
+        h(Button, {
+          key: s,
+          kind: statusFilter === s ? 'primary' : 'ghost',
+          onClick: () => setStatusFilter(s),
+        }, s === 'ALL' ? t('filterAll') : s),
+      ),
       h(Input, {
-        
-        placeholder: t('fork') + ' → ' + t('version'),
-        value: forkTo,
-        onChange: (e: { target: { value: string } }) => setForkTo(e.target.value),
+        placeholder: t('pkgSearchPh'),
+        value: query,
+        onChange: (e: { target: { value: string } }) => setQuery(e.target.value),
       }),
     ),
+    // 版本表：children 手动行通道（每行可带「⋯」二级 tr；空态行保 td[colSpan] 结构）
+    h(Table, { columns, children: tableBody }),
     exportText
       ? h('div', null, h('div', { className: 'ow-label' }, t('exportBtn')), h('pre', { className: 'ow-mono' }, exportText))
       : null,
@@ -301,28 +491,76 @@ export function PackagesPanel(props: {
           })
         : null,
     ),
+    // 导入（W4）：文件选择 + 解析校验预览 → 预览通过才可导入；原粘贴 JSON 收进「高级：粘贴 JSON」折叠区
     h(
       Card,
       { title: t('importBtn') },
-      h('p', { className: 'ow-note' }, t('importHint')),
-      h(Textarea, {
-        
-        value: importText,
-        onChange: (e: { target: { value: string } }) => setImportText(e.target.value),
-      }),
-      h(Button,
-        {
+      h(
+        'div',
+        { className: 'ow-row' },
+        h(Input, {
+          key: `imp-file-${importFileKey}`,
+          type: 'file',
+          accept: '.json',
+          'aria-label': t('importPick'),
+          style: { flex: 'none', minWidth: 260 },
+          onChange: (e: { target: { files: FileList | null } }) => {
+            const f = e.target.files && e.target.files.length > 0 ? e.target.files[0] : null
+            onPickImportFile(f)
+          },
+        }),
+        h(Button, {
           kind: 'default',
-          disabled: !!busy || !importText.trim(),
+          disabled: !!busy || !importPreview,
           onClick: () =>
             void call('import', async () => {
-              const archive = JSON.parse(importText) as { meta: unknown; files: Record<string, string> }
-              unwrap(await api!.importVersion({ archive }))
-              setImportText('')
+              if (!importPreview) return
+              unwrap(await api!.importVersion({ archive: importPreview.archive }))
+              setImportPreview(null)
+              setImportFileErr('')
+              setImportFileKey((k) => k + 1)
             }),
-        },
-        t('importBtn'),
+        }, t('importBtn')),
       ),
+      importFileErr ? h('p', { className: 'ow-note' }, importFileErr) : null,
+      importPreview
+        ? h('p', { className: 'ow-note' }, `${t('importPreview')}: ${importPreview.label} · ${t('importFiles')}: ${importPreview.fileCount}`)
+        : null,
+      h(
+        'div',
+        { className: 'ow-row' },
+        h(Button, {
+          kind: 'ghost',
+          'aria-expanded': importAdvOpen,
+          onClick: () => setImportAdvOpen((v) => !v),
+        }, t('importAdvanced')),
+      ),
+      importAdvOpen
+        ? h(
+            'div',
+            null,
+            h('p', { className: 'ow-note' }, t('importHint')),
+            h(Textarea, {
+              value: importText,
+              onChange: (e: { target: { value: string } }) => setImportText(e.target.value),
+            }),
+            h(Button,
+              {
+                kind: 'default',
+                disabled: !!busy || !importText.trim(),
+                onClick: () =>
+                  void call('import', async () => {
+                    const archive = JSON.parse(importText) as { meta: unknown; files: Record<string, string> }
+                    unwrap(await api!.importVersion({ archive }))
+                    setImportText('')
+                  }),
+              },
+              t('importBtn'),
+            ),
+          )
+        : null,
     ),
+    issueModal,
+    forkModal,
   )
 }
