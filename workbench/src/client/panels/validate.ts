@@ -27,8 +27,11 @@ export function ValidatePanel(props: {
   const [preflight, setPreflight] = useState<string[] | null>(null)
   // W6：一键预检步骤回显（校验 → 派生 → 门禁；失败即停，当前步停住）
   const [preflightSteps, setPreflightSteps] = useState<Array<{ key: string; label: string; state: 'done' | 'current' | 'todo' }> | null>(null)
+  // 切包代次（清理批-12）：act 在途完成时比对——旧包响应不得写入新包状态
+  const selGen = useRef(0)
 
-  // 切包/重选：先清上一包状态板/结果/预检回显（防跨包串显）
+  // 切包/重选：先清上一包状态板/结果/预检回显（防跨包串显）；在途 busy 一并复位
+  // （清理批-12：act 旧包响应按代次丢弃，不依赖 finally 清 busy——防卡死）
   useEffect(() => {
     setReport(null)
     setGate(null)
@@ -36,6 +39,8 @@ export function ValidatePanel(props: {
     setPreflight(null)
     setPreflightSteps(null)
     setError('')
+    setBusy('')
+    selGen.current++
   }, [selected])
 
   // P0 ③：面板挂载/切包一律只读——summary（质量分，不落盘）+ gate（派生漂移提示）；
@@ -76,15 +81,17 @@ export function ValidatePanel(props: {
     }
   }, [apis, selected])
 
-  const act = async (label: string, fn: () => Promise<void>) => {
+  const act = async (label: string, fn: (alive: () => boolean) => Promise<void>) => {
+    const gen = selGen.current
+    const alive = (): boolean => gen === selGen.current
     setBusy(label)
     setError('')
     try {
-      await fn()
+      await fn(alive)
     } catch (e) {
-      setError(errText(e))
+      if (alive()) setError(errText(e)) // 旧包在途错误不落新包错误条
     } finally {
-      setBusy('')
+      if (alive()) setBusy('') // 旧包代次：busy 已由切包效应复位，不覆盖新包在途 busy
     }
   }
 
@@ -131,7 +138,7 @@ export function ValidatePanel(props: {
             void (async () => {
               // 写盘前显式确认：明示将写入 quality-report.json 并重派生 derived/；取消不写盘
               if (!(await confirmDialog({ message: t('preflightConfirm') }))) return
-              await act('preflight', async () => {
+              await act('preflight', async (alive) => {
                 const lines: string[] = []
                 // 步骤 1/3：校验（写盘 quality-report.json）
                 setPreflightSteps([
@@ -142,6 +149,7 @@ export function ValidatePanel(props: {
                 const vOut = unwrap<{ report: Record<string, unknown> }>(
                   await vApi!.validate({ name: selected.name, version: selected.version }),
                 )
+                if (!alive()) return // 清理批-12：切包后旧包在校验响应不得写新包状态
                 setReport(vOut.report)
                 const vr = vOut.report as { score?: number; errors?: unknown[]; warnings?: unknown[] }
                 const eN = (vr.errors ?? []).length
@@ -165,6 +173,7 @@ export function ValidatePanel(props: {
                 const dOut = unwrap<{ sources: number; derived: number; sourceDigest: string }>(
                   await dApi!.derive({ name: selected.name, version: selected.version }),
                 )
+                if (!alive()) return // 清理批-12：派生响应过期即弃
                 setDeriveInfo(`sources=${dOut.sources} derived=${dOut.derived} digest=${dOut.sourceDigest.slice(0, 12)}…`)
                 lines.push(`✓ 派生：sources=${dOut.sources}，derived=${dOut.derived}`)
                 // 步骤 3/3：加载门禁
@@ -176,6 +185,7 @@ export function ValidatePanel(props: {
                 const g = unwrap<Record<string, unknown>>(
                   await dApi!.gate({ name: selected.name, version: selected.version }),
                 )
+                if (!alive()) return // 清理批-12：门禁响应过期即弃
                 setGate(g)
                 lines.push(g['ok'] ? '✓ 加载门禁通过' : `✗ 加载门禁：${String(g['reason'] ?? '')}`)
                 if (g['ok']) lines.push('→ 可「提交评审」→ 人工签发（签发只能人工）')
@@ -195,8 +205,9 @@ export function ValidatePanel(props: {
           kind: 'ghost',
           disabled: !!busy,
           onClick: () =>
-            void act('validate', async () => {
+            void act('validate', async (alive) => {
               const out = unwrap<{ report: Record<string, unknown> }>(await vApi!.validate({ name: selected.name, version: selected.version }))
+              if (!alive()) return // 清理批-12
               setReport(out.report)
             }),
         },
@@ -207,10 +218,11 @@ export function ValidatePanel(props: {
           kind: 'ghost',
           disabled: !!busy,
           onClick: () =>
-            void act('derive', async () => {
+            void act('derive', async (alive) => {
               const out = unwrap<{ sources: number; derived: number; sourceDigest: string }>(
                 await dApi!.derive({ name: selected.name, version: selected.version }),
               )
+              if (!alive()) return // 清理批-12
               setDeriveInfo(`sources=${out.sources} derived=${out.derived} digest=${out.sourceDigest.slice(0, 12)}…`)
             }),
         },
@@ -221,8 +233,9 @@ export function ValidatePanel(props: {
           kind: 'ghost',
           disabled: !!busy,
           onClick: () =>
-            void act('gate', async () => {
+            void act('gate', async (alive) => {
               const out = unwrap<Record<string, unknown>>(await dApi!.gate({ name: selected.name, version: selected.version }))
+              if (!alive()) return // 清理批-12
               setGate(out)
             }),
         },

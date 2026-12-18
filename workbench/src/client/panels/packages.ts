@@ -49,6 +49,11 @@ export function PackagesPanel(props: {
   const [importFileErr, setImportFileErr] = useState('')
   const [importFileKey, setImportFileKey] = useState(0)
   const [importAdvOpen, setImportAdvOpen] = useState(false)
+  // 导入文件读取代次：连选竞态 + 卸载防护（在途读取完成即比对，代次不符丢弃）
+  const importGen = useRef(0)
+  useEffect(() => () => {
+    importGen.current++
+  }, [])
 
   const api = apis.remote['ontoWorkspace']
   const modelApi = apis.remote['ontoModel']
@@ -123,17 +128,22 @@ export function PackagesPanel(props: {
   }, [issueFor, forkFor])
 
   const onPickImportFile = (file: File | null): void => {
+    // 请求代次（清理批-1）：极快连选 A/B 时旧读取晚到不得覆盖新预览；卸载即废止在途读取
+    const gen = ++importGen.current
     setImportFileErr('')
     setImportPreview(null)
     if (!file) return
     void (async () => {
       try {
         const text = await file.text()
+        if (gen !== importGen.current) return
         const parsed = JSON.parse(text) as unknown
         const obj = parsed as { meta?: unknown; files?: unknown } | null
-        const metaOk = obj !== null && typeof obj === 'object' && obj.meta !== null && typeof obj.meta === 'object'
+        // 形状校验补齐不对称（清理批-2）：meta 排除数组、files 值须全为字符串（wire 端行为不动）
+        const metaOk = obj !== null && typeof obj === 'object' && obj.meta !== null && typeof obj.meta === 'object' && !Array.isArray(obj.meta)
         const filesOk = obj !== null && typeof obj === 'object' && obj.files !== null && typeof obj.files === 'object' && !Array.isArray(obj.files)
-        if (!metaOk || !filesOk) {
+        const filesStrOk = filesOk && Object.values(obj!.files as Record<string, unknown>).every((v) => typeof v === 'string')
+        if (!metaOk || !filesOk || !filesStrOk) {
           setImportFileErr(t('importInvalid'))
           return
         }
@@ -147,6 +157,7 @@ export function PackagesPanel(props: {
           archive: { meta: obj!.meta, files },
         })
       } catch (e) {
+        if (gen !== importGen.current) return
         setImportFileErr(errText(e))
       }
     })()

@@ -7,12 +7,31 @@ import { GraphWorkbench } from '../workbench'
 import {
   type ElemKind, ELEM_LABEL, type ElemEdit, type AttrRow,
   emptyFormData, collectAllIds, toFormData, fromFormData,
-  parseAttrRows, attrRowsToLines, jsonArrayRows,
+  parseAttrRows, attrRowsToLines, jsonArrayRows, orderInputValue,
 } from '../form'
 
 /** 结构化行态守卫：inputs/pipeline 数组元素可能是原始项（原样保留，仅对象行走编辑器）。 */
 const isRec = (x: unknown): x is Record<string, unknown> =>
   x !== null && typeof x === 'object' && !Array.isArray(x)
+
+/** 高级 JSON 通道错误态口径（openEdit 复位 + setAdvField 共用）：'' 正常 / 错误键。 */
+const jsonErrOf = (raw: string): string => {
+  try {
+    const v = JSON.parse(raw || '[]')
+    return Array.isArray(v) ? '' : 'errMustBeArray'
+  } catch {
+    return 'errInvalidJson'
+  }
+}
+
+/** pipeline 行「原为 number」order 来源标记（清理批-14b / 整改 R3）：开面/结构替换时按行态记录，与后续 row 类型解耦。 */
+const orderNumSrcOf = (rows: unknown[]): Record<number, boolean> => {
+  const m: Record<number, boolean> = {}
+  rows.forEach((r, j) => {
+    if (isRec(r) && typeof r['order'] === 'number') m[j] = true
+  })
+  return m
+}
 
 export function ModelPanel(props: {
   t: (k: string) => string
@@ -35,8 +54,15 @@ export function ModelPanel(props: {
   const [advDsl, setAdvDsl] = useState(false)
   const [advInputs, setAdvInputs] = useState(false)
   const [advPipe, setAdvPipe] = useState(false)
+  // 高级 JSON 原文通道错误态（清理批-11）：非法/非数组时结构化动作只报错不回写——
+  // 用户键入的 textarea 原文不得被旧行态序列化覆盖（值 = 错误键，'' = 正常）
+  const [advJsonErr, setAdvJsonErr] = useState<{ inputs: string; pipeline: string }>({ inputs: '', pipeline: '' })
   // skillRefs 逗号输入草稿：逗号/空串归一会吃掉正在输入的分隔符——草稿保原文，结构变更（增删/移动）时清空
   const [skillDraft, setSkillDraft] = useState<Record<number, string>>({})
+  // order 逐键输入原文草稿 + 「原为 number」来源标记（清理批-14b / 整改 R3）：
+  // 中间态（0. / -）保原文不被 Number 归一吃字；落 number/string 按来源标记判定（不拿已被改写的 row 类型当判据）
+  const [orderDraft, setOrderDraft] = useState<Record<number, string>>({})
+  const [orderNumSrc, setOrderNumSrc] = useState<Record<number, boolean>>({})
   // YAML 通道默认折叠（「高级：YAML 通道」；backlog.md 只读卡随之折叠）
   const [yamlOpen, setYamlOpen] = useState(false)
   // ③ 元素级认证（P0-3）：人工盖「专家已审」章（digest 绑定内容，编辑即失效）
@@ -167,8 +193,13 @@ export function ModelPanel(props: {
     setAdvInputs(false)
     setAdvPipe(false)
     setSkillDraft({})
+    const initPipe = jsonArrayRows(data['pipeline'] ?? '[]')
     setInputRows(jsonArrayRows(data['inputs'] ?? '[]'))
-    setStepRows(jsonArrayRows(data['pipeline'] ?? '[]'))
+    setStepRows(initPipe)
+    setOrderDraft({})
+    setOrderNumSrc(orderNumSrcOf(initPipe))
+    // 存量原文若已非法（YAML 侧引入），开面即置错误态——结构化动作同样只报错不回写
+    setAdvJsonErr({ inputs: jsonErrOf(data['inputs'] ?? '[]'), pipeline: jsonErrOf(data['pipeline'] ?? '[]') })
     setInfo('')
     setError('')
   }
@@ -403,24 +434,38 @@ export function ModelPanel(props: {
 
     /** 结构化行写回：行态 + 对应 JSON 文本（inputs/pipeline 共用）。 */
     const writeStruct = (k: 'inputs' | 'pipeline', rows: unknown[]): void => {
+      // 清理批-11：高级原文非法/非数组期间，结构化动作只报错不回写——
+      // 不得以旧行态序列化覆盖用户键入的 textarea 原文
+      const bad = advJsonErr[k]
+      if (bad !== '') {
+        setError(t(bad))
+        return
+      }
       if (k === 'inputs') setInputRows(rows)
       else setStepRows(rows)
       setEdit((prev) => (prev ? { ...prev, data: { ...prev.data, [k]: JSON.stringify(rows, null, 2) } } : prev))
     }
     const updStruct = (k: 'inputs' | 'pipeline', rows: unknown[], i: number, patch: Record<string, unknown>): void =>
       writeStruct(k, rows.map((r, j) => (j === i && isRec(r) ? { ...r, ...patch } : r)))
-    /** 「高级：JSON」原文通道：写文本；解析成功才回灌行态（失败保留上次有效行态，保存由 fromFormData 严格报错）。 */
+    /** 「高级：JSON」原文通道：原文恒保留（setEdit 先行）；解析成功才回灌行态，失败置错误态仅报错。 */
     const setAdvField = (k: 'inputs' | 'pipeline', raw: string): void => {
       setEdit((prev) => (prev ? { ...prev, data: { ...prev.data, [k]: raw } } : prev))
       if (k === 'pipeline') setSkillDraft({}) // 行态可能整体换血——skillRefs 草稿随之清空防显示/JSON 漂移
-      try {
-        const v = JSON.parse(raw || '[]')
-        if (Array.isArray(v)) {
-          const rows = v.map((x) => (x !== null && typeof x === 'object' && !Array.isArray(x) ? { ...(x as Record<string, unknown>) } : x))
-          if (k === 'inputs') setInputRows(rows)
-          else setStepRows(rows)
-        }
-      } catch { /* 行态保留上次有效值 */ }
+      const err = jsonErrOf(raw)
+      setAdvJsonErr((prev) => ({ ...prev, [k]: err }))
+      if (err !== '') {
+        setError(t(err)) // 非法/非数组：报错不回写（行态保留上次有效值）
+        return
+      }
+      const rows = jsonArrayRows(raw)
+      if (k === 'inputs') setInputRows(rows)
+      else {
+        setStepRows(rows)
+        // 高级 JSON 全量替换（合法数组）：草稿/来源标记随新行态重置，防显示/JSON 漂移
+        setOrderDraft({})
+        setOrderNumSrc(orderNumSrcOf(rows))
+      }
+      setError('')
     }
 
     /** 属性行编辑器（objects/relations）：行态宽松派生自 DSL 文本，行编辑回写原文通道。 */
@@ -431,14 +476,24 @@ export function ModelPanel(props: {
       const upd = (i: number, patch: Partial<AttrRow>) => write(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
       return h(Field, { label: t('attrs') },
         h('div', { className: 'ow-row', style: { flexDirection: 'column', alignItems: 'stretch', gap: 6 } },
-          ...rows.map((r, i) =>
-            h('div', { key: i, className: 'ow-row', style: { gap: 6, alignItems: 'center' } },
+          ...rows.map((r, i) => {
+            // 清理批-14a：含换行的 name/type——input 呈现不了换行，降级只读 JSON 框
+            // （显示 JSON.stringify 原文 + title 全值，不静默清洗；改走「高级：DSL 文本」通道）
+            const nameNl = /[\r\n]/.test(r.name)
+            const typeNl = /[\r\n]/.test(r.type)
+            return h('div', { key: i, className: 'ow-row', style: { gap: 6, alignItems: 'center' } },
               h(Input, {
-                placeholder: t('attrName'), value: r.name, style: { flex: '1 1 120px', minWidth: 90 },
+                placeholder: t('attrName'),
+                value: nameNl ? JSON.stringify(r.name) : r.name,
+                ...(nameNl ? { readOnly: true, title: r.name } : {}),
+                style: { flex: '1 1 120px', minWidth: 90 },
                 onChange: (e: { target: { value: string } }) => upd(i, { name: e.target.value }),
               }),
               h(Input, {
-                placeholder: t('kind'), value: r.type, style: { flex: '0 1 100px', maxWidth: 130 },
+                placeholder: t('kind'),
+                value: typeNl ? JSON.stringify(r.type) : r.type,
+                ...(typeNl ? { readOnly: true, title: r.type } : {}),
+                style: { flex: '0 1 100px', maxWidth: 130 },
                 onChange: (e: { target: { value: string } }) => upd(i, { type: e.target.value }),
               }),
               h(Input, {
@@ -446,7 +501,8 @@ export function ModelPanel(props: {
                 onChange: (e: { target: { value: string } }) => upd(i, { extra: e.target.value }),
               }),
               h(Button, { kind: 'ghost', disabled: !!busy, onClick: () => write(rows.filter((_, j) => j !== i)) }, t('delete')),
-            )),
+            )
+          }),
           rows.length === 0 ? h('span', { className: 'ow-note' }, t('empty')) : null,
           h('div', { className: 'ow-row' },
             h(Button, {
@@ -513,8 +569,16 @@ export function ModelPanel(props: {
       const rows = stepRows
       const stepTypes = ['DATA_INGEST', 'BEHAVIOR_CALL', 'RULE_EVALUATE', 'SKILL_RUN', 'AUDIT_CHECK', 'HUMAN_REVIEW']
       const structural = (fn: () => unknown[]) => {
+        // 高级原文非法/非数组期间结构动作只报错不回写（不得清空草稿/标记漂移显示）
+        if (advJsonErr.pipeline !== '') {
+          setError(t(advJsonErr.pipeline))
+          return
+        }
+        const next = fn()
         setSkillDraft({})
-        writeStruct('pipeline', fn())
+        setOrderDraft({})
+        setOrderNumSrc(orderNumSrcOf(next))
+        writeStruct('pipeline', next)
       }
       return h(Field, { label: t('pipeline') },
         h('div', { className: 'ow-row', style: { flexDirection: 'column', alignItems: 'stretch', gap: 6 } },
@@ -536,13 +600,17 @@ export function ModelPanel(props: {
                   h('div', { className: 'ow-row', style: { gap: 6, alignItems: 'center' } },
                     h(Input, {
                       placeholder: t('stepOrder'),
-                      value: row['order'] === undefined || row['order'] === null ? '' : String(row['order']),
+                      value: orderDraft[i] ?? (row['order'] === undefined || row['order'] === null ? '' : String(row['order'])),
                       style: { flex: '0 1 130px' },
                       onChange: (e: { target: { value: string } }) => {
                         const v = e.target.value
+                        setOrderDraft((p) => ({ ...p, [i]: v }))
                         const next = { ...row }
-                        if (v.trim() === '') delete next['order']
-                        else next['order'] = v
+                        // 清理批-14b / 整改 R3：落 number/string 只看「原为 number」来源标记（orderNumSrc），
+                        // 不拿已被中间态改写的 row.order 类型当判据
+                        const val = orderInputValue(v, orderNumSrc[i] === true)
+                        if (val === undefined) delete next['order']
+                        else next['order'] = val
                         writeStruct('pipeline', rows.map((r, j) => (j === i ? next : r)))
                       },
                     }),
@@ -663,12 +731,9 @@ export function ModelPanel(props: {
       children.push(areaField('auditChecks', t('auditChecks'), 'O1_CLOSED\nO2_CLOSED\nO3_CLOSED', 50))
       // pipeline：结构化步骤卡片（W3）+ 只读可视化；高级 JSON 折叠保留原文通道
       children.push(pipeEditor())
-      let pipeSteps: Array<{ stepId?: string; stepType?: string; order?: string; skillRefs?: string[] }> = []
-      try {
-        pipeSteps = JSON.parse(d['pipeline'] || '[]')
-      } catch {
-        pipeSteps = []
-      }
+      // 清理批-11 / 整改 R2：非法 JSON 或非数组（如 {}）安全降级 []——只读可视化不崩，
+      // 错误态由 advJsonErr/ErrorBanner 呈现，高级原文保留可修正；仅对象行入可视化
+      const pipeSteps = jsonArrayRows(d['pipeline'] ?? '[]').filter(isRec) as Array<{ stepId?: string; stepType?: string; order?: string; skillRefs?: string[] }>
       children.push(
         h(Field, { label: t('pipelineViz') },
           h('div', { className: 'ow-diff', style: { flex: 1 } },

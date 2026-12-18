@@ -27,6 +27,27 @@ function shortRun(id: string): string {
   return id.length > 12 ? `${id.slice(0, 12)}…` : id
 }
 
+/**
+ * 抽屉摘要行取数（清理批-8 / 整改 R1）：showExperience 返回原始 ExperienceNote——
+ * packageScope 在 signature 下；reusedFrom 是 { runId, diff } 对象（列表行 rows 才是扁平串）。
+ * viewNote 优先、列表行兜底；空/null 显 —。
+ */
+export function experienceSummary(
+  viewNote: Record<string, unknown> | null,
+  viewRow?: { packageScope: string; reusedFrom: string | null },
+): { scopeTxt: string; reusedTxt: string } {
+  const note = viewNote as { signature?: { packageScope?: unknown }; reusedFrom?: unknown } | null
+  const scopeRaw = note?.signature?.packageScope ?? viewRow?.packageScope ?? ''
+  const reusedRawNote = note?.reusedFrom
+  const reusedVal = reusedRawNote !== null && typeof reusedRawNote === 'object'
+    ? (reusedRawNote as { runId?: unknown }).runId ?? null
+    : reusedRawNote ?? null
+  const reusedRaw = reusedVal ?? viewRow?.reusedFrom ?? null
+  const scopeTxt = scopeRaw === null || scopeRaw === undefined || String(scopeRaw).trim() === '' ? '—' : String(scopeRaw)
+  const reusedTxt = reusedRaw === null || reusedRaw === undefined || String(reusedRaw).trim() === '' ? '—' : String(reusedRaw)
+  return { scopeTxt, reusedTxt }
+}
+
 export function ExperiencePanel(props: {
   t: (k: string) => string
   apis: Ctx
@@ -187,13 +208,13 @@ export function ExperiencePanel(props: {
 
   const addFocusTag = (raw: string): void => {
     const parts = raw.split(/[,，]+/).map((s) => s.trim()).filter((s) => s !== '')
+    setFocusDraft('') // 空串/空白输入同样清空草稿（清理批-9）：draft 不再滞留无效文本
     if (parts.length === 0) return
     setFormFocus((arr) => {
       let next = arr
       for (const p of parts) if (!next.includes(p)) next = [...next, p]
       return next
     })
-    setFocusDraft('')
   }
   const removeFocusTag = (tag: string): void => setFormFocus((arr) => arr.filter((x) => x !== tag))
 
@@ -215,8 +236,11 @@ export function ExperiencePanel(props: {
     (outcomeFilter === 'all' || r.outcome === outcomeFilter)
     && (q === '' || r.runId.toLowerCase().includes(q) || r.scenarioId.toLowerCase().includes(q)))
 
-  const backfillForm = (): ReactNode =>
-    h(
+  const backfillForm = (): ReactNode => {
+    // 摘要行（清理批-8 / 整改 R1）：showExperience 原始 note 形状与列表行不同——统一经 experienceSummary 取数
+    const viewRow = rows.find((r) => r.runId === viewRun)
+    const { scopeTxt, reusedTxt } = experienceSummary(viewNote, viewRow)
+    return h(
       'div',
       { className: 'ow-form' },
       h(
@@ -225,6 +249,10 @@ export function ExperiencePanel(props: {
         h(Stat, {},
           h(IdCell, { value: viewRun }),
           viewNote === null ? `（${t('expCreateTitle')}）` : ''),
+        h('span', { className: 'ow-label' }, 'packageScope'),
+        h('span', { className: 'ow-note' }, scopeTxt),
+        h('span', { className: 'ow-label' }, 'reusedFrom'),
+        h('span', { className: 'ow-note' }, reusedTxt),
       ),
       h(Field, { label: t('expOutcome') },
         h(Select, {
@@ -328,6 +356,7 @@ export function ExperiencePanel(props: {
       ),
       h('span', { className: 'ow-note' }, t('expMisByHost')),
     )
+  }
 
   return h(
     'div',
