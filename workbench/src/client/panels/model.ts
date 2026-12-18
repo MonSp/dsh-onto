@@ -1,13 +1,18 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, confirmDialog, Button, Stat, Input, Select, Textarea, EmptyState, Table } from '../ui'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, confirmDialog, Button, Stat, Input, Select, Textarea, EmptyState, Table, InlineAlert, Checkbox } from '../ui'
 import { unwrap, errText, fmt, fmtNum } from '../helpers'
 import { GraphWorkbench } from '../workbench'
 import {
-  type ElemKind, ELEM_LABEL, type ElemEdit,
+  type ElemKind, ELEM_LABEL, type ElemEdit, type AttrRow,
   emptyFormData, collectAllIds, toFormData, fromFormData,
+  parseAttrRows, attrRowsToLines, jsonArrayRows,
 } from '../form'
+
+/** 结构化行态守卫：inputs/pipeline 数组元素可能是原始项（原样保留，仅对象行走编辑器）。 */
+const isRec = (x: unknown): x is Record<string, unknown> =>
+  x !== null && typeof x === 'object' && !Array.isArray(x)
 
 export function ModelPanel(props: {
   t: (k: string) => string
@@ -23,6 +28,17 @@ export function ModelPanel(props: {
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
   const [edit, setEdit] = useState<ElemEdit | null>(null)
+  // W3 结构化表单（决策 #8：结构化编辑器默认展开，「高级」= 可折叠原 textarea 原文通道）
+  // inputs/pipeline 行态：JSON 不可宽松解析——高级通道编辑成功才回灌行态（失败保留上次有效值，保存严格报错）
+  const [inputRows, setInputRows] = useState<unknown[]>([])
+  const [stepRows, setStepRows] = useState<unknown[]>([])
+  const [advDsl, setAdvDsl] = useState(false)
+  const [advInputs, setAdvInputs] = useState(false)
+  const [advPipe, setAdvPipe] = useState(false)
+  // skillRefs 逗号输入草稿：逗号/空串归一会吃掉正在输入的分隔符——草稿保原文，结构变更（增删/移动）时清空
+  const [skillDraft, setSkillDraft] = useState<Record<number, string>>({})
+  // YAML 通道默认折叠（「高级：YAML 通道」；backlog.md 只读卡随之折叠）
+  const [yamlOpen, setYamlOpen] = useState(false)
   // ③ 元素级认证（P0-3）：人工盖「专家已审」章（digest 绑定内容，编辑即失效）
   // elementId = 表单打开时锁定的盖章目标（防 reload 移位错盖章：下标漂移即拒盖）
   const [certifyFor, setCertifyFor] = useState<{ kind: ElemKind; idx: number; elementId: string; by: string; note: string } | null>(null)
@@ -144,29 +160,38 @@ export function ModelPanel(props: {
 
   const objIds = (model['objects'] ?? []).map((o) => String(o['id']))
 
-  const startAdd = (kind: ElemKind) => {
-    if (readOnly) return
-    setEdit({ kind, idx: -1, data: emptyFormData(kind, collectAllIds(model)) })
+  /** 打开编辑面（新增/编辑共用）：结构化行态与「高级」折叠一并复位（防上次编辑残留）。 */
+  const openEdit = (kind: ElemKind, idx: number, data: Record<string, string>) => {
+    setEdit({ kind, idx, data })
+    setAdvDsl(false)
+    setAdvInputs(false)
+    setAdvPipe(false)
+    setSkillDraft({})
+    setInputRows(jsonArrayRows(data['inputs'] ?? '[]'))
+    setStepRows(jsonArrayRows(data['pipeline'] ?? '[]'))
     setInfo('')
     setError('')
+  }
+
+  const startAdd = (kind: ElemKind) => {
+    if (readOnly) return
+    openEdit(kind, -1, emptyFormData(kind, collectAllIds(model)))
   }
 
   const startEdit = (kind: ElemKind, idx: number) => {
     if (readOnly) return
     const el = (model[kind] ?? [])[idx]
     if (!el) return
-    setEdit({ kind, idx, data: toFormData(kind, el) })
-    setInfo('')
-    setError('')
+    openEdit(kind, idx, toFormData(kind, el))
   }
 
   const doDelete = async (kind: ElemKind, idx: number) => {
     if (readOnly) return
     const el = (model[kind] ?? [])[idx]
     if (!el) return
-    // P1 ②：window.confirm → ConfirmDialog（异步语义保留；文案原样）
+    // P1 ②：window.confirm → ConfirmDialog（异步语义保留）；W3 补影响提示（元素 id/name + 校验器把关口径）
     if (!(await confirmDialog({
-      message: `${t('confirmDelete')}\n${String(el['id'])}「${String(el['name'])}」`,
+      message: `${t('confirmDelete')}\n${String(el['id'])}「${String(el['name'])}」\n${t('deleteImpact')}`,
       danger: true,
     }))) return
     void savePkg((p) => {
@@ -374,6 +399,206 @@ export function ModelPanel(props: {
         h(Select, {  value: d[k] ?? '', onChange: set(k) },
           ...opts.map((o) => h('option', { key: o, value: o }, o))))
 
+    // ── W3 结构化编辑器（行态为 UI 视图，文本字段仍是唯一真相——保存路径零改） ──
+
+    /** 结构化行写回：行态 + 对应 JSON 文本（inputs/pipeline 共用）。 */
+    const writeStruct = (k: 'inputs' | 'pipeline', rows: unknown[]): void => {
+      if (k === 'inputs') setInputRows(rows)
+      else setStepRows(rows)
+      setEdit((prev) => (prev ? { ...prev, data: { ...prev.data, [k]: JSON.stringify(rows, null, 2) } } : prev))
+    }
+    const updStruct = (k: 'inputs' | 'pipeline', rows: unknown[], i: number, patch: Record<string, unknown>): void =>
+      writeStruct(k, rows.map((r, j) => (j === i && isRec(r) ? { ...r, ...patch } : r)))
+    /** 「高级：JSON」原文通道：写文本；解析成功才回灌行态（失败保留上次有效行态，保存由 fromFormData 严格报错）。 */
+    const setAdvField = (k: 'inputs' | 'pipeline', raw: string): void => {
+      setEdit((prev) => (prev ? { ...prev, data: { ...prev.data, [k]: raw } } : prev))
+      if (k === 'pipeline') setSkillDraft({}) // 行态可能整体换血——skillRefs 草稿随之清空防显示/JSON 漂移
+      try {
+        const v = JSON.parse(raw || '[]')
+        if (Array.isArray(v)) {
+          const rows = v.map((x) => (x !== null && typeof x === 'object' && !Array.isArray(x) ? { ...(x as Record<string, unknown>) } : x))
+          if (k === 'inputs') setInputRows(rows)
+          else setStepRows(rows)
+        }
+      } catch { /* 行态保留上次有效值 */ }
+    }
+
+    /** 属性行编辑器（objects/relations）：行态宽松派生自 DSL 文本，行编辑回写原文通道。 */
+    const attrEditor = (ph: string): ReactNode => {
+      const rows = parseAttrRows(d['attributes'] ?? '')
+      const write = (next: AttrRow[]) =>
+        setEdit((prev) => (prev ? { ...prev, data: { ...prev.data, attributes: attrRowsToLines(next) } } : prev))
+      const upd = (i: number, patch: Partial<AttrRow>) => write(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+      return h(Field, { label: t('attrs') },
+        h('div', { className: 'ow-row', style: { flexDirection: 'column', alignItems: 'stretch', gap: 6 } },
+          ...rows.map((r, i) =>
+            h('div', { key: i, className: 'ow-row', style: { gap: 6, alignItems: 'center' } },
+              h(Input, {
+                placeholder: t('attrName'), value: r.name, style: { flex: '1 1 120px', minWidth: 90 },
+                onChange: (e: { target: { value: string } }) => upd(i, { name: e.target.value }),
+              }),
+              h(Input, {
+                placeholder: t('kind'), value: r.type, style: { flex: '0 1 100px', maxWidth: 130 },
+                onChange: (e: { target: { value: string } }) => upd(i, { type: e.target.value }),
+              }),
+              h(Input, {
+                className: 'ow-mono', placeholder: t('attrExtra'), value: r.extra, style: { flex: '1 1 160px' },
+                onChange: (e: { target: { value: string } }) => upd(i, { extra: e.target.value }),
+              }),
+              h(Button, { kind: 'ghost', disabled: !!busy, onClick: () => write(rows.filter((_, j) => j !== i)) }, t('delete')),
+            )),
+          rows.length === 0 ? h('span', { className: 'ow-note' }, t('empty')) : null,
+          h('div', { className: 'ow-row' },
+            h(Button, {
+              kind: 'ghost', disabled: !!busy,
+              onClick: () => write([...rows, { name: '', type: 'string', extra: '' }]),
+            }, `+ ${t('attrAdd')}`),
+            h(Button, { kind: 'ghost', onClick: () => setAdvDsl((v) => !v) }, `${advDsl ? '▾' : '▸'} ${t('advDsl')}`),
+          ),
+          // 「高级：DSL 文本」折叠：原 textarea 原文通道（同一字符串，双通道永不漂移）
+          advDsl ? areaField('attributes', t('attrs'), ph) : null,
+        ),
+      )
+    }
+
+    /** inputs 行编辑器：[name, type, required] + 高级 JSON 折叠。 */
+    const inputsEditor = (): ReactNode => {
+      const rows = inputRows
+      return h(Field, { label: t('inputs') },
+        h('div', { className: 'ow-row', style: { flexDirection: 'column', alignItems: 'stretch', gap: 6 } },
+          ...rows.map((row, i) =>
+            isRec(row)
+              ? h('div', { key: i, className: 'ow-row', style: { gap: 6, alignItems: 'center' } },
+                  h(Input, {
+                    placeholder: t('inputName'), value: String(row['name'] ?? ''), style: { flex: '1 1 140px' },
+                    onChange: (e: { target: { value: string } }) => updStruct('inputs', rows, i, { name: e.target.value }),
+                  }),
+                  h(Input, {
+                    placeholder: t('kind'), value: String(row['type'] ?? ''), style: { flex: '0 1 110px', maxWidth: 130 },
+                    onChange: (e: { target: { value: string } }) => updStruct('inputs', rows, i, { type: e.target.value }),
+                  }),
+                  h('label', { className: 'ow-note', style: { display: 'inline-flex', gap: 4, alignItems: 'center' } },
+                    h(Checkbox, {
+                      checked: row['required'] === true,
+                      title: t('required'),
+                      onChange: (v: boolean) => updStruct('inputs', rows, i, { required: v }),
+                    }),
+                    t('required')),
+                  h(Button, { kind: 'ghost', disabled: !!busy, onClick: () => writeStruct('inputs', rows.filter((_, j) => j !== i)) }, t('delete')),
+                )
+              : h('div', { key: i, className: 'ow-row' },
+                  h('span', { className: 'ow-mono ow-note' }, JSON.stringify(row)),
+                  h(Button, { kind: 'ghost', disabled: !!busy, onClick: () => writeStruct('inputs', rows.filter((_, j) => j !== i)) }, t('delete'))),
+          ),
+          rows.length === 0 ? h('span', { className: 'ow-note' }, t('empty')) : null,
+          h('div', { className: 'ow-row' },
+            h(Button, {
+              kind: 'ghost', disabled: !!busy,
+              onClick: () => writeStruct('inputs', [...rows, { name: '', type: 'string', required: false }]),
+            }, `+ ${t('inputAdd')}`),
+            h(Button, { kind: 'ghost', onClick: () => setAdvInputs((v) => !v) }, `${advInputs ? '▾' : '▸'} ${t('advJson')}`),
+          ),
+          advInputs
+            ? h(Textarea, {
+                style: { minHeight: 70 }, value: d['inputs'] ?? '',
+                onChange: (e: { target: { value: string } }) => setAdvField('inputs', e.target.value),
+              })
+            : null,
+        ),
+      )
+    }
+
+    /** pipeline 步骤卡片：stepId / stepType（datalist）/ order / skillRefs 逗号 + 增删/上下移 + 高级 JSON 折叠。 */
+    const pipeEditor = (): ReactNode => {
+      const rows = stepRows
+      const stepTypes = ['DATA_INGEST', 'BEHAVIOR_CALL', 'RULE_EVALUATE', 'SKILL_RUN', 'AUDIT_CHECK', 'HUMAN_REVIEW']
+      const structural = (fn: () => unknown[]) => {
+        setSkillDraft({})
+        writeStruct('pipeline', fn())
+      }
+      return h(Field, { label: t('pipeline') },
+        h('div', { className: 'ow-row', style: { flexDirection: 'column', alignItems: 'stretch', gap: 6 } },
+          h('datalist', { id: 'ow-step-types' }, ...stepTypes.map((v) => h('option', { key: v, value: v }))),
+          ...rows.map((row, i) =>
+            isRec(row)
+              ? h('div', { key: i, className: 'ow-card', style: { padding: 8, display: 'flex', flexDirection: 'column', gap: 6 } },
+                  h('div', { className: 'ow-row', style: { gap: 6, alignItems: 'center' } },
+                    h('b', { className: 'ow-note' }, `#${i + 1}`),
+                    h(Input, {
+                      placeholder: t('stepId'), value: String(row['stepId'] ?? ''), style: { flex: '1 1 110px' },
+                      onChange: (e: { target: { value: string } }) => updStruct('pipeline', rows, i, { stepId: e.target.value }),
+                    }),
+                    h(Input, {
+                      placeholder: t('stepType'), list: 'ow-step-types', value: String(row['stepType'] ?? ''), style: { flex: '1 1 130px' },
+                      onChange: (e: { target: { value: string } }) => updStruct('pipeline', rows, i, { stepType: e.target.value }),
+                    }),
+                  ),
+                  h('div', { className: 'ow-row', style: { gap: 6, alignItems: 'center' } },
+                    h(Input, {
+                      placeholder: t('stepOrder'),
+                      value: row['order'] === undefined || row['order'] === null ? '' : String(row['order']),
+                      style: { flex: '0 1 130px' },
+                      onChange: (e: { target: { value: string } }) => {
+                        const v = e.target.value
+                        const next = { ...row }
+                        if (v.trim() === '') delete next['order']
+                        else next['order'] = v
+                        writeStruct('pipeline', rows.map((r, j) => (j === i ? next : r)))
+                      },
+                    }),
+                    h(Input, {
+                      placeholder: t('skillRefs'),
+                      value: skillDraft[i] ?? (Array.isArray(row['skillRefs']) ? (row['skillRefs'] as unknown[]).map(String).join(', ') : ''),
+                      style: { flex: '1 1 180px' },
+                      onChange: (e: { target: { value: string } }) => {
+                        const v = e.target.value
+                        setSkillDraft((p) => ({ ...p, [i]: v }))
+                        const parts = v.split(/[,，]+/).map((s) => s.trim()).filter((s) => s !== '')
+                        const next = { ...row }
+                        if (parts.length === 0) delete next['skillRefs']
+                        else next['skillRefs'] = parts
+                        writeStruct('pipeline', rows.map((r, j) => (j === i ? next : r)))
+                      },
+                    }),
+                    h(Button, {
+                      kind: 'ghost', disabled: !!busy || i === 0, title: t('stepUp'),
+                      onClick: () => structural(() => { const n = [...rows]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; return n }),
+                    }, '↑'),
+                    h(Button, {
+                      kind: 'ghost', disabled: !!busy || i === rows.length - 1, title: t('stepDown'),
+                      onClick: () => structural(() => { const n = [...rows]; [n[i], n[i + 1]] = [n[i + 1], n[i]]; return n }),
+                    }, '↓'),
+                    h(Button, {
+                      kind: 'ghost', disabled: !!busy, title: t('delete'),
+                      onClick: () => structural(() => rows.filter((_, j) => j !== i)),
+                    }, t('delete')),
+                  ),
+                )
+              : h('div', { key: i, className: 'ow-row' },
+                  h('span', { className: 'ow-mono ow-note' }, JSON.stringify(row)),
+                  h(Button, {
+                    kind: 'ghost', disabled: !!busy,
+                    onClick: () => structural(() => rows.filter((_, j) => j !== i)),
+                  }, t('delete'))),
+          ),
+          rows.length === 0 ? h('span', { className: 'ow-note' }, t('empty')) : null,
+          h('div', { className: 'ow-row' },
+            h(Button, {
+              kind: 'ghost', disabled: !!busy,
+              onClick: () => structural(() => [...rows, { stepId: '', stepType: '' }]),
+            }, `+ ${t('stepAdd')}`),
+            h(Button, { kind: 'ghost', onClick: () => setAdvPipe((v) => !v) }, `${advPipe ? '▾' : '▸'} ${t('advJson')}`),
+          ),
+          advPipe
+            ? h(Textarea, {
+                style: { minHeight: 90 }, value: d['pipeline'] ?? '',
+                onChange: (e: { target: { value: string } }) => setAdvField('pipeline', e.target.value),
+              })
+            : null,
+        ),
+      )
+    }
+
     const isEdit = edit!.idx >= 0
     const children: ReactNode[] = [
       h('div', { className: 'ow-row' },
@@ -392,13 +617,13 @@ export function ModelPanel(props: {
 
     if (kind === 'objects') {
       children.push(textField('idRule', t('idRule'), '<bank_code>:<acct_no>'))
-      children.push(areaField('attributes', t('attrs'), 'acctType:enum\nopenDate:date'))
+      children.push(attrEditor('acctType:enum\nopenDate:date'))
       children.push(areaField('lifecycle', t('lifecycle'), 'active\nclosed', 50))
       children.push(areaField('description', t('info'), '', 50))
     } else if (kind === 'relations') {
       children.push(selectField('from', t('from'), ['', ...objIds]))
       children.push(selectField('to', t('to'), ['', ...objIds]))
-      children.push(areaField('attributes', t('attrs'), 'relKind:enum', 50))
+      children.push(attrEditor('relKind:enum'))
       children.push(areaField('description', t('info'), '', 50))
     } else if (kind === 'behaviors') {
       children.push(selectField('anchor', t('anchor'), ['', ...objIds]))
@@ -428,7 +653,7 @@ export function ModelPanel(props: {
     } else if (kind === 'scenarios') {
       children.push(areaField('goal', t('goal'), '从客户/账户出发识别可疑交易线索', 50))
       children.push(areaField('boundary', t('boundary'), '仅输出候选线索；报送与否人工决定', 50))
-      children.push(areaField('inputs', t('inputs'), '[{"name":"customerId","type":"string","required":true}]', 70))
+      children.push(inputsEditor())
       children.push(areaField('outputs', t('outputs'), 'candidateId\nriskScore', 50))
       children.push(areaField('mustInclude', t('mustInclude'), 'candidateList\nriskScore\nevidenceChains\npendingChecks', 60))
       children.push(areaField('forbiddenPhrases', t('forbiddenList'), '认定洗钱\n确定为地下钱庄', 60))
@@ -436,8 +661,8 @@ export function ModelPanel(props: {
       children.push(h(Field, { label: t('reviewGate') + ' ≤' },
         h(Input, {  style: { maxWidth: 110 }, value: d['reviewThreshold'] ?? '', onChange: set('reviewThreshold') })))
       children.push(areaField('auditChecks', t('auditChecks'), 'O1_CLOSED\nO2_CLOSED\nO3_CLOSED', 50))
-      // pipeline：JSON 可编辑 + 只读可视化
-      children.push(areaField('pipeline', t('pipeline'), '[]', 90))
+      // pipeline：结构化步骤卡片（W3）+ 只读可视化；高级 JSON 折叠保留原文通道
+      children.push(pipeEditor())
       let pipeSteps: Array<{ stepId?: string; stepType?: string; order?: string; skillRefs?: string[] }> = []
       try {
         pipeSteps = JSON.parse(d['pipeline'] || '[]')
@@ -473,8 +698,12 @@ export function ModelPanel(props: {
       { className: 'ow-main canvas', style: { height: '100%' } },
       h(ErrorBanner, { text: error }),
       h(OkBanner, { text: info }),
+      // W3 ISSUED 只读说明：顶部固定 InlineAlert，点名被禁用的入口（替代原单行 note）
       readOnly
-        ? h('p', { className: 'ow-note', style: { padding: '8px 12px' }, }, `${t('issue')}: ISSUED — ${t('readme')}`)
+        ? h(InlineAlert, { tone: 'warn' },
+            h('b', {}, t('issuedRoTitle')),
+            h('span', {}, ` — ${t('issuedRoBody')}`),
+          )
         : null,
       h(GraphWorkbench, { key: 'gw', t, apis, selected, onChanged: reload, onListView: () => setView('list') }),
     )
@@ -490,8 +719,12 @@ export function ModelPanel(props: {
     ),
     h(ErrorBanner, { text: error }),
     h(OkBanner, { text: info }),
+    // W3 ISSUED 只读说明：顶部固定 InlineAlert（替代原单行 note）
     readOnly
-      ? h('p', { className: 'ow-note' }, `${t('issue')}: ISSUED — ${t('readme')}`)
+      ? h(InlineAlert, { tone: 'warn' },
+          h('b', {}, t('issuedRoTitle')),
+          h('span', {}, ` — ${t('issuedRoBody')}`),
+        )
       : null,
     h(
       'div',
@@ -534,63 +767,76 @@ export function ModelPanel(props: {
         : null,
     ),
     ...(['objects', 'relations', 'behaviors', 'scoreRules', 'exclusionRules', 'skillTemplates', 'scenarios'] as ElemKind[]).map(elemTable),
+    // W3 YAML 通道默认折叠（「高级：YAML 通道」；backlog.md 只读卡随之折叠）——通道行为零改
     h(
-      Card,
-      { title: t('yamlImport') },
-      h('p', { className: 'ow-note' }, t('yamlNewHint')),
-      h(
-        Row,
-        null,
-        h(Input, {
-          
-          list: 'ow-yaml-files',
-          placeholder: t('yamlPath'),
-          value: yamlPath,
-          onChange: (e: { target: { value: string } }) => {
-            setYamlPath(e.target.value)
-            if (files[e.target.value] !== undefined) setYamlText(files[e.target.value])
-          },
-        }),
-        h('datalist', { id: 'ow-yaml-files' },
-          ...Object.keys(files).map((k) => h('option', { key: k, value: k }))),
-        h(Button, { kind: 'ghost', onClick: () => setYamlText(files[yamlPath] ?? '') }, t('refresh')),
-      ),
-      h(Textarea, {
-        
-        value: yamlText,
-        onChange: (e: { target: { value: string } }) => setYamlText(e.target.value),
-      }),
-      h(Button,
-        {
-          kind: 'default',
-          disabled: !!busy || readOnly || !yamlPath.trim() || badRelPath,
-          title: readOnly
-            ? t('issuedReadonly')
-            : badRelPath
-              ? t('illegalRelPath')
-              : undefined,
-          onClick: () =>
-            void (async () => {
-              if (!api || !selected || readOnly) return
-              setBusy('yaml')
-              setError('')
-              setInfo('')
-              try {
-                unwrap(await api.writeSource({ name: selected.name, version: selected.version, relPath: yamlPath, text: yamlText }))
-                await reload()
-                setInfo(`✓ ${t('yamlWrite')}: ${yamlPath}`)
-              } catch (e) {
-                setError(errText(e))
-              } finally {
-                setBusy('')
-              }
-            })(),
-        },
-        busy === 'yaml' ? t('busy') : t('yamlWrite'),
-      ),
+      'div',
+      { className: 'ow-row', style: { marginTop: 10 } },
+      h(Button, {
+        kind: 'ghost',
+        onClick: () => setYamlOpen((v) => !v),
+      }, `${yamlOpen ? '▾' : '▸'} ${t('advYaml')}`),
     ),
-    // P-2：包根 backlog.md（附属文件）只读展示——读面由 exportVersion 携带
-    ...(files['backlog.md']
+    ...(yamlOpen
+      ? [
+          h(
+            Card,
+            { key: 'yaml', title: t('yamlImport') },
+            h('p', { className: 'ow-note' }, t('yamlNewHint')),
+            h(
+              Row,
+              null,
+              h(Input, {
+
+                list: 'ow-yaml-files',
+                placeholder: t('yamlPath'),
+                value: yamlPath,
+                onChange: (e: { target: { value: string } }) => {
+                  setYamlPath(e.target.value)
+                  if (files[e.target.value] !== undefined) setYamlText(files[e.target.value])
+                },
+              }),
+              h('datalist', { id: 'ow-yaml-files' },
+                ...Object.keys(files).map((k) => h('option', { key: k, value: k }))),
+              h(Button, { kind: 'ghost', onClick: () => setYamlText(files[yamlPath] ?? '') }, t('refresh')),
+            ),
+            h(Textarea, {
+
+              value: yamlText,
+              onChange: (e: { target: { value: string } }) => setYamlText(e.target.value),
+            }),
+            h(Button,
+              {
+                kind: 'default',
+                disabled: !!busy || readOnly || !yamlPath.trim() || badRelPath,
+                title: readOnly
+                  ? t('issuedReadonly')
+                  : badRelPath
+                    ? t('illegalRelPath')
+                    : undefined,
+                onClick: () =>
+                  void (async () => {
+                    if (!api || !selected || readOnly) return
+                    setBusy('yaml')
+                    setError('')
+                    setInfo('')
+                    try {
+                      unwrap(await api.writeSource({ name: selected.name, version: selected.version, relPath: yamlPath, text: yamlText }))
+                      await reload()
+                      setInfo(`✓ ${t('yamlWrite')}: ${yamlPath}`)
+                    } catch (e) {
+                      setError(errText(e))
+                    } finally {
+                      setBusy('')
+                    }
+                  })(),
+              },
+              busy === 'yaml' ? t('busy') : t('yamlWrite'),
+            ),
+          ),
+        ]
+      : []),
+    // P-2：包根 backlog.md（附属文件）只读展示——读面由 exportVersion 携带（随 YAML 通道折叠）
+    ...(yamlOpen && files['backlog.md']
       ? [
           h(
             Card,

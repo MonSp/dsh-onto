@@ -102,6 +102,53 @@ export function linesToAttrs(raw: string): Array<Record<string, unknown>> {
   })
 }
 
+/**
+ * 属性行视图（W3 行编辑器）：DSL 文本仍是唯一真相——行态宽松解析自文本，
+ * 行编辑回写文本（共用 escapeAttrSeg/unescapeAttrSeg/splitUnescaped，转义语义零改）；
+ * extra 为第二个 sep 后的原始 JSON 文本（原样往返），保存仍走 linesToAttrs 严格校验。
+ */
+export interface AttrRow {
+  name: string
+  type: string
+  extra: string
+}
+
+export function parseAttrRows(raw: string): AttrRow[] {
+  return lines(raw).map((line) => {
+    const i = splitUnescaped(line)
+    if (i < 0) return { name: unescapeAttrSeg(line.trim()), type: 'string', extra: '' }
+    const name = unescapeAttrSeg(line.slice(0, i).trim())
+    const rest = line.slice(i + 1)
+    const j = splitUnescaped(rest)
+    if (j < 0) return { name, type: unescapeAttrSeg(rest.trim()) || 'string', extra: '' }
+    return { name, type: unescapeAttrSeg(rest.slice(0, j).trim()) || 'string', extra: rest.slice(j + 1).trim() }
+  })
+}
+
+export function attrRowsToLines(rows: AttrRow[]): string {
+  return rows
+    .map((r) => {
+      const head = `${escapeAttrSeg(r.name)}:${escapeAttrSeg(r.type || 'string')}`
+      return r.extra.trim() === '' ? head : `${head}:${r.extra.trim()}`
+    })
+    .join('\n')
+}
+
+/**
+ * JSON 数组行态（W3 inputs/pipeline 行编辑器）：宽松解析——非法 JSON / 非数组 → 空行态
+ * （高级通道可自由编辑原文；保存仍由 fromFormData 的 parseJsonField + Array.isArray 严格把关）。
+ * 非对象元素原样保留（结构化⇄高级 JSON 往返不丢未知/原始项）。
+ */
+export function jsonArrayRows(raw: string): unknown[] {
+  try {
+    const v = JSON.parse(raw || '[]')
+    if (!Array.isArray(v)) return []
+    return v.map((x) => (x !== null && typeof x === 'object' && !Array.isArray(x) ? { ...(x as Record<string, unknown>) } : x))
+  } catch {
+    return []
+  }
+}
+
 /** 元素 → 表单字符串。 */
 export function toFormData(kind: ElemKind, el: Record<string, unknown>): Record<string, string> {
   const d: Record<string, string> = {
