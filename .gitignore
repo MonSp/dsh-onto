@@ -19,7 +19,7 @@ core/workspace/
 /.qoder/
 /.claude/
 mock-services/ticket-sim/data/
-# 根 workspace 占位 stub 与失配 lockfile（P3 再定建/删；本轮只忽略，不删文件）
+# 根 workspace 占位 stub 与失配 lockfile（已删 2026-12-18；根目录跑 pnpm install 会再生故保持忽略——各包自带 lockfile）
 /package.json
 /pnpm-lock.yaml
 # 本地启服日志与临时脚本
@@ -40,6 +40,7 @@ scripts/patch-*
 scripts/spawn-*
 scripts/push-*
 scripts/gh-push-*
+!scripts/gh-push-replay.mjs
 scripts/_push_*
 scripts/start-dsh-*.ps1
 negative-transfer-out-*/
