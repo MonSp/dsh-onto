@@ -331,6 +331,13 @@ pnpm dsh --profile dsh-<domain> --no-open
   （同名覆盖；写面仅工作区 `reports/` 工件，不进包、不触发激活、ISSUED 不动）；插件页
   「报表页」列出已沉淀视图，**换 runId 复用同一视图**（绑定按稳定字段引用对新 run 的投影
   重新解析）。`list_report_pages` 列摘要，`listReportPages`/`getReportPage` wire 供页面取全量。
+- **toolview 注册语义（勿照搬 harness slot-catalog 文档）**：`show_run_report`/`show_run_diff`
+  的 toolview 由 client 半以 `tool.call.toolview` 同名 key 注册。生成插件走 **boot 装载路径**：
+  同 key 同 priority（默认 0）**先到先得，后装注册被拒（fail-loud 抛错，占用者保持渲染）**，
+  不是覆盖；与 cordis_run **动态包**的「guard 分配唯一 priority、低者渲染（后装影子覆盖）」
+  语义相反——slot-catalog 的「Registering an already-occupied key replaces that occupant」只
+  描述动态包路径，对生成插件不成立（实测后装注册抛 `keyed slot "tool.call.toolview" already
+  has an entry for key "show_run_report" at priority 0`，先装保持渲染）。
 
 对照：同一次运行的固定页数值 = 对话报表数值 = `show_run_report` 文字面数值（同一投影 + 同一
 渲染器组件）。
@@ -374,6 +381,7 @@ pnpm dsh --profile dsh-<domain> --no-open
 | `RELEASE_NOT_ACTIVE` | 检查 profile，确认已导入并单独执行 `seed-release.mjs activate <授权部署人>` |
 | `暂不支持 instanceIds` | 配置驱动连接器首版不支持按实例查询；不要用无筛选的请求替代单实例查询 |
 | 页面 `remote.ontoRuntime missing` | `$mount` 失败，看浏览器 console `[dsh-<domain>]` |
+| 同装两个生成插件后整页「Failed to load plugins」/ console `ontoRuntime/... is already mounted` | 违反「同宿主仅一个生成插件」不变量（见 AGENTS.md「不可违背」）；从 profile 的 `dsh.profile.bundles` 移除多余的生成插件，单装 |
 | dump 断言失败 | 确认装的是生成插件而非 backend |
 
 ## 10. 验收命令速查
