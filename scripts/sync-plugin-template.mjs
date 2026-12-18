@@ -47,6 +47,8 @@ const KIT_FILES = [
   ]],
   ['client/i18n.ts', 'src/client/ui/i18n.ts', []],
 ]
+/** P3 批四：独立业务插件（手写非模板生成产物）只镜像 kit，不进 SYNC_FILES / app.ts drift。 */
+const KIT_EXTRA_APPS = ['aml', 'tax']
 
 const check = process.argv.includes('--check')
 
@@ -75,6 +77,41 @@ function lineDrift(a, b) {
 
 let failed = 0
 let synced = 0
+
+function syncKit(app) {
+  // P1 批二：kit 拷贝腿（workbench 权威副本 → apps/src/client/ui/，与 scaffold 同改写）
+  for (const [rel, dest, fixes] of KIT_FILES) {
+    const srcPath = join(KIT_SRC, ...rel.split('/'))
+    const dstPath = join(ROOT, 'apps', app, ...dest.split('/'))
+    let text = readFileSync(srcPath, 'utf8')
+    for (const [from, to] of fixes) {
+      if (!text.includes(from)) {
+        console.error(`[fatal]   kit import 改写锚缺失（${rel}）: ${from}`)
+        process.exit(1)
+      }
+      text = text.split(from).join(to)
+    }
+    let dstText
+    try {
+      dstText = readFileSync(dstPath, 'utf8')
+    } catch {
+      dstText = null
+    }
+    if (dstText === text) {
+      console.log(`[ok]      apps/${app}/${dest} 与 kit 同源`)
+      continue
+    }
+    if (check) {
+      console.log(`[drift]   apps/${app}/${dest} ≠ kit（--check 不写文件）`)
+      failed++
+    } else {
+      mkdirSync(dirname(dstPath), { recursive: true })
+      writeFileSync(dstPath, text, 'utf8')
+      console.log(`[synced]  kit ${rel} → apps/${app}/${dest}`)
+      synced++
+    }
+  }
+}
 
 for (const app of APPS) {
   const appDir = join(ROOT, 'apps', app, 'src', 'client')
@@ -123,39 +160,10 @@ for (const app of APPS) {
     )
   }
 
-  // P1 批二：kit 拷贝腿（workbench 权威副本 → apps/src/client/ui/，与 scaffold 同改写）
-  for (const [rel, dest, fixes] of KIT_FILES) {
-    const srcPath = join(KIT_SRC, ...rel.split('/'))
-    const dstPath = join(ROOT, 'apps', app, ...dest.split('/'))
-    let text = readFileSync(srcPath, 'utf8')
-    for (const [from, to] of fixes) {
-      if (!text.includes(from)) {
-        console.error(`[fatal]   kit import 改写锚缺失（${rel}）: ${from}`)
-        process.exit(1)
-      }
-      text = text.split(from).join(to)
-    }
-    let dstText
-    try {
-      dstText = readFileSync(dstPath, 'utf8')
-    } catch {
-      dstText = null
-    }
-    if (dstText === text) {
-      console.log(`[ok]      apps/${app}/${dest} 与 kit 同源`)
-      continue
-    }
-    if (check) {
-      console.log(`[drift]   apps/${app}/${dest} ≠ kit（--check 不写文件）`)
-      failed++
-    } else {
-      mkdirSync(dirname(dstPath), { recursive: true })
-      writeFileSync(dstPath, text, 'utf8')
-      console.log(`[synced]  kit ${rel} → apps/${app}/${dest}`)
-      synced++
-    }
-  }
+  syncKit(app)
 }
+
+for (const app of KIT_EXTRA_APPS) syncKit(app)
 
 if (check) {
   if (failed > 0) {

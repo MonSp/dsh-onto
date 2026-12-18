@@ -1,6 +1,8 @@
 import { h, useState, useEffect, setReact } from './react'
 import type { ReactNode, Ctx, PluginModule } from './types'
 import { zh, en } from './locale'
+import { Button, Tag, Table, Select, Card, EmptyState, ErrorBanner, Loading } from './ui'
+import { installT } from './ui/i18n'
 import { CSS } from './styles'
 
 const NS = 'dsh-tax.run'
@@ -110,7 +112,7 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx }) {
   }, [])
 
   if (!api) {
-    return h('div', { className: 'txri-gov' }, h('p', { className: 'txri-err' }, 'remote.ontoRuntime missing'))
+    return h('div', { className: 'ow-wrap' }, h(ErrorBanner, { text: 'remote.ontoRuntime missing' }))
   }
 
   const run = () => {
@@ -140,79 +142,64 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx }) {
   const cands = result?.candidates ?? []
 
   const resultView = (): ReactNode[] => {
-    if (!result) return [h('p', { key: 'e', className: 'txri-note' }, t('empty'))]
+    if (!result) return [h(EmptyState, { key: 'e', text: t('empty') })]
     return [
       h(
         'p',
-        { key: 'rid', className: 'txri-note txri-mono' },
+        { key: 'rid', className: 'ow-note ow-mono' },
         `${t('runId')}: ${result.runId}`,
       ),
       h(
         'div',
-        { key: 'meta', className: 'txri-bar' },
+        { key: 'meta', className: 'ow-row' },
         result.dataStatus !== undefined
-          ? h('span', { className: `tag ${statusTone(result.dataStatus) ?? ''}` }, `${t('dataStatus')}: ${result.dataStatus}`)
+          ? h(Tag, { key: 'ds', text: `${t('dataStatus')}: ${result.dataStatus}`, tone: statusTone(result.dataStatus) })
           : null,
         result.contractStatus !== undefined
-          ? h('span', { className: `tag ${statusTone(result.contractStatus) ?? ''}` }, `${t('contractStatus')}: ${result.contractStatus}`)
+          ? h(Tag, { key: 'cs', text: `${t('contractStatus')}: ${result.contractStatus}`, tone: statusTone(result.contractStatus) })
           : null,
         result.audit !== undefined
-          ? h('span', { className: `tag ${result.audit.passed ? 'ok' : 'err'}` }, `${t('audit')}: ${result.audit.passed ? 'PASS' : 'FAIL'}`)
+          ? h(Tag, { key: 'au', text: `${t('audit')}: ${result.audit.passed ? 'PASS' : 'FAIL'}`, tone: result.audit.passed ? 'ok' : 'err' })
           : null,
-        h('span', { className: 'tag ok' }, t('humanReview')),
+        h(Tag, { key: 'hr', text: t('humanReview'), tone: 'ok' }),
       ),
       cands.length === 0
-        ? h('p', { key: 'nc', className: 'txri-note' }, t('noCandidates'))
-        : h(
-            'table',
-            { key: 'ct' },
-            h(
-              'thead',
-              null,
-              h(
-                'tr',
-                null,
-                h('th', null, 'candidateId'),
-                h('th', null, t('objectRef')),
-                h('th', null, t('riskScore')),
-                h('th', null, t('hitRules')),
-              ),
-            ),
-            h(
-              'tbody',
-              null,
-              ...cands.map((c) =>
-                h(
-                  'tr',
-                  { key: c.candidateId },
-                  h('td', { className: 'txri-mono' }, c.candidateId),
-                  h('td', { className: 'txri-mono' }, c.objectRef),
-                  h('td', null, String(c.riskScore)),
-                  h('td', { className: 'txri-mono' }, (c.hitRuleIds ?? []).join(', ') || '—'),
-                ),
-              ),
-            ),
-          ),
+        ? h('p', { key: 'nc', className: 'ow-note' }, t('noCandidates'))
+        : h(Table, {
+            key: 'ct',
+            columns: [
+              { key: 'candidateId', label: 'candidateId', className: 'ow-mono', renderer: (_, i) => cands[i].candidateId },
+              { key: 'objectRef', label: t('objectRef'), className: 'ow-mono', renderer: (_, i) => cands[i].objectRef },
+              { key: 'riskScore', label: t('riskScore'), renderer: (_, i) => String(cands[i].riskScore) },
+              {
+                key: 'hitRules',
+                label: t('hitRules'),
+                className: 'ow-mono',
+                renderer: (_, i) => (cands[i].hitRuleIds ?? []).join(', ') || '—',
+              },
+            ],
+            rows: cands.map((c) => ({ ...c })),
+            rowKey: (_, i) => cands[i].candidateId,
+          }),
       ...cands.slice(0, 3).map((c, i) =>
         h(
-          'div',
-          { key: `d${i}`, className: 'txri-panel', style: { marginBottom: '8px' } },
-          h('strong', null, `${c.candidateId} · ${t('evidence')}`),
+          Card,
+          { key: `d${i}`, title: `${c.candidateId} · ${t('evidence')}` },
           (c.evidenceChains ?? []).length === 0
-            ? h('p', { className: 'txri-note' }, t('evidenceEmpty'))
+            ? h('p', { key: 'ee', className: 'ow-note' }, t('evidenceEmpty'))
             : h(
                 'ul',
-                null,
+                { key: 'el' },
                 ...(c.evidenceChains ?? []).map((e, j) =>
-                  h('li', { key: j, className: 'txri-mono' }, `${e.ruleId}: ${e.evidence} (${e.score})`),
+                  h('li', { key: j, className: 'ow-mono' }, `${e.ruleId}: ${e.evidence} (${e.score})`),
                 ),
               ),
-          h('strong', null, t('pendingChecks')),
+          h('h4', { key: 'ph', className: 'ow-h2' }, t('pendingChecks')),
           (c.pendingChecks ?? []).length === 0
-            ? h('p', { className: 'txri-note' }, t('pendingEmpty'))
+            ? h('p', { key: 'pe', className: 'ow-note' }, t('pendingEmpty'))
             : h(
                 'ul',
-                null,
+                { key: 'pl' },
                 ...(c.pendingChecks ?? []).map((p, j) => h('li', { key: j }, p.note)),
               ),
         ),
@@ -222,16 +209,16 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx }) {
 
   return h(
     'div',
-    { className: 'txri-gov' },
-    h('h3', null, t('title')),
-    h('p', { className: 'txri-sub' }, t('subtitle')),
-    error ? h('p', { className: 'txri-err' }, `${t('error')}: ${error}`) : null,
+    { className: 'ow-wrap' },
+    h('h3', { className: 'ow-h2' }, t('title')),
+    h('div', { className: 'ow-note' }, t('subtitle')),
+    h(ErrorBanner, { text: error ? `${t('error')}: ${error}` : '' }),
     h(
       'div',
-      { className: 'txri-bar' },
-      h('label', null, `${t('scenario')}: `),
+      { className: 'ow-row' },
+      h('label', { className: 'ow-label' }, `${t('scenario')}: `),
       h(
-        'select',
+        Select,
         {
           value: scenarioId,
           disabled: busy !== '',
@@ -239,14 +226,14 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx }) {
         },
         ...scenarios.map((s) => h('option', { key: s.id, value: s.id }, `${s.id} — ${s.name}`)),
       ),
-      h('span', { className: 'txri-note' }, `${t('sourceId')}: ${SOURCE_ID}`),
+      h('span', { className: 'ow-note' }, `${t('sourceId')}: ${SOURCE_ID}`),
       h(
-        'button',
-        { type: 'button', className: 'txri-primary', disabled: !!busy || !scenarioId, onClick: () => run() },
-        busy === 'run' ? t('running') : t('run'),
+        Button,
+        { type: 'button', kind: 'primary', disabled: !!busy || !scenarioId, onClick: () => run() },
+        busy === 'run' ? h(Loading, { text: t('running') }) : t('run'),
       ),
     ),
-    h('div', { className: 'txri-panel' }, ...resultView()),
+    h('div', { className: 'ow-card' }, ...resultView()),
   )
 }
 
@@ -256,6 +243,8 @@ export function createPlugin(React: typeof import('react')): PluginModule {
   return {
     inject: ['slots', 'locale', 'remote', 'remote.ontoRuntime'],
     apply(ctx: Ctx) {
+      const t = ctx.locale.bind(NS)
+      installT(t)
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-tax: dictionaries')
 
       ctx.effect(() => {

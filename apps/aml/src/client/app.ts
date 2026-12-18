@@ -1,6 +1,10 @@
 import { h, useState, useEffect, setReact } from './react'
 import type { ReactNode, Ctx, PluginModule } from './types'
 import { zh, en } from './locale'
+import {
+  Button, Tag, Table, Stat, Input, Field, Checkbox, InlineAlert, ErrorBanner, OkBanner, EmptyState,
+} from './ui'
+import { installT } from './ui/i18n'
 import { CSS } from './styles'
 
 const NS = 'dsh-aml.governance'
@@ -32,11 +36,6 @@ function errText(e: unknown): string {
     return msg
   }
   return String(e)
-}
-
-function Tag(props: { text: string; tone?: 'ok' | 'warn' | 'err' }) {
-  const cls = props.tone ? `tag ${props.tone}` : 'tag'
-  return h('span', { className: cls }, props.text)
 }
 
 function statusTone(status: string): 'ok' | 'warn' | 'err' | undefined {
@@ -259,7 +258,7 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
   }, [certPkg?.name, certPkg?.version])
 
   if (!api) {
-    return h('div', { className: 'amli-gov' }, h('p', { className: 'amli-err' }, 'remote.ontoRuntime missing'))
+    return h('div', { className: 'ow-wrap' }, h(ErrorBanner, { text: 'remote.ontoRuntime missing' }))
   }
 
   const openRun = (runId: string) => {
@@ -361,17 +360,14 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
       rejected: runs.filter((r) => r.reviewStatus === 'rejected').length,
       returned: runs.filter((r) => r.reviewStatus === 'returned').length,
     }
+    const shown = filtered.slice(0, 40)
     return [
       h(
         'div',
-        { key: 'bar', className: 'amli-bar' },
-        h('button', { type: 'button', disabled: !!busy, onClick: () => loadRuns() }, t('refresh')),
-        h('span', { className: 'amli-note' }, `${t('runs')}: ${runs.length}`),
-        h(
-          'span',
-          { className: 'amli-note' },
-          `${t('filter')}:`,
-        ),
+        { key: 'bar', className: 'ow-row' },
+        h(Button, { type: 'button', kind: 'ghost', disabled: !!busy, onClick: () => loadRuns() }, t('refresh')),
+        h(Stat, {}, `${t('runs')}: ${runs.length}`),
+        h('span', { className: 'ow-label' }, `${t('filter')}:`),
         ...(
           [
             ['all', t('filterAll')],
@@ -382,78 +378,69 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
           ] as Array<['all' | ReviewStatus, string]>
         ).map(([key, label]) =>
           h(
-            'button',
+            Button,
             {
               key,
               type: 'button',
-              className: filter === key ? 'amli-primary' : '',
+              kind: filter === key ? 'primary' : 'ghost',
+              'aria-pressed': filter === key,
               onClick: () => setFilter(key),
             },
             `${label} (${counts[key]})`,
           ),
         ),
       ),
-      filtered.length > 0
-        ? h(
-            'table',
-            { key: 'tbl' },
-            h(
-              'thead',
-              null,
-              h(
-                'tr',
-                null,
-                h('th', null, t('runId')),
-                h('th', null, t('scenario')),
-                h('th', null, t('package')),
-                h('th', null, t('reviewStatus')),
-                h('th', null, t('audit')),
-                h('th', null, t('savedAt')),
-                h('th', null, ''),
-              ),
-            ),
-            h(
-              'tbody',
-              null,
-              ...filtered.slice(0, 40).map((r) =>
-                h(
-                  'tr',
-                  { key: r.runId },
-                  h('td', { className: 'amli-mono' }, r.runId),
-                  h('td', { className: 'amli-mono' }, r.scenarioId),
-                  h('td', { className: 'amli-mono' }, `${r.package.name}@${r.package.version}`),
-                  h(
-                    'td',
-                    null,
-                    h(Tag, {
-                      text: t(r.reviewStatus),
-                      tone: reviewTone(r.reviewStatus),
-                    }),
-                    r.latestDecision?.reason
-                      ? h('div', { className: 'amli-note' }, r.latestDecision.reason)
-                      : null,
-                  ),
-                  h('td', null, h(Tag, { text: r.auditPassed ? 'passed' : 'failed', tone: r.auditPassed ? 'ok' : 'err' })),
-                  h('td', { className: 'amli-mono' }, r.savedAt.slice(0, 19).replace('T', ' ')),
-                  h(
-                    'td',
-                    null,
-                    h(
-                      'button',
-                      {
-                        type: 'button',
-                        className: detailRunId === r.runId ? 'amli-primary' : '',
-                        disabled: !!busy,
-                        onClick: () => openRun(r.runId),
-                      },
-                      t('openDetail'),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          )
-        : h('p', { key: 'empty', className: 'amli-note' }, t('empty')),
+      shown.length > 0
+        ? h(Table, {
+            key: 'tbl',
+            columns: [
+              { key: 'runId', label: t('runId'), className: 'ow-mono', renderer: (_, i) => shown[i].runId },
+              { key: 'scenario', label: t('scenario'), className: 'ow-mono', renderer: (_, i) => shown[i].scenarioId },
+              {
+                key: 'package',
+                label: t('package'),
+                className: 'ow-mono',
+                renderer: (_, i) => `${shown[i].package.name}@${shown[i].package.version}`,
+              },
+              {
+                key: 'reviewStatus',
+                label: t('reviewStatus'),
+                renderer: (_, i) => [
+                  h(Tag, { key: 'tag', text: t(shown[i].reviewStatus), tone: reviewTone(shown[i].reviewStatus) }),
+                  shown[i].latestDecision?.reason
+                    ? h('div', { key: 'reason', className: 'ow-note' }, shown[i].latestDecision.reason)
+                    : null,
+                ],
+              },
+              {
+                key: 'audit',
+                label: t('audit'),
+                renderer: (_, i) => h(Tag, {
+                  text: shown[i].auditPassed ? 'passed' : 'failed',
+                  tone: shown[i].auditPassed ? 'ok' : 'err',
+                }),
+              },
+              {
+                key: 'savedAt',
+                label: t('savedAt'),
+                className: 'ow-mono',
+                renderer: (_, i) => shown[i].savedAt.slice(0, 19).replace('T', ' '),
+              },
+              {
+                key: 'open',
+                label: '',
+                renderer: (_, i) => h(Button, {
+                  type: 'button',
+                  kind: detailRunId === shown[i].runId ? 'primary' : 'ghost',
+                  disabled: !!busy,
+                  onClick: () => openRun(shown[i].runId),
+                }, t('openDetail')),
+              },
+            ],
+            rows: shown.map((r) => ({ ...r })),
+            rowKey: (_, i) => shown[i].runId,
+          })
+        : h(EmptyState, { key: 'empty', text: t('empty') }),
     ]
   }
 
@@ -461,11 +448,12 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
   const certView = (): ReactNode => {
     if (!cert) return null
     const rollupKey = cert.status === 'certified' ? 'certCertified' : cert.status === 'partial' ? 'certPartial' : 'certPending'
-    const rollupTone = cert.status === 'certified' ? 'ok' : cert.status === 'partial' ? 'warn' : undefined
+    const rollupTone: 'ok' | 'warn' | undefined =
+      cert.status === 'certified' ? 'ok' : cert.status === 'partial' ? 'warn' : undefined
     return h(
       'div',
-      { key: 'cert', 'data-e2e': 'cert-bar', className: 'amli-bar' },
-      h('span', { className: 'amli-note' }, `${t('certTitle')}:`),
+      { key: 'cert', 'data-e2e': 'cert-bar', className: 'ow-row' },
+      h('span', { className: 'ow-label' }, `${t('certTitle')}:`),
       h(Tag, { text: `${t(rollupKey)} ${cert.certified}/${cert.total}`, tone: rollupTone }),
       ...cert.elements.map((el) =>
         el.status === 'certified'
@@ -478,16 +466,17 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
   }
 
   const evidenceView = (): ReactNode[] => {
-    if (!detail) return [h('p', { key: 'ne', className: 'amli-note' }, t('noDetail'))]
+    if (!detail) return [h('p', { key: 'ne', className: 'ow-note' }, t('noDetail'))]
     const rec = detail.record
     const res = rec.result
     const cands = res.candidates ?? []
+    const hitRows = res.ruleHitLog ?? []
     const nodes: ReactNode[] = [
-      h('h3', { key: 'et' }, t('evidence')),
-      h('p', { key: 'er', className: 'amli-note amli-mono' }, rec.runId),
+      h('h3', { key: 'et', className: 'ow-h2' }, t('evidence')),
+      h('p', { key: 'er', className: 'ow-note ow-mono' }, rec.runId),
       h(
         'div',
-        { key: 'meta', className: 'amli-note' },
+        { key: 'meta', className: 'ow-note' },
         `${t('scenario')}: ${rec.scenarioId} · ${t('package')}: ${rec.package.name}@${rec.package.version} · `,
         `${t('datasetDigest')}: ${rec.datasetDigest.slice(0, 12)} · `,
         `${t('threshold')}: ${res.reviewGate?.threshold ?? '—'} · `,
@@ -498,7 +487,7 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
       certView(),
     ]
     if (cands.length === 0) {
-      nodes.push(h('p', { key: 'nc', className: 'amli-note' }, t('evidenceEmpty')))
+      nodes.push(h('p', { key: 'nc', className: 'ow-note' }, t('evidenceEmpty')))
       return nodes
     }
     const current =
@@ -506,15 +495,16 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
     nodes.push(
       h(
         'div',
-        { key: 'sel', className: 'amli-cand-row' },
-        h('span', { className: 'amli-note' }, `${t('candidates')}:`),
+        { key: 'sel', className: 'ow-row' },
+        h('span', { className: 'ow-label' }, `${t('candidates')}:`),
         ...cands.map((c) =>
           h(
-            'button',
+            Button,
             {
               key: c.candidateId,
               type: 'button',
-              className: current && c.candidateId === current.candidateId ? 'amli-primary' : '',
+              kind: current && c.candidateId === current.candidateId ? 'primary' : 'ghost',
+              'aria-pressed': !!(current && c.candidateId === current.candidateId),
               onClick: () => setSelectedCandidate(c.candidateId),
             },
             c.candidateId,
@@ -527,7 +517,7 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
       nodes.push(
         h(
           'div',
-          { key: 'cmeta', className: 'amli-note' },
+          { key: 'cmeta', className: 'ow-note' },
           `${t('objectRef')}: ${current.objectRef} · `,
           `${t('riskScore')}: ${current.riskScore}`,
           current.riskLevel ? ` · ${t('riskLevel')}: ${current.riskLevel}` : '',
@@ -537,32 +527,32 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
       if (warn) {
         nodes.push(
           h(
-            'div',
-            { key: 'warn', className: 'amli-warnbox' },
+            InlineAlert,
+            { key: 'warn', tone: 'warn' },
             `${t('pendingVerification')}${current.pendingVerification ? ' ✓' : ''}`,
           ),
         )
       }
-      nodes.push(h('h4', { key: 'ech' }, t('evidenceChain')))
+      nodes.push(h('h4', { key: 'ech', className: 'ow-h2' }, t('evidenceChain')))
       nodes.push(
         current.evidenceChains?.length
           ? h(
               'ul',
-              { key: 'ecl', className: 'amli-evidence' },
+              { key: 'ecl' },
               ...current.evidenceChains.map((e, i) =>
                 h(
                   'li',
                   { key: `${e.ruleId}-${i}` },
                   // 六证据态标签前缀（缺标显式 [未标注]，不裸显冒充）
-                  h('span', { className: 'amli-mono' }, `${evidenceStateTag(t, e.evidenceState)} `),
-                  h('span', { className: 'amli-mono' }, `[${e.ruleId} score=${e.score.toFixed(3)}] `),
+                  h('span', { className: 'ow-mono' }, `${evidenceStateTag(t, e.evidenceState)} `),
+                  h('span', { className: 'ow-mono' }, `[${e.ruleId} score=${e.score.toFixed(3)}] `),
                   e.evidence,
                 ),
               ),
             )
-          : h('p', { key: 'ece', className: 'amli-note' }, t('evidenceEmpty')),
+          : h('p', { key: 'ece', className: 'ow-note' }, t('evidenceEmpty')),
       )
-      nodes.push(h('h4', { key: 'pch' }, t('pendingChecks')))
+      nodes.push(h('h4', { key: 'pch', className: 'ow-h2' }, t('pendingChecks')))
       nodes.push(
         current.pendingChecks?.length
           ? h(
@@ -572,16 +562,16 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
                 h(
                   'li',
                   { key: i },
-                  p.ruleId ? h('span', { className: 'amli-mono' }, `[${p.ruleId}] `) : null,
-                  p.missing?.length ? h('span', { className: 'amli-mono' }, `missing=${p.missing.join(',')} `) : null,
+                  p.ruleId ? h('span', { className: 'ow-mono' }, `[${p.ruleId}] `) : null,
+                  p.missing?.length ? h('span', { className: 'ow-mono' }, `missing=${p.missing.join(',')} `) : null,
                   p.note,
                 ),
               ),
             )
-          : h('p', { key: 'pce', className: 'amli-note' }, t('pendingChecksEmpty')),
+          : h('p', { key: 'pce', className: 'ow-note' }, t('pendingChecksEmpty')),
       )
       if (current.narrative?.length) {
-        nodes.push(h('h4', { key: 'nch' }, t('narrative')))
+        nodes.push(h('h4', { key: 'nch', className: 'ow-h2' }, t('narrative')))
         nodes.push(
           // 叙述行同口径前缀六证据态标签（narrativeStates 同序同长；缺失显式 [未标注]）
           h(
@@ -591,7 +581,7 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
               h(
                 'li',
                 { key: i },
-                h('span', { className: 'amli-mono' }, `${evidenceStateTag(t, current.narrativeStates?.[i])} `),
+                h('span', { className: 'ow-mono' }, `${evidenceStateTag(t, current.narrativeStates?.[i])} `),
                 n,
               ),
             ),
@@ -599,42 +589,28 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
         )
       }
     }
-    nodes.push(h('h4', { key: 'rhl' }, t('ruleHitLog')))
+    nodes.push(h('h4', { key: 'rhl', className: 'ow-h2' }, t('ruleHitLog')))
     nodes.push(
-      (res.ruleHitLog ?? []).length
-        ? h(
-            'table',
-            { key: 'rhlt' },
-            h(
-              'thead',
-              null,
-              h(
-                'tr',
-                null,
-                h('th', null, 'ruleId'),
-                h('th', null, 'candidateId'),
-                h('th', null, t('riskScore')),
-                h('th', null, 'ts'),
-              ),
-            ),
-            h(
-              'tbody',
-              null,
-              ...(res.ruleHitLog ?? []).map((hrow, i) =>
-                h(
-                  'tr',
-                  { key: i },
-                  h('td', { className: 'amli-mono' }, hrow.ruleId),
-                  h('td', { className: 'amli-mono' }, hrow.candidateId),
-                  h('td', null, String(hrow.score)),
-                  h('td', { className: 'amli-mono' }, hrow.ts.slice(0, 19).replace('T', ' ')),
-                ),
-              ),
-            ),
-          )
-        : h('p', { key: 'rhle', className: 'amli-note' }, t('evidenceEmpty')),
+      hitRows.length
+        ? h(Table, {
+            key: 'rhlt',
+            columns: [
+              { key: 'ruleId', label: 'ruleId', className: 'ow-mono', renderer: (_, i) => hitRows[i].ruleId },
+              { key: 'candidateId', label: 'candidateId', className: 'ow-mono', renderer: (_, i) => hitRows[i].candidateId },
+              { key: 'riskScore', label: t('riskScore'), renderer: (_, i) => String(hitRows[i].score) },
+              {
+                key: 'ts',
+                label: 'ts',
+                className: 'ow-mono',
+                renderer: (_, i) => hitRows[i].ts.slice(0, 19).replace('T', ' '),
+              },
+            ],
+            rows: hitRows.map((r) => ({ ...r })),
+            rowKey: (_, i) => String(i),
+          })
+        : h('p', { key: 'rhle', className: 'ow-note' }, t('evidenceEmpty')),
     )
-    nodes.push(h('h4', { key: 'ach' }, t('auditChecks')))
+    nodes.push(h('h4', { key: 'ach', className: 'ow-h2' }, t('auditChecks')))
     nodes.push(
       (res.audit?.checks ?? []).length
         ? h(
@@ -646,17 +622,17 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
                 { key: i },
                 h(Tag, { text: c.closed ? 'closed' : 'open', tone: c.closed ? 'ok' : 'warn' }),
                 ' ',
-                h('span', { className: 'amli-mono' }, `${c.check}: `),
+                h('span', { className: 'ow-mono' }, `${c.check}: `),
                 c.detail,
               ),
             ),
           )
-        : h('p', { key: 'ace', className: 'amli-note' }, t('evidenceEmpty')),
+        : h('p', { key: 'ace', className: 'ow-note' }, t('evidenceEmpty')),
     )
     nodes.push(
       h(
         'p',
-        { key: 'fph', className: 'amli-note' },
+        { key: 'fph', className: 'ow-note' },
         `${t('forbiddenHits')}: ${(res.audit?.forbiddenPhraseHits ?? []).length}`,
       ),
     )
@@ -669,97 +645,94 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
     const cands = detail.record.result.candidates ?? []
     if (cands.length === 0) return []
     return [
-      h('div', { key: 'rf', className: 'amli-section' },
-        h('h4', null, t('reviewForm')),
-        h('p', { className: 'amli-note' }, t('reviewOnlyNote')),
+      h('h4', { key: 'rfh', className: 'ow-h2' }, t('reviewForm')),
+      h('p', { key: 'rfn', className: 'ow-note' }, t('reviewOnlyNote')),
+      h(
+        'div',
+        { key: 'rfsel', className: 'ow-row' },
+        h('span', { className: 'ow-label' }, `${t('selectCandidates')}:`),
+        ...cands.map((c) => {
+          const on = selectedIds.includes(c.candidateId)
+          return h(
+            'label',
+            { key: c.candidateId, className: 'ow-row' },
+            h(Checkbox, {
+              checked: on,
+              onChange: () => {
+                setSelectedIds((prev) =>
+                  on ? prev.filter((x) => x !== c.candidateId) : [...prev, c.candidateId])
+              },
+            }),
+            h('span', { className: 'ow-mono' }, c.candidateId),
+          )
+        }),
+      ),
+      h(
+        'div',
+        { key: 'rfdec', className: 'ow-row' },
+        h('span', { className: 'ow-label' }, `${t('decision')}:`),
         h(
-          'div',
-          { className: 'amli-cand-row' },
-          h('span', { className: 'amli-note' }, `${t('selectCandidates')}:`),
-          ...cands.map((c) => {
-            const on = selectedIds.includes(c.candidateId)
-            return h(
-              'label',
-              { key: c.candidateId, style: { display: 'inline-flex', gap: '4px', alignItems: 'center' } },
-              h('input', {
-                type: 'checkbox',
-                checked: on,
-                onChange: () => {
-                  setSelectedIds((prev) =>
-                    on ? prev.filter((x) => x !== c.candidateId) : [...prev, c.candidateId])
-                },
-              }),
-              h('span', { className: 'amli-mono' }, c.candidateId),
-            )
-          }),
+          Button,
+          {
+            type: 'button',
+            kind: decision === 'approved' ? 'primary' : 'ghost',
+            'aria-pressed': decision === 'approved',
+            onClick: () => setDecision('approved'),
+          },
+          t('decisionApprove'),
         ),
         h(
-          'div',
-          { className: 'amli-cand-row' },
-          h('span', { className: 'amli-note' }, `${t('decision')}:`),
-          h(
-            'button',
-            {
-              type: 'button',
-              className: decision === 'approved' ? 'amli-primary' : '',
-              onClick: () => setDecision('approved'),
-            },
-            t('decisionApprove'),
-          ),
-          h(
-            'button',
-            {
-              type: 'button',
-              className: decision === 'rejected' ? 'amli-danger' : '',
-              onClick: () => setDecision('rejected'),
-            },
-            t('decisionReject'),
-          ),
-          h(
-            'button',
-            {
-              type: 'button',
-              // 三路径（OMF §6.5）：通过/驳回/退回——退回=打回修改（非终局否决），必带修改意见
-              className: decision === 'returned' ? 'amli-primary' : '',
-              onClick: () => setDecision('returned'),
-            },
-            t('decisionReturn'),
-          ),
+          Button,
+          {
+            type: 'button',
+            kind: decision === 'rejected' ? 'danger' : 'ghost',
+            'aria-pressed': decision === 'rejected',
+            onClick: () => setDecision('rejected'),
+          },
+          t('decisionReject'),
         ),
         h(
-          'div',
-          { className: 'amli-cand-row' },
-          h('span', { className: 'amli-note' },
-            reasonRequired ? t('reasonRequired') : t('reasonLabel')),
-          h('input', {
-            type: 'text',
-            value: reason,
-            style: { flex: '1', minWidth: '160px' },
-            onInput: (e: { target: { value: string } }) => setReason(e.target.value),
-          }),
+          Button,
+          {
+            type: 'button',
+            // 三路径（OMF §6.5）：通过/驳回/退回——退回=打回修改（非终局否决），必带修改意见
+            kind: decision === 'returned' ? 'primary' : 'ghost',
+            'aria-pressed': decision === 'returned',
+            onClick: () => setDecision('returned'),
+          },
+          t('decisionReturn'),
         ),
+      ),
+      h(
+        Field,
+        { key: 'rfreason', label: reasonRequired ? t('reasonRequired') : t('reasonLabel') },
+        h(Input, {
+          type: 'text',
+          value: reason,
+          style: { flex: '1', minWidth: '160px' },
+          onInput: (e: { target: { value: string } }) => setReason(e.target.value),
+        }),
+      ),
+      h(
+        'div',
+        { key: 'rfsubmit', className: 'ow-row' },
         h(
-          'div',
-          { className: 'amli-bar' },
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'amli-primary',
-              disabled: !canSubmit,
-              onClick: () => submitReview(),
-            },
-            t('submitReview'),
-          ),
-          !reasonOk && selectedIds.length > 0
-            ? h('span', { className: 'amli-note' }, t('reasonRequired'))
-            : null,
-          approvedBlocked
-            ? h('span', { className: 'amli-note' },
-              disposeBlock === 'insufficient' ? t('reviewNoteInsufficient') : t('reviewNoteContract'))
-            : null,
-          okMsg ? h('span', { className: 'amli-ok' }, okMsg) : null,
+          Button,
+          {
+            type: 'button',
+            kind: 'primary',
+            disabled: !canSubmit,
+            onClick: () => submitReview(),
+          },
+          t('submitReview'),
         ),
+        !reasonOk && selectedIds.length > 0
+          ? h('span', { className: 'ow-note' }, t('reasonRequired'))
+          : null,
+        approvedBlocked
+          ? h('span', { className: 'ow-note' },
+            disposeBlock === 'insufficient' ? t('reviewNoteInsufficient') : t('reviewNoteContract'))
+          : null,
       ),
     ]
   }
@@ -769,152 +742,160 @@ function GovernancePanel(props: { t: (k: string) => string; ctx: Ctx }) {
     const empty = chain.decisions.length === 0 && chain.proposals.length === 0 && chain.actions.length === 0
     const reconcileActions = chain.actions.filter(isReconcilePending)
     return [
-      h('h3', { key: 'ct' }, t('chain')),
-      h('p', { key: 'cr', className: 'amli-note amli-mono' }, chainRunId),
+      h('h3', { key: 'ct', className: 'ow-h2' }, t('chain')),
+      h('p', { key: 'cr', className: 'ow-note ow-mono' }, chainRunId),
       reconcileActions.length > 0
         ? h(
-            'div',
-            { key: 'rq', className: 'amli-warnbox' },
+            InlineAlert,
+            { key: 'rq', tone: 'warn' },
             `${t('pendingReconcile')}: ${reconcileActions.map((a) => a.actionId).join(', ')} — ${t('noRetry')}`,
           )
         : null,
-      empty ? h('p', { key: 'ce', className: 'amli-note' }, t('chainEmpty')) : null,
+      empty ? h('p', { key: 'ce', className: 'ow-note' }, t('chainEmpty')) : null,
       chain.decisions.length > 0
-        ? h(
-            'table',
-            { key: 'dt' },
-            h(
-              'thead',
-              null,
-              h(
-                'tr',
-                null,
-                h('th', null, t('decision')),
-                h('th', null, t('decisionId')),
-                h('th', null, t('reason')),
-                h('th', null, t('candidates')),
-                h('th', null, t('reviewer')),
-                h('th', null, t('snapshot')),
-              ),
-            ),
-            h(
-              'tbody',
-              null,
-              ...chain.decisions.map((d) =>
-                h(
-                  'tr',
-                  { key: d.decisionId },
-                  h('td', null, h(Tag, { text: d.decision, tone: statusTone(d.decision) })),
-                  h('td', { className: 'amli-mono' }, d.decisionId),
-                  h('td', null, d.reason ?? '—'),
-                  h('td', { className: 'amli-mono' }, d.candidateIds.join(', ')),
-                  h('td', { className: 'amli-mono' }, d.reviewer),
-                  h('td', { className: 'amli-mono' }, `${d.snapshotDigest.slice(0, 8)} / ${d.ruleFingerprint}`),
-                ),
-              ),
-            ),
-          )
+        ? h(Table, {
+            key: 'dt',
+            columns: [
+              {
+                key: 'decision',
+                label: t('decision'),
+                renderer: (_, i) => h(Tag, { text: chain.decisions[i].decision, tone: statusTone(chain.decisions[i].decision) }),
+              },
+              {
+                key: 'decisionId',
+                label: t('decisionId'),
+                className: 'ow-mono',
+                renderer: (_, i) => chain.decisions[i].decisionId,
+              },
+              { key: 'reason', label: t('reason'), renderer: (_, i) => chain.decisions[i].reason ?? '—' },
+              {
+                key: 'candidates',
+                label: t('candidates'),
+                className: 'ow-mono',
+                renderer: (_, i) => chain.decisions[i].candidateIds.join(', '),
+              },
+              {
+                key: 'reviewer',
+                label: t('reviewer'),
+                className: 'ow-mono',
+                renderer: (_, i) => chain.decisions[i].reviewer,
+              },
+              {
+                key: 'snapshot',
+                label: t('snapshot'),
+                className: 'ow-mono',
+                renderer: (_, i) => `${chain.decisions[i].snapshotDigest.slice(0, 8)} / ${chain.decisions[i].ruleFingerprint}`,
+              },
+            ],
+            rows: chain.decisions.map((d) => ({ ...d })),
+            rowKey: (_, i) => chain.decisions[i].decisionId,
+          })
         : null,
       chain.proposals.length > 0
         ? h(
             'div',
             { key: 'pn' },
-            h('p', { className: 'amli-note' }, t('proposalNotApproval')),
-            h(
-              'table',
-              null,
-              h(
-                'thead',
-                null,
-                h(
-                  'tr',
-                  null,
-                  h('th', null, t('proposal')),
-                  h('th', null, t('decisionId')),
-                  h('th', null, t('operation')),
-                  h('th', null, t('behaviorObject')),
-                  h('th', null, t('status')),
-                ),
-              ),
-              h(
-                'tbody',
-                null,
-                ...chain.proposals.map((p) =>
-                  h(
-                    'tr',
-                    { key: p.proposalId },
-                    h('td', { className: 'amli-mono' }, p.proposalId),
-                    h('td', { className: 'amli-mono' }, p.decisionId),
-                    h('td', { className: 'amli-mono' }, p.operationId),
-                    h('td', { className: 'amli-mono' }, `${p.behaviorId} → ${p.objectRef}`),
-                    h('td', null, h(Tag, { text: p.status, tone: statusTone(p.status) })),
-                  ),
-                ),
-              ),
-            ),
+            h('p', { className: 'ow-note' }, t('proposalNotApproval')),
+            h(Table, {
+              columns: [
+                {
+                  key: 'proposalId',
+                  label: t('proposal'),
+                  className: 'ow-mono',
+                  renderer: (_, i) => chain.proposals[i].proposalId,
+                },
+                {
+                  key: 'decisionId',
+                  label: t('decisionId'),
+                  className: 'ow-mono',
+                  renderer: (_, i) => chain.proposals[i].decisionId,
+                },
+                {
+                  key: 'operationId',
+                  label: t('operation'),
+                  className: 'ow-mono',
+                  renderer: (_, i) => chain.proposals[i].operationId,
+                },
+                {
+                  key: 'behaviorObject',
+                  label: t('behaviorObject'),
+                  className: 'ow-mono',
+                  renderer: (_, i) => `${chain.proposals[i].behaviorId} → ${chain.proposals[i].objectRef}`,
+                },
+                {
+                  key: 'status',
+                  label: t('status'),
+                  renderer: (_, i) => h(Tag, { text: chain.proposals[i].status, tone: statusTone(chain.proposals[i].status) }),
+                },
+              ],
+              rows: chain.proposals.map((p) => ({ ...p })),
+              rowKey: (_, i) => chain.proposals[i].proposalId,
+            }),
           )
         : null,
       chain.actions.length > 0
-        ? h(
-            'table',
-            { key: 'at' },
-            h(
-              'thead',
-              null,
-              h(
-                'tr',
-                null,
-                h('th', null, t('action')),
-                h('th', null, t('proposalId')),
-                h('th', null, t('status')),
-                h('th', null, t('behaviorObject')),
-                h('th', null, t('externalRef')),
-                h('th', null, t('approval')),
-              ),
-            ),
-            h(
-              'tbody',
-              null,
-              ...chain.actions.map((a) => {
-                const recon = isReconcilePending(a)
-                return h(
-                  'tr',
-                  { key: a.actionId },
-                  h('td', { className: 'amli-mono' }, a.actionId),
-                  h('td', { className: 'amli-mono' }, a.proposalId ?? '—'),
-                  h(
-                    'td',
-                    null,
-                    recon
-                      ? h(Tag, { text: t('pendingReconcile'), tone: 'warn' })
-                      : h(Tag, { text: a.status, tone: statusTone(a.status) }),
-                  ),
-                  h('td', { className: 'amli-mono' }, `${a.behaviorId} → ${a.objectRef}`),
-                  h('td', { className: 'amli-mono' }, a.externalRef ?? '—'),
-                  h('td', { className: 'amli-mono' }, a.approvalDigest.slice(0, 12)),
-                )
-              }),
-            ),
-          )
+        ? h(Table, {
+            key: 'at',
+            columns: [
+              { key: 'actionId', label: t('action'), className: 'ow-mono', renderer: (_, i) => chain.actions[i].actionId },
+              {
+                key: 'proposalId',
+                label: t('proposalId'),
+                className: 'ow-mono',
+                renderer: (_, i) => chain.actions[i].proposalId ?? '—',
+              },
+              {
+                key: 'status',
+                label: t('status'),
+                renderer: (_, i) => {
+                  const a = chain.actions[i]
+                  return isReconcilePending(a)
+                    ? h(Tag, { text: t('pendingReconcile'), tone: 'warn' })
+                    : h(Tag, { text: a.status, tone: statusTone(a.status) })
+                },
+              },
+              {
+                key: 'behaviorObject',
+                label: t('behaviorObject'),
+                className: 'ow-mono',
+                renderer: (_, i) => `${chain.actions[i].behaviorId} → ${chain.actions[i].objectRef}`,
+              },
+              {
+                key: 'externalRef',
+                label: t('externalRef'),
+                className: 'ow-mono',
+                renderer: (_, i) => chain.actions[i].externalRef ?? '—',
+              },
+              {
+                key: 'approval',
+                label: t('approval'),
+                className: 'ow-mono',
+                renderer: (_, i) => chain.actions[i].approvalDigest.slice(0, 12),
+              },
+            ],
+            rows: chain.actions.map((a) => ({ ...a })),
+            rowKey: (_, i) => chain.actions[i].actionId,
+          })
         : null,
-      h('p', { key: 'sim', className: 'amli-sim' }, t('simulatedNote')),
-      h('p', { key: 'hr', className: 'amli-note' }, t('humanReview')),
+      h('p', { key: 'sim', className: 'ow-note' }, t('simulatedNote')),
+      h('p', { key: 'hr', className: 'ow-note' }, t('humanReview')),
     ]
   }
 
   return h(
     'div',
-    { className: 'amli-gov' },
-    h('h3', null, t('title')),
-    h('p', { className: 'amli-sub' }, t('subtitle')),
-    error ? h('p', { className: 'amli-err' }, `${t('error')}: ${error}`) : null,
+    { className: 'ow-wrap' },
+    h('h3', { className: 'ow-h2' }, t('title')),
+    h('div', { className: 'ow-note' }, t('subtitle')),
+    h(ErrorBanner, { text: error ? `${t('error')}: ${error}` : '' }),
+    h(OkBanner, { text: okMsg }),
     h(
       'div',
-      { className: 'amli-layout' },
-      h('div', { className: 'amli-panel' }, ...listView()),
+      { className: 'aml-layout' },
+      h('div', { className: 'ow-card' }, ...listView()),
       h(
         'div',
-        { className: 'amli-panel' },
+        { className: 'ow-card' },
         ...evidenceView(),
         ...reviewFormView(),
         ...chainView(),
@@ -930,6 +911,8 @@ export function createPlugin(React: typeof import('react')): PluginModule {
     // UI 半：由 client.ts 在 $mount 后嵌套注册；inject 解锁 remote.ontoRuntime 访问。
     inject: ['slots', 'locale', 'remote', 'remote.ontoRuntime'],
     apply(ctx: Ctx) {
+      const t = ctx.locale.bind(NS)
+      installT(t)
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-aml: dictionaries')
 
       ctx.effect(() => {

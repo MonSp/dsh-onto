@@ -30,7 +30,7 @@ test('证据详情：showRun + 证据链/缺数/审计可见', () => {
   assert.ok(appSrc.includes('pendingVerification'), '待核实标记')
   assert.ok(appSrc.includes('ruleHitLog'), '规则命中日志')
   assert.ok(appSrc.includes('auditChecks') || appSrc.includes('audit.checks'), '审计检查')
-  assert.ok(appSrc.includes('amli-warnbox'), 'warn 呈现分支')
+  assert.ok(appSrc.includes('InlineAlert') && appSrc.includes("tone: 'warn'"), 'warn 呈现分支')
   // 只读：无重跑入口
   assert.ok(!appSrc.includes('runScenario('), '详情区不得触发重跑')
 })
