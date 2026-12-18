@@ -576,7 +576,7 @@ test('P1 修复源断言：wire save/writeSource 自动重派生 + create_packag
   // 署名必填闸（空→确认禁用 + handler return）+ 取消只关模态不调 wire + 确认后才 transition 承载。
   const issueIdx = wb.indexOf("t('issueConfirm')")
   assert.ok(issueIdx >= 0, 'issue 按钮路径须挂 issueConfirm 文案')
-  const issueSeg = wb.slice(Math.max(0, issueIdx - 300), issueIdx + 1200)
+  const issueSeg = wb.slice(Math.max(0, issueIdx - 300), issueIdx + 1800)
   assert.ok(!issueSeg.includes('window.confirm('), 'issue 路径不再调用 window.confirm')
   assert.ok(issueSeg.includes("t('issueBy')"), '签发模态须人工署名输入')
   const sigIdx = issueSeg.indexOf('!issueBy.trim()')

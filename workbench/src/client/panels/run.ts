@@ -89,6 +89,13 @@ export function RunPanel(props: {
   const [fileDataset, setFileDataset] = useState<unknown>(null)
   const [fileErr, setFileErr] = useState('')
   const [fileName, setFileName] = useState('')
+  // 文件读取代次 + 载入标志（清理批-5/6）：代次防连选/卸载竞态；loaded 区分「未选文件」与
+  // 「已选但内容为 JSON null」——后者按空数据集如实提示，不再误判为未载入
+  const [fileLoaded, setFileLoaded] = useState(false)
+  const fileGen = useRef(0)
+  useEffect(() => () => {
+    fileGen.current++
+  }, [])
   const [sources, setSources] = useState<Array<{ sourceId: string; sourceKind?: string }>>([])
   const [sourceId, setSourceId] = useState('')
   const [sourceErr, setSourceErr] = useState('')
@@ -206,15 +213,21 @@ export function RunPanel(props: {
   const resAuditChecks = res?.audit?.checks ?? []
 
   const onPickFile = (file: File | null): void => {
+    const gen = ++fileGen.current
     setFileErr('')
     setFileDataset(null)
+    setFileLoaded(false)
     setFileName(file ? file.name : '')
+    setAnswerability(null) // 换文件即清旧预检报告（清理批-7：数据面已变，旧结论不得驻留）
     if (!file) return
     void (async () => {
       try {
         const text = await file.text()
+        if (gen !== fileGen.current) return
         setFileDataset(JSON.parse(text) as unknown)
+        setFileLoaded(true)
       } catch (e) {
+        if (gen !== fileGen.current) return
         setFileErr(errText(e))
       }
     })()
@@ -234,7 +247,7 @@ export function RunPanel(props: {
     inputMode === 'file'
       ? fileErr !== ''
         ? `${t('runFileParseErr')}: ${fileErr}`
-        : fileDataset === null
+        : !fileLoaded
           ? t('runNoFile')
           : isEmptyDataset(fileDataset)
             ? t('runEmptyDataset')
@@ -518,14 +531,20 @@ export function RunPanel(props: {
             { className: 'ow-row' },
             h(Button, {
               kind: 'ghost',
-              onClick: () => setDatasetText('{\n  "objects": [],\n  "relations": [],\n  "behaviors": [],\n  "candidates": []\n}'),
+              onClick: () => {
+                setDatasetText('{\n  "objects": [],\n  "relations": [],\n  "behaviors": [],\n  "candidates": []\n}')
+                setAnswerability(null) // 编辑 JSON 文本即清旧预检报告（清理批-7）
+              },
             }, t('runSkeletonBtn')),
             h('span', { className: 'ow-note' }, t('runSkeletonHint')),
           ),
           h(Textarea, {
             style: { minHeight: 140 },
             value: datasetText,
-            onChange: (e: { target: { value: string } }) => setDatasetText(e.target.value),
+            onChange: (e: { target: { value: string } }) => {
+              setDatasetText(e.target.value)
+              setAnswerability(null) // 编辑 JSON 文本即清旧预检报告（清理批-7）
+            },
           }),
         )
       : null,

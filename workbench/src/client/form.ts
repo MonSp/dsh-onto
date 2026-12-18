@@ -106,6 +106,8 @@ export function linesToAttrs(raw: string): Array<Record<string, unknown>> {
  * 属性行视图（W3 行编辑器）：DSL 文本仍是唯一真相——行态宽松解析自文本，
  * 行编辑回写文本（共用 escapeAttrSeg/unescapeAttrSeg/splitUnescaped，转义语义零改）；
  * extra 为第二个 sep 后的原始 JSON 文本（原样往返），保存仍走 linesToAttrs 严格校验。
+ * 清理批-10：解析/回写均不 trim 段——name/type/extra 外层空白与未编辑行原文逐字回传
+ * （只滤纯空白空行；保存语义不变：linesToAttrs 内部照旧 trim + 严格校验）。
  */
 export interface AttrRow {
   name: string
@@ -114,24 +116,42 @@ export interface AttrRow {
 }
 
 export function parseAttrRows(raw: string): AttrRow[] {
-  return lines(raw).map((line) => {
-    const i = splitUnescaped(line)
-    if (i < 0) return { name: unescapeAttrSeg(line.trim()), type: 'string', extra: '' }
-    const name = unescapeAttrSeg(line.slice(0, i).trim())
-    const rest = line.slice(i + 1)
-    const j = splitUnescaped(rest)
-    if (j < 0) return { name, type: unescapeAttrSeg(rest.trim()) || 'string', extra: '' }
-    return { name, type: unescapeAttrSeg(rest.slice(0, j).trim()) || 'string', extra: rest.slice(j + 1).trim() }
-  })
+  return raw
+    .split(/\r?\n/)
+    .filter((l) => l.trim() !== '')
+    .map((line) => {
+      const i = splitUnescaped(line)
+      if (i < 0) return { name: unescapeAttrSeg(line), type: 'string', extra: '' }
+      const name = unescapeAttrSeg(line.slice(0, i))
+      const rest = line.slice(i + 1)
+      const j = splitUnescaped(rest)
+      if (j < 0) return { name, type: unescapeAttrSeg(rest).trim() === '' ? 'string' : unescapeAttrSeg(rest), extra: '' }
+      const typeRaw = unescapeAttrSeg(rest.slice(0, j))
+      return { name, type: typeRaw.trim() === '' ? 'string' : typeRaw, extra: rest.slice(j + 1) }
+    })
 }
 
 export function attrRowsToLines(rows: AttrRow[]): string {
   return rows
     .map((r) => {
       const head = `${escapeAttrSeg(r.name)}:${escapeAttrSeg(r.type || 'string')}`
-      return r.extra.trim() === '' ? head : `${head}:${r.extra.trim()}`
+      // 清理批-10 / 整改 R4：纯空白 extra 不输出尾部冒号（否则 linesToAttrs JSON.parse 抛错）——
+      // 非空白 extra 仍逐字保留外层空白原文（往返不丢字段）
+      return r.extra.trim() === '' ? head : `${head}:${r.extra}`
     })
     .join('\n')
+}
+
+/**
+ * pipeline step order 输入原文 → 字段值（清理批-14b / 整改 R3）：
+ * undefined 表示清空删键；原为 number 的行仅在完整可回读（有限且 String(n)===trim）时落 number，
+ * 否则（中间态 0. / -、abc、改写 "07" 等）保原文 string；原 string 行恒 string 不漂类型。
+ */
+export function orderInputValue(raw: string, wasNumber: boolean): number | string | undefined {
+  if (raw.trim() === '') return undefined
+  if (!wasNumber) return raw
+  const n = Number(raw)
+  return Number.isFinite(n) && String(n) === raw.trim() ? n : raw
 }
 
 /**
