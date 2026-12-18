@@ -1,13 +1,15 @@
 import { h, useState, useEffect } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, ErrorBanner, OkBanner, Loading, Field, Button, Stat, Input, Select, Textarea, Table } from '../ui'
+import { Tag, ErrorBanner, OkBanner, Loading, Field, Button, Stat, Input, Select, Textarea, Table, Steps } from '../ui'
 import { unwrap, errText } from '../helpers'
 import { C } from '../../ui-kit/tokens'
 
 /* ═══════════════════════════════════════════════════════════════════════════
- * 接入（api-to-plugin S2.6 薄面板）：采样表 / 映射预览诊断表 / 生成 / 回放
- * 只读展示 + 按钮转发 ontoSource wire，不实现第二套业务逻辑。
+ * 接入（api-to-plugin）四步 Stepper（W9）：探测 → 映射预览 → 生成插件 → 回放。
+ * 每步只展示本步输入/结果；主 CTA 引导下一步，上一步可回看（状态不丢）。
+ * 只读展示 + 按钮转发 ontoSource wire，不实现第二套业务逻辑（explore 只读探查口径不变）。
+ * 诊断分级折叠（W9）：错误/警告/提示分组折叠，错误级默认展开、提示级弱化。
  * ═══════════════════════════════════════════════════════════════════════════ */
 
 interface VersionRow {
@@ -20,7 +22,41 @@ interface VersionRow {
 type ProbeField = { types: string[]; nonNull: number; samples: unknown[] }
 type ProbeReport = Record<string, { rows: number; fields: Record<string, ProbeField> }>
 type Issue = { level?: string; code?: string; where?: string; message?: string }
-type Evidence = { feature: string; verdict: string; basis: string }
+
+/* ── 外部返回值兜底（坏数据不崩）：arr / isRec / rec / str ────────────────── */
+const isRec = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+const rec = (v: unknown): Record<string, unknown> => (isRec(v) ? v : {})
+const str = (v: unknown): string => {
+  if (typeof v === 'string') return v
+  if (v === null || v === undefined) return ''
+  try {
+    return JSON.stringify(v) ?? String(v)
+  } catch {
+    return String(v)
+  }
+}
+
+export type DiagGroup = { key: 'err' | 'warn' | 'info'; labelKey: string; rows: Issue[]; defaultOpen: boolean }
+
+/** 诊断三级分组（W9 分级折叠）：error/warn/info（未知 level 归 info）；仅错误级默认展开。 */
+export function groupDiagnostics(issues: unknown): DiagGroup[] {
+  const toIssue = (r: Record<string, unknown>): Issue => ({
+    level: typeof r['level'] === 'string' ? r['level'] : undefined,
+    code: str(r['code']),
+    where: str(r['where']),
+    message: str(r['message']),
+  })
+  const rows = arr(issues).filter(isRec)
+  const err = rows.filter((r) => r['level'] === 'error').map(toIssue)
+  const warn = rows.filter((r) => r['level'] === 'warn').map(toIssue)
+  const info = rows.filter((r) => r['level'] !== 'error' && r['level'] !== 'warn').map(toIssue)
+  const out: DiagGroup[] = []
+  if (err.length > 0) out.push({ key: 'err', labelKey: 'errors', rows: err, defaultOpen: true })
+  if (warn.length > 0) out.push({ key: 'warn', labelKey: 'warnings', rows: warn, defaultOpen: false })
+  if (info.length > 0) out.push({ key: 'info', labelKey: 'srcDiagInfo', rows: info, defaultOpen: false })
+  return out
+}
 
 export function SourcePanel(props: {
   t: (k: string) => string
@@ -54,6 +90,9 @@ export function SourcePanel(props: {
   const [explore, setExplore] = useState<Record<string, unknown> | null>(null)
   const [gen, setGen] = useState<{ outDir: string; files: string[]; warnings: string[] } | null>(null)
   const [replay, setReplay] = useState<Record<string, unknown> | null>(null)
+  // W9 四步 Stepper：0 探测 / 1 映射预览 / 2 生成插件 / 3 回放；诊断折叠态随步保留
+  const [step, setStep] = useState(0)
+  const [diagOpen, setDiagOpen] = useState<Record<string, boolean>>({})
 
   // 包列表；共享选中同步进本面板（选包：列表行的 dir 即工作区版本目录）
   useEffect(() => {
@@ -85,17 +124,19 @@ export function SourcePanel(props: {
     void (async () => {
       try {
         const out = unwrap<{ pkg: Record<string, unknown> }>(await api.load({ name: row.name, version: row.version }))
-        const pkg = (out.pkg ?? {}) as {
-          apiSources?: Array<{ id: string; name?: string; shape?: unknown }>
-          scenarios?: Array<{ id: string; name?: string }>
-        }
-        const srcs = (pkg.apiSources ?? []).map((s) => ({ id: s.id, name: s.name ?? s.id, hasShape: s.shape !== undefined }))
+        const pkg = rec(out.pkg)
+        const srcs = arr(pkg['apiSources']).filter(isRec).map((s) => {
+          const id = str(s['id'])
+          return { id, name: s['name'] == null ? id : str(s['name']), hasShape: s['shape'] !== undefined }
+        })
+        const scens = arr(pkg['scenarios']).filter(isRec).map((s) => {
+          const id = str(s['id'])
+          return { id, name: s['name'] == null ? id : str(s['name']) }
+        })
         setApiSources(srcs)
-        setScenarios((pkg.scenarios ?? []).map((s) => ({ id: s.id, name: s.name ?? s.id })))
+        setScenarios(scens)
         setSourceId((cur) => (srcs.some((s) => s.id === cur) ? cur : (srcs.find((s) => s.hasShape) ?? srcs[0])?.id ?? ''))
-        setScenarioId((cur) =>
-          (pkg.scenarios ?? []).some((s) => s.id === cur) ? cur : ((pkg.scenarios ?? [])[0]?.id ?? ''),
-        )
+        setScenarioId((cur) => (scens.some((s) => s.id === cur) ? cur : scens[0]?.id ?? ''))
       } catch (e) {
         setApiSources([])
         setScenarios([])
@@ -197,19 +238,58 @@ export function SourcePanel(props: {
       emptyRow: false,
     })
 
+  /** 诊断分级折叠（W9）：错误/警告/提示分组（W5 折叠形态）；错误级默认展开、提示级弱化。 */
+  const diagSection = (issues: unknown, blockKey: string, emptyText?: string): ReactNode => {
+    const groups = groupDiagnostics(issues)
+    const label = h('div', { className: 'ow-label' }, t('srcDiagnostics'))
+    if (groups.length === 0) {
+      return emptyText === undefined ? null : h('div', null, label, h('p', { className: 'ow-note' }, emptyText))
+    }
+    return h(
+      'div',
+      null,
+      label,
+      ...groups.map((g) => {
+        const dk = `${blockKey}:${g.key}`
+        const open = diagOpen[dk] ?? g.defaultOpen
+        const weak = g.key === 'info'
+        return h(
+          'div',
+          { key: g.key },
+          h(
+            Button,
+            {
+              kind: 'ghost',
+              'aria-expanded': open,
+              onClick: () => setDiagOpen((m) => ({ ...m, [dk]: !(m[dk] ?? g.defaultOpen) })),
+              style: {
+                color: g.key === 'err' ? C.errFg : g.key === 'warn' ? C.warnFg : C.labelSecondary,
+                ...(weak ? { opacity: 0.75 } : {}),
+              },
+            },
+            h('span', { 'aria-hidden': true }, open ? '▾ ' : '▸ '),
+            `${t(g.labelKey)} (${g.rows.length})`,
+          ),
+          open ? (weak ? h('div', { style: { opacity: 0.75 } }, issueTable(g.rows)) : issueTable(g.rows)) : null,
+        )
+      }),
+    )
+  }
+
   const probeNode = probe
     ? h(
         'div',
         { key: 'probe' },
         h('div', { className: 'ow-label' }, t('srcProbeBtn')),
-        h('p', { className: 'ow-note' }, `${t('srcOrigin')}: ${probe.origin}`),
-        ...Object.entries(probe.probe).map(([c, rep]) =>
-          h(
+        h('p', { className: 'ow-note' }, `${t('srcOrigin')}: ${str(probe.origin)}`),
+        ...Object.entries(rec(probe.probe)).map(([c, repRaw]) => {
+          const rep = rec(repRaw)
+          return h(
             'div',
             { key: c },
             h('div', { className: 'ow-row' },
               h('b', null, c),
-              h(Stat, {}, `${t('srcRows')}: ${rep.rows}`)),
+              h(Stat, {}, `${t('srcRows')}: ${str(rep.rows)}`)),
             h(Table, {
               columns: [
                 { key: 'field', label: t('srcField'), className: 'ow-mono' },
@@ -217,84 +297,70 @@ export function SourcePanel(props: {
                 { key: 'nonNull', label: t('srcNonNull') },
                 { key: 'samples', label: t('srcSampleVals'), className: 'ow-mono' },
               ],
-              rows: Object.entries(rep.fields).map(([f, fr]) => ({
-                field: f,
-                types: fr.types.join(' | '),
-                nonNull: String(fr.nonNull),
-                samples: fr.samples.map((s) => truncate(s)).join(' , '),
-              })),
+              rows: Object.entries(rec(rep.fields)).map(([f, frRaw]) => {
+                const fr = rec(frRaw)
+                return {
+                  field: f,
+                  types: arr(fr.types).map(str).join(' | '),
+                  nonNull: str(fr.nonNull),
+                  samples: arr(fr.samples).map(truncate).join(' , '),
+                }
+              }),
               rowKey: (r) => String(r['field']),
               emptyRow: false,
             }),
-          ),
-        ),
+          )
+        }),
       )
     : null
 
-  const pv = preview as {
-    origin?: string
-    counts?: { objects?: number; relations?: number; candidates?: number; behaviors?: number; byCollection?: Record<string, number> }
-    diagnostics?: Issue[]
-    evidence?: Evidence[]
-    businessWindow?: { from: string; to: string }
-  } | null
-  const pvEvidence = pv?.evidence ?? []
+  const pvCounts = rec(preview?.['counts'])
+  const pvWindow = rec(preview?.['businessWindow'])
+  const pvEvidence: Array<Record<string, unknown>> = arr(preview?.['evidence']).filter(isRec).map((e) => ({
+    feature: str(e['feature']),
+    verdict: str(e['verdict']),
+    basis: str(e['basis']),
+  }))
 
-  const previewNode = pv
+  const previewNode = preview
     ? h(
         'div',
         { key: 'preview' },
         h('div', { className: 'ow-label' }, t('srcPreviewBtn')),
-        h('p', { className: 'ow-note' }, `${t('srcOrigin')}: ${pv.origin ?? ''}`),
+        h('p', { className: 'ow-note' }, `${t('srcOrigin')}: ${str(preview['origin'])}`),
         h('div', { className: 'ow-row' },
-          h(Stat, {}, `${t('srcCounts')}: O ${pv.counts?.objects ?? 0} / R ${pv.counts?.relations ?? 0} / C ${pv.counts?.candidates ?? 0} / B ${pv.counts?.behaviors ?? 0}`),
-          h(Stat, {}, `${t('srcWindow')}: ${pv.businessWindow?.from ?? ''} ~ ${pv.businessWindow?.to ?? ''}`)),
-        h('div', { className: 'ow-label' }, t('srcDiagnostics')),
-        (pv.diagnostics ?? []).length === 0
-          ? h('p', { className: 'ow-note' }, '—')
-          : issueTable(pv.diagnostics ?? []),
+          h(Stat, {}, `${t('srcCounts')}: O ${pvCounts['objects'] ?? 0} / R ${pvCounts['relations'] ?? 0} / C ${pvCounts['candidates'] ?? 0} / B ${pvCounts['behaviors'] ?? 0}`),
+          h(Stat, {}, `${t('srcWindow')}: ${pvWindow['from'] ?? ''} ~ ${pvWindow['to'] ?? ''}`)),
+        diagSection(preview['diagnostics'], 'preview', '—'),
         h('div', { className: 'ow-label' }, t('srcEvidence')),
         pvEvidence.length === 0
           ? h('p', { className: 'ow-note' }, '—')
           : h(Table, {
               columns: [
-                { key: 'feature', label: t('srcFeature'), className: 'ow-mono', renderer: (_, k) => pvEvidence[k].feature },
+                { key: 'feature', label: t('srcFeature'), className: 'ow-mono' },
                 {
                   key: 'verdict',
                   label: t('srcVerdict'),
-                  renderer: (_, k) => h(Tag, { text: pvEvidence[k].verdict, tone: pvEvidence[k].verdict === 'ready' ? 'ok' : 'warn' }),
+                  renderer: (r) => h(Tag, { text: str(r['verdict']), tone: r['verdict'] === 'ready' ? 'ok' : 'warn' }),
                 },
-                { key: 'basis', label: t('srcBasis'), renderer: (_, k) => pvEvidence[k].basis },
+                { key: 'basis', label: t('srcBasis') },
               ],
               rows: pvEvidence.map((e) => ({ ...e })),
             }),
       )
     : null
 
-  const ex = explore as {
-    origin?: string
-    suggestions?: Array<{
-      collection: string
-      rows: number
-      objectType: string
-      map: { idTemplate?: string; timeField?: string }
-      idField?: string
-      basis?: string[]
-      confidence?: number
-    }>
-    preview?: { diagnostics?: Issue[] }
-    coverage?: Array<{ objectType: string; total: number; mapped: number; unmapped: number; requiredMissing: string[] }>
-    gaps?: string[]
-  } | null
-  const exSuggestions = ex?.suggestions ?? []
-  const exCoverage = ex?.coverage ?? []
+  const exSuggestions = arr(explore?.['suggestions']).filter(isRec)
+  const exCoverage = arr(explore?.['coverage']).filter(isRec)
+  const exGaps = arr(explore?.['gaps'])
+  const exDiags = rec(explore?.['preview'])['diagnostics']
 
-  const exploreNode = ex
+  const exploreNode = explore
     ? h(
         'div',
         { key: 'explore' },
         h('div', { className: 'ow-label' }, t('srcExploreTitle')),
-        h('p', { className: 'ow-note' }, `${t('srcOrigin')}: ${ex.origin ?? ''}`),
+        h('p', { className: 'ow-note' }, `${t('srcOrigin')}: ${str(explore['origin'])}`),
         h('div', { className: 'ow-label' }, t('srcExploreBtn')),
         exSuggestions.length === 0
           ? h('p', { className: 'ow-note' }, '—')
@@ -308,15 +374,18 @@ export function SourcePanel(props: {
                 { key: 'confidence', label: t('srcExploreConfidence') },
                 { key: 'basis', label: t('srcExploreBasis') },
               ],
-              rows: exSuggestions.map((s) => ({
-                collection: s.collection,
-                rows: String(s.rows),
-                objectType: s.objectType,
-                idTemplate: s.map.idTemplate ?? '',
-                timeField: s.map.timeField ?? '—',
-                confidence: String(s.confidence ?? ''),
-                basis: (s.basis ?? []).join('；'),
-              })),
+              rows: exSuggestions.map((s) => {
+                const m = rec(s['map'])
+                return {
+                  collection: str(s['collection']),
+                  rows: str(s['rows']),
+                  objectType: str(s['objectType']),
+                  idTemplate: str(m['idTemplate']),
+                  timeField: m['timeField'] ?? '—',
+                  confidence: str(s['confidence'] ?? ''),
+                  basis: arr(s['basis']).map(str).join('；'),
+                }
+              }),
             }),
         h('div', { className: 'ow-label' }, t('srcExploreCoverage')),
         exCoverage.length === 0
@@ -328,16 +397,14 @@ export function SourcePanel(props: {
                 { key: 'requiredMissing', label: t('srcExploreRequiredMissing'), className: 'ow-mono' },
               ],
               rows: exCoverage.map((c) => ({
-                objectType: c.objectType,
-                counts: `${c.total} / ${c.mapped} / ${c.unmapped}`,
-                requiredMissing: c.requiredMissing.length > 0 ? c.requiredMissing.join(', ') : '—',
+                objectType: str(c['objectType']),
+                counts: `${c['total']} / ${c['mapped']} / ${c['unmapped']}`,
+                requiredMissing: arr(c['requiredMissing']).length > 0 ? arr(c['requiredMissing']).map(str).join(', ') : '—',
               })),
             }),
-        (ex.preview?.diagnostics ?? []).length > 0
-          ? h('div', null, h('div', { className: 'ow-label' }, t('srcDiagnostics')), issueTable(ex.preview?.diagnostics ?? []))
-          : null,
-        (ex.gaps ?? []).length > 0
-          ? h('div', null, h('div', { className: 'ow-label' }, t('srcExploreGaps')), ...(ex.gaps ?? []).map((g, k) => h('p', { key: k, className: 'ow-note' }, g)))
+        diagSection(exDiags, 'explore'),
+        exGaps.length > 0
+          ? h('div', null, h('div', { className: 'ow-label' }, t('srcExploreGaps')), ...exGaps.map((g, k) => h('p', { key: k, className: 'ow-note' }, str(g))))
           : null,
       )
     : null
@@ -347,61 +414,149 @@ export function SourcePanel(props: {
         'div',
         { key: 'gen' },
         h('div', { className: 'ow-label' }, t('srcGenerateBtn')),
-        h('p', { className: 'ow-note' }, gen.outDir),
+        h('p', { className: 'ow-note' }, str(gen.outDir)),
         h('div', { className: 'ow-label' }, t('srcFiles')),
-        h('div', { className: 'ow-mono' }, gen.files.join('  ')),
-        gen.warnings.length > 0
-          ? h('div', null, h('div', { className: 'ow-label' }, t('srcWarnings')), ...gen.warnings.map((w, k) => h('p', { key: k, className: 'ow-note' }, w)))
+        h('div', { className: 'ow-mono' }, arr(gen.files).map(str).join('  ')),
+        arr(gen.warnings).length > 0
+          ? h('div', null, h('div', { className: 'ow-label' }, t('srcWarnings')), ...arr(gen.warnings).map((w, k) => h('p', { key: k, className: 'ow-note' }, str(w))))
           : null,
       )
     : null
 
-  const rp = replay as {
-    scenarioId?: string
-    counts?: Record<string, number>
-    diagnostics?: Issue[]
-    result?: { candidates?: unknown[]; excluded?: unknown[]; auditPassed?: boolean }
-    comparison?: { ok: boolean; diffs: Array<{ where: string; expected: string; actual: string }> }
-    scopedOut?: { objectTypes: string[]; objectsDropped: number; candidatesDropped: number }
-    against?: Record<string, unknown>
-  } | null
-  const rpDiffs = rp?.comparison?.diffs ?? []
+  const rpResult = replay?.['result']
+  const rpComparison = replay?.['comparison']
+  const rpCompRec = rec(rpComparison)
+  const rpDiffs = arr(rpCompRec['diffs']).filter(isRec)
+  const rpScoped = rec(replay?.['scopedOut'])
+  const rpAgainst = replay?.['against']
 
-  const replayNode = rp
+  const replayNode = replay
     ? h(
         'div',
         { key: 'replay' },
         h('div', { className: 'ow-label' }, t('srcReplayBtn')),
         h('div', { className: 'ow-row' },
-          h(Stat, {}, `${t('srcCounts')}: ${JSON.stringify(rp.counts ?? {})}`),
-          rp.result ? h(Stat, {}, `audit=${String(rp.result.auditPassed)} / humanReviewRequired=true`) : null,
-          rp.scopedOut
-            ? h(Stat, {}, `${t('srcScopedOut')}: ${rp.scopedOut.objectTypes.join(',')} (-${rp.scopedOut.objectsDropped}/-${rp.scopedOut.candidatesDropped})`)
+          h(Stat, {}, `${t('srcCounts')}: ${JSON.stringify(replay['counts'] ?? {})}`),
+          rpResult ? h(Stat, {}, `audit=${str(rec(rpResult)['auditPassed'])} / humanReviewRequired=true`) : null,
+          replay['scopedOut']
+            ? h(Stat, {}, `${t('srcScopedOut')}: ${arr(rpScoped['objectTypes']).map(str).join(',')} (-${str(rpScoped['objectsDropped'])}/-${str(rpScoped['candidatesDropped'])})`)
             : null),
-        rp.comparison
+        rpComparison
           ? h('div', null,
-              h(Tag, { text: rp.comparison.ok ? t('srcCheckOk') : t('srcCheckFail'), tone: rp.comparison.ok ? 'ok' : 'err' }),
-              rp.comparison.diffs.length > 0
+              h(Tag, { text: rpCompRec['ok'] ? t('srcCheckOk') : t('srcCheckFail'), tone: rpCompRec['ok'] ? 'ok' : 'err' }),
+              rpDiffs.length > 0
                 ? h(Table, {
                     columns: [
                       { key: 'where', label: t('srcDiffs'), className: 'ow-mono' },
                       { key: 'expected', label: 'expected', className: 'ow-mono' },
                       { key: 'actual', label: 'actual', className: 'ow-mono' },
                     ],
-                    rows: rpDiffs.map((d) => ({ where: d.where, expected: d.expected, actual: d.actual })),
+                    rows: rpDiffs.map((d) => ({ where: str(d['where']), expected: str(d['expected']), actual: str(d['actual']) })),
                   })
                 : null)
           : null,
-        (rp.diagnostics ?? []).length > 0
-          ? h('div', null, h('div', { className: 'ow-label' }, t('srcDiagnostics')), issueTable(rp.diagnostics ?? []))
-          : null,
-        rp.against
+        diagSection(replay['diagnostics'], 'replay'),
+        rpAgainst
           ? h('div', null,
               h('div', { className: 'ow-label' }, t('srcAgainst')),
-              h('p', { className: 'ow-mono' }, JSON.stringify(rp.against)))
+              h('p', { className: 'ow-mono' }, JSON.stringify(rpAgainst)))
           : null,
       )
     : null
+
+  const stepLabels = [t('srcStepProbe'), t('srcPreviewBtn'), t('srcGenerateBtn'), t('srcReplayBtn')]
+  const stepKeys = ['probe', 'preview', 'gen', 'replay']
+  const stepMax = stepLabels.length - 1
+
+  const stepBody =
+    step === 0
+      ? h(
+          'div',
+          { key: 'step-probe' },
+          h(
+            'div',
+            { className: 'ow-row' },
+            h(Field, { label: t('srcUrl') },
+              h(Input, { value: url, placeholder: 'http://…', onChange: (e: { target: { value: string } }) => setUrl(e.target.value) })),
+            h(Field, { label: t('srcSamples') },
+              h(Input, { value: samples, onChange: (e: { target: { value: string } }) => setSamples(e.target.value) })),
+            h(Field, { label: t('srcCollections') },
+              h(Input, { value: collectionsText, placeholder: 'bins,alerts', onChange: (e: { target: { value: string } }) => setCollectionsText(e.target.value) })),
+          ),
+          h(Field, { label: t('srcJson') },
+            h(Textarea, {
+              style: { minHeight: 72 },
+              value: jsonText,
+              placeholder: '{ "bins": [ … ] }',
+              onChange: (e: { target: { value: string } }) => setJsonText(e.target.value),
+            })),
+          h(
+            'div',
+            { className: 'ow-row' },
+            h(Button, { kind: 'default', disabled: !!busy, onClick: doProbe }, busy === 'probe' ? t('busy') : t('srcProbeBtn')),
+            h(Button, { kind: 'default', disabled: !!busy, onClick: doExplore }, busy === 'explore' ? t('busy') : t('srcExploreBtn')),
+          ),
+          probeNode,
+          exploreNode,
+        )
+      : step === 1
+        ? h(
+            'div',
+            { key: 'step-preview' },
+            h('p', { className: 'ow-note' }, t('srcPreviewInputHint')),
+            h(
+              'div',
+              { className: 'ow-row' },
+              h(Button, { kind: 'default', disabled: !!busy, onClick: doPreview }, busy === 'preview' ? t('busy') : t('srcPreviewBtn')),
+            ),
+            previewNode,
+          )
+        : step === 2
+          ? h(
+              'div',
+              { key: 'step-gen' },
+              h(
+                'div',
+                { className: 'ow-row' },
+                h(Field, { label: t('srcOutDir') },
+                  h(Input, { value: outDir, onChange: (e: { target: { value: string } }) => setOutDir(e.target.value) })),
+                h('label', { className: 'ow-note', style: { display: 'flex', gap: 6, alignItems: 'center' } },
+                  h('input', { type: 'checkbox', checked: force, onChange: (e: { target: { checked: boolean } }) => setForce(e.target.checked) }),
+                  t('srcForce')),
+              ),
+              h(
+                'div',
+                { className: 'ow-row' },
+                h(Button, { kind: 'default', disabled: !!busy, onClick: doGenerate }, busy === 'generate' ? t('busy') : t('srcGenerateBtn')),
+              ),
+              genNode,
+            )
+          : h(
+              'div',
+              { key: 'step-replay' },
+              h(
+                'div',
+                { className: 'ow-row' },
+                h(Field, { label: t('srcFixturePath') },
+                  h(Input, { value: fixturePath, onChange: (e: { target: { value: string } }) => setFixturePath(e.target.value) })),
+                h(Field, { label: t('srcScopeTypes') },
+                  h(Input, { value: scopeTypesText, onChange: (e: { target: { value: string } }) => setScopeTypesText(e.target.value) })),
+                h(Field, { label: t('srcAgainstDir') },
+                  h(Input, { value: againstDir, onChange: (e: { target: { value: string } }) => setAgainstDir(e.target.value) })),
+              ),
+              h(
+                'div',
+                { className: 'ow-row' },
+                h('label', { className: 'ow-note', style: { display: 'flex', gap: 6, alignItems: 'center' } },
+                  h('input', { type: 'checkbox', checked: check, onChange: (e: { target: { checked: boolean } }) => setCheck(e.target.checked) }),
+                  t('srcCheck')),
+                h('label', { className: 'ow-note', style: { display: 'flex', gap: 6, alignItems: 'center' } },
+                  h('input', { type: 'checkbox', checked: writeExpected, onChange: (e: { target: { checked: boolean } }) => setWriteExpected(e.target.checked) }),
+                  t('srcWriteExpected')),
+                h(Button, { kind: 'default', disabled: !!busy, onClick: doReplay }, busy === 'replay' ? t('busy') : t('srcReplayBtn')),
+              ),
+              replayNode,
+            )
 
   return h(
     'div',
@@ -411,83 +566,32 @@ export function SourcePanel(props: {
     h('div', { className: 'ow-row' }, h(Loading, { text: busy ? `${t('busy')} (${busy})` : '' })),
     h(ErrorBanner, { text: error }),
     h(OkBanner, { text: info }),
-    // 选包 / 数据源 / 场景
+    // 接入目标（常驻上下文）：选包 / 数据源 / 场景——四步共用 dir/sourceId/scenarioId
     h(
       'div',
       { className: 'ow-row' },
       h(Field, { label: t('srcPackage') },
-        h(Select, {  value: pick, onChange: (e: { target: { value: string } }) => setPick(e.target.value), style: sel },
+        h(Select, { value: pick, onChange: (e: { target: { value: string } }) => setPick(e.target.value), style: sel },
           ...versions.map((v) => h('option', { key: `${v.name}@${v.version}`, value: `${v.name}@${v.version}` }, `${v.name}@${v.version}（${v.status}）`)))),
       h(Field, { label: t('srcSource') },
-        h(Select, {  value: sourceId, onChange: (e: { target: { value: string } }) => setSourceId(e.target.value), style: sel },
+        h(Select, { value: sourceId, onChange: (e: { target: { value: string } }) => setSourceId(e.target.value), style: sel },
           ...apiSources.map((s) => h('option', { key: s.id, value: s.id }, s.hasShape ? s.name : `${s.name}（no shape）`)))),
       h(Field, { label: t('srcScenario') },
-        h(Select, {  value: scenarioId, onChange: (e: { target: { value: string } }) => setScenarioId(e.target.value), style: sel },
+        h(Select, { value: scenarioId, onChange: (e: { target: { value: string } }) => setScenarioId(e.target.value), style: sel },
           ...scenarios.map((s) => h('option', { key: s.id, value: s.id }, s.name)))),
     ),
-    // 样本输入
+    // 四步 Stepper 回显（形态同 W6 Steps）；导航走底部主 CTA
+    h(Steps, { steps: stepKeys.map((key, i) => ({ key, label: stepLabels[i] })), current: step }),
+    stepBody,
+    // 主 CTA：下一步引导；上一步可回看（输入/结果状态不丢）
     h(
       'div',
-      { className: 'ow-row' },
-      h(Field, { label: t('srcUrl') },
-        h(Input, {  value: url, placeholder: 'http://…', onChange: (e: { target: { value: string } }) => setUrl(e.target.value) })),
-      h(Field, { label: t('srcSamples') },
-        h(Input, {  value: samples, onChange: (e: { target: { value: string } }) => setSamples(e.target.value) })),
-      h(Field, { label: t('srcCollections') },
-        h(Input, {  value: collectionsText, placeholder: 'bins,alerts', onChange: (e: { target: { value: string } }) => setCollectionsText(e.target.value) })),
+      { className: 'ow-row', style: { marginTop: 10 } },
+      h(Button, { kind: 'ghost', disabled: !!busy || step === 0, onClick: () => setStep((s) => Math.max(0, s - 1)) }, t('prevStep')),
+      step < stepMax
+        ? h(Button, { kind: 'primary', disabled: !!busy, onClick: () => setStep((s) => Math.min(stepMax, s + 1)) }, `${t('nextStep')}: ${stepLabels[step + 1]}`)
+        : null,
     ),
-    h(Field, { label: t('srcJson') },
-      h(Textarea, {
-        
-        style: { minHeight: 72 },
-        value: jsonText,
-        placeholder: '{ "bins": [ … ] }',
-        onChange: (e: { target: { value: string } }) => setJsonText(e.target.value),
-      })),
-    h(
-      'div',
-      { className: 'ow-row' },
-      h(Button, { kind: 'default', disabled: !!busy, onClick: doProbe }, busy === 'probe' ? t('busy') : t('srcProbeBtn')),
-      h(Button, { kind: 'default', disabled: !!busy, onClick: doPreview }, busy === 'preview' ? t('busy') : t('srcPreviewBtn')),
-      h(Button, { kind: 'default', disabled: !!busy, onClick: doExplore }, busy === 'explore' ? t('busy') : t('srcExploreBtn')),
-    ),
-    // 生成 / 回放选项 + 按钮
-    h(
-      'div',
-      { className: 'ow-row' },
-      h(Field, { label: t('srcOutDir') },
-        h(Input, {  value: outDir, onChange: (e: { target: { value: string } }) => setOutDir(e.target.value) })),
-      h('label', { className: 'ow-note', style: { display: 'flex', gap: 6, alignItems: 'center' } },
-        h('input', { type: 'checkbox', checked: force, onChange: (e: { target: { checked: boolean } }) => setForce(e.target.checked) }),
-        t('srcForce')),
-    ),
-    h(
-      'div',
-      { className: 'ow-row' },
-      h(Field, { label: t('srcFixturePath') },
-        h(Input, {  value: fixturePath, onChange: (e: { target: { value: string } }) => setFixturePath(e.target.value) })),
-      h(Field, { label: t('srcScopeTypes') },
-        h(Input, {  value: scopeTypesText, onChange: (e: { target: { value: string } }) => setScopeTypesText(e.target.value) })),
-      h(Field, { label: t('srcAgainstDir') },
-        h(Input, {  value: againstDir, onChange: (e: { target: { value: string } }) => setAgainstDir(e.target.value) })),
-    ),
-    h(
-      'div',
-      { className: 'ow-row' },
-      h('label', { className: 'ow-note', style: { display: 'flex', gap: 6, alignItems: 'center' } },
-        h('input', { type: 'checkbox', checked: check, onChange: (e: { target: { checked: boolean } }) => setCheck(e.target.checked) }),
-        t('srcCheck')),
-      h('label', { className: 'ow-note', style: { display: 'flex', gap: 6, alignItems: 'center' } },
-        h('input', { type: 'checkbox', checked: writeExpected, onChange: (e: { target: { checked: boolean } }) => setWriteExpected(e.target.checked) }),
-        t('srcWriteExpected')),
-      h(Button, { kind: 'default', disabled: !!busy, onClick: doGenerate }, busy === 'generate' ? t('busy') : t('srcGenerateBtn')),
-      h(Button, { kind: 'default', disabled: !!busy, onClick: doReplay }, busy === 'replay' ? t('busy') : t('srcReplayBtn')),
-    ),
-    probeNode,
-    previewNode,
-    exploreNode,
-    genNode,
-    replayNode,
   )
 }
 

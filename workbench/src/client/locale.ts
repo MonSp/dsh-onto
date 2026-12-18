@@ -651,6 +651,10 @@
       srcCheckFail: '对照有差异',
       srcAgainst: '对照摘要',
       srcScopedOut: '越权剔除',
+      // W9 四步 Stepper + 诊断分级折叠
+      srcStepProbe: '探测',
+      srcDiagInfo: '提示',
+      srcPreviewInputHint: '样本输入沿用「探测」步（URL 或粘贴 JSON）',
     }
 
     export const en = {
@@ -1304,4 +1308,8 @@
       srcCheckFail: 'Check differs',
       srcAgainst: 'Against summary',
       srcScopedOut: 'Scoped out',
+      // W9 stepper + diagnostics folding
+      srcStepProbe: 'Probe',
+      srcDiagInfo: 'Notices',
+      srcPreviewInputHint: 'Reuses sample input from the Probe step (URL or pasted JSON)',
     }
