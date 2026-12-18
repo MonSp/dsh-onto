@@ -1,6 +1,55 @@
 import { h } from './react'
-import { Tag, Field, Button, Input, Textarea } from './ui'
+import type { ReactNode } from './types'
+import { Tag, Field, Button, Input } from './ui'
 import type { OgGraph } from './graph'
+
+/**
+ * 行清单编辑器（W2 收尾）：行态宽松派生自文本（逐行无损含空行——行编辑回写文本通道，
+ * 保存解析零变），多行粘贴拦截后按选区合并再按行展开（行内余量不丢；
+ * 单行 input 值消解换行会毁清单）。
+ */
+function lineListEditor(
+  value: string,
+  set: (v: string) => void,
+  t: (k: string) => string,
+  busy: string,
+): ReactNode {
+  const rows = value.split(/\r?\n/)
+  const write = (next: string[]): void => set(next.join('\n'))
+  return h(
+    'div',
+    { className: 'ow-row', style: { flexDirection: 'column', alignItems: 'stretch', gap: 6 } },
+    ...rows.map((row, i) =>
+      h('div', { key: i, className: 'ow-row', style: { gap: 6, alignItems: 'center' } },
+        h(Input, {
+          value: row,
+          style: { flex: '1 1 120px', minWidth: 90 },
+          onChange: (e: { target: { value: string } }) => write(rows.map((r, j) => (j === i ? e.target.value : r))),
+          onPaste: (e: {
+            clipboardData?: { getData: (ty: string) => string }
+            preventDefault: () => void
+            target: { selectionStart: number | null; selectionEnd: number | null } | null
+          }) => {
+            const raw = e.clipboardData?.getData('text') ?? ''
+            if (!/[\r\n]/.test(raw)) return
+            e.preventDefault()
+            // 选区合并后再展开（R1）：行内/行尾未选中余量不丢；尾部单个 '' 剥除（R2）——
+            // 整行复制常态带尾换行，不剥会多出空行；仅剥一个，有意空行保留。
+            const sel = e.target
+            const start = typeof sel?.selectionStart === 'number' ? sel.selectionStart : row.length
+            const end = typeof sel?.selectionEnd === 'number' ? sel.selectionEnd : row.length
+            const lines = (row.slice(0, start) + raw + row.slice(end)).split(/\r?\n/)
+            if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
+            write([...rows.slice(0, i), ...lines, ...rows.slice(i + 1)])
+          },
+        }),
+        h(Button, { kind: 'ghost', disabled: !!busy, onClick: () => write(rows.filter((_, j) => j !== i)) }, t('delete')),
+      ),
+    ),
+    h('div', { className: 'ow-row' },
+      h(Button, { kind: 'ghost', disabled: !!busy, onClick: () => write([...rows, '']) }, `+ ${t('skelRowAdd')}`)),
+  )
+}
 
 /**
  * P1 批一 · 拆分步骤 5b（笔记 §2.5）：骨架门卡片（状态 Tag + 编辑表单）JSX 迁出。
@@ -67,12 +116,7 @@ export function SkelCard(props: {
               onChange: (e: { target: { value: string } }) => skel.setCode(e.target.value),
             })),
           h(Field, { label: t('skelIds') },
-            h(Textarea, {
-              
-              style: { minHeight: 90 },
-              value: skel.ids,
-              onChange: (e: { target: { value: string } }) => skel.setIds(e.target.value),
-            })),
+            lineListEditor(skel.ids, skel.setIds, t, busy)),
           h(Field, { label: t('skelGoal') },
             h(Input, {
               
@@ -86,19 +130,9 @@ export function SkelCard(props: {
               onChange: (e: { target: { value: string } }) => skel.setBoundary(e.target.value),
             })),
           h(Field, { label: t('skelExpected') },
-            h(Textarea, {
-              
-              style: { minHeight: 48 },
-              value: skel.expected,
-              onChange: (e: { target: { value: string } }) => skel.setExpected(e.target.value),
-            })),
+            lineListEditor(skel.expected, skel.setExpected, t, busy)),
           h(Field, { label: t('skelCounter') },
-            h(Textarea, {
-              
-              style: { minHeight: 48 },
-              value: skel.counter,
-              onChange: (e: { target: { value: string } }) => skel.setCounter(e.target.value),
-            })),
+            lineListEditor(skel.counter, skel.setCounter, t, busy)),
           h(
             'div',
             { className: 'ow-row' },

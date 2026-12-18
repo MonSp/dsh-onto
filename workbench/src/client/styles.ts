@@ -169,6 +169,8 @@ import { C, TOKEN_VARS_CSS, TYPE_VARS_CSS } from '../ui-kit/tokens'
       '.ogc-edge.hot{opacity:1 !important;}',
       '.ogc-edge.cross{stroke-width:1.6;}',
       '.ogc-edge-hit{stroke:transparent;stroke-width:12;fill:none;cursor:pointer;}',
+      // W2 收尾：节点/边键盘可达（graph.ts tabIndex）——键盘焦点可见环（鼠标点击不出环）
+      `.ogc-node:focus-visible,.ogc-edge-hit:focus-visible{outline:2px solid ${C.brand};outline-offset:2px;}`,
       '.ogc-search{display:flex;gap:var(--dsw-space-2, 8px);align-items:center;}',
       `.ogc-search input{padding:var(--dsw-space-2, 8px) var(--dsw-space-3, 12px);border:1px solid ${C.lineStrong};border-radius:var(--dsw-radius-md, 8px);font-size:var(--dsw-font-size-sm, 13px);min-width:150px;background:${C.bgSurface};color:inherit;}`,
       `.ogc-search input:focus{outline:none;border-color:${C.brand};box-shadow:0 0 0 3px rgba(77,107,254,.12);}`,

@@ -36,6 +36,79 @@ export function findElement(
   return null
 }
 
+/** 载荷标量值 → 展示文本（字符串逐字；null/数字/布尔走紧凑 JSON 口径；坏数据不崩）。 */
+function payloadScalar(v: unknown): string {
+  if (typeof v === 'string') return v
+  try {
+    return JSON.stringify(v) ?? String(v)
+  } catch {
+    return String(v)
+  }
+}
+
+/** 载荷安全缩进序列化（循环引用标 [Circular]——祖先栈判定：共享（DAG）引用不误标；
+ * BigInt 等其它异常回退 String——不崩）。 */
+function safeJson(v: unknown): string {
+  const stack = new Set<object>()
+  const walk = (val: unknown): unknown => {
+    if (typeof val !== 'object' || val === null) return val
+    if (stack.has(val)) return '[Circular]'
+    stack.add(val)
+    try {
+      if (Array.isArray(val)) return val.map(walk)
+      const out: Record<string, unknown> = {}
+      for (const [k, vv] of Object.entries(val)) out[k] = walk(vv)
+      return out
+    } finally {
+      stack.delete(val)
+    }
+  }
+  try {
+    return JSON.stringify(walk(v), null, 2) ?? String(v)
+  } catch {
+    return String(v)
+  }
+}
+
+/** 嵌套值折叠块（W2 收尾）：摘要=键名，内容=JSON 原文——复杂嵌套可折叠。 */
+function payloadFold(summary: string, v: unknown, key: string): ReactNode {
+  return h(
+    'details',
+    { key, style: { marginTop: 4 } },
+    h('summary', { style: { cursor: 'pointer' } }, summary),
+    h('pre', { className: 'ow-mono', style: { maxHeight: 140, overflow: 'auto', margin: '4px 0 0' } }, safeJson(v)),
+  )
+}
+
+/**
+ * 载荷结构化展示（W2 收尾）：顶层键值行（标量直显 / 嵌套折叠 JSON）+ 原文 JSON 折叠兜底，
+ * 默认结构化；顶层标量/空对象/坏数据不崩。
+ */
+function payloadBlock(payload: unknown, t: (k: string) => string): ReactNode {
+  const isObj = (v: unknown): v is Record<string, unknown> =>
+    v !== null && typeof v === 'object' && !Array.isArray(v)
+  const kv = (key: string, label: string, value: ReactNode): ReactNode =>
+    h('div', { key, className: 'ogc-kv' }, h('b', null, label), h('span', null, value))
+  const entries: Array<[string, unknown]> = Array.isArray(payload)
+    ? payload.map((v, i) => [`#${i}`, v] as [string, unknown])
+    : isObj(payload)
+      ? Object.entries(payload)
+      : []
+  const rows: ReactNode[] = entries.map(([k, v], i) =>
+    v !== null && typeof v === 'object'
+      ? payloadFold(k, v, `pf-${i}`)
+      : kv(`pk-${i}`, k, payloadScalar(v)),
+  )
+  if (rows.length === 0) {
+    rows.push(
+      isObj(payload) || Array.isArray(payload)
+        ? h('span', { key: 'pe', className: 'ow-note' }, t('empty'))
+        : kv('ps', t('payload'), payloadScalar(payload)),
+    )
+  }
+  return h('div', { key: 'payload' }, ...rows, payloadFold(t('payloadRaw'), payload, 'praw'))
+}
+
 export function InspectorView(props: {
   t: (k: string) => string
   graph: OgGraph
@@ -147,10 +220,7 @@ export function InspectorView(props: {
   if (cand) {
     rows.push(kv(t('confidence'), cand['confidence']))
     if (cand['rationale']) rows.push(kv(t('rationale'), cand['rationale']))
-    rows.push(
-      h('pre', { key: 'payload', className: 'ow-mono', style: { maxHeight: 140, overflow: 'auto', margin: 0 } },
-        JSON.stringify(cand['payload'] ?? {}, null, 2)),
-    )
+    rows.push(payloadBlock(cand['payload'] ?? {}, t))
     rows.push(
       h('div', { key: 'act', className: 'ow-row' },
         readOnly

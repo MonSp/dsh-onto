@@ -39,7 +39,8 @@ export function useViewport(opts: {
   const [edgeKindFilter, setEdgeKindFilter] = useState<string | null>(null)
   /** 用户布局偏好；聚焦场景时强制步骤链。 */
   const [layoutPref, setLayoutPref] = useState<'force' | 'column' | 'chain'>('force')
-  const [labelMode, setLabelMode] = useState<'main' | 'all' | 'hover'>('main')
+  // W2 收尾：默认 'all'（旧默认 'main' 致大量节点无文字，审计 §4.2）——密度仍可经顶栏切换
+  const [labelMode, setLabelMode] = useState<'main' | 'all' | 'hover'>('all')
 
   const runSearch = (): void => {
     const q = searchQ.trim().toLowerCase()
