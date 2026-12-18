@@ -22,6 +22,9 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
   跨 bundle 只走 cordis 服务注入；文案双语内联 `ctx.locale.register`（zh/en 字典在 client.ts）。
 - **新版本目录解析**：workspace `packages/<name>/<version>/`；目录键与 meta.name 不一致时
   `PackageWorkspace.versionDir` 按 meta.name 扫描回退。
+- **同宿主仅一个生成插件（单 RUN 面）**：一个宿主只装一个生成业务插件；多装在 `claim()`/
+  `$mount` 两层失败且**连坐整个 web boot**（先装插件也不可用——实测 boot 页「Failed to load
+  plugins」）。装配不变量，非 toolview 冲突。
 
 ## 验证阶梯（改动后必跑）
 
