@@ -30,6 +30,8 @@ scripts/start-dsh.bat
 scripts/restart-dsh.ps1
 # 本地临时/日志/PR 草稿/冒烟脚本——不入库
 .tmp-*
+# 构建互斥锁（scripts/build-guard.mjs / verify-serial.mjs）
+.build-lock
 *.log
 *.err
 pr-body*

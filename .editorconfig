@@ -1,0 +1,16 @@
+# dsh-onto 编辑器规范（P3 批五引入）。与仓库主流现状一致：2 空格、LF、UTF-8。
+# 历史遗留的 CRLF / UTF-8 BOM / 缺尾换行文件未做全仓归一（避免幻影整文件 diff），
+# 基线快照见 scripts/format-baseline.json；触碰这些文件时顺手按本配置归一并更新基线即可。
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.md]
+# Markdown 行尾两个空格用于硬换行，不裁剪
+trim_trailing_whitespace = false
