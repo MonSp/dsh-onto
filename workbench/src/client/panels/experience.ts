@@ -5,8 +5,8 @@
  * includePriorVersions 放行同名历史版本经验（ISSUED 生产经验回流当前 DRAFT）。
  * ───────────────────────────────────────────────────────────────────────── */
 import { h, useState, useEffect } from '../react'
-import type { Ctx } from '../types'
-import { Tag, ErrorBanner, IdCell, TimeCell, Button, Stat, Input, Select, EmptyState, Table } from '../ui'
+import type { Ctx, ReactNode } from '../types'
+import { Tag, ErrorBanner, IdCell, TimeCell, Button, Stat, Input, Select, EmptyState, Drawer, Field, Radio } from '../ui'
 import { unwrap, errText } from '../helpers'
 
 /** outcome 原 token → locale key（展示本地化；提交值仍传原 token）。 */
@@ -20,6 +20,11 @@ const OUTCOME_KEY: Record<string, string> = {
 function outcomeText(t: (k: string) => string, token: string): string {
   const key = OUTCOME_KEY[token]
   return key === undefined ? token : t(key)
+}
+
+/** runId 短 ID：截 12 字符 + …（完整值 title 可查）。 */
+function shortRun(id: string): string {
+  return id.length > 12 ? `${id.slice(0, 12)}…` : id
 }
 
 export function ExperiencePanel(props: {
@@ -48,8 +53,12 @@ export function ExperiencePanel(props: {
   // 三态：'' 不改 | 'true' 判误迁移 | 'false' 判非误迁移（by 取宿主身份，不收自报）
   const [formMis, setFormMis] = useState('')
   const [formNote, setFormNote] = useState('')
-  const [formFocus, setFormFocus] = useState('')
+  const [formFocus, setFormFocus] = useState<string[]>([])
+  const [focusDraft, setFocusDraft] = useState('')
   const [formCounter, setFormCounter] = useState(false)
+  // 过滤（W10）：outcome chips + runId/scenario 搜索（本地过滤，不动数据）
+  const [outcomeFilter, setOutcomeFilter] = useState('all')
+  const [filterQuery, setFilterQuery] = useState('')
   // 新建回填：手动输入 runId（经验列表外的旧 run）
   const [newRunId, setNewRunId] = useState('')
   // 抽象草案：含同名历史版本经验（断链 B）
@@ -90,7 +99,7 @@ export function ExperiencePanel(props: {
           // misTransfer.by 不收自报：服务端取宿主可信身份（host:<userId>）
           patch.misTransfer = { judged: formMis === 'true', note: formNote }
         }
-        if (formFocus.trim()) patch.reviewFocus = formFocus.split(',').map((s) => s.trim()).filter(Boolean)
+        if (formFocus.length > 0) patch.reviewFocus = formFocus
         const out = unwrap<{ note: Record<string, unknown> }>(await api.annotateExperience(patch as never))
         setViewNote(out.note)
         load()
@@ -142,12 +151,13 @@ export function ExperiencePanel(props: {
       setFormMis('')
       setFormNote('')
       setFormCounter(false)
-      setFormFocus('')
+      setFormFocus([])
+      setFocusDraft('')
       try {
         const out = unwrap<{ note: Record<string, unknown> }>(await api.showExperience({ runId }))
         setViewNote(out.note)
         const focus = (out.note as { reviewFocus?: string[] }).reviewFocus
-        if (Array.isArray(focus)) setFormFocus(focus.join(', '))
+        if (Array.isArray(focus)) setFormFocus([...new Set(focus)])
         // 表单反例勾选回显当前值（回填按差异发送，可清除机械置位的反例）
         setFormCounter((out.note as { counterexample?: boolean }).counterexample === true)
       } catch (e) {
@@ -171,8 +181,153 @@ export function ExperiencePanel(props: {
     setFormMis('')
     setFormNote('')
     setFormCounter(false)
-    setFormFocus('')
+    setFormFocus([])
+    setFocusDraft('')
   }
+
+  const addFocusTag = (raw: string): void => {
+    const parts = raw.split(/[,，]+/).map((s) => s.trim()).filter((s) => s !== '')
+    if (parts.length === 0) return
+    setFormFocus((arr) => {
+      let next = arr
+      for (const p of parts) if (!next.includes(p)) next = [...next, p]
+      return next
+    })
+    setFocusDraft('')
+  }
+  const removeFocusTag = (tag: string): void => setFormFocus((arr) => arr.filter((x) => x !== tag))
+
+  const closeDrawer = (): void => {
+    setViewRun('')
+    setViewNote(null)
+    setFormOutcome('')
+    setFormReason('')
+    setFormMis('')
+    setFormNote('')
+    setFormCounter(false)
+    setFormFocus([])
+    setFocusDraft('')
+  }
+
+  // 过滤（W10）：outcome chips + runId/scenario 搜索（本地过滤）
+  const q = filterQuery.trim().toLowerCase()
+  const filteredRows = rows.filter((r) =>
+    (outcomeFilter === 'all' || r.outcome === outcomeFilter)
+    && (q === '' || r.runId.toLowerCase().includes(q) || r.scenarioId.toLowerCase().includes(q)))
+
+  const backfillForm = (): ReactNode =>
+    h(
+      'div',
+      { className: 'ow-form' },
+      h(
+        'div',
+        { className: 'ow-row' },
+        h(Stat, {},
+          h(IdCell, { value: viewRun }),
+          viewNote === null ? `（${t('expCreateTitle')}）` : ''),
+      ),
+      h(Field, { label: t('expOutcome') },
+        h(Select, {
+          value: formOutcome,
+          onChange: (e: { target: { value: string } }) => setFormOutcome(e.target.value),
+        },
+          h('option', { value: '' }, '—'),
+          h('option', { value: 'success' }, outcomeText(t, 'success')),
+          h('option', { value: 'partial' }, outcomeText(t, 'partial')),
+          h('option', { value: 'failure' }, outcomeText(t, 'failure')),
+          h('option', { value: 'pending-human' }, outcomeText(t, 'pending-human')))),
+      h(Field, { label: t('expReason') },
+        h(Input, {
+          placeholder: t('expReason'),
+          value: formReason,
+          onChange: (e: { target: { value: string } }) => setFormReason(e.target.value),
+        })),
+      viewNote === null
+        ? h('label', { className: 'ow-note', style: { display: 'inline-flex', gap: 6, alignItems: 'center' } },
+            h('input', {
+              type: 'checkbox',
+              checked: formCounter,
+              onChange: () => setFormCounter((v: boolean) => !v),
+            }),
+            t('expCounter'))
+        : null,
+      // 误迁移判定：三态中文 Radio（内部值仍 ''|'true'|'false'；判定人=宿主身份，不收自报）
+      h(Field, { label: t('expMis') },
+        h(
+          'div',
+          { className: 'ow-row' },
+          ...([
+            ['', 'expMisUnset'],
+            ['true', 'expMisYes'],
+            ['false', 'expMisNo'],
+          ] as const).map(([val, labelKey]) =>
+            h('label', { key: val || 'unset', className: 'ow-note', style: { display: 'inline-flex', gap: 6, alignItems: 'center' } },
+              h(Radio, {
+                name: 'exp-mis-transfer',
+                checked: formMis === val,
+                onChange: () => setFormMis(val),
+              }),
+              t(labelKey)),
+          ),
+        ),
+      ),
+      formMis !== ''
+        ? h(Input, {
+            placeholder: t('expMisNote'),
+            value: formNote,
+            onChange: (e: { target: { value: string } }) => setFormNote(e.target.value),
+          })
+        : null,
+      // 复核关注：chips + 输入框（Enter/逗号新增、去重、空串拒；提交为字符串数组）
+      h(Field, { label: t('expFocus') },
+        h(
+          'div',
+          { className: 'ow-row' },
+          ...formFocus.map((tag) =>
+            h('span', { key: tag, className: 'ow-tag' },
+              tag,
+              h('span', {
+                role: 'button',
+                'aria-label': `${t('delete')} ${tag}`,
+                tabIndex: 0,
+                style: { marginLeft: 4, cursor: 'pointer' },
+                onClick: () => removeFocusTag(tag),
+                onKeyDown: (e: { key: string; preventDefault?: () => void }) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault?.()
+                    removeFocusTag(tag)
+                  }
+                },
+              }, '×'),
+            ),
+          ),
+          h(Input, {
+            placeholder: t('expFocusAdd'),
+            value: focusDraft,
+            onChange: (e: { target: { value: string } }) => setFocusDraft(e.target.value),
+            onKeyDown: (e: { key: string; preventDefault?: () => void }) => {
+              if (e.key === 'Enter' || e.key === ',' || e.key === '，') {
+                e.preventDefault?.()
+                addFocusTag(focusDraft)
+              }
+            },
+          }),
+        ),
+      ),
+      h(Button,
+        {
+          kind: 'default',
+          disabled:
+            !!busy ||
+            // 新建须 outcome（人审定性）；回填至少一项
+            (viewNote === null && !formOutcome) ||
+            (!formOutcome && !formReason.trim() && formMis === '' && formFocus.length === 0 && !formCounter),
+          onClick: () => review(viewRun),
+        },
+        t('expReviewBtn'),
+      ),
+      h('span', { className: 'ow-note' }, t('expMisByHost')),
+    )
 
   return h(
     'div',
@@ -211,112 +366,83 @@ export function ExperiencePanel(props: {
     ),
     h('p', { className: 'ow-note' }, t('expAbstractHint')),
     abstractOut ? h('p', { className: 'ow-note' }, abstractOut) : null,
-    rows.length > 0
-      ? h(Table, {
-          columns: [
-            { key: 'runId', label: 'runId', className: 'ow-mono', renderer: (_, i) => h(IdCell, { value: rows[i].runId }) },
-            { key: 'scenarioId', label: t('scenario'), renderer: (_, i) => rows[i].scenarioId },
-            { key: 'packageScope', label: 'scope', renderer: (_, i) => rows[i].packageScope },
-            {
-              key: 'outcome',
-              label: t('expOutcome'),
-              renderer: (_, i) => h(Tag, {
-                text: outcomeText(t, rows[i].outcome),
-                tone: rows[i].outcome === 'success' ? 'ok' : rows[i].outcome === 'failure' ? 'err' : 'warn',
-              }),
-            },
-            { key: 'counterexample', label: t('expCounter'), renderer: (_, i) => (rows[i].counterexample ? '✓' : '—') },
-            {
-              key: 'reusedFrom',
-              label: t('expReused'),
-              className: 'ow-mono',
-              renderer: (_, i) => (rows[i].reusedFrom ? h(IdCell, { value: rows[i].reusedFrom }) : '—'),
-            },
-            { key: 'misTransferJudged', label: t('expMis'), renderer: (_, i) => (rows[i].misTransferJudged ? '✓' : '—') },
-            { key: 'reviewFocus', label: t('expFocus'), renderer: (_, i) => rows[i].reviewFocus.join(', ') || '—' },
-            { key: 'savedAt', label: t('savedAt'), renderer: (_, i) => h(TimeCell, { value: rows[i].savedAt }) },
-            {
-              key: 'actions',
-              label: t('actions'),
-              renderer: (_, i) => h(Button, {
-                kind: 'ghost',
-                disabled: !!busy,
-                onClick: () => openNote(rows[i].runId),
-              }, t('expReviewBtn')),
-            },
-          ],
-          rows: rows.map((r) => ({ ...r })),
-          rowKey: (_, i) => rows[i].runId,
-        })
-      : h(EmptyState, { text: t('empty') }),
-    viewRun
+    // 过滤（W10）：outcome chips + runId/scenario 搜索（本地过滤，不动数据）
+    h(
+      'div',
+      { className: 'ow-row' },
+      ...([
+        ['all', ''],
+        ['success', 'success'],
+        ['partial', 'partial'],
+        ['failure', 'failure'],
+        ['pending-human', 'pending-human'],
+      ] as const).map(([val, token]) =>
+        h(Button, {
+          key: val,
+          kind: outcomeFilter === val ? 'primary' : 'ghost',
+          'aria-pressed': outcomeFilter === val,
+          onClick: () => setOutcomeFilter(val),
+        }, val === 'all' ? t('filterAll') : outcomeText(t, token)),
+      ),
+      h(Input, {
+        placeholder: t('expSearchPh'),
+        value: filterQuery,
+        onChange: (e: { target: { value: string } }) => setFilterQuery(e.target.value),
+      }),
+    ),
+    filteredRows.length > 0
       ? h(
           'div',
-          { className: 'ow-row' },
-          h(Stat, {},
-            h(IdCell, { value: viewRun }),
-            viewNote === null ? `（${t('expCreateTitle')}）` : ''),
-          h(Select, {
-            
-            value: formOutcome,
-            onChange: (e: { target: { value: string } }) => setFormOutcome(e.target.value),
-          },
-            h('option', { value: '' }, '—'),
-            h('option', { value: 'success' }, outcomeText(t, 'success')),
-            h('option', { value: 'partial' }, outcomeText(t, 'partial')),
-            h('option', { value: 'failure' }, outcomeText(t, 'failure')),
-            h('option', { value: 'pending-human' }, outcomeText(t, 'pending-human'))),
-          h(Input, {
-            
-            placeholder: t('expReason'),
-            value: formReason,
-            onChange: (e: { target: { value: string } }) => setFormReason(e.target.value),
-          }),
-          viewNote === null
-            ? h('label', { className: 'ow-note', style: { display: 'inline-flex', gap: '4px', alignItems: 'center' } },
-                h('input', {
-                  type: 'checkbox',
-                  checked: formCounter,
-                  onChange: () => setFormCounter((v: boolean) => !v),
+          { style: { display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'stretch' } },
+          ...filteredRows.map((r) =>
+            h(
+              'div',
+              { key: r.runId, className: 'ow-card', style: { flex: '1 1 320px', minWidth: 280, maxWidth: 460, boxSizing: 'border-box' } },
+              h(
+                'div',
+                { className: 'ow-row' },
+                h('b', { className: 'ow-mono', title: r.runId }, shortRun(r.runId)),
+                h(Tag, {
+                  text: outcomeText(t, r.outcome),
+                  tone: r.outcome === 'success' ? 'ok' : r.outcome === 'failure' ? 'err' : 'warn',
                 }),
-                t('expCounter'))
-            : null,
-          h(Select, {
-            
-            value: formMis,
-            onChange: (e: { target: { value: string } }) => setFormMis(e.target.value),
-          },
-            h('option', { value: '' }, `${t('expMis')} —`),
-            h('option', { value: 'true' }, `${t('expMis')} true`),
-            h('option', { value: 'false' }, `${t('expMis')} false`)),
-          formMis !== ''
-            ? h(Input, {
-                
-                placeholder: t('expMisNote'),
-                value: formNote,
-                onChange: (e: { target: { value: string } }) => setFormNote(e.target.value),
-              })
-            : null,
-          h(Input, {
-            
-            placeholder: t('expFocus'),
-            value: formFocus,
-            onChange: (e: { target: { value: string } }) => setFormFocus(e.target.value),
-          }),
-          h(Button,
-            {
-              kind: 'default',
-              disabled:
-                !!busy ||
-                // 新建须 outcome（人审定性）；回填至少一项
-                (viewNote === null && !formOutcome) ||
-                (!formOutcome && !formReason.trim() && formMis === '' && !formFocus.trim() && !formCounter),
-              onClick: () => review(viewRun),
-            },
-            t('expReviewBtn'),
+                h('span', { className: 'ow-note' }, r.scenarioId),
+              ),
+              h(
+                'div',
+                { className: 'ow-row' },
+                h('span', { className: 'ow-label' }, t('savedAt')),
+                h(TimeCell, { value: r.savedAt }),
+              ),
+              h(
+                'div',
+                { className: 'ow-row' },
+                h('span', { className: 'ow-label' }, t('expFocus')),
+                h('span', { className: 'ow-note' }, r.reviewFocus.join(', ') || '—'),
+              ),
+              h(
+                'div',
+                { className: 'ow-row' },
+                h(Tag, { text: `${t('expCounter')}: ${r.counterexample ? '✓' : '—'}`, tone: r.counterexample ? 'ok' : undefined }),
+                h(Tag, { text: `${t('expMis')}: ${r.misTransferJudged ? '✓' : '—'}`, tone: r.misTransferJudged ? 'warn' : undefined }),
+              ),
+              h(
+                'div',
+                { className: 'ow-row' },
+                h(Button, { kind: 'default', disabled: !!busy, onClick: () => openNote(r.runId) }, t('expReviewBtn')),
+              ),
+            ),
           ),
-          h('span', { className: 'ow-note' }, t('expMisByHost')),
         )
-      : null,
+      : h(EmptyState, { text: t('empty') }),
+    // 详情 + 回填表单同屏（W10：右侧 Drawer，不再挤在列表行内）
+    h(Drawer, {
+      open: viewRun !== '',
+      onClose: closeDrawer,
+      title: t('expDrawerTitle'),
+      side: 'right',
+    },
+      viewRun !== '' ? backfillForm() : null,
+    ),
   )
 }
