@@ -28,6 +28,20 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 
 ## 验证阶梯（改动后必跑）
 
+> 一键串行验证（P3 批五）：根目录 `node scripts/verify-serial.mjs` 按下列顺序串行跑构建/测试/静态门禁
+> （`--install` 先逐包 `pnpm install --frozen-lockfile`，`--only core` 裁剪前缀匹配步骤并含 `core:install`，
+> 空值或未匹配 token 退出码 2，`--list` 列步骤）；
+> 全程持有 `.build-lock` 互斥锁（`scripts/build-guard.mjs`，含 pid/host/命令；陈旧锁需人工核验后手动删除，
+> 不自动清理），单包受保护构建：`node scripts/build-guard.mjs <pkg> build`。静态门禁可单跑：
+> `node scripts/lint.mjs [--typecheck]`（红线/规范扫描 + 逐包 `tsc --noEmit`；硬编码中文棘轮基线
+> `scripts/lint-baseline.json`）与
+> `node scripts/format-check.mjs`（.editorconfig 棘轮，基线 `scripts/format-baseline.json`）。
+> CI 见 `.github/workflows/ci.yml`：GitHub 托管 runner 无仓外 `../deepseek-harness`，默认只跑
+> lint/core/workbench/mocks，full-matrix 检测不到 harness 会打印 notice 并跳过（不失败）；
+> 启用全量矩阵（切到带 harness 的自托管 runner）：设仓库变量 `FULL_MATRIX_RUNNER`（JSON 标签数组，
+> 如 `["self-hosted","linux"]`）或手动触发 workflow_dispatch 时填 `full_matrix_runner` 输入；
+> 浏览器 E2E 不入 CI，按第 9 步本地执行。
+
 1. `core`：`pnpm run build` + `node --test tests/*.test.mjs`（499 项验收测试全绿）。
 2. `backend` / `workbench`：`pnpm install`（依赖变化时）+ `pnpm run build` +
    `node --check dist/index.js dist/client.js`；backend 另跑 `pnpm run test`
