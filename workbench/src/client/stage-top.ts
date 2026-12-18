@@ -35,7 +35,7 @@ export function StageTop(props: {
     h('span', {
       className: 'ogc-chip',
       title: t('primaryModelChip'),
-      style: { maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+      style: { maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
     }, t('primaryModelChip')),
     h(Stat, { title: t('draftCount') }, `⚡${draftCount}`),
     !readOnly && draftCount > 0

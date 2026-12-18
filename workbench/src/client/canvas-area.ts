@@ -69,7 +69,7 @@ export function CanvasArea(props: {
                     }, step.stepId),
                     h('div', {
                       style: {
-                        fontSize: 10,
+                        fontSize: 'var(--dsw-font-size-xs, 12px)',
                         fontWeight: 650,
                         color: playIndex === i ? C.brandSoft : C.labelStrong,
                         lineHeight: 1.2,

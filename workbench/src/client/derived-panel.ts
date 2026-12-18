@@ -94,7 +94,7 @@ export function DerivedPanel(props: {
                       key: i,
                       style: { flexDirection: 'column', alignItems: 'flex-start', gap: 2, maxWidth: 240 },
                     },
-                    h('b', { className: 'ow-mono', style: { fontSize: 11 } }, String(r['runId'] ?? '—')),
+                    h('b', { className: 'ow-mono', style: { fontSize: 'var(--dsw-font-size-xs, 12px)' } }, String(r['runId'] ?? '—')),
                     h('span', { className: 'ow-note' },
                       `${String(r['scenarioId'] ?? r['scenario'] ?? '')} · ${String(r['auditPassed'] ?? r['passed'] ?? '')}`),
                   ),

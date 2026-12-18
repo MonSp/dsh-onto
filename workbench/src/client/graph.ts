@@ -381,7 +381,7 @@ export function GraphCanvas(props: {
     t, graph, selected, selectedEdge, onSelect, onSelectEdge,
     onDraftAction, actionOff, focusId, onViewportResetKey = 0,
     focusSet, playSet, layoutMode = 'force', pipeline, scenarioId,
-    labelMode = 'main',
+    labelMode = 'all',
   } = props
   const { pos, height: vbH, cols } = useMemo(
     () =>
@@ -502,7 +502,8 @@ export function GraphCanvas(props: {
       'svg',
       {
         viewBox: `0 0 ${OG_W} ${vbH}`,
-        role: 'img',
+        // W2 收尾：role=img 会把子树折叠为图片——交互图谱改 group 才能暴露可聚焦节点/边
+        role: 'group',
         'aria-label': 'ontology graph',
         preserveAspectRatio: 'xMidYMid meet',
         style: { width: '100%', height: '100%', display: 'block', touchAction: 'none', cursor: 'grab' },
@@ -559,10 +560,20 @@ const dimE = (!!focusSet || !!selected) && !on
             h('path', {
               className: 'ogc-edge-hit',
               d,
+              tabIndex: 0,
+              role: 'button',
+              'aria-label': `${e.kind}: ${e.from} → ${e.to}`,
               onClick: (ev: { stopPropagation: () => void }) => {
                 ev.stopPropagation()
                 onSelect(null)
                 onSelectEdge(e)
+              },
+              onKeyDown: (ev: { key: string; preventDefault: () => void }) => {
+                if (ev.key === 'Enter' || ev.key === ' ') {
+                  ev.preventDefault()
+                  onSelect(null)
+                  onSelectEdge(e)
+                }
               },
             }),
             h('title', null, `${e.kind}: ${e.from} → ${e.to}`),
@@ -599,10 +610,20 @@ const dimE = (!!focusSet || !!selected) && !on
               key: nd.id,
               className: `ogc-node${dimFinal ? ' dim' : ''}${isSel ? ' selected' : ''}${showLabel ? ' show-label' : ''}`,
               transform: `translate(${p.x},${p.y})`,
+              tabIndex: 0,
+              role: 'button',
+              'aria-label': `${nd.name} ${nd.id} ${nd.layer}`,
               onClick: (ev: { stopPropagation: () => void }) => {
                 ev.stopPropagation()
                 onSelectEdge(null)
                 onSelect(nd.id)
+              },
+              onKeyDown: (ev: { key: string; preventDefault: () => void }) => {
+                if (ev.key === 'Enter' || ev.key === ' ') {
+                  ev.preventDefault()
+                  onSelectEdge(null)
+                  onSelect(nd.id)
+                }
               },
             },
             h('title', null, `${nd.name}\n${nd.id}\n${nd.layer} · 度数 ${deg}${nd.draft ? ' · 草案' : ''}`),
@@ -630,7 +651,7 @@ const dimE = (!!focusSet || !!selected) && !on
                 textAnchor: 'start',
                 dominantBaseline: 'central',
                 style: {
-                  fontSize: '11px',
+                  fontSize: 'var(--dsw-font-size-xs, 12px)',
                   fontWeight: isSel ? 700 : 500,
                   fill: dimFinal ? GRAPH_PALETTE.nodeLabelDim : PALETTE.labelPrimary,
                   paintOrder: 'stroke',
@@ -685,7 +706,7 @@ const dimE = (!!focusSet || !!selected) && !on
       'div',
       {
         style: {
-          position: 'absolute', left: 12, bottom: 44, fontSize: 11, color: C.labelSecondary,
+          position: 'absolute', left: 12, bottom: 44, fontSize: 'var(--dsw-font-size-xs, 12px)', color: C.labelSecondary,
           background: 'rgba(255,255,255,.92)', border: `1px solid ${C.line}`, borderRadius: 8,
           padding: '4px 8px', pointerEvents: 'none',
         },
@@ -697,7 +718,7 @@ const dimE = (!!focusSet || !!selected) && !on
           'div',
           {
             style: {
-              position: 'absolute', left: 12, top: 12, fontSize: 11, color: C.brand,
+              position: 'absolute', left: 12, top: 12, fontSize: 'var(--dsw-font-size-xs, 12px)', color: C.brand,
               background: C.fill, border: `1px solid ${C.lineFocus}`, borderRadius: 8,
               padding: '4px 8px', pointerEvents: 'none',
             },
