@@ -6,6 +6,7 @@
  */
 import { h, useState, useEffect, Component } from './react'
 import type { ReactNode } from './types'
+import { fmtNum } from './ui/helpers'
 import {
   bindPointer,
   buildDefaultReportSurface,
@@ -128,6 +129,7 @@ function parseMeta(meta: unknown): ReportMeta | null {
 
 function fmtValue(v: unknown): string {
   if (v === null || v === undefined) return '—'
+  if (typeof v === 'number') return fmtNum(v)
   if (typeof v === 'boolean') return v ? 'true' : 'false'
   if (Array.isArray(v)) {
     return v
@@ -136,6 +138,26 @@ function fmtValue(v: unknown): string {
   }
   if (typeof v === 'object') return JSON.stringify(v)
   return String(v)
+}
+
+/** 图表轴标签截断（P3 A1）：放宽到 12 字上限（原 7 字），按码点截断防劈代理对；完整文本保留在 <title> tooltip。 */
+function chartLabel(s: string, max = 12): string {
+  const cps = Array.from(s)
+  return cps.length > max ? `${cps.slice(0, max - 1).join('')}…` : s
+}
+
+/** 9px 字号标签估宽（非 CJK ≈5px、CJK/全角 ≈9px），用于按标签长度定列宽。 */
+function chartTextW(s: string): number {
+  let w = 0
+  for (const ch of s) w += (ch.codePointAt(0) ?? 0) >= 0x2e80 ? 9 : 5
+  return w
+}
+
+/** 列宽 = 最长截断标签估宽 + 间隙（不小于 min，最终仍受总宽下限 120 兜底）。 */
+function chartColW(labels: string[], min: number, gap: number): number {
+  let max = 0
+  for (const l of labels) max = Math.max(max, chartTextW(chartLabel(l)))
+  return Math.max(min, max + gap)
 }
 
 function listItems(v: unknown): unknown[] {
@@ -147,6 +169,15 @@ function filterNum(v: unknown): number | null {
   const n =
     typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN
   return Number.isFinite(n) ? n : null
+}
+
+/** 表格 eq/ne 原始值比较：数值字段按数值同型命中（fmtValue 仅展示，格式化变化不影响筛选）；其余回退旧格式化口径。 */
+function filterEq(v: unknown, target: unknown): boolean {
+  const nt = filterNum(target)
+  if (typeof v === 'number' && nt !== null) return v === nt
+  const a = typeof v === 'number' ? String(v) : fmtValue(v)
+  const b = typeof target === 'number' ? String(target) : fmtValue(target)
+  return a === b
 }
 
 /** 表格单元格按列类型渲染（report-extras S2.2）：bar/badge/delta/num/text。 */
@@ -265,9 +296,9 @@ function ReportTable(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
       const s = fmtValue(v)
       switch (filter.op) {
         case 'eq':
-          return fmtValue(filter.value) === s
+          return filterEq(v, filter.value)
         case 'ne':
-          return fmtValue(filter.value) !== s
+          return !filterEq(v, filter.value)
         case 'gte':
         case 'lte': {
           // 可空判空族：null/空白串/布尔不可判定 → 不满足（堵 Number(null)=0 当 0 分）
@@ -737,7 +768,8 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
     const max = Math.max(...vals, 0)
     const min = Math.min(...vals, 0)
     const span = max - min || 1
-    const w = Math.max(rows.length * 28, 120)
+    const colW = chartColW(rows.map((r) => r.label), 28, 8)
+    const w = Math.max(rows.length * colW, 120)
     const groupW = w / rows.length
     const barW = Math.min(16, (groupW - 8) / Math.max(valueFields.length, 1))
     return h(
@@ -774,7 +806,7 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
               fill: 'currentColor',
               'text-anchor': 'middle',
               opacity: 0.7,
-            }, r.label.length > 8 ? `${r.label.slice(0, 7)}…` : r.label),
+            }, chartLabel(r.label)),
           ),
         ),
       ),
@@ -948,9 +980,8 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
 
   // bars（vertical / horizontal）
   const horizontal = p.horizontal === true
-  const labelOf = (s: string) => (s.length > 8 ? `${s.slice(0, 7)}…` : s)
   if (horizontal) {
-    const w = 240
+    const w = 300
     const rowH = 22
     const h2 = Math.max(points.length * rowH, 60, height)
     return h(
@@ -965,11 +996,11 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
             'g',
             { key: i },
             h('title', null, `${pt.label} · ${fmtValue(pt.value)}`),
-            h('text', { x: 0, y: i * rowH + 13, 'font-size': 9, fill: 'currentColor' }, labelOf(pt.label)),
+            h('text', { x: 0, y: i * rowH + 13, 'font-size': 9, fill: 'currentColor' }, chartLabel(pt.label)),
             h('rect', {
-              x: 64,
+              x: 112,
               y: i * rowH + 4,
-              width: Math.max(2, ((pt.value - min) / span) * (w - 110)),
+              width: Math.max(2, ((pt.value - min) / span) * (w - 160)),
               height: 12,
               rx: 2,
               fill: strokeOf(i),
@@ -981,7 +1012,8 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
       ),
     )
   }
-  const w = Math.max(points.length * 28, 120)
+  const colW = chartColW(points.map((pt) => pt.label), 28, 8)
+  const w = Math.max(points.length * colW, 120)
   const barW = 16
   return h(
     'div',
@@ -999,7 +1031,7 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
           h('title', null, `${pt.label} · ${fmtValue(pt.value)}`),
           h('rect', { x: cx - barW / 2, y: height - 18 - bh, width: barW, height: bh, rx: 2, fill: strokeOf(i), fillOpacity: palette.length > 0 ? 1 : 0.75 }),
           h('text', { x: cx, y: height - 22 - bh, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle' }, fmtValue(pt.value)),
-          h('text', { x: cx, y: height - 5, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle', opacity: 0.7 }, labelOf(pt.label)),
+          h('text', { x: cx, y: height - 5, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle', opacity: 0.7 }, chartLabel(pt.label)),
         )
       }),
     ),
@@ -1193,9 +1225,9 @@ export function reportTextSummary(report: RunReport, t: T): ReactNode {
     [
       `${report.runRef.runId} · ${report.runRef.package.name}@${report.runRef.package.version}`
         + ` · ${t('candidates')} ${report.summary.candidateCount}`
-        + ` · ${t('riskScore')} ${report.summary.maxRiskScore === null ? '—' : report.summary.maxRiskScore}`,
+        + ` · ${t('riskScore')} ${report.summary.maxRiskScore === null ? '—' : fmtNum(report.summary.maxRiskScore)}`,
       ...report.candidates.map(
-        (c) => `- ${c.candidateId} ${c.riskScore} [${c.hitRuleIds.join(',')}]`,
+        (c) => `- ${c.candidateId} ${fmtNum(c.riskScore)} [${c.hitRuleIds.join(',')}]`,
       ),
     ].join('\n'),
   )

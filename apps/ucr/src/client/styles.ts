@@ -6,6 +6,11 @@ export const CSS = `
 .txri-gov .txri-note { opacity: 0.65; font-size: 12px; margin: 8px 0; }
 .txri-gov .txri-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
 .txri-gov .txri-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+.txri-steps { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 0 0 8px; font-size: 12px; }
+.txri-step { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); opacity: 0.55; }
+.txri-step.done { opacity: 0.85; border-color: color-mix(in srgb, #2f9e44 45%, transparent); color: #2f9e44; }
+.txri-step.current { opacity: 1; border-color: #2f9e44; color: #2f9e44; font-weight: 600; background: color-mix(in srgb, #2f9e44 10%, transparent); }
+.txri-step-sep { opacity: 0.45; }
 .txri-gov button {
   cursor: pointer; border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
   background: transparent; color: inherit; border-radius: 6px; padding: 4px 10px; font-size: 12px;
