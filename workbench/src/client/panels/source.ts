@@ -37,20 +37,53 @@ const str = (v: unknown): string => {
   }
 }
 
-/** 结构化值展示（显示面）：标量直显、嵌套对象转键值串、数组逗号连接、空 → `—`（不把整对象 JSON.stringify 一行吐出）。 */
-function kvValue(v: unknown): string {
+/** 结构化值展示（显示面）：标量直显、嵌套对象转键值串、数组逗号连接、空 → `—`；循环引用返回 `[cycle]`（只拦递归栈上的环，分支共享对象仍正常展开）。 */
+function kvWalk(v: unknown, seen: WeakSet<object>): string {
   if (v === null || v === undefined || v === '') return '—'
-  if (isRec(v)) return kvSummary(v)
-  if (Array.isArray(v)) return v.length > 0 ? v.map((x) => kvValue(x)).join(', ') : '—'
+  if (typeof v === 'object' && v !== null) {
+    if (seen.has(v)) return '[cycle]'
+    if (Array.isArray(v)) {
+      seen.add(v)
+      try {
+        return v.length > 0 ? v.map((x) => kvWalk(x, seen)).join(', ') : '—'
+      } finally {
+        seen.delete(v)
+      }
+    }
+    return kvSummaryWalk(v as Record<string, unknown>, seen)
+  }
   return String(v)
 }
 
-/** 结构化键值摘要：对象 → `k: v · k: v`；非对象/空对象 → `—`。 */
+function kvSummaryWalk(v: Record<string, unknown>, seen: WeakSet<object>): string {
+  if (seen.has(v)) return '[cycle]'
+  seen.add(v)
+  try {
+    const entries = Object.entries(v)
+    if (entries.length === 0) return '—'
+    return entries.map(([k, val]) => `${k}: ${kvWalk(val, seen)}`).join(' · ')
+  } finally {
+    seen.delete(v)
+  }
+}
+
+/** 外层签名保持单参（可安全作回调传给 map，不会把下标误当 seen）；无循环时输出与旧实现逐字一致。 */
+function kvValue(v: unknown): string {
+  return kvWalk(v, new WeakSet<object>())
+}
+
+/** 结构化键值摘要：对象 → `k: v · k: v`；非对象/空对象 → `—`；循环引用 → `[cycle]`。 */
 function kvSummary(v: unknown): string {
-  if (!isRec(v)) return '—'
-  const entries = Object.entries(v)
-  if (entries.length === 0) return '—'
-  return entries.map(([k, val]) => `${k}: ${kvValue(val)}`).join(' · ')
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return '—'
+  return kvSummaryWalk(v as Record<string, unknown>, new WeakSet<object>())
+}
+
+/** 回放差值单元格（显示面）：字符串原样；null/undefined → ''（保持 str 原语义）；对象/数组走结构化 kvValue；其它标量 String。 */
+function diffVal(v: unknown): string {
+  if (typeof v === 'string') return v
+  if (v === null || v === undefined) return ''
+  if (typeof v === 'object') return kvValue(v)
+  return String(v)
 }
 
 type DiagGroup = { key: 'err' | 'warn' | 'info'; labelKey: string; rows: Issue[]; defaultOpen: boolean }
@@ -311,7 +344,12 @@ export function SourcePanel(props: {
                 { key: 'field', label: t('srcField'), className: 'ow-mono' },
                 { key: 'types', label: t('srcTypes') },
                 { key: 'nonNull', label: t('srcNonNull') },
-                { key: 'samples', label: t('srcSampleVals'), className: 'ow-mono' },
+                {
+                  key: 'samples',
+                  label: t('srcSampleVals'),
+                  className: 'ow-mono',
+                  renderer: (row) => h('span', { title: String(row['samplesFull'] ?? '') }, String(row['samples'] ?? '')),
+                },
               ],
               rows: Object.entries(rec(rep.fields)).map(([f, frRaw]) => {
                 const fr = rec(frRaw)
@@ -320,6 +358,7 @@ export function SourcePanel(props: {
                   types: arr(fr.types).map(str).join(' | '),
                   nonNull: str(fr.nonNull),
                   samples: arr(fr.samples).map(truncate).join(' , '),
+                  samplesFull: arr(fr.samples).map((x) => kvValue(x)).join(' , '),
                 }
               }),
               rowKey: (r) => String(r['field']),
@@ -467,7 +506,7 @@ export function SourcePanel(props: {
                       { key: 'expected', label: 'expected', className: 'ow-mono' },
                       { key: 'actual', label: 'actual', className: 'ow-mono' },
                     ],
-                    rows: rpDiffs.map((d) => ({ where: str(d['where']), expected: str(d['expected']), actual: str(d['actual']) })),
+                    rows: rpDiffs.map((d) => ({ where: str(d['where']), expected: diffVal(d['expected']), actual: diffVal(d['actual']) })),
                   })
                 : null)
           : null,
@@ -618,8 +657,9 @@ export function SourcePanel(props: {
   )
 }
 
-/** 样例值截断展示（JSON 序列化后限长）。 */
+/** 样例值截断展示（kvValue 结构化口径，与 samplesFull/title 同形；按码点超 48 截断加省略号，不劈代理对）。 */
 function truncate(v: unknown): string {
-  const s = typeof v === 'string' ? v : JSON.stringify(v)
-  return s === undefined ? '' : s.length > 48 ? `${s.slice(0, 48)}…` : s
+  const s = kvValue(v)
+  const cps = Array.from(s)
+  return cps.length > 48 ? `${cps.slice(0, 48).join('')}…` : s
 }

@@ -146,12 +146,28 @@ function chartLabel(s: string, max = 12): string {
   return cps.length > max ? `${cps.slice(0, max - 1).join('')}…` : s
 }
 
-/** 9px 字号标签估宽（按字形分档的保守上界：宽字形 W/M/@、大写、小写、数字、CJK/全角），用于按标签长度定列宽。 */
+/** Unicode Emoji_Presentation 的 BMP 区间（默认 emoji 表现字符；astral 段另由 cp>=0x10000 覆盖）。 */
+const BMP_EMOJI_RANGES: ReadonlyArray<readonly [number, number]> = [
+  [0x231a, 0x231b], [0x23e9, 0x23ec], [0x23f0, 0x23f0], [0x23f3, 0x23f3],
+  [0x25fd, 0x25fe], [0x2614, 0x2615], [0x2648, 0x2653], [0x267f, 0x267f],
+  [0x2693, 0x2693], [0x26a1, 0x26a1], [0x26aa, 0x26ab], [0x26bd, 0x26be],
+  [0x26c4, 0x26c5], [0x26ce, 0x26ce], [0x26d4, 0x26d4], [0x26ea, 0x26ea],
+  [0x26f2, 0x26f3], [0x26f5, 0x26f5], [0x26fa, 0x26fa], [0x26fd, 0x26fd],
+  [0x2705, 0x2705], [0x270a, 0x270b], [0x2728, 0x2728], [0x274c, 0x274c],
+  [0x274e, 0x274e], [0x2753, 0x2755], [0x2757, 0x2757], [0x2795, 0x2797],
+  [0x27b0, 0x27b0], [0x27bf, 0x27bf], [0x2b1b, 0x2b1c], [0x2b50, 0x2b50],
+  [0x2b55, 0x2b55], [0x3030, 0x3030], [0x303d, 0x303d], [0x3297, 0x3297],
+  [0x3299, 0x3299],
+]
+
+/** 9px 字号标签估宽（按字形分档的保守上界：astral + BMP emoji 实测≈12.36px 取 13、宽字形 W/M/@、大写、小写、数字、CJK/全角），用于按标签长度定列宽。 */
 function chartTextW(s: string): number {
   let w = 0
   for (const ch of s) {
     const cp = ch.codePointAt(0) ?? 0
-    if (cp >= 0x2e80) w += 10
+    if (cp >= 0x10000) w += 13
+    else if (BMP_EMOJI_RANGES.some(([a, b]) => cp >= a && cp <= b)) w += 13
+    else if (cp >= 0x2e80) w += 10
     else if (cp >= 0x2000) w += 9.5
     else if (cp >= 0x80) w += 7
     else if (ch === 'W' || ch === 'M' || ch === '@') w += 9
@@ -993,7 +1009,10 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
   // bars（vertical / horizontal）
   const horizontal = p.horizontal === true
   if (horizontal) {
-    const w = 300
+    const hLabels = points.map((pt) => chartLabel(pt.label))
+    const hMax = Math.max(0, ...hLabels.map((l) => chartTextW(l)))
+    const labelArea = Math.max(116, Math.ceil(hMax + 10))
+    const w = Math.max(300, labelArea + 184)
     const rowH = 22
     const h2 = Math.max(points.length * rowH, 60, height)
     return h(
@@ -1008,11 +1027,11 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
             'g',
             { key: i },
             h('title', null, `${pt.label} · ${fmtValue(pt.value)}`),
-            h('text', { x: 0, y: i * rowH + 13, 'font-size': 9, fill: 'currentColor' }, chartLabel(pt.label)),
+            h('text', { x: 0, y: i * rowH + 13, 'font-size': 9, fill: 'currentColor' }, hLabels[i]),
             h('rect', {
-              x: 116,
+              x: labelArea,
               y: i * rowH + 4,
-              width: Math.max(2, ((pt.value - min) / span) * (w - 164)),
+              width: Math.max(2, ((pt.value - min) / span) * (w - labelArea - 48)),
               height: 12,
               rx: 2,
               fill: strokeOf(i),
