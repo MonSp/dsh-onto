@@ -1,14 +1,14 @@
 {
-  "note": "P3 批五 lint 棘轮基线（2026-12-18 快照）。硬编码中文字面量按字面量条数计、只减不增：新增 UI 文案请入 locale（zh/en 成对）；文件计数快照仅供审计，超基线即失败。",
+  "note": "P3 批五 lint 棘轮基线（2026-12-18 快照；批六整改收紧至实测 19）。硬编码中文字面量按字面量条数计、只减不增：新增 UI 文案请入 locale（zh/en 成对）；文件计数快照仅供审计，超基线即失败。",
   "hardcodedZh": {
-    "total": 24,
+    "total": 19,
     "files": {
       "workbench/src/client/app.ts": 1,
-      "workbench/src/client/derived-panel.ts": 4,
+      "workbench/src/client/derived-panel.ts": 1,
       "workbench/src/client/graph.ts": 1,
       "workbench/src/client/panels/model.ts": 7,
       "workbench/src/client/panels/validate.ts": 6,
-      "workbench/src/client/status-board.ts": 3,
+      "workbench/src/client/status-board.ts": 1,
       "workbench/src/client/styles.ts": 2
     }
   }

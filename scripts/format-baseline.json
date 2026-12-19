@@ -87,12 +87,7 @@
     "scripts/expert-presets.json"
   ],
   "trailingWhitespace": {
-    "workbench/src/client/app.ts": 1,
     "workbench/src/client/graph.ts": 1,
-    "workbench/src/client/panels/experience.ts": 1,
-    "workbench/src/client/panels/knowledge.ts": 4,
-    "workbench/src/client/panels/release.ts": 5,
-    "workbench/src/client/panels/run.ts": 1,
-    "workbench/src/client/skel-card.ts": 3
+    "workbench/src/client/panels/knowledge.ts": 1
   }
 }

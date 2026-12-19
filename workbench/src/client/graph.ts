@@ -679,12 +679,23 @@ const dimE = (!!focusSet || !!selected) && !on
                 key: action,
                 className: actOff ? 'ogc-act off' : 'ogc-act',
                 transform: `translate(${bx + dx},${NODE_H + 6})`,
-                onClick: actOff
-                  ? undefined
-                  : (e: { stopPropagation: () => void }) => {
-                      e.stopPropagation()
-                      onDraftAction?.(nd.id, action)
-                    },
+                ...(actOff
+                  ? {}
+                  : {
+                      role: 'button',
+                      tabIndex: 0,
+                      'aria-label': `${tip} ${nd.name ?? nd.id}`,
+                      onClick: (e: { stopPropagation: () => void }) => {
+                        e.stopPropagation()
+                        onDraftAction?.(nd.id, action)
+                      },
+                      onKeyDown: (e: { key: string; preventDefault: () => void }) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          onDraftAction?.(nd.id, action)
+                        }
+                      },
+                    }),
               },
               h('title', null, tip),
               h('rect', { width: bw, height: bh, rx: 6, fill, stroke: fg, strokeWidth: 1.2, opacity: actOff ? 0.45 : 1 }),

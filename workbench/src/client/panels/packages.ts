@@ -403,9 +403,9 @@ export function PackagesPanel(props: {
     h(
       Row,
       { label: t('create') },
-      h(Input, {  placeholder: t('name'), value: name, onChange: (e: { target: { value: string } }) => setName(e.target.value) }),
-      h(Input, {  placeholder: t('version'), value: version, onChange: (e: { target: { value: string } }) => setVersion(e.target.value) }),
-      h(Input, {  placeholder: t('domain'), value: domain, onChange: (e: { target: { value: string } }) => setDomain(e.target.value) }),
+      h(Input, {  placeholder: t('name'), 'aria-label': t('name'), value: name, onChange: (e: { target: { value: string } }) => setName(e.target.value) }),
+      h(Input, {  placeholder: t('version'), 'aria-label': t('version'), value: version, onChange: (e: { target: { value: string } }) => setVersion(e.target.value) }),
+      h(Input, {  placeholder: t('domain'), 'aria-label': t('domain'), value: domain, onChange: (e: { target: { value: string } }) => setDomain(e.target.value) }),
       h(Button,
         {
           kind: 'default',
@@ -425,12 +425,12 @@ export function PackagesPanel(props: {
       ...(['ALL', 'DRAFT', 'IN_REVIEW', 'ISSUED'] as const).map((s) =>
         h(Button, {
           key: s,
-          kind: statusFilter === s ? 'primary' : 'ghost',
+          kind: statusFilter === s ? 'primary' : 'ghost', 'aria-pressed': statusFilter === s,
           onClick: () => setStatusFilter(s),
         }, s === 'ALL' ? t('filterAll') : s),
       ),
       h(Input, {
-        placeholder: t('pkgSearchPh'),
+        placeholder: t('pkgSearchPh'), 'aria-label': t('pkgSearchPh'),
         value: query,
         onChange: (e: { target: { value: string } }) => setQuery(e.target.value),
       }),
@@ -552,7 +552,7 @@ export function PackagesPanel(props: {
             null,
             h('p', { className: 'ow-note' }, t('importHint')),
             h(Textarea, {
-              value: importText,
+              value: importText, 'aria-label': t('importHint'),
               onChange: (e: { target: { value: string } }) => setImportText(e.target.value),
             }),
             h(Button,

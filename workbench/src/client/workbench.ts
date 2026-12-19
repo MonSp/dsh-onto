@@ -236,6 +236,8 @@ export function GraphWorkbench(props: {
         key,
         type: 'button',
         className: layerFilter === key ? 'lb on' : 'lb',
+        'aria-label': key === 'all' ? t('modelLayers') : key,
+        'aria-pressed': layerFilter === key,
         onClick: () => setLayerFilter(key),
       },
       label,
@@ -292,6 +294,8 @@ export function GraphWorkbench(props: {
         {
           type: 'button',
           className: derivedOpen ? 'lb on' : 'lb',
+          'aria-label': t('derivedView'),
+          'aria-expanded': derivedOpen,
           onClick: () => {
             setDerivedOpen((v) => !v)
             if (!derivedOpen) void loadStatus()

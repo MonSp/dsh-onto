@@ -50,7 +50,9 @@ export function DerivedPanel(props: {
               e.stopPropagation?.()
               props.onToggleCollapse()
             },
-            title: collapsed ? '展开' : '收起',
+            title: collapsed ? t('expand') : t('collapse'),
+            'aria-label': collapsed ? t('expand') : t('collapse'),
+            'aria-expanded': !collapsed,
           },
           collapsed ? '+' : '−',
         ),
@@ -63,7 +65,8 @@ export function DerivedPanel(props: {
               e.stopPropagation?.()
               props.onClose()
             },
-            title: '关闭',
+            title: t('close'),
+            'aria-label': t('close'),
           },
           '×',
         ),

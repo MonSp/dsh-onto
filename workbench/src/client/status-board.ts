@@ -46,7 +46,9 @@ export function StatusBoard(props: {
             e.stopPropagation?.()
             props.onToggleCollapse()
           },
-          title: boardCollapsed ? '展开' : '收起',
+          title: boardCollapsed ? t('expand') : t('collapse'),
+          'aria-label': boardCollapsed ? t('expand') : t('collapse'),
+          'aria-expanded': !boardCollapsed,
         },
         boardCollapsed ? '+' : '−',
       ),

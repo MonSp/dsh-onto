@@ -388,12 +388,12 @@ export function ModelPanel(props: {
             // 表头回显锁定目标（非当前下标——移位后仍如实显示将要盖的元素，配合拒盖闸）
             h('span', { className: 'ow-note' }, `${t('certifyTitle')}: ${certifyFor.elementId}`),
             h(Input, {
-               placeholder: t('certifyBy'), value: certifyFor.by,
+               placeholder: t('certifyBy'), 'aria-label': t('certifyBy'), value: certifyFor.by,
               style: { maxWidth: '180px' },
               onChange: (e: { target: { value: string } }) => setCertifyFor({ ...certifyFor, by: e.target.value }),
             }),
             h(Input, {
-               placeholder: t('certifyNote'), value: certifyFor.note,
+               placeholder: t('certifyNote'), 'aria-label': t('certifyNote'), value: certifyFor.note,
               style: { maxWidth: '220px' },
               onChange: (e: { target: { value: string } }) => setCertifyFor({ ...certifyFor, note: e.target.value }),
             }),
@@ -418,16 +418,16 @@ export function ModelPanel(props: {
       setEdit({ ...edit!, data: { ...edit!.data, [k]: e.target.value } })
     const textField = (k: string, label: string, ph = '') =>
       h(Field, { label },
-        h(Input, {  placeholder: ph, value: d[k] ?? '', onChange: set(k) }))
+        h(Input, {  placeholder: ph, 'aria-label': label, value: d[k] ?? '', onChange: set(k) }))
     const areaField = (k: string, label: string, ph = '', minH = 70) =>
       h(Field, { label },
         h(Textarea, {
            placeholder: ph,
-          style: { minHeight: minH }, value: d[k] ?? '', onChange: set(k),
+          style: { minHeight: minH }, 'aria-label': label, value: d[k] ?? '', onChange: set(k),
         }))
     const selectField = (k: string, label: string, opts: string[]) =>
       h(Field, { label },
-        h(Select, {  value: d[k] ?? '', onChange: set(k) },
+        h(Select, {  'aria-label': label, value: d[k] ?? '', onChange: set(k) },
           ...opts.map((o) => h('option', { key: o, value: o }, o))))
 
     // ── W3 结构化编辑器（行态为 UI 视图，文本字段仍是唯一真相——保存路径零改） ──
@@ -483,21 +483,21 @@ export function ModelPanel(props: {
             const typeNl = /[\r\n]/.test(r.type)
             return h('div', { key: i, className: 'ow-row', style: { gap: 6, alignItems: 'center' } },
               h(Input, {
-                placeholder: t('attrName'),
+                placeholder: t('attrName'), 'aria-label': `${t('attrName')} #${i + 1}`,
                 value: nameNl ? JSON.stringify(r.name) : r.name,
                 ...(nameNl ? { readOnly: true, title: r.name } : {}),
                 style: { flex: '1 1 120px', minWidth: 90 },
                 onChange: (e: { target: { value: string } }) => upd(i, { name: e.target.value }),
               }),
               h(Input, {
-                placeholder: t('kind'),
+                placeholder: t('kind'), 'aria-label': `${t('kind')} #${i + 1}`,
                 value: typeNl ? JSON.stringify(r.type) : r.type,
                 ...(typeNl ? { readOnly: true, title: r.type } : {}),
                 style: { flex: '0 1 100px', maxWidth: 130 },
                 onChange: (e: { target: { value: string } }) => upd(i, { type: e.target.value }),
               }),
               h(Input, {
-                className: 'ow-mono', placeholder: t('attrExtra'), value: r.extra, style: { flex: '1 1 160px' },
+                className: 'ow-mono', placeholder: t('attrExtra'), 'aria-label': `${t('attrExtra')} #${i + 1}`, value: r.extra, style: { flex: '1 1 160px' },
                 onChange: (e: { target: { value: string } }) => upd(i, { extra: e.target.value }),
               }),
               h(Button, { kind: 'ghost', disabled: !!busy, onClick: () => write(rows.filter((_, j) => j !== i)) }, t('delete')),
@@ -509,7 +509,7 @@ export function ModelPanel(props: {
               kind: 'ghost', disabled: !!busy,
               onClick: () => write([...rows, { name: '', type: 'string', extra: '' }]),
             }, `+ ${t('attrAdd')}`),
-            h(Button, { kind: 'ghost', onClick: () => setAdvDsl((v) => !v) }, `${advDsl ? '▾' : '▸'} ${t('advDsl')}`),
+            h(Button, { kind: 'ghost', 'aria-expanded': advDsl, onClick: () => setAdvDsl((v) => !v) }, `${advDsl ? '▾' : '▸'} ${t('advDsl')}`),
           ),
           // 「高级：DSL 文本」折叠：原 textarea 原文通道（同一字符串，双通道永不漂移）
           advDsl ? areaField('attributes', t('attrs'), ph) : null,
@@ -526,11 +526,11 @@ export function ModelPanel(props: {
             isRec(row)
               ? h('div', { key: i, className: 'ow-row', style: { gap: 6, alignItems: 'center' } },
                   h(Input, {
-                    placeholder: t('inputName'), value: String(row['name'] ?? ''), style: { flex: '1 1 140px' },
+                    placeholder: t('inputName'), 'aria-label': `${t('inputName')} #${i + 1}`, value: String(row['name'] ?? ''), style: { flex: '1 1 140px' },
                     onChange: (e: { target: { value: string } }) => updStruct('inputs', rows, i, { name: e.target.value }),
                   }),
                   h(Input, {
-                    placeholder: t('kind'), value: String(row['type'] ?? ''), style: { flex: '0 1 110px', maxWidth: 130 },
+                    placeholder: t('kind'), 'aria-label': `${t('kind')} #${i + 1}`, value: String(row['type'] ?? ''), style: { flex: '0 1 110px', maxWidth: 130 },
                     onChange: (e: { target: { value: string } }) => updStruct('inputs', rows, i, { type: e.target.value }),
                   }),
                   h('label', { className: 'ow-note', style: { display: 'inline-flex', gap: 4, alignItems: 'center' } },
@@ -552,7 +552,7 @@ export function ModelPanel(props: {
               kind: 'ghost', disabled: !!busy,
               onClick: () => writeStruct('inputs', [...rows, { name: '', type: 'string', required: false }]),
             }, `+ ${t('inputAdd')}`),
-            h(Button, { kind: 'ghost', onClick: () => setAdvInputs((v) => !v) }, `${advInputs ? '▾' : '▸'} ${t('advJson')}`),
+            h(Button, { kind: 'ghost', 'aria-expanded': advInputs, onClick: () => setAdvInputs((v) => !v) }, `${advInputs ? '▾' : '▸'} ${t('advJson')}`),
           ),
           advInputs
             ? h(Textarea, {
@@ -589,17 +589,17 @@ export function ModelPanel(props: {
                   h('div', { className: 'ow-row', style: { gap: 6, alignItems: 'center' } },
                     h('b', { className: 'ow-note' }, `#${i + 1}`),
                     h(Input, {
-                      placeholder: t('stepId'), value: String(row['stepId'] ?? ''), style: { flex: '1 1 110px' },
+                      placeholder: t('stepId'), 'aria-label': `${t('stepId')} #${i + 1}`, value: String(row['stepId'] ?? ''), style: { flex: '1 1 110px' },
                       onChange: (e: { target: { value: string } }) => updStruct('pipeline', rows, i, { stepId: e.target.value }),
                     }),
                     h(Input, {
-                      placeholder: t('stepType'), list: 'ow-step-types', value: String(row['stepType'] ?? ''), style: { flex: '1 1 130px' },
+                      placeholder: t('stepType'), 'aria-label': `${t('stepType')} #${i + 1}`, list: 'ow-step-types', value: String(row['stepType'] ?? ''), style: { flex: '1 1 130px' },
                       onChange: (e: { target: { value: string } }) => updStruct('pipeline', rows, i, { stepType: e.target.value }),
                     }),
                   ),
                   h('div', { className: 'ow-row', style: { gap: 6, alignItems: 'center' } },
                     h(Input, {
-                      placeholder: t('stepOrder'),
+                      placeholder: t('stepOrder'), 'aria-label': `${t('stepOrder')} #${i + 1}`,
                       value: orderDraft[i] ?? (row['order'] === undefined || row['order'] === null ? '' : String(row['order'])),
                       style: { flex: '0 1 130px' },
                       onChange: (e: { target: { value: string } }) => {
@@ -615,7 +615,7 @@ export function ModelPanel(props: {
                       },
                     }),
                     h(Input, {
-                      placeholder: t('skillRefs'),
+                      placeholder: t('skillRefs'), 'aria-label': `${t('skillRefs')} #${i + 1}`,
                       value: skillDraft[i] ?? (Array.isArray(row['skillRefs']) ? (row['skillRefs'] as unknown[]).map(String).join(', ') : ''),
                       style: { flex: '1 1 180px' },
                       onChange: (e: { target: { value: string } }) => {
@@ -629,11 +629,11 @@ export function ModelPanel(props: {
                       },
                     }),
                     h(Button, {
-                      kind: 'ghost', disabled: !!busy || i === 0, title: t('stepUp'),
+                      kind: 'ghost', disabled: !!busy || i === 0, title: t('stepUp'), 'aria-label': t('stepUp'),
                       onClick: () => structural(() => { const n = [...rows]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; return n }),
                     }, '↑'),
                     h(Button, {
-                      kind: 'ghost', disabled: !!busy || i === rows.length - 1, title: t('stepDown'),
+                      kind: 'ghost', disabled: !!busy || i === rows.length - 1, title: t('stepDown'), 'aria-label': t('stepDown'),
                       onClick: () => structural(() => { const n = [...rows]; [n[i], n[i + 1]] = [n[i + 1], n[i]]; return n }),
                     }, '↓'),
                     h(Button, {
@@ -655,7 +655,7 @@ export function ModelPanel(props: {
               kind: 'ghost', disabled: !!busy,
               onClick: () => structural(() => [...rows, { stepId: '', stepType: '' }]),
             }, `+ ${t('stepAdd')}`),
-            h(Button, { kind: 'ghost', onClick: () => setAdvPipe((v) => !v) }, `${advPipe ? '▾' : '▸'} ${t('advJson')}`),
+            h(Button, { kind: 'ghost', 'aria-expanded': advPipe, onClick: () => setAdvPipe((v) => !v) }, `${advPipe ? '▾' : '▸'} ${t('advJson')}`),
           ),
           advPipe
             ? h(Textarea, {
@@ -674,7 +674,7 @@ export function ModelPanel(props: {
         h('span', { className: 'ow-note' }, t(ELEM_LABEL[kind])),
       ),
       h(Field, { label: 'ID' },
-        h(Input, {  value: d['id'] ?? '', onChange: set('id'), disabled: false })),
+        h(Input, {  'aria-label': 'ID', value: d['id'] ?? '', onChange: set('id'), disabled: false })),
       textField('name', t('name')),
     ]
 
@@ -701,16 +701,16 @@ export function ModelPanel(props: {
       children.push(areaField('description', t('info'), '', 50))
     } else if (kind === 'scoreRules') {
       children.push(h(Field, { label: t('weight') },
-        h(Input, {  style: { maxWidth: 110 }, value: d['weight'] ?? '', onChange: set('weight') })))
+        h(Input, {  'aria-label': t('weight'), style: { maxWidth: 110 }, value: d['weight'] ?? '', onChange: set('weight') })))
       children.push(textField('expression', t('expression'), 'min(1, inboundCount/10)'))
       children.push(h(Field, { label: t('threshold') },
-        h(Input, {  style: { maxWidth: 110 }, value: d['threshold'] ?? '', onChange: set('threshold') })))
+        h(Input, {  'aria-label': t('threshold'), style: { maxWidth: 110 }, value: d['threshold'] ?? '', onChange: set('threshold') })))
       children.push(areaField('evidenceTemplate', t('evidence'), '近 {windowDays} 日转入 {inboundCount} 笔', 50))
       children.push(areaField('description', t('info'), '', 50))
     } else if (kind === 'exclusionRules') {
       children.push(selectField('action', t('ruleAction'), ['drop', 'downweight']))
       children.push(h(Field, { label: t('factor') },
-        h(Input, {  style: { maxWidth: 110 }, value: d['factor'] ?? '', onChange: set('factor') })))
+        h(Input, {  'aria-label': t('factor'), style: { maxWidth: 110 }, value: d['factor'] ?? '', onChange: set('factor') })))
       children.push(textField('condition', t('condition'), "tag == 'salary'"))
       children.push(areaField('description', t('info'), '', 50))
     } else if (kind === 'skillTemplates') {
@@ -727,7 +727,7 @@ export function ModelPanel(props: {
       children.push(areaField('forbiddenPhrases', t('forbiddenList'), '认定洗钱\n确定为地下钱庄', 60))
       children.push(selectField('reviewRequired', t('reviewRequired'), ['yes', 'no']))
       children.push(h(Field, { label: t('reviewGate') + ' ≤' },
-        h(Input, {  style: { maxWidth: 110 }, value: d['reviewThreshold'] ?? '', onChange: set('reviewThreshold') })))
+        h(Input, {  'aria-label': t('reviewGate'), style: { maxWidth: 110 }, value: d['reviewThreshold'] ?? '', onChange: set('reviewThreshold') })))
       children.push(areaField('auditChecks', t('auditChecks'), 'O1_CLOSED\nO2_CLOSED\nO3_CLOSED', 50))
       // pipeline：结构化步骤卡片（W3）+ 只读可视化；高级 JSON 折叠保留原文通道
       children.push(pipeEditor())
@@ -837,7 +837,7 @@ export function ModelPanel(props: {
       'div',
       { className: 'ow-row', style: { marginTop: 10 } },
       h(Button, {
-        kind: 'ghost',
+        kind: 'ghost', 'aria-expanded': yamlOpen,
         onClick: () => setYamlOpen((v) => !v),
       }, `${yamlOpen ? '▾' : '▸'} ${t('advYaml')}`),
     ),
@@ -852,7 +852,7 @@ export function ModelPanel(props: {
               null,
               h(Input, {
 
-                list: 'ow-yaml-files',
+                list: 'ow-yaml-files', 'aria-label': t('yamlPath'),
                 placeholder: t('yamlPath'),
                 value: yamlPath,
                 onChange: (e: { target: { value: string } }) => {
@@ -866,7 +866,7 @@ export function ModelPanel(props: {
             ),
             h(Textarea, {
 
-              value: yamlText,
+              'aria-label': t('yamlImport'), value: yamlText,
               onChange: (e: { target: { value: string } }) => setYamlText(e.target.value),
             }),
             h(Button,

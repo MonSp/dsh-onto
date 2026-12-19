@@ -171,9 +171,11 @@ import { C, TOKEN_VARS_CSS, TYPE_VARS_CSS } from '../ui-kit/tokens'
       '.ogc-edge-hit{stroke:transparent;stroke-width:12;fill:none;cursor:pointer;}',
       // W2 收尾：节点/边键盘可达（graph.ts tabIndex）——键盘焦点可见环（鼠标点击不出环）
       `.ogc-node:focus-visible,.ogc-edge-hit:focus-visible{outline:2px solid ${C.brand};outline-offset:2px;}`,
+      // P3 批六 可达性补课：键盘焦点环（按钮/输入/选择/文本域/折叠标题/可聚焦元素；ConfirmDialog 挂 body 单独覆盖）
+      `.ow-shell button:focus-visible,.ow-shell input:focus-visible,.ow-shell select:focus-visible,.ow-shell textarea:focus-visible,.ow-shell summary:focus-visible,.ow-shell [tabindex]:focus-visible,.ogc-studio button:focus-visible,.ogc-studio input:focus-visible,.ogc-studio select:focus-visible,.ogc-studio textarea:focus-visible,.ogc-studio summary:focus-visible,.ogc-studio [tabindex]:focus-visible,.ow-wrap button:focus-visible,.ow-wrap input:focus-visible,.ow-wrap select:focus-visible,.ow-wrap textarea:focus-visible,.ow-wrap [tabindex]:focus-visible,.ow-confirm button:focus-visible,.ow-confirm input:focus-visible,.ow-confirm textarea:focus-visible,.ow-confirm select:focus-visible,.ow-confirm [tabindex]:focus-visible,.ow-drawer button:focus-visible,.ow-drawer input:focus-visible,.ow-drawer textarea:focus-visible,.ow-drawer select:focus-visible,.ow-drawer [tabindex]:focus-visible{outline:2px solid ${C.brand};outline-offset:2px;}`,
       '.ogc-search{display:flex;gap:var(--dsw-space-2, 8px);align-items:center;}',
       `.ogc-search input{padding:var(--dsw-space-2, 8px) var(--dsw-space-3, 12px);border:1px solid ${C.lineStrong};border-radius:var(--dsw-radius-md, 8px);font-size:var(--dsw-font-size-sm, 13px);min-width:150px;background:${C.bgSurface};color:inherit;}`,
-      `.ogc-search input:focus{outline:none;border-color:${C.brand};box-shadow:0 0 0 3px rgba(77,107,254,.12);}`,
+      `.ogc-search input:focus-visible{outline:2px solid ${C.brand};outline-offset:2px;border-color:${C.brand};box-shadow:0 0 0 3px rgba(77,107,254,.12);}`,
       `.ogc-edge-legend{display:flex;gap:var(--dsw-space-2, 8px);flex-wrap:wrap;align-items:center;font-size:var(--dsw-font-size-xs, 12px);color:${C.labelSecondary};width:100%;}`,
       '.ogc-edge-legend button{display:inline-flex;align-items:center;gap:var(--dsw-space-1, 4px);border:none;background:transparent;cursor:pointer;font-size:var(--dsw-font-size-xs, 12px);color:inherit;padding:var(--dsw-space-1, 4px) var(--dsw-space-2, 8px);border-radius:var(--dsw-radius-sm, 6px);}',
       `.ogc-edge-legend button:hover,.ogc-edge-legend button.on{background:${C.fill};color:${C.brand};font-weight:600;}`,

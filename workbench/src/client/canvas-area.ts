@@ -99,6 +99,7 @@ export function CanvasArea(props: {
                 key: 'cross',
                 type: 'button',
                 className: edgeKindFilter === 'cross' ? 'on' : '',
+                'aria-pressed': edgeKindFilter === 'cross',
                 onClick: () => props.setEdgeKindFilter(edgeKindFilter === 'cross' ? null : 'cross'),
                 title: 'cross-layer O1-O2-O3',
               },
@@ -111,6 +112,7 @@ export function CanvasArea(props: {
                   key: k,
                   type: 'button',
                   className: edgeKindFilter === k ? 'on' : '',
+                  'aria-pressed': edgeKindFilter === k,
                   onClick: () => props.setEdgeKindFilter(edgeKindFilter === k ? null : k),
                   title: k,
                 },
@@ -119,7 +121,7 @@ export function CanvasArea(props: {
               ),
             ),
             edgeKindFilter
-              ? h(Button, { type: 'button', onClick: () => props.setEdgeKindFilter(null) }, '×')
+              ? h(Button, { type: 'button', 'aria-label': t('clearFilter'), onClick: () => props.setEdgeKindFilter(null) }, '×')
               : null,
           ),
         ),
