@@ -42,7 +42,7 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 > 如 `["self-hosted","linux"]`）或手动触发 workflow_dispatch 时填 `full_matrix_runner` 输入；
 > 浏览器 E2E 不入 CI，按第 9 步本地执行。
 
-1. `core`：`pnpm run build` + `node --test tests/*.test.mjs`（499 项验收测试全绿）。
+1. `core`：`pnpm run build` + `node --test tests/*.test.mjs`（500 项验收测试全绿）。
 2. `backend` / `workbench`：`pnpm install`（依赖变化时）+ `pnpm run build` +
    `node --check dist/index.js dist/client.js`；backend 另跑 `pnpm run test`
    （agent 工具/技能纯函数，419 项全绿，含 attack-surface 不变量表与声明漂移对账

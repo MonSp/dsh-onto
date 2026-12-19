@@ -137,6 +137,15 @@ export async function startHost({ profile, port, env = {}, logStem, timeoutMs })
     }
     await new Promise((r) => setTimeout(r, 400))
   }
+  // 超时回收：尽力终止已启动的 detached 子进程并等待端口释放（失败不掩盖原超时错误）
+  try {
+    if (typeof child.pid === 'number') {
+      sh('taskkill', ['/PID', String(child.pid), '/F', '/T'])
+      await waitPortFree(port, 5000)
+    }
+  } catch {
+    /* 回收失败不掩盖原超时错误 */
+  }
   throw new Error(`宿主启动超时（${profile}@${port}，${limit}ms）：${logFile}`)
 }
 

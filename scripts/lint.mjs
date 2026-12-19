@@ -5,7 +5,7 @@
  * 校验项：
  *  1. formBy 归零（UI/模板源码，去注释/字符串后）
  *  2. window.confirm / window.alert / window.prompt 及裸 confirm(/alert(/prompt( 原生弹窗调用归零
- *     （去注释/字符串后，排除成员访问误报）
+ *     （去注释/字符串后，排除成员访问与方法简写定义 `confirm() {` 误报）
  *  3. 禁语归零：包定义（packages/<name>/<version>/o3-scenarios 下 yaml 的 forbiddenPhrases）不得出现于
  *     UI locale 词典（含 core/templates/plugin/src/client/locale.ts）与客户端源码
  *     （仅豁免 workbench/src/client/panels/model.ts:727 的表单 placeholder 样例，锚点漂移即失败）
@@ -19,6 +19,7 @@
  * 用法：
  *   node scripts/lint.mjs               # 静态扫描（零依赖，CI lint job 可直接跑）
  *   node scripts/lint.mjs --typecheck   # 另逐包 tsc --noEmit
+ *   node scripts/lint.mjs --self-test   # 只跑内建规则样例自测（原生弹窗规则）
  *
  * 退出码 0 = 全过；1 = 有违规。
  */
@@ -233,6 +234,59 @@ function check(name, fn) {
 const uiSourceFiles = [...new Set(UI_SRC_DIRS.flatMap((d) => walk(d, ['.ts', '.tsx'])))].sort()
 const clientSourceFiles = [...new Set(CLIENT_DIRS.flatMap((d) => walk(d, ['.ts', '.tsx'])))].sort()
 
+/**
+ * 原生弹窗调用匹配（输入须为已去注释/去字符串的 code）：
+ *  - 命中：裸 `confirm(` / `alert(` / `prompt(` 与 `window.confirm(` 等（排除 `foo.confirm(` 成员访问）；
+ *  - 豁免：零参方法简写定义形态 `confirm() {`（`(` 后为 `)` + 水平空白 + `{`），避免对象/类方法定义被误判。
+ */
+function findNativeDialogCalls(code) {
+  const re = /(?<![\w$.])(?:window\s*(?:\.|\?\.)\s*)?(confirm|alert|prompt)\s*\(/g
+  const out = []
+  let m
+  while ((m = re.exec(code))) {
+    if (/^[ \t]*\)[ \t]*\{/.test(code.slice(re.lastIndex))) continue
+    out.push({ index: m.index, name: m[1] })
+  }
+  return out
+}
+
+/** 原生弹窗规则样例自测（启动时静默运行；失败计入 failures；--self-test 时逐条打印）。 */
+const NATIVE_DIALOG_SELF_TEST_CASES = [
+  ['{ confirm() { return true } }', 0],
+  ['class A { alert() { return 1 } }', 0],
+  ['function prompt() { return "" }', 0],
+  ["if (confirm('x')) {}", 1],
+  ['window.alert(1)', 1],
+  ['window.confirm()', 1],
+  ["prompt('q')", 1],
+  ['if (confirm()) { run() }', 1],
+  ['foo.confirm(1)', 0],
+]
+
+function runNativeDialogSelfTest(verbose) {
+  let bad = 0
+  for (const [src, expected] of NATIVE_DIALOG_SELF_TEST_CASES) {
+    const got = findNativeDialogCalls(scanSource(src, null, { blankStrings: true })).length
+    const ok = got === expected
+    if (!ok) {
+      bad++
+      failures.push(`lint 自测失败 nativeDialog：${JSON.stringify(src)} 期望 ${expected} 实际 ${got}`)
+    }
+    if (verbose) {
+      console.log(`[lint] self-test nativeDialog ${ok ? 'ok  ' : 'FAIL'} ${JSON.stringify(src)} → ${got}（期望 ${expected}）`)
+    }
+  }
+  if (verbose) {
+    console.log(`[lint] self-test nativeDialog: ${NATIVE_DIALOG_SELF_TEST_CASES.length - bad}/${NATIVE_DIALOG_SELF_TEST_CASES.length} ok`)
+  }
+  return bad === 0
+}
+
+if (process.argv.includes('--self-test')) {
+  process.exit(runNativeDialogSelfTest(true) ? 0 : 1)
+}
+runNativeDialogSelfTest(false)
+
 check('formBy 归零', () => {
   let count = 0
   for (const f of uiSourceFiles) {
@@ -251,13 +305,11 @@ check('formBy 归零', () => {
 
 check('原生弹窗 window.confirm/alert/prompt 及裸调用归零', () => {
   let count = 0
-  const re = /(?<![\w$.])(?:window\s*(?:\.|\?\.)\s*)?(confirm|alert|prompt)\s*\(/g
   for (const f of uiSourceFiles) {
     const code = scanSource(readFileSync(f, 'utf8'), null, { blankStrings: true })
-    let m
-    while ((m = re.exec(code))) {
+    for (const m of findNativeDialogCalls(code)) {
       count++
-      failures.push(`${m[1]}: ${rel(f)}:${lineOf(code, m.index)}`)
+      failures.push(`${m.name}: ${rel(f)}:${lineOf(code, m.index)}`)
     }
   }
   summary.nativeDialog = count
