@@ -802,7 +802,7 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
                 ? null
                 : h('rect', {
                     key: vi,
-                    x: ri * groupW + 4 + vi * barW,
+                    x: ri * groupW + Math.max(0, (groupW - r.values.length * barW) / 2) + vi * barW,
                     y: height - 18 - Math.max(2, ((v - min) / span) * (height - 28)),
                     width: barW - 1,
                     height: Math.max(2, ((v - min) / span) * (height - 28)),
@@ -1010,9 +1010,9 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
             h('title', null, `${pt.label} · ${fmtValue(pt.value)}`),
             h('text', { x: 0, y: i * rowH + 13, 'font-size': 9, fill: 'currentColor' }, chartLabel(pt.label)),
             h('rect', {
-              x: 112,
+              x: 116,
               y: i * rowH + 4,
-              width: Math.max(2, ((pt.value - min) / span) * (w - 160)),
+              width: Math.max(2, ((pt.value - min) / span) * (w - 164)),
               height: 12,
               rx: 2,
               fill: strokeOf(i),

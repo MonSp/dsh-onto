@@ -156,8 +156,8 @@ export function ValidatePanel(props: {
                 const warnN = (vr.warnings ?? []).length
                 lines.push(
                   eN === 0
-                    ? `✓ 校验：质量分 ${fmtNum(vr.score)}，错误 0，警告 ${warnN}`
-                    : `✗ 校验：错误 ${eN} —— 先修复再签发`,
+                    ? t('pfValidateOk').replace('{score}', fmtNum(vr.score)).replace('{warn}', String(warnN))
+                    : t('pfValidateFail').replace('{errors}', String(eN)),
                 )
                 if (eN > 0) {
                   // 失败即停：不派生、不写 derived/（当前步停在校验）
@@ -175,7 +175,7 @@ export function ValidatePanel(props: {
                 )
                 if (!alive()) return // 清理批-12：派生响应过期即弃
                 setDeriveInfo(`sources=${dOut.sources} derived=${dOut.derived} digest=${dOut.sourceDigest.slice(0, 12)}…`)
-                lines.push(`✓ 派生：sources=${dOut.sources}，derived=${dOut.derived}`)
+                lines.push(t('pfDeriveOk').replace('{sources}', String(dOut.sources)).replace('{derived}', String(dOut.derived)))
                 // 步骤 3/3：加载门禁
                 setPreflightSteps([
                   { key: 'validate', label: t('stepValidate'), state: 'done' },
@@ -187,8 +187,8 @@ export function ValidatePanel(props: {
                 )
                 if (!alive()) return // 清理批-12：门禁响应过期即弃
                 setGate(g)
-                lines.push(g['ok'] ? '✓ 加载门禁通过' : `✗ 加载门禁：${String(g['reason'] ?? '')}`)
-                if (g['ok']) lines.push('→ 可「提交评审」→ 人工签发（签发只能人工）')
+                lines.push(g['ok'] ? t('pfGateOk') : t('pfGateFail').replace('{reason}', () => String(g['reason'] ?? '')))
+                if (g['ok']) lines.push(t('pfIssueHint'))
                 setPreflightSteps([
                   { key: 'validate', label: t('stepValidate'), state: 'done' },
                   { key: 'derive', label: t('stepDerive'), state: 'done' },

@@ -37,6 +37,22 @@ const str = (v: unknown): string => {
   }
 }
 
+/** 结构化值展示（显示面）：标量直显、嵌套对象转键值串、数组逗号连接、空 → `—`（不把整对象 JSON.stringify 一行吐出）。 */
+function kvValue(v: unknown): string {
+  if (v === null || v === undefined || v === '') return '—'
+  if (isRec(v)) return kvSummary(v)
+  if (Array.isArray(v)) return v.length > 0 ? v.map((x) => kvValue(x)).join(', ') : '—'
+  return String(v)
+}
+
+/** 结构化键值摘要：对象 → `k: v · k: v`；非对象/空对象 → `—`。 */
+function kvSummary(v: unknown): string {
+  if (!isRec(v)) return '—'
+  const entries = Object.entries(v)
+  if (entries.length === 0) return '—'
+  return entries.map(([k, val]) => `${k}: ${kvValue(val)}`).join(' · ')
+}
+
 type DiagGroup = { key: 'err' | 'warn' | 'info'; labelKey: string; rows: Issue[]; defaultOpen: boolean }
 
 /** 诊断三级分组（W9 分级折叠）：error/warn/info（未知 level 归 info）；仅错误级默认展开。 */
@@ -436,8 +452,8 @@ export function SourcePanel(props: {
         { key: 'replay' },
         h('div', { className: 'ow-label' }, t('srcReplayBtn')),
         h('div', { className: 'ow-row' },
-          h(Stat, {}, `${t('srcCounts')}: ${JSON.stringify(replay['counts'] ?? {})}`),
-          rpResult ? h(Stat, {}, `audit=${str(rec(rpResult)['auditPassed'])} / humanReviewRequired=true`) : null,
+          h(Stat, {}, `${t('srcCounts')}: ${kvSummary(replay['counts'])}`),
+          rpResult ? h(Stat, {}, `audit=${str(rec(rpResult)['auditPassed'])} / ${t('humanReview')}`) : null,
           replay['scopedOut']
             ? h(Stat, {}, `${t('srcScopedOut')}: ${arr(rpScoped['objectTypes']).map(str).join(',')} (-${str(rpScoped['objectsDropped'])}/-${str(rpScoped['candidatesDropped'])})`)
             : null),
@@ -459,7 +475,13 @@ export function SourcePanel(props: {
         rpAgainst
           ? h('div', null,
               h('div', { className: 'ow-label' }, t('srcAgainst')),
-              h('p', { className: 'ow-mono' }, JSON.stringify(rpAgainst)))
+              isRec(rpAgainst) && Object.keys(rpAgainst).length > 0
+                ? h('div', { className: 'ow-diff' },
+                    ...Object.entries(rpAgainst).map(([k, val]) =>
+                      h('div', { key: k, className: 'ow-row' },
+                        h('span', { className: 'ow-note' }, k),
+                        h('span', { className: 'ow-mono' }, kvValue(val)))))
+                : h('p', { className: 'ow-mono' }, isRec(rpAgainst) ? '—' : kvValue(rpAgainst)))
           : null,
       )
     : null

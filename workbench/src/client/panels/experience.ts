@@ -145,13 +145,13 @@ export function ExperiencePanel(props: {
           counters: number
           queued: Array<{ id: string; name: string; targetKind: string; status: string }>
         }>(await api.abstractExperiences({ includePriorVersions: includePrior } as never))
-        // 回执恒含 humanReviewRequired=true（与工具面口径一致）；空簇不伪称「已入队」
+        // 回执恒含人审口径（t('humanReview')，与工具面 humanReviewRequired 口径一致）；空簇不伪称「已入队」
         setAbstractOut(
           out.queued.length === 0
-            ? `${out.package}: ${t('expAbstractNone')}（skills=${out.skills} counters=${out.counters}）· humanReviewRequired=true`
+            ? `${out.package}: ${t('expAbstractNone')}（skills=${out.skills} counters=${out.counters}）· ${t('humanReview')}`
             : `${t('expAbstracted')}: ${out.package} skills=${out.skills} counters=${out.counters} → `
               + out.queued.map((q) => `${q.id}(${q.targetKind}/${q.status})`).join(', ')
-              + ' · humanReviewRequired=true',
+              + ` · ${t('humanReview')}`,
         )
       } catch (e) {
         setError(errText(e))

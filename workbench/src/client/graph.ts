@@ -618,7 +618,7 @@ const dimE = (!!focusSet || !!selected) && !on
                 }
               },
             },
-            h('title', null, `${nd.name}\n${nd.id}\n${nd.layer} · 度数 ${deg}${nd.draft ? ' · 草案' : ''}`),
+            h('title', null, `${nd.name}\n${nd.id}\n${nd.layer} · ${t('graphDegree')} ${deg}${nd.draft ? ` · ${t('graphDraft')}` : ''}`),
             h('circle', {
               r: R,
               fill: fillC,
