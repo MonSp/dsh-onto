@@ -6,13 +6,13 @@ import { C } from '../ui-kit/tokens'
 import type { OgGraph, OgNode, OgEdge } from './graph'
 
 /** issue.where → 当前节点（graph.issues.where 已在 core 归一为「节点 ID | 'package'」；PREFIX 形态为兼容保留）。 */
-export function matchIssueWhere(where: string, id: string): boolean {
+function matchIssueWhere(where: string, id: string): boolean {
   if (where === id || where.startsWith(`${id}.`)) return true
   const m = /^([A-Z]{2,4}) ([A-Z]+-[A-Z0-9-]+)(?:\.[A-Za-z0-9_-]+)?$/.exec(where)
   return m !== null && m[2] === id
 }
 
-export function findElement(
+function findElement(
   pkg: Record<string, unknown> | null,
   id: string,
 ): { key: string; el: Record<string, unknown> } | null {

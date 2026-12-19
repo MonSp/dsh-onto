@@ -32,7 +32,7 @@ function shortRun(id: string): string {
  * packageScope 在 signature 下；reusedFrom 是 { runId, diff } 对象（列表行 rows 才是扁平串）。
  * viewNote 优先、列表行兜底；空/null 显 —。
  */
-export function experienceSummary(
+function experienceSummary(
   viewNote: Record<string, unknown> | null,
   viewRow?: { packageScope: string; reusedFrom: string | null },
 ): { scopeTxt: string; reusedTxt: string } {

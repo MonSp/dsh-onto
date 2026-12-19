@@ -37,10 +37,10 @@ const str = (v: unknown): string => {
   }
 }
 
-export type DiagGroup = { key: 'err' | 'warn' | 'info'; labelKey: string; rows: Issue[]; defaultOpen: boolean }
+type DiagGroup = { key: 'err' | 'warn' | 'info'; labelKey: string; rows: Issue[]; defaultOpen: boolean }
 
 /** 诊断三级分组（W9 分级折叠）：error/warn/info（未知 level 归 info）；仅错误级默认展开。 */
-export function groupDiagnostics(issues: unknown): DiagGroup[] {
+function groupDiagnostics(issues: unknown): DiagGroup[] {
   const toIssue = (r: Record<string, unknown>): Issue => ({
     level: typeof r['level'] === 'string' ? r['level'] : undefined,
     code: str(r['code']),

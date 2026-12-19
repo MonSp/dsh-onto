@@ -30,11 +30,11 @@ export interface ElemEdit {
   data: Record<string, string>
 }
 
-export function lines(v: string): string[] {
+function lines(v: string): string[] {
   return v.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
 }
 
-export function csv(v: string): string[] {
+function csv(v: string): string[] {
   return v.split(/[,\n]/).map((s) => s.trim()).filter(Boolean)
 }
 
@@ -43,16 +43,16 @@ export function csv(v: string): string[] {
  * 扩展字段（enumValuesRef/refObject/required/description 等）无损往返，编辑保存不丢字段。
  * name/type 段转义 `\ : 换行`，含这些字符的属性名也能无损往返。
  */
-export function escapeAttrSeg(s: string): string {
+function escapeAttrSeg(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/\r/g, '\\r').replace(/\n/g, '\\n')
 }
 
-export function unescapeAttrSeg(s: string): string {
+function unescapeAttrSeg(s: string): string {
   return s.replace(/\\([:\\rn])/g, (_, c: string) => (c === 'n' ? '\n' : c === 'r' ? '\r' : c))
 }
 
 /** 找第一个未转义的 sep 位置（\x 成对跳过）。 */
-export function splitUnescaped(s: string, sep = ':'): number {
+function splitUnescaped(s: string, sep = ':'): number {
   for (let i = 0; i < s.length; i++) {
     if (s[i] === '\\') {
       i++
@@ -63,7 +63,7 @@ export function splitUnescaped(s: string, sep = ':'): number {
   return -1
 }
 
-export function attrsToLines(attrs: unknown): string {
+function attrsToLines(attrs: unknown): string {
   return ((attrs as Array<Record<string, unknown>>) ?? [])
     .map((a) => {
       const rec = { ...(a as Record<string, unknown>) }
@@ -76,7 +76,7 @@ export function attrsToLines(attrs: unknown): string {
     .join('\n')
 }
 
-export function linesToAttrs(raw: string): Array<Record<string, unknown>> {
+function linesToAttrs(raw: string): Array<Record<string, unknown>> {
   return lines(raw).map((line) => {
     const i = splitUnescaped(line)
     if (i < 0) return { name: unescapeAttrSeg(line.trim()), type: 'string' }
@@ -231,13 +231,13 @@ export function toFormData(kind: ElemKind, el: Record<string, unknown>): Record<
 }
 
 /** 解析非空有限数字；非法返回 null（调用方报错拒绝保存）。 */
-export function numOrNull(raw: string | undefined): number | null {
+function numOrNull(raw: string | undefined): number | null {
   if (raw === undefined || raw.trim() === '') return null
   const n = Number(raw)
   return Number.isFinite(n) ? n : null
 }
 
-export function parseJsonField(raw: string, fallback: string): unknown {
+function parseJsonField(raw: string, fallback: string): unknown {
   try {
     return JSON.parse(raw || fallback)
   } catch {

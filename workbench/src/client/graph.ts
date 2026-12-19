@@ -23,7 +23,7 @@ export interface OgEdge {
   kind: string
   label?: string
 }
-export interface OgIssue {
+interface OgIssue {
   level: 'error' | 'warn' | 'info'
   code: string
   message: string
@@ -45,13 +45,10 @@ export interface OgGraph {
   }
 }
 
-export const OG_W = 1040
-export const OG_H = 720
+const OG_W = 1040
+const OG_H = 720
 /** 原型口径：白底 + 彩描边（P1 ①：调色板数据源收口到 ui-kit，原值保留=零视觉 diff）。 */
-export const OG_FILL: Record<string, string> = {
-  O1: GRAPH_PALETTE.fillO1, O2: GRAPH_PALETTE.fillO2, O3: GRAPH_PALETTE.fillO3, draft: GRAPH_PALETTE.fillDraft,
-}
-export const OG_STROKE: Record<string, string> = {
+const OG_STROKE: Record<string, string> = {
   O1: PALETTE.brand, O2: PALETTE.warnEdge, O3: PALETTE.graphO3, draft: GRAPH_PALETTE.strokeDraft,
 }
 export const OG_EDGE: Record<string, string> = {
@@ -80,7 +77,7 @@ export type ScStepLike = { stepId: string; stepType: string; order?: string; ski
 /**
  * 确定性力导：圆环初值 + 固定迭代（无 random），层向弱引力保 O1/O2/O3 大致分区。
  */
-export function layoutForce(graph: OgGraph): { pos: Map<string, { x: number; y: number }>; height: number } {
+function layoutForce(graph: OgGraph): { pos: Map<string, { x: number; y: number }>; height: number } {
   const pos = new Map<string, { x: number; y: number }>()
   const nodes = graph.nodes
   const n = nodes.length
@@ -188,7 +185,7 @@ export function layoutForce(graph: OgGraph): { pos: Map<string, { x: number; y: 
  * 场景步骤链布局（对齐 OBM 聚焦）：pipeline 横向分列，列内竖排。
  * 未归类节点挂在最右「相关」列。
  */
-export function layoutScenarioChain(
+function layoutScenarioChain(
   nodes: OgNode[],
   pipeline: ScStepLike[],
   scenarioId: string,
@@ -290,8 +287,8 @@ export function layoutScenarioChain(
 }
 
 /** 列对齐布局：保证最小竖距，节点多时自动拉高 viewBox，杜绝叠字。 */
-export type LayoutMode = 'force' | 'column' | 'scenario-chain'
-export function layoutGraph(
+type LayoutMode = 'force' | 'column' | 'scenario-chain'
+function layoutGraph(
   graph: OgGraph,
   opts?: { mode?: LayoutMode; pipeline?: ScStepLike[]; scenarioId?: string },
 ): { pos: Map<string, { x: number; y: number }>; height: number; cols?: Array<{ x: number; label: string; stepId: string }> } {
@@ -341,7 +338,7 @@ export function layoutGraph(
   return { pos, height: finalH }
 }
 
-export function edgePath(a: { x: number; y: number }, b: { x: number; y: number }): string {
+function edgePath(a: { x: number; y: number }, b: { x: number; y: number }): string {
   const mx = (a.x + b.x) / 2
   const my = (a.y + b.y) / 2
   const dx = b.x - a.x
@@ -351,11 +348,6 @@ export function edgePath(a: { x: number; y: number }, b: { x: number; y: number 
   const ny = dx / len
   const bulge = Math.min(40, len * 0.1)
   return `M ${a.x} ${a.y} Q ${mx + nx * bulge} ${my + ny * bulge} ${b.x} ${b.y}`
-}
-
-export function nodeWidth(name: string): number {
-  const units = [...name].reduce((s, ch) => s + (ch.charCodeAt(0) > 255 ? 12 : 7), 0)
-  return Math.max(88, Math.min(168, units + 28))
 }
 
 export function GraphCanvas(props: {
