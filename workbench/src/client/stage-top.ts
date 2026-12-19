@@ -42,6 +42,7 @@ export function StageTop(props: {
       ? h(Button, {
           kind: 'default',
           disabled: !!busy,
+          'aria-label': t('approveAll'),
           onClick: () => props.onBatchApprove(),
           title: t('approveAll'),
         }, busy === 'batch' ? '…' : '✓')
@@ -49,6 +50,7 @@ export function StageTop(props: {
     h(Button, {
       kind: 'ghost',
       disabled: !!busy,
+      'aria-label': t('refresh'),
       onClick: () => props.onRefresh(),
       title: t('refresh'),
     }, '↻'),
@@ -71,6 +73,7 @@ export function StageTop(props: {
       'div',
       { className: 'ogc-search' },
       h('input', {
+        'aria-label': t('searchPh'),
         placeholder: t('searchPh'),
         value: searchQ,
         onChange: (e: { target: { value: string } }) => props.setSearchQ(e.target.value),
@@ -78,7 +81,7 @@ export function StageTop(props: {
           if (e.key === 'Enter') props.onSearch()
         },
       }),
-      h(Button, { kind: 'ghost', onClick: () => props.onSearch() }, '⌕'),
+      h(Button, { kind: 'ghost', 'aria-label': t('search'), title: t('search'), onClick: () => props.onSearch() }, '⌕'),
       h(Button, { kind: 'ghost', onClick: () => props.onResetView() }, t('resetView')),
     ),
     h(
@@ -89,6 +92,7 @@ export function StageTop(props: {
       },
       h('span', { className: 'ow-note' }, t('layoutMode')),
       h('select', {
+        'aria-label': t('layoutMode'),
         value: focusScenario ? 'chain' : layoutPref,
         disabled: !!focusScenario,
         onChange: (e: { target: { value: string } }) => {
@@ -115,6 +119,7 @@ export function StageTop(props: {
       { className: 'ogc-search', title: t('labelDensity') },
       h('span', { className: 'ow-note' }, t('labelDensity')),
       h('select', {
+        'aria-label': t('labelDensity'),
         value: labelMode,
         onChange: (e: { target: { value: string } }) => {
           const v = e.target.value

@@ -352,6 +352,7 @@ export function RunPanel(props: {
           h(Button,
             {
               kind: 'ghost',
+              'aria-label': t('close'),
               style: { marginLeft: 8 },
               onClick: () => {
                 setInfo('')
@@ -366,7 +367,7 @@ export function RunPanel(props: {
       Row,
       { label: t('scenario') },
       h(Select, {
-        
+        'aria-label': t('scenario'),
         value: scenarioId,
         onChange: (e: { target: { value: string } }) => setScenarioId(e.target.value),
       }, ...scenarios.map((s) => h('option', { key: s.id, value: s.id }, `${s.name} (${s.id})`))),
@@ -539,6 +540,7 @@ export function RunPanel(props: {
             h('span', { className: 'ow-note' }, t('runSkeletonHint')),
           ),
           h(Textarea, {
+            'aria-label': t('dataset'),
             style: { minHeight: 140 },
             value: datasetText,
             onChange: (e: { target: { value: string } }) => {
@@ -599,6 +601,7 @@ export function RunPanel(props: {
             return h(Button, {
               key: x.hid,
               kind: 'ghost',
+              'aria-pressed': isCurrent,
               style: isCurrent ? { outline: `2px solid ${C.brand}` } : undefined,
               disabled: !!busy,
               onClick: () => setViewHid(x.hid === viewHid ? '' : x.hid),
@@ -797,7 +800,7 @@ export function RunPanel(props: {
                 key: 'runA',
                 label: 'A',
                 renderer: (_, i) => h(Radio, {
-                  name: 'onto-run-a', checked: selA === pagedRuns[i].runId,
+                  name: 'onto-run-a', 'aria-label': `A ${pagedRuns[i].runId}`, checked: selA === pagedRuns[i].runId,
                   onChange: () => setSelA(pagedRuns[i].runId),
                 }),
               },
@@ -805,7 +808,7 @@ export function RunPanel(props: {
                 key: 'runB',
                 label: 'B',
                 renderer: (_, i) => h(Radio, {
-                  name: 'onto-run-b', checked: selB === pagedRuns[i].runId,
+                  name: 'onto-run-b', 'aria-label': `B ${pagedRuns[i].runId}`, checked: selB === pagedRuns[i].runId,
                   onChange: () => setSelB(pagedRuns[i].runId),
                 }),
               },
@@ -879,6 +882,7 @@ export function RunPanel(props: {
               { className: 'ow-row', 'data-e2e': 'golden-judge-form' },
               h('span', { className: 'ow-note' }, t('goldenJudgeHint')),
               h(Input, {
+                'aria-label': t('goldenId'),
                 placeholder: t('goldenId'), value: goldenId,
                 style: { maxWidth: '180px' },
                 onChange: (e: { target: { value: string } }) => setGoldenId(e.target.value),

@@ -38,6 +38,8 @@ export const CSS = [
   `.ow-toast-x{flex-shrink:0;width:22px;height:22px;margin:calc(-1 * var(--dsw-space-1, 4px)) calc(-1 * var(--dsw-space-1, 4px)) 0 0;padding:0;border:none;border-radius:var(--dsw-radius-sm, 6px);background:transparent;color:inherit;font-size:var(--dsw-font-size-lg, 16px);line-height:1;cursor:pointer;opacity:.55;}`,
   `.ow-toast-x:hover{opacity:1;background:rgba(0,0,0,.06);}`,
   `@keyframes ow-toast-in{from{opacity:0;transform:translateY(-6px);}to{opacity:1;transform:none;}}`,
+  // P3 批六 可达性补课：键盘焦点环（与 workbench .ow-wrap/.ow-confirm/.ow-drawer 规则同步）
+  `.ow-wrap button:focus-visible,.ow-wrap input:focus-visible,.ow-wrap select:focus-visible,.ow-wrap textarea:focus-visible,.ow-wrap [tabindex]:focus-visible,.ow-confirm button:focus-visible,.ow-confirm input:focus-visible,.ow-confirm textarea:focus-visible,.ow-confirm select:focus-visible,.ow-confirm [tabindex]:focus-visible,.ow-drawer button:focus-visible,.ow-drawer input:focus-visible,.ow-drawer textarea:focus-visible,.ow-drawer select:focus-visible,.ow-drawer [tabindex]:focus-visible{outline:2px solid ${C.brand};outline-offset:2px;}`,
   `.ow-wrap ul{margin:0;padding-left:18px;}`,
   `.ow-wrap li{margin:2px 0;}`,
 ].join('\n')

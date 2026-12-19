@@ -13,6 +13,7 @@ function lineListEditor(
   set: (v: string) => void,
   t: (k: string) => string,
   busy: string,
+  label: string,
 ): ReactNode {
   const rows = value.split(/\r?\n/)
   const write = (next: string[]): void => set(next.join('\n'))
@@ -22,6 +23,7 @@ function lineListEditor(
     ...rows.map((row, i) =>
       h('div', { key: i, className: 'ow-row', style: { gap: 6, alignItems: 'center' } },
         h(Input, {
+          'aria-label': `${label} #${i + 1}`,
           value: row,
           style: { flex: '1 1 120px', minWidth: 90 },
           onChange: (e: { target: { value: string } }) => write(rows.map((r, j) => (j === i ? e.target.value : r))),
@@ -110,29 +112,29 @@ export function SkelCard(props: {
           { className: 'ow-form', style: { width: '100%', marginTop: 6 } },
           h(Field, { label: t('skelCode') },
             h(Input, {
-              
+              'aria-label': t('skelCode'),
               value: skel.code,
               placeholder: domain,
               onChange: (e: { target: { value: string } }) => skel.setCode(e.target.value),
             })),
           h(Field, { label: t('skelIds') },
-            lineListEditor(skel.ids, skel.setIds, t, busy)),
+            lineListEditor(skel.ids, skel.setIds, t, busy, t('skelIds'))),
           h(Field, { label: t('skelGoal') },
             h(Input, {
-              
+              'aria-label': t('skelGoal'),
               value: skel.goal,
               onChange: (e: { target: { value: string } }) => skel.setGoal(e.target.value),
             })),
           h(Field, { label: t('skelBoundary') },
             h(Input, {
-              
+              'aria-label': t('skelBoundary'),
               value: skel.boundary,
               onChange: (e: { target: { value: string } }) => skel.setBoundary(e.target.value),
             })),
           h(Field, { label: t('skelExpected') },
-            lineListEditor(skel.expected, skel.setExpected, t, busy)),
+            lineListEditor(skel.expected, skel.setExpected, t, busy, t('skelExpected'))),
           h(Field, { label: t('skelCounter') },
-            lineListEditor(skel.counter, skel.setCounter, t, busy)),
+            lineListEditor(skel.counter, skel.setCounter, t, busy, t('skelCounter'))),
           h(
             'div',
             { className: 'ow-row' },

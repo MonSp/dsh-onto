@@ -256,6 +256,7 @@ export function ExperiencePanel(props: {
       ),
       h(Field, { label: t('expOutcome') },
         h(Select, {
+          'aria-label': t('expOutcome'),
           value: formOutcome,
           onChange: (e: { target: { value: string } }) => setFormOutcome(e.target.value),
         },
@@ -267,6 +268,7 @@ export function ExperiencePanel(props: {
       h(Field, { label: t('expReason') },
         h(Input, {
           placeholder: t('expReason'),
+          'aria-label': t('expReason'),
           value: formReason,
           onChange: (e: { target: { value: string } }) => setFormReason(e.target.value),
         })),
@@ -302,6 +304,7 @@ export function ExperiencePanel(props: {
       formMis !== ''
         ? h(Input, {
             placeholder: t('expMisNote'),
+            'aria-label': t('expMisNote'),
             value: formNote,
             onChange: (e: { target: { value: string } }) => setFormNote(e.target.value),
           })
@@ -331,6 +334,7 @@ export function ExperiencePanel(props: {
           ),
           h(Input, {
             placeholder: t('expFocusAdd'),
+            'aria-label': t('expFocus'),
             value: focusDraft,
             onChange: (e: { target: { value: string } }) => setFocusDraft(e.target.value),
             onKeyDown: (e: { key: string; preventDefault?: () => void }) => {
@@ -369,7 +373,7 @@ export function ExperiencePanel(props: {
       { className: 'ow-row' },
       h(Button, { kind: 'ghost', disabled: !!busy, onClick: () => load() }, t('refresh')),
       h(Input, {
-        
+        'aria-label': t('expRunId'),
         placeholder: t('expRunId'),
         value: newRunId,
         onChange: (e: { target: { value: string } }) => setNewRunId(e.target.value),
@@ -414,6 +418,7 @@ export function ExperiencePanel(props: {
         }, val === 'all' ? t('filterAll') : outcomeText(t, token)),
       ),
       h(Input, {
+        'aria-label': t('expSearchPh'),
         placeholder: t('expSearchPh'),
         value: filterQuery,
         onChange: (e: { target: { value: string } }) => setFilterQuery(e.target.value),

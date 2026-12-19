@@ -36,7 +36,7 @@ export function FocusBars(props: {
             `${t('focusScenario')}：`,
             h('b', null, activeSc ? String(activeSc['name'] ?? focusScenario) : focusScenario),
             ` · ${focusSet ? focusSet.size : 0} ${t('focusNodes')}`),
-          h(Button, { kind: 'ghost', onClick: () => props.onExitFocus() }, '✕'),
+          h(Button, { kind: 'ghost', 'aria-label': t('exitFocus'), onClick: () => props.onExitFocus() }, '✕'),
         )
       : null,
     focusScenario && pipeline.length > 0
@@ -65,6 +65,7 @@ export function FocusBars(props: {
             min: 0,
             max: Math.max(0, pipeline.length - 1),
             value: Math.max(0, playIndex),
+            'aria-label': t('playProgress'),
             onChange: (e: { target: { value: string } }) => {
               props.setPlaying(false)
               props.setPlayIndex(Number(e.target.value))
@@ -75,6 +76,7 @@ export function FocusBars(props: {
             `${Math.max(0, playIndex) + (playIndex >= 0 ? 1 : 0)} / ${pipeline.length} ${t('stepOf')}`),
           h('label', { className: 'ow-note' }, t('speed')),
           h('select', {
+            'aria-label': t('speed'),
             value: String(playSpeed),
             onChange: (e: { target: { value: string } }) => props.setPlaySpeed(Number(e.target.value)),
           },

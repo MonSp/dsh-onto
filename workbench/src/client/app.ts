@@ -436,7 +436,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
             h('span', { className: 'ow-label' }, t('rightSelected')),
             h(Select,
               {
-                
+                'aria-label': t('rightSelected'),
                 value: selValue,
                 onChange: (e: { target: { value: string } }) => {
                   const v = e.target.value

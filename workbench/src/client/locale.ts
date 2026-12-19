@@ -656,7 +656,7 @@
       // W9 四步 Stepper + 诊断分级折叠
       srcStepProbe: '探测',
       srcDiagInfo: '提示',
-      srcPreviewInputHint: '样本输入沿用「探测」步（URL 或粘贴 JSON）',
+      srcPreviewInputHint: '样本输入沿用「探测」步（URL 或粘贴 JSON）', close: '关闭', expand: '展开', collapse: '收起', search: '搜索', clearFilter: '清除筛选', playProgress: '步骤进度', relSourceKind: '数据源类型',
     }
 
     export const en = {
@@ -1315,5 +1315,5 @@
       // W9 stepper + diagnostics folding
       srcStepProbe: 'Probe',
       srcDiagInfo: 'Notices',
-      srcPreviewInputHint: 'Reuses sample input from the Probe step (URL or pasted JSON)',
+      srcPreviewInputHint: 'Reuses sample input from the Probe step (URL or pasted JSON)', close: 'Close', expand: 'Expand', collapse: 'Collapse', search: 'Search', clearFilter: 'Clear filter', playProgress: 'Step progress', relSourceKind: 'Data source kind',
     }

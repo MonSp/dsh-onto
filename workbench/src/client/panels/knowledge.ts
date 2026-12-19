@@ -447,6 +447,7 @@ export function KnowledgePanel(props: {
         ? h(Field, { label: t('payloadJson') },
             h(Textarea, {
               style: { minHeight: 140 },
+              'aria-label': t('payloadJson'),
               value: editText,
               onChange: (e: { target: { value: string } }) => setEditText(e.target.value),
             }))
@@ -454,16 +455,18 @@ export function KnowledgePanel(props: {
             'div',
             { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
             h(Field, { label: t('name') },
-              h(Input, { value: editName, onChange: (e: { target: { value: string } }) => setEditName(e.target.value) })),
+              h(Input, { 'aria-label': t('name'), value: editName, onChange: (e: { target: { value: string } }) => setEditName(e.target.value) })),
             h(Field, { label: t('rationale') },
               h(Textarea, {
                 style: { minHeight: 60 },
+                'aria-label': t('rationale'),
                 value: editRationale,
                 onChange: (e: { target: { value: string } }) => setEditRationale(e.target.value),
               })),
             h(Field, { label: t('confidence') },
               h(Input, {
                 type: 'number', min: 0, max: 1, step: '0.01',
+                'aria-label': t('confidence'),
                 style: { maxWidth: 120 },
                 value: editConfidence,
                 onChange: (e: { target: { value: string } }) => setEditConfidence(e.target.value),
@@ -662,14 +665,14 @@ export function KnowledgePanel(props: {
         Row,
         null,
         h(Select, {
-          
+          'aria-label': t('sourceType'),
           value: sourceType,
           onChange: (e: { target: { value: string } }) => setSourceType(e.target.value),
         }, ...['LEGACY_SYS', 'CASE_SAMPLE', 'POLICY', 'SCHEMA_API', 'WORK_ORDER', 'CONVERSATION', 'DOCUMENT'].map((k) => h('option', { key: k, value: k }, k))),
-        h(Input, {  placeholder: t('sourceName'), value: sourceName, onChange: (e: { target: { value: string } }) => setSourceName(e.target.value) }),
+        h(Input, { 'aria-label': t('sourceName'), placeholder: t('sourceName'), value: sourceName, onChange: (e: { target: { value: string } }) => setSourceName(e.target.value) }),
       ),
       h(Textarea, {
-        
+        'aria-label': t('content'),
         placeholder: t('content'),
         value: content,
         onChange: (e: { target: { value: string } }) => setContent(e.target.value),
@@ -829,6 +832,8 @@ export function KnowledgePanel(props: {
                     key: 'pk',
                     kind: 'ghost',
                     disabled: !!busy,
+                    'aria-label': `${t('select')} ${id}`,
+                    'aria-pressed': picked.includes(id),
                     onClick: () => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])),
                   }, picked.includes(id) ? '✓' : '+'))
                 }
@@ -846,7 +851,7 @@ export function KnowledgePanel(props: {
                       h('div', { className: 'ow-form' },
                         h(Field, { label: t('mergeInto') },
                           h(Input, {
-                            
+                            'aria-label': t('mergeInto'),
                             list: 'ow-elem-names',
                             placeholder: t('elementName'),
                             value: mergeInto,

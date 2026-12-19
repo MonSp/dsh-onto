@@ -121,26 +121,26 @@ export function ReleasePanel(props: {
       'div',
       { className: 'ow-row' },
       h(Input, {
-        
+        'aria-label': t('name'),
         placeholder: t('name'),
         value: pubName,
         onChange: (e: { target: { value: string } }) => setPubName(e.target.value),
       }),
       h(Input, {
-        
+        'aria-label': t('version'),
         placeholder: t('version'),
         value: pubVersion,
         onChange: (e: { target: { value: string } }) => setPubVersion(e.target.value),
       }),
       h(Input, {
-        
+        'aria-label': t('relSourceId'),
         placeholder: t('relSourceId'),
         value: pubSourceId,
         onChange: (e: { target: { value: string } }) => setPubSourceId(e.target.value),
       }),
       pubSourceId.trim() !== ''
         ? h(Select, {
-            
+            'aria-label': t('relSourceKind'),
             value: pubSourceKind,
             onChange: (e: { target: { value: string } }) =>
               setPubSourceKind(e.target.value as 'simulated' | 'formal'),
@@ -150,7 +150,7 @@ export function ReleasePanel(props: {
         : null,
       pubSourceId.trim() !== ''
         ? h(Input, {
-            
+            'aria-label': t('relBaseUrl'),
             placeholder: t('relBaseUrl'),
             value: pubBaseUrl,
             onChange: (e: { target: { value: string } }) => setPubBaseUrl(e.target.value),
