@@ -146,10 +146,22 @@ function chartLabel(s: string, max = 12): string {
   return cps.length > max ? `${cps.slice(0, max - 1).join('')}…` : s
 }
 
-/** 9px 字号标签估宽（非 CJK ≈5px、CJK/全角 ≈9px），用于按标签长度定列宽。 */
+/** 9px 字号标签估宽（按字形分档的保守上界：宽字形 W/M/@、大写、小写、数字、CJK/全角），用于按标签长度定列宽。 */
 function chartTextW(s: string): number {
   let w = 0
-  for (const ch of s) w += (ch.codePointAt(0) ?? 0) >= 0x2e80 ? 9 : 5
+  for (const ch of s) {
+    const cp = ch.codePointAt(0) ?? 0
+    if (cp >= 0x2e80) w += 10
+    else if (cp >= 0x2000) w += 9.5
+    else if (cp >= 0x80) w += 7
+    else if (ch === 'W' || ch === 'M' || ch === '@') w += 9
+    else if (ch === 'm' || ch === 'w') w += 8
+    else if (cp >= 0x41 && cp <= 0x5a) w += 7
+    else if (ch === '%' || ch === '&' || ch === '+' || ch === '~') w += 7.5
+    else if (cp >= 0x61 && cp <= 0x7a) w += 5.5
+    else if (cp >= 0x30 && cp <= 0x39) w += 5.5
+    else w += 6
+  }
   return w
 }
 
@@ -931,7 +943,7 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
 
   if (kind === 'line') {
     const w = Math.max(points.length * 28, 120)
-    const pad = 12
+    const pad = 18
     const x = (i: number) => (points.length === 1 ? w / 2 : pad + (i * (w - pad * 2)) / (points.length - 1))
     const y = (v: number) => height - pad - ((v - min) / span) * (height - pad * 2)
     // 断线分段：缺断点两侧不连线（不补 0）
@@ -1024,7 +1036,7 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
       { viewBox: `0 0 ${w} ${height}`, width: '100%', height, role: 'img' },
       ...points.map((pt, i) => {
         const cx = (i + 0.5) * (w / points.length)
-        const bh = Math.max(2, ((pt.value - min) / span) * (height - 28))
+        const bh = Math.max(2, ((pt.value - min) / span) * (height - 34))
         return h(
           'g',
           { key: i },

@@ -194,12 +194,16 @@ test('plugin generate：文件齐全、占位清零、契约冻结、包零改�
     // .ps1 落盘带 UTF-8 BOM（PS 5.1 兼容；写盘机制见 scaffold.ts `\uFEFF` 前缀）
     assertPs1Bom(outDir, result.files)
     // chat-run-report：对话报表面（toolview keyed show_run_report + getRunReport 描述符 + 共享校验）
-    assert.ok(readFileSync(join(outDir, 'src', 'client.ts'), 'utf8').includes('getRunReport'))
+    const clientTs = readFileSync(join(outDir, 'src', 'client.ts'), 'utf8')
+    assert.ok(clientTs.includes('getRunReport'))
+    // 答前可答性预检：客户端描述符须登记（否则运行期 api.checkAnswerable is not a function）
+    assert.ok(clientTs.includes("desc('ontoRuntime', 'checkAnswerable'"), '生成 client.ts 须登记 checkAnswerable 描述符')
     const appTs = readFileSync(join(outDir, 'src', 'client', 'app.ts'), 'utf8')
     assert.ok(appTs.includes('tool.call.toolview'))
     assert.ok(appTs.includes('show_run_report'))
     assert.ok(appTs.includes('getRunReport'))
     assert.ok(appTs.includes('listReportPages'))
+    assert.ok(appTs.includes('api.checkAnswerable'), '生成 app.ts 须含 checkAnswerable 调用')
     const reportTs = readFileSync(join(outDir, 'src', 'client', 'report.ts'), 'utf8')
     assert.ok(reportTs.includes('@dsh-onto/core/surface'))
     assert.ok(reportTs.includes('@dsh-onto/core/report'))
@@ -550,5 +554,30 @@ test('ui-kit react 导入 ⊆ 各 react.ts 导出（workbench/模板/apps 形状
   for (const app of ['ebc', 'ucr', 'wst']) {
     const mirrorTokens = join(REPO_ROOT, 'apps', app, 'src', 'client', 'ui', 'tokens.ts')
     assert.equal(readFileSync(mirrorTokens, 'utf8'), wbTokens, `apps/${app} ui/tokens.ts 应与 workbench ui-kit/tokens.ts 同源`)
+  }
+})
+
+/**
+ * 源级对账（漂移防线）：client/app.ts 的 api.<method>( 调用集 ⊆ client.ts 的
+ * desc('ontoRuntime', '<method>' 登记集——漏登记即运行期 api.X is not a function。
+ * 覆盖模板 + 全部五个 app（aml/tax 为手写插件，同样遵守该不变量）。
+ */
+test('client API 调用 ⊆ allDescriptors 登记（模板 + 全部 apps）', () => {
+  const sources = [
+    ['模板', join(REPO_ROOT, 'core', 'templates', 'plugin')],
+    ...['ebc', 'ucr', 'wst', 'aml', 'tax'].map((app) => [`apps/${app}`, join(REPO_ROOT, 'apps', app)]),
+  ]
+  for (const [name, dir] of sources) {
+    const appTs = readFileSync(join(dir, 'src', 'client', 'app.ts'), 'utf8')
+    const clientTs = readFileSync(join(dir, 'src', 'client.ts'), 'utf8')
+    const calls = new Set([...appTs.matchAll(/\bapi(?:\(\))?!?\.([A-Za-z_$][\w$]*)\s*\(/g)].map((m) => m[1]))
+    const descs = new Set([...clientTs.matchAll(/desc\('ontoRuntime',\s*'([^']+)'/g)].map((m) => m[1]))
+    assert.ok(calls.size > 0, `${name} client/app.ts 应含 api.* 调用`)
+    const missing = [...calls].filter((m) => !descs.has(m))
+    assert.deepEqual(
+      missing,
+      [],
+      `${name}：以下 api 调用缺 allDescriptors 登记（运行期 api.X is not a function）：${missing.join(', ')}`,
+    )
   }
 })

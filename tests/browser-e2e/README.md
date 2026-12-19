@@ -37,6 +37,7 @@ node tests/browser-e2e/run.mjs --stop-host     # 跑完停宿主（默认保留�
   `wst-ops@1.1.0`（否则任选最新 `wst-ops@*`），profile 确实无 wst-ops 或 `--no-seed` 空态时
   按空态诚实跳过不误红；`--no-seed` 可关状态种子（验空态守卫，失败/加载错误不跳过）。
   启动用**文件 fd 直落日志**（pipe 会在父进程退出后 EPIPE 拖死宿主）；token 从本次日志解析。
+  冷启宿主等待上限默认 120s，可用环境变量 `DSH_E2E_START_TIMEOUT_MS` 覆盖（毫秒；空/非法值回退默认）。
 - **生成源**：`packages/wst-ops/1.1.0`（发布线最新已签发包）——勿退回 `packages/wst/1.0.0`
   （wst-ops@1.0.0 无动作契约，重生成会把 OMF 新面回退掉）。
 - **mock**：`mock-services/wst-api/server.mjs --port 3912`（缺失自动拉起）。
