@@ -35,7 +35,7 @@ export function DerivedPanel(props: {
         onPointerUp: props.handlers.onPanelHandleUp,
         onPointerCancel: props.handlers.onPanelHandleUp,
         onDoubleClick: props.handlers.onPanelHandleDoubleClick,
-        title: '拖动；双击复位',
+        title: t('floatDragHint'),
       },
       h('h4', null, t('derivedView')),
       h(

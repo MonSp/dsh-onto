@@ -705,7 +705,7 @@ export function ModelPanel(props: {
       children.push(textField('expression', t('expression'), 'min(1, inboundCount/10)'))
       children.push(h(Field, { label: t('threshold') },
         h(Input, {  'aria-label': t('threshold'), style: { maxWidth: 110 }, value: d['threshold'] ?? '', onChange: set('threshold') })))
-      children.push(areaField('evidenceTemplate', t('evidence'), '近 {windowDays} 日转入 {inboundCount} 笔', 50))
+      children.push(areaField('evidenceTemplate', t('evidence'), t('phEvidenceTemplate'), 50))
       children.push(areaField('description', t('info'), '', 50))
     } else if (kind === 'exclusionRules') {
       children.push(selectField('action', t('ruleAction'), ['drop', 'downweight']))
@@ -715,12 +715,12 @@ export function ModelPanel(props: {
       children.push(areaField('description', t('info'), '', 50))
     } else if (kind === 'skillTemplates') {
       children.push(areaField('weights', t('weights'), 'RULE-TST-S1: 0.6\nRULE-TST-S2: 0.4', 50))
-      children.push(areaField('steps', t('steps'), '核对流水时间线', 50))
-      children.push(areaField('outputTemplate', t('outputTemplate'), '候选 {candidateId}：风险分 {riskScore}', 50))
+      children.push(areaField('steps', t('steps'), t('phSteps'), 50))
+      children.push(areaField('outputTemplate', t('outputTemplate'), t('phOutputTemplate'), 50))
       children.push(areaField('description', t('info'), '', 50))
     } else if (kind === 'scenarios') {
-      children.push(areaField('goal', t('goal'), '从客户/账户出发识别可疑交易线索', 50))
-      children.push(areaField('boundary', t('boundary'), '仅输出候选线索；报送与否人工决定', 50))
+      children.push(areaField('goal', t('goal'), t('phGoal'), 50))
+      children.push(areaField('boundary', t('boundary'), t('phBoundary'), 50))
       children.push(inputsEditor())
       children.push(areaField('outputs', t('outputs'), 'candidateId\nriskScore', 50))
       children.push(areaField('mustInclude', t('mustInclude'), 'candidateList\nriskScore\nevidenceChains\npendingChecks', 60))
@@ -825,7 +825,7 @@ export function ModelPanel(props: {
         h(
           'div',
           { key: `pd-${i}`, className: 'ow-note' },
-          `${String(d.name ?? d.id ?? '')} · ${String(d.targetKind ?? '')} · ${String(d.layer ?? '')} · conf ${String(d.confidence ?? '')}${d.conclusionLike === true ? ' · 结论性→RedLine' : ''}${typeof (d.provenance as { runId?: string } | undefined)?.runId === 'string' ? ` · run:${(d.provenance as { runId: string }).runId}` : ''}`,
+          `${String(d.name ?? d.id ?? '')} · ${String(d.targetKind ?? '')} · ${String(d.layer ?? '')} · conf ${String(d.confidence ?? '')}${d.conclusionLike === true ? ' · ' + t('draftConclusionLike') : ''}${typeof (d.provenance as { runId?: string } | undefined)?.runId === 'string' ? ` · run:${(d.provenance as { runId: string }).runId}` : ''}`,
         )),
       pendingDrafts.length > 40
         ? h('span', { className: 'ow-note' }, `… +${pendingDrafts.length - 40}`)

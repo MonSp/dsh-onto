@@ -250,7 +250,7 @@ function findNativeDialogCalls(code) {
   return out
 }
 
-/** 原生弹窗规则样例自测（启动时静默运行；失败计入 failures；--self-test 时逐条打印）。 */
+/** 原生弹窗规则样例自测：返回 { ok, failed }（不直接写 failures，由调用方作为独立 check/模式判定）。 */
 const NATIVE_DIALOG_SELF_TEST_CASES = [
   ['{ confirm() { return true } }', 0],
   ['class A { alert() { return 1 } }', 0],
@@ -264,28 +264,32 @@ const NATIVE_DIALOG_SELF_TEST_CASES = [
 ]
 
 function runNativeDialogSelfTest(verbose) {
-  let bad = 0
+  const failed = []
   for (const [src, expected] of NATIVE_DIALOG_SELF_TEST_CASES) {
     const got = findNativeDialogCalls(scanSource(src, null, { blankStrings: true })).length
     const ok = got === expected
-    if (!ok) {
-      bad++
-      failures.push(`lint 自测失败 nativeDialog：${JSON.stringify(src)} 期望 ${expected} 实际 ${got}`)
-    }
+    if (!ok) failed.push(`lint 自测失败 nativeDialog：${JSON.stringify(src)} 期望 ${expected} 实际 ${got}`)
     if (verbose) {
       console.log(`[lint] self-test nativeDialog ${ok ? 'ok  ' : 'FAIL'} ${JSON.stringify(src)} → ${got}（期望 ${expected}）`)
     }
   }
   if (verbose) {
-    console.log(`[lint] self-test nativeDialog: ${NATIVE_DIALOG_SELF_TEST_CASES.length - bad}/${NATIVE_DIALOG_SELF_TEST_CASES.length} ok`)
+    console.log(`[lint] self-test nativeDialog: ${NATIVE_DIALOG_SELF_TEST_CASES.length - failed.length}/${NATIVE_DIALOG_SELF_TEST_CASES.length} ok`)
   }
-  return bad === 0
+  return { ok: failed.length === 0, failed }
 }
 
 if (process.argv.includes('--self-test')) {
-  process.exit(runNativeDialogSelfTest(true) ? 0 : 1)
+  process.exit(runNativeDialogSelfTest(true).ok ? 0 : 1)
 }
-runNativeDialogSelfTest(false)
+
+// 独立 check 项：自测失败只影响本项判定（不污染后续 check 的 before 计数），末尾汇总 FAILED + exit 1
+check('内建规则自测（nativeDialog）', () => {
+  const r = runNativeDialogSelfTest(false)
+  for (const f of r.failed) failures.push(f)
+  if (!r.ok) return
+  return `${NATIVE_DIALOG_SELF_TEST_CASES.length}/${NATIVE_DIALOG_SELF_TEST_CASES.length} 样例通过`
+})
 
 check('formBy 归零', () => {
   let count = 0

@@ -216,7 +216,7 @@ export function ReleasePanel(props: {
                           }))) return
                           act('rollback', () => api!.rollbackRelease({ name: p.name }), (res) => {
                             const r = res as { rolledBackTo: string; previous: string | null }
-                            return `${t('relRolledBack')}: ${p.name} ${r.previous ?? '—'} → ${r.rolledBackTo} · humanReviewRequired=true`
+                            return `${t('relRolledBack')}: ${p.name} ${r.previous ?? '—'} → ${r.rolledBackTo} · ${t('humanReview')}`
                           })
                         },
                       }, t('relRollbackBtn'))

@@ -567,10 +567,19 @@ test('client API 调用 ⊆ allDescriptors 登记（模板 + 全部 apps）', ()
     ['模板', join(REPO_ROOT, 'core', 'templates', 'plugin')],
     ...['ebc', 'ucr', 'wst', 'aml', 'tax'].map((app) => [`apps/${app}`, join(REPO_ROOT, 'apps', app)]),
   ]
+  // 抽取器样例（3 条）：可选链 `api?.x(` 能抽到；`api.x(`/`api().x(`/`api!.x(` 仍能；`myapi.x(` 不命中
+  const extractCalls = (src) =>
+    new Set([...src.matchAll(/\bapi(?:\s*\(\s*\))?\s*(?:\?\.|!?\.)([A-Za-z_$][\w$]*)\s*\(/g)].map((m) => m[1]))
+  assert.deepEqual([...extractCalls('api?.a(1)')], ['a'], 'api?.x( 应能抽到')
+  assert.deepEqual(
+    [...extractCalls('api?.x(1); api()?.y(2); api().z(3); api!.w(4); api.k(5); myapi.nope(6)')].sort(),
+    ['k', 'w', 'x', 'y', 'z'],
+  )
+  assert.equal(extractCalls('myapi.nope(1)').size, 0, 'myapi.x( 不应命中')
   for (const [name, dir] of sources) {
     const appTs = readFileSync(join(dir, 'src', 'client', 'app.ts'), 'utf8')
     const clientTs = readFileSync(join(dir, 'src', 'client.ts'), 'utf8')
-    const calls = new Set([...appTs.matchAll(/\bapi(?:\(\))?!?\.([A-Za-z_$][\w$]*)\s*\(/g)].map((m) => m[1]))
+    const calls = extractCalls(appTs)
     const descs = new Set([...clientTs.matchAll(/desc\('ontoRuntime',\s*'([^']+)'/g)].map((m) => m[1]))
     assert.ok(calls.size > 0, `${name} client/app.ts 应含 api.* 调用`)
     const missing = [...calls].filter((m) => !descs.has(m))

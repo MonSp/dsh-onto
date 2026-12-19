@@ -648,6 +648,22 @@
       // W9 四步 Stepper + 诊断分级折叠
       srcStepProbe: '探测',
       srcDiagInfo: '提示',
+      // 批十三：剩余遗留清理（浮层/图谱/建模样例/预检回显）
+      floatDragHint: '拖动；双击复位',
+      graphDegree: '度数',
+      graphDraft: '草案',
+      phEvidenceTemplate: '近 {windowDays} 日转入 {inboundCount} 笔',
+      phSteps: '核对流水时间线',
+      phOutputTemplate: '候选 {candidateId}：风险分 {riskScore}',
+      phGoal: '从客户/账户出发识别可疑交易线索',
+      phBoundary: '仅输出候选线索；报送与否人工决定',
+      draftConclusionLike: '结论性→RedLine',
+      pfValidateOk: '✓ 校验：质量分 {score}，错误 0，警告 {warn}',
+      pfValidateFail: '✗ 校验：错误 {errors} —— 先修复再签发',
+      pfDeriveOk: '✓ 派生：sources={sources}，derived={derived}',
+      pfGateOk: '✓ 加载门禁通过',
+      pfGateFail: '✗ 加载门禁：{reason}',
+      pfIssueHint: '→ 可「提交评审」→ 人工签发（签发只能人工）',
       srcPreviewInputHint: '样本输入沿用「探测」步（URL 或粘贴 JSON）', close: '关闭', expand: '展开', collapse: '收起', search: '搜索', clearFilter: '清除筛选', playProgress: '步骤进度', relSourceKind: '数据源类型',
     }
 
@@ -1299,5 +1315,21 @@
       // W9 stepper + diagnostics folding
       srcStepProbe: 'Probe',
       srcDiagInfo: 'Notices',
+      // Batch 13: remaining cleanup (float/drafts/graph/sample placeholders/preflight echo)
+      floatDragHint: 'Drag; double-click to reset',
+      graphDegree: 'Degree',
+      graphDraft: 'Draft',
+      phEvidenceTemplate: 'Transferred in {inboundCount} entries over the last {windowDays} days',
+      phSteps: 'Check the transaction timeline',
+      phOutputTemplate: 'Candidate {candidateId}: risk score {riskScore}',
+      phGoal: 'Identify suspicious transaction clues starting from customers/accounts',
+      phBoundary: 'Only output candidate clues; filing is a human decision',
+      draftConclusionLike: 'Conclusive→RedLine',
+      pfValidateOk: '✓ Validate: score {score}, 0 errors, {warn} warning(s)',
+      pfValidateFail: '✗ Validate: {errors} error(s) — fix before issuing',
+      pfDeriveOk: '✓ Derive: sources={sources}, derived={derived}',
+      pfGateOk: '✓ Load gate passed',
+      pfGateFail: '✗ Load gate: {reason}',
+      pfIssueHint: '→ Ready to "Submit for review" → human issuance (issuance is human-only)',
       srcPreviewInputHint: 'Reuses sample input from the Probe step (URL or pasted JSON)', close: 'Close', expand: 'Expand', collapse: 'Collapse', search: 'Search', clearFilter: 'Clear filter', playProgress: 'Step progress', relSourceKind: 'Data source kind',
     }
