@@ -3,6 +3,7 @@ import type { ReactNode, Ctx, PluginModule } from './types'
 import { zh, en } from './locale'
 import { Button, EmptyState } from './ui'
 import { installT } from './ui/i18n'
+import { fmtNum } from './ui/helpers'
 import { CSS } from './styles'
 import {
   createDiffToolView, createReportToolView, ComparePanel, ReportSurface, reportTextSummary,
@@ -492,7 +493,7 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
             null,
             h('span', { className: `tag ${answerability.answerable ? 'ok' : 'warn'}` },
               answerability.answerable ? t('answerable') : t('notAnswerable')),
-            ` ${t('coverage')}: ${answerability.coverage}（${answerability.satisfied}/${answerability.checked}）`,
+            ` ${t('coverage')}: ${fmtNum(answerability.coverage)}（${answerability.satisfied}/${answerability.checked}）`,
           ),
           answerability.requiredInputs.length > 0
             ? h('p', { className: 'txri-note' }, `${t('requiredInputs')}: ${answerability.requiredInputs.join('、')}`)
@@ -987,7 +988,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
       { key: 'meta', className: 'txri-note' },
       `${t('scenario')}: ${rec.scenarioId} · ${t('package')}: ${rec.package.name}@${rec.package.version} · `,
       `${t('datasetDigest')}: ${rec.datasetDigest.slice(0, 12)} · `,
-      `${t('threshold')}: ${res.reviewGate?.threshold ?? '—'} · `,
+      `${t('threshold')}: ${fmtNum(res.reviewGate?.threshold)} · `,
       `${t('savedAt')}: ${rec.savedAt.slice(0, 19).replace('T', ' ')} · `,
       `${t('audit')}: `,
       h(Tag, { text: res.audit?.passed ? t('auditPass') : t('auditFail'), tone: res.audit?.passed ? 'ok' : 'err' }),
@@ -1023,7 +1024,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
         'div',
         { key: 'cmeta', className: 'txri-note' },
         `${t('objectRef')}: ${current.objectRef} · `,
-        `${t('riskScore')}: ${current.riskScore}`,
+        `${t('riskScore')}: ${fmtNum(current.riskScore)}`,
         current.riskLevel ? ` · ${t('riskLevel')}: ${current.riskLevel}` : '',
         ` · ${t('hitRules')}: ${current.hitRuleIds.join(', ') || '—'}`,
       ),
@@ -1043,7 +1044,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
                 { key: `${e.ruleId}-${i}` },
                 // 六证据态标签前缀（缺标显式 [未标注]，不裸显冒充）
                 h('span', { className: 'txri-mono' }, `${evidenceStateTag(t, e.evidenceState)} `),
-                h('span', { className: 'txri-mono' }, `[${e.ruleId} score=${e.score.toFixed(3)}] `),
+                h('span', { className: 'txri-mono' }, `[${e.ruleId} score=${Number.isFinite(e.score) ? e.score.toFixed(3) : '—'}] `),
                 e.evidence,
               ),
             ),
@@ -1148,7 +1149,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
                 { key: i },
                 h('td', { className: 'txri-mono' }, hrow.ruleId),
                 h('td', { className: 'txri-mono' }, hrow.candidateId),
-                h('td', null, String(hrow.score)),
+                h('td', null, fmtNum(hrow.score)),
                 h('td', { className: 'txri-mono' }, hrow.ts.slice(0, 19).replace('T', ' ')),
               ),
             ),
@@ -3427,9 +3428,42 @@ export function createPlugin(React: typeof import('react')): PluginModule {
           ['objects', t('tabObjects')],
           ['pages', t('tabPages')],
         ]
+        // 流程引导（运行 → 复核 → 动作）：纯展示 span（非 button，避免与页签可访问名冲突）；
+        // 已过步骤 done / 当前步骤 current；对象/报表页不属主流程不高亮。
+        const flowSteps: Array<['run' | 'review' | 'action', string]> = [
+          ['run', t('tabRun')],
+          ['review', t('tabReview')],
+          ['action', t('tabAction')],
+        ]
+        const flowIndex = flowSteps.findIndex(([key]) => key === tab)
+        const flowNodes: ReactNode[] = []
+        flowSteps.forEach(([key, label], i) => {
+          if (i > 0) {
+            flowNodes.push(h('span', { key: `flow-sep-${i}`, className: 'txri-step-sep', 'aria-hidden': true }, '→'))
+          }
+          const cls = flowIndex < 0
+            ? 'txri-step'
+            : i === flowIndex
+              ? 'txri-step current'
+              : i < flowIndex
+                ? 'txri-step done'
+                : 'txri-step'
+          flowNodes.push(
+            h(
+              'span',
+              { key: `flow-${key}`, className: cls, 'aria-current': i === flowIndex ? 'step' : undefined },
+              label,
+            ),
+          )
+        })
         return h(
           'div',
           null,
+          h(
+            'div',
+            { className: 'txri-steps', role: 'group', 'aria-label': t('flowGuide') },
+            ...flowNodes,
+          ),
           h(
             'div',
             { className: 'txri-bar' },
