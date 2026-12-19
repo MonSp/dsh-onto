@@ -859,6 +859,744 @@ interface ExperienceNoteView {
   savedAt: string
 }
 
+interface ReviewListProps {
+  t: (k: string) => string
+  runs: RunRow[]
+  filter: 'all' | ReviewStatus
+  setFilter: (v: 'all' | ReviewStatus) => void
+  busy: string
+  detail: RunDetail | null
+  loadRuns: () => void
+  openRun: (runId: string) => void
+}
+
+function ReviewListView(props: ReviewListProps): ReactNode[] {
+  const { t, runs, filter, setFilter, busy, detail, loadRuns, openRun } = props
+  const filtered = runs.filter((r) => filter === 'all' || r.reviewStatus === filter)
+  const counts = {
+    all: runs.length,
+    pending: runs.filter((r) => r.reviewStatus === 'pending').length,
+    approved: runs.filter((r) => r.reviewStatus === 'approved').length,
+    rejected: runs.filter((r) => r.reviewStatus === 'rejected').length,
+    returned: runs.filter((r) => r.reviewStatus === 'returned').length,
+  }
+  return [
+    h(
+      'div',
+      { key: 'bar', className: 'txri-bar' },
+      h(Button, { type: 'button', disabled: !!busy, onClick: () => loadRuns() }, t('refresh')),
+      h('span', { className: 'txri-note' }, `${t('runs')}: ${runs.length}`),
+      ...(
+        [
+          ['all', t('filterAll')],
+          ['pending', t('filterPending')],
+          ['approved', t('filterApproved')],
+          ['rejected', t('filterRejected')],
+          ['returned', t('filterReturned')],
+        ] as Array<['all' | ReviewStatus, string]>
+      ).map(([key, label]) =>
+        h(Button,
+          {
+            key,
+            type: 'button',
+            className: filter === key ? 'txri-primary' : '',
+            onClick: () => setFilter(key),
+          },
+          `${label} (${counts[key]})`,
+        ),
+      ),
+    ),
+    filtered.length > 0
+      ? h(
+          'table',
+          { key: 'tbl' },
+          h(
+            'thead',
+            null,
+            h(
+              'tr',
+              null,
+              h('th', null, t('runId')),
+              h('th', null, t('scenario')),
+              h('th', null, t('reviewStatus')),
+              h('th', null, t('audit')),
+              h('th', null, t('savedAt')),
+              h('th', null, ''),
+            ),
+          ),
+          h(
+            'tbody',
+            null,
+            ...filtered.slice(0, 40).map((r) =>
+              h(
+                'tr',
+                { key: r.runId },
+                h('td', { className: 'txri-mono' }, r.runId),
+                h('td', { className: 'txri-mono' }, r.scenarioId),
+                h(
+                  'td',
+                  null,
+                  h(Tag, { text: t(r.reviewStatus), tone: reviewTone(r.reviewStatus) }),
+                  r.latestDecision?.reason
+                    ? h('div', { className: 'txri-note' }, r.latestDecision.reason)
+                    : null,
+                ),
+                h('td', null, h(Tag, { text: r.auditPassed ? t('auditPass') : t('auditFail'), tone: r.auditPassed ? 'ok' : 'err' })),
+                h('td', { className: 'txri-mono' }, r.savedAt.slice(0, 19).replace('T', ' ')),
+                h(
+                  'td',
+                  null,
+                  h(Button,
+                    {
+                      type: 'button',
+                      className: detail?.record.runId === r.runId ? 'txri-primary' : '',
+                      disabled: !!busy,
+                      onClick: () => openRun(r.runId),
+                    },
+                    t('openDetail'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        )
+      : h(EmptyState, { key: 'empty', text: t('empty') }),
+  ]
+}
+
+interface ReviewEvidenceProps {
+  t: (k: string) => string
+  detail: RunDetail | null
+  selectedCandidate: string
+  setSelectedCandidate: (v: string) => void
+  onRefill?: (p: { scenarioId?: string; seedIds?: string; refillsRunId?: string; missingHint?: string }) => void
+  onQuery?: (p: { typeFilter?: string; missingHint?: string }) => void
+}
+
+function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
+  const { t, detail, selectedCandidate, setSelectedCandidate } = props
+  if (!detail) return [h('p', { key: 'ne', className: 'txri-note' }, t('noDetail'))]
+  const rec = detail.record
+  const res = rec.result
+  const cands = res.candidates ?? []
+  const nodes: ReactNode[] = [
+    h('h3', { key: 'et' }, t('evidence')),
+    h('p', { key: 'er', className: 'txri-note txri-mono' }, rec.runId),
+    h(
+      'div',
+      { key: 'meta', className: 'txri-note' },
+      `${t('scenario')}: ${rec.scenarioId} · ${t('package')}: ${rec.package.name}@${rec.package.version} · `,
+      `${t('datasetDigest')}: ${rec.datasetDigest.slice(0, 12)} · `,
+      `${t('threshold')}: ${res.reviewGate?.threshold ?? '—'} · `,
+      `${t('savedAt')}: ${rec.savedAt.slice(0, 19).replace('T', ' ')} · `,
+      `${t('audit')}: `,
+      h(Tag, { text: res.audit?.passed ? t('auditPass') : t('auditFail'), tone: res.audit?.passed ? 'ok' : 'err' }),
+    ),
+  ]
+  if (cands.length === 0) {
+    nodes.push(h('p', { key: 'nc', className: 'txri-note' }, t('noCandidates')))
+    return nodes
+  }
+  const current = cands.find((c) => c.candidateId === selectedCandidate) ?? cands[0]
+  nodes.push(
+    h(
+      'div',
+      { key: 'sel', className: 'txri-cand-row' },
+      h('span', { className: 'txri-note' }, `${t('candidates')}:`),
+      ...cands.map((c) =>
+        h(Button,
+          {
+            key: c.candidateId,
+            type: 'button',
+            className: current && c.candidateId === current.candidateId ? 'txri-primary' : '',
+            onClick: () => setSelectedCandidate(c.candidateId),
+          },
+          c.candidateId,
+        ),
+      ),
+    ),
+  )
+  if (current) {
+    const warn = current.pendingVerification || (current.pendingChecks?.length ?? 0) > 0
+    nodes.push(
+      h(
+        'div',
+        { key: 'cmeta', className: 'txri-note' },
+        `${t('objectRef')}: ${current.objectRef} · `,
+        `${t('riskScore')}: ${current.riskScore}`,
+        current.riskLevel ? ` · ${t('riskLevel')}: ${current.riskLevel}` : '',
+        ` · ${t('hitRules')}: ${current.hitRuleIds.join(', ') || '—'}`,
+      ),
+    )
+    if (warn) {
+      nodes.push(h('div', { key: 'warn', className: 'txri-warnbox' }, t('pendingChecks')))
+    }
+    nodes.push(h('h4', { key: 'ech' }, t('evidenceChain')))
+    nodes.push(
+      current.evidenceChains?.length
+        ? h(
+            'ul',
+            { key: 'ecl' },
+            ...current.evidenceChains.map((e, i) =>
+              h(
+                'li',
+                { key: `${e.ruleId}-${i}` },
+                // 六证据态标签前缀（缺标显式 [未标注]，不裸显冒充）
+                h('span', { className: 'txri-mono' }, `${evidenceStateTag(t, e.evidenceState)} `),
+                h('span', { className: 'txri-mono' }, `[${e.ruleId} score=${e.score.toFixed(3)}] `),
+                e.evidence,
+              ),
+            ),
+          )
+        : h('p', { key: 'ece', className: 'txri-note' }, t('evidenceEmpty')),
+    )
+    nodes.push(h('h4', { key: 'pch' }, t('pendingChecks')))
+    nodes.push(
+      current.pendingChecks?.length
+        ? h(
+            'ul',
+            { key: 'pcl' },
+            ...current.pendingChecks.map((p, i) =>
+              h(
+                'li',
+                { key: i },
+                p.ruleId ? h('span', { className: 'txri-mono' }, `[${p.ruleId}] `) : null,
+                p.missing?.length ? h('span', { className: 'txri-mono' }, `missing=${p.missing.join(',')} `) : null,
+                p.note,
+                // 缺口1：缺特征类条目带可执行回指 →「回查询补数 / 补数重算」一键预填
+                p.refill !== undefined
+                  ? h(
+                      'div',
+                      { key: `rf${i}`, style: { marginTop: '4px' } },
+                      h('span', { className: 'txri-note' },
+                        `${t('refillSeeds')}: ${p.refill.seedIds.join(', ') || '—'}`
+                        + (p.refill.sourceTypes.length ? ` · ${t('refillSources')}: ${p.refill.sourceTypes.join(', ')}` : '')),
+                      ' ',
+                      h(Button,
+                        {
+                          type: 'button',
+                          'data-e2e': 'refill-query',
+                          onClick: () =>
+                            props.onQuery?.({
+                              ...(p.refill?.sourceTypes[0] !== undefined ? { typeFilter: p.refill.sourceTypes[0] } : {}),
+                              missingHint: `${t('missingFeatures')}: ${(p.refill?.missingFeatures ?? []).join(', ')}`,
+                            }),
+                        },
+                        t('refillQuery'),
+                      ),
+                      ' ',
+                      h(Button,
+                        {
+                          type: 'button',
+                          'data-e2e': 'refill-rerun',
+                          onClick: () =>
+                            props.onRefill?.({
+                              ...(detail?.record.scenarioId !== undefined ? { scenarioId: detail.record.scenarioId } : {}),
+                              seedIds: (p.refill?.seedIds ?? []).join(','),
+                              ...(detail?.record.runId !== undefined ? { refillsRunId: detail.record.runId } : {}),
+                              missingHint: `${t('missingFeatures')}: ${(p.refill?.missingFeatures ?? []).join(', ')}`,
+                            }),
+                        },
+                        t('refillRerun'),
+                      ),
+                    )
+                  : null,
+              ),
+            ),
+          )
+        : h('p', { key: 'pce', className: 'txri-note' }, t('pendingChecksEmpty')),
+    )
+    if (current.narrative?.length) {
+      nodes.push(h('h4', { key: 'nch' }, t('narrative')))
+      nodes.push(
+        // 叙述行同口径前缀六证据态标签（narrativeStates 同序同长；缺失显式 [未标注]）
+        h('ul', { key: 'ncl' }, ...current.narrative.map((n, i) =>
+          h(
+            'li',
+            { key: i },
+            h('span', { className: 'txri-mono' }, `${evidenceStateTag(t, current.narrativeStates?.[i])} `),
+            n,
+          ),
+        )),
+      )
+    }
+  }
+  nodes.push(h('h4', { key: 'rhl' }, t('ruleHitLog')))
+  nodes.push(
+    (res.ruleHitLog ?? []).length
+      ? h(
+          'table',
+          { key: 'rhlt' },
+          h(
+            'thead',
+            null,
+            h(
+              'tr',
+              null,
+              h('th', null, 'ruleId'),
+              h('th', null, 'candidateId'),
+              h('th', null, t('riskScore')),
+              h('th', null, 'ts'),
+            ),
+          ),
+          h(
+            'tbody',
+            null,
+            ...(res.ruleHitLog ?? []).map((hrow, i) =>
+              h(
+                'tr',
+                { key: i },
+                h('td', { className: 'txri-mono' }, hrow.ruleId),
+                h('td', { className: 'txri-mono' }, hrow.candidateId),
+                h('td', null, String(hrow.score)),
+                h('td', { className: 'txri-mono' }, hrow.ts.slice(0, 19).replace('T', ' ')),
+              ),
+            ),
+          ),
+        )
+      : h('p', { key: 'rhle', className: 'txri-note' }, t('evidenceEmpty')),
+  )
+  nodes.push(h('h4', { key: 'ach' }, t('auditChecks')))
+  nodes.push(
+    (res.audit?.checks ?? []).length
+      ? h(
+          'ul',
+          { key: 'acl' },
+          ...(res.audit.checks ?? []).map((c, i) =>
+            h(
+              'li',
+              { key: i },
+              h(Tag, { text: c.closed ? t('closed') : t('open'), tone: c.closed ? 'ok' : 'warn' }),
+              ' ',
+              h('span', { className: 'txri-mono' }, `${c.check}: `),
+              c.detail,
+            ),
+          ),
+        )
+      : h('p', { key: 'ace', className: 'txri-note' }, t('evidenceEmpty')),
+  )
+  nodes.push(
+    h(
+      'p',
+      { key: 'fph', className: 'txri-note' },
+      `${t('forbiddenHits')}: ${(res.audit?.forbiddenPhraseHits ?? []).length}`,
+    ),
+  )
+  return nodes
+}
+
+interface ReviewFormProps {
+  t: (k: string) => string
+  detail: RunDetail | null
+  selectedIds: string[]
+  setSelectedIds: (v: string[] | ((prev: string[]) => string[])) => void
+  decision: 'approved' | 'rejected' | 'returned' | 'submitted'
+  setDecision: (v: 'approved' | 'rejected' | 'returned' | 'submitted') => void
+  reason: string
+  setReason: (v: string) => void
+  reasonRequired: boolean
+  canSubmit: boolean
+  submitReview: () => void
+  exportAudit: () => void
+  busy: string
+  reasonOk: boolean
+  approvedBlocked: boolean
+  disposeBlock: 'insufficient' | 'contract' | null
+  okMsg: string
+}
+
+function ReviewFormView(props: ReviewFormProps): ReactNode[] {
+  const { t, detail, selectedIds, setSelectedIds, decision, setDecision, reason, setReason,
+    reasonRequired, canSubmit, submitReview, exportAudit, busy, reasonOk, approvedBlocked,
+    disposeBlock, okMsg } = props
+  if (!detail) return []
+  const cands = detail.record.result.candidates ?? []
+  if (cands.length === 0) return []
+  return [
+    h(
+      'div',
+      { key: 'rf', className: 'txri-section' },
+      h('h4', null, t('reviewForm')),
+      h('p', { className: 'txri-note' }, t('reviewOnlyNote')),
+      h(
+        'div',
+        { className: 'txri-cand-row' },
+        h('span', { className: 'txri-note' }, `${t('selectCandidates')}:`),
+        ...cands.map((c) => {
+          const on = selectedIds.includes(c.candidateId)
+          return h(
+            'label',
+            { key: c.candidateId, style: { display: 'inline-flex', gap: '4px', alignItems: 'center' } },
+            h('input', {
+              type: 'checkbox',
+              // e2e 稳定定位：候选勾选框（不与经验回填反例框混淆）
+              'data-e2e': 'cand-check',
+              checked: on,
+              onChange: () => {
+                setSelectedIds((prev) =>
+                  on ? prev.filter((x) => x !== c.candidateId) : [...prev, c.candidateId])
+              },
+            }),
+            h('span', { className: 'txri-mono' }, c.candidateId),
+          )
+        }),
+      ),
+      h(
+        'div',
+        { className: 'txri-cand-row' },
+        h('span', { className: 'txri-note' }, `${t('decision')}:`),
+        // outcomes 消费（OMF §6.5）：按 UI_MAP.approval.outcomes 生成决定路径按钮；缺省=三路径全量（向后兼容）
+        ...decisionPaths().map((p) =>
+          h(Button,
+            {
+              key: p.token,
+              type: 'button',
+              // 三路径（OMF §6.5）：通过/驳回/退回——退回=打回修改（非终局否决），必带修改意见
+              className: decision === p.value ? p.cls : '',
+              onClick: () => setDecision(p.value),
+            },
+            t(p.key),
+          ),
+        ),
+      ),
+      h(
+        'div',
+        { className: 'txri-cand-row' },
+        h('span', { className: 'txri-note' }, reasonRequired ? t('reasonRequired') : t('reasonLabel')),
+        h('input', {
+          type: 'text',
+          // e2e 稳定定位：复核理由框（不依赖 placeholder 文案）
+          'data-e2e': 'review-reason',
+          value: reason,
+          placeholder: t('reasonLabel'),
+          style: { flex: '1', minWidth: '160px' },
+          onInput: (e: { target: { value: string } }) => setReason(e.target.value),
+        }),
+      ),
+      h(
+        'div',
+        { className: 'txri-bar' },
+        h(Button,
+          {
+            type: 'button',
+            className: 'txri-primary',
+            'data-e2e': 'submit-review',
+            disabled: !canSubmit,
+            onClick: () => submitReview(),
+          },
+          t('submitReview'),
+        ),
+        h(Button,
+          { type: 'button', disabled: !!busy || !detail, onClick: () => exportAudit() },
+          t('exportAudit'),
+        ),
+        !reasonOk && selectedIds.length > 0
+          ? h('span', { className: 'txri-note' }, t('reasonRequired'))
+          : null,
+        approvedBlocked
+          ? h('span', { className: 'txri-note' },
+            disposeBlock === 'insufficient' ? t('reviewNoteInsufficient') : t('reviewNoteContract'))
+          : null,
+        okMsg ? h('span', { className: 'txri-ok' }, okMsg) : null,
+      ),
+    ),
+  ]
+}
+
+interface ReviewExperienceProps {
+  t: (k: string) => string
+  detail: RunDetail | null
+  expNote: ExperienceNoteView | null
+  expOutcome: string
+  setExpOutcome: (v: string) => void
+  expReason: string
+  setExpReason: (v: string) => void
+  expCounter: boolean
+  setExpCounter: (v: boolean | ((prev: boolean) => boolean)) => void
+  expMisJudged: '' | 'true' | 'false'
+  setExpMisJudged: (v: '' | 'true' | 'false') => void
+  expMisNote: string
+  setExpMisNote: (v: string) => void
+  expFocus: string
+  setExpFocus: (v: string) => void
+  busy: string
+  submitExperience: () => void
+}
+
+/** 经验回填面（反馈闭环②断链 A）：人工认定 → 经验卡衔接（新建/回填）。 */
+function ReviewExperienceView(props: ReviewExperienceProps): ReactNode[] {
+  const { t, detail, expNote, expOutcome, setExpOutcome, expReason, setExpReason, expCounter,
+    setExpCounter, expMisJudged, setExpMisJudged, expMisNote, setExpMisNote, expFocus, setExpFocus,
+    busy, submitExperience } = props
+  if (!detail) return []
+  const note = expNote
+  // 反例改判也算有效变更（认定在人工：可置位/清除机械反例）——新建时勾选同理
+  const counterChanged = expCounter !== (note?.counterexample === true)
+  const canSubmitExp =
+    !busy &&
+    (expOutcome !== '' || expReason.trim() !== '' || expMisJudged !== '' || expFocus.trim() !== '' || counterChanged) &&
+    (note !== null || expOutcome !== '')
+  return [
+    h(
+      'div',
+      { key: 'exp', className: 'txri-section' },
+      h('h4', null, t('expSection')),
+      note
+        ? h(
+            'div',
+            { key: 'en', className: 'txri-note' },
+            h(Tag, {
+              text: outcomeText(t, note.outcome),
+              tone: note.outcome === 'success' ? 'ok' : note.outcome === 'failure' ? 'err' : 'warn',
+            }),
+            note.counterexample ? h(Tag, { text: t('expCounter'), tone: 'warn' }) : null,
+            ' ',
+            h('span', { className: 'txri-mono' }, `${t('expSignature')}: ${note.signature.packageScope} / ${note.signature.scenarioId}`),
+            note.outcomeReason ? h('div', null, note.outcomeReason) : null,
+            note.reviewFocus?.length
+              ? h('div', { className: 'txri-mono' }, `reviewFocus: ${note.reviewFocus.join(', ')}`)
+              : null,
+            note.misTransfer
+              ? h(
+                  'div',
+                  null,
+                  `${t('expMisBy')}: ${note.misTransfer.by}`,
+                  note.misTransfer.judged ? ` · ${t('expMisTrue')}` : '',
+                  note.misTransfer.note ? ` · ${note.misTransfer.note}` : '',
+                )
+              : null,
+          )
+        : h('p', { key: 'em', className: 'txri-note' }, t('expNoteMissing')),
+      h(
+        'div',
+        { key: 'ef', className: 'txri-cand-row' },
+        h('span', { className: 'txri-note' }, `${t('expOutcome')}:`),
+        h(
+          'select',
+          {
+            value: expOutcome,
+            onChange: (e: { target: { value: string } }) => setExpOutcome(e.target.value),
+          },
+          h('option', { value: '' }, '—'),
+          ...(['success', 'partial', 'failure', 'pending-human'] as const).map((o) =>
+            h('option', { key: o, value: o }, outcomeText(t, o)),
+          ),
+        ),
+        h('input', {
+          type: 'text',
+          placeholder: t('expReason'),
+          value: expReason,
+          style: { flex: '1', minWidth: '140px' },
+          onInput: (e: { target: { value: string } }) => setExpReason(e.target.value),
+        }),
+      ),
+      h(
+        'div',
+        { key: 'em2', className: 'txri-cand-row' },
+        // 反例勾选恒可用（认定在人工）：已有卡也可改判/清除机械反例，提交按差异发送
+        h(
+          'label',
+          { style: { display: 'inline-flex', gap: '4px', alignItems: 'center' } },
+          h('input', {
+            type: 'checkbox',
+            'data-e2e': 'exp-counter',
+            checked: expCounter,
+            onChange: () => setExpCounter((v) => !v),
+          }),
+          h('span', { className: 'txri-note' }, t('expCounter')),
+        ),
+        h('span', { className: 'txri-note' }, `${t('expMis')}:`),
+        h(
+          'select',
+          {
+            value: expMisJudged,
+            onChange: (e: { target: { value: string } }) =>
+              setExpMisJudged(e.target.value as '' | 'true' | 'false'),
+          },
+          h('option', { value: '' }, '—'),
+          h('option', { value: 'true' }, t('expMisTrue')),
+          h('option', { value: 'false' }, t('expMisFalse')),
+        ),
+        expMisJudged !== ''
+          ? h('input', {
+              type: 'text',
+              placeholder: t('expMisNote'),
+              value: expMisNote,
+              style: { flex: '1', minWidth: '120px' },
+              onInput: (e: { target: { value: string } }) => setExpMisNote(e.target.value),
+            })
+          : null,
+      ),
+      h(
+        'div',
+        { key: 'efocus', className: 'txri-cand-row' },
+        h('input', {
+          type: 'text',
+          placeholder: t('expFocus'),
+          value: expFocus,
+          style: { flex: '1', minWidth: '200px' },
+          onInput: (e: { target: { value: string } }) => setExpFocus(e.target.value),
+        }),
+      ),
+      h(
+        'div',
+        { key: 'eb', className: 'txri-bar' },
+        h(Button,
+          {
+            type: 'button',
+            className: 'txri-primary',
+            disabled: !canSubmitExp,
+            onClick: () => submitExperience(),
+          },
+          t('expSubmit'),
+        ),
+        h('span', { className: 'txri-note' }, t('humanReview')),
+      ),
+    ),
+  ]
+}
+
+function ReviewChainView(props: { t: (k: string) => string; chain: ChainData | null }): ReactNode[] {
+  const { t, chain } = props
+  if (!chain) return []
+  const empty = chain.decisions.length === 0 && chain.proposals.length === 0 && chain.actions.length === 0
+  const reconcileActions = chain.actions.filter(isReconcilePending)
+  return [
+    h('h4', { key: 'ct' }, t('chain')),
+    reconcileActions.length > 0
+      ? h(
+          'div',
+          { key: 'rq', className: 'txri-warnbox' },
+          `${t('pendingReconcile')}: ${reconcileActions.map((a) => a.actionId).join(', ')} — ${t('noRetry')}`,
+        )
+      : null,
+    empty ? h('p', { key: 'ce', className: 'txri-note' }, t('chainEmpty')) : null,
+    chain.decisions.length > 0
+      ? h(
+          'table',
+          { key: 'dt' },
+          h(
+            'thead',
+            null,
+            h(
+              'tr',
+              null,
+              h('th', null, t('decision')),
+              h('th', null, 'decisionId'),
+              h('th', null, t('reasonLabel')),
+              h('th', null, t('candidates')),
+              h('th', null, 'reviewer'),
+            ),
+          ),
+          h(
+            'tbody',
+            null,
+            ...chain.decisions.map((d) =>
+              h(
+                'tr',
+                { key: d.decisionId },
+                h('td', null, h(Tag, { text: d.decision, tone: chainTone(d.decision) })),
+                h('td', { className: 'txri-mono' }, d.decisionId),
+                h('td', null, d.reason ?? '—'),
+                h('td', { className: 'txri-mono' }, d.candidateIds.join(', ')),
+                h('td', { className: 'txri-mono' }, d.reviewer),
+              ),
+            ),
+          ),
+        )
+      : null,
+    chain.proposals.length > 0
+      ? h(
+          'div',
+          { key: 'pn' },
+          h('p', { className: 'txri-note' }, t('proposalNotApproval')),
+          h(
+            'table',
+            null,
+            h(
+              'thead',
+              null,
+              h(
+                'tr',
+                null,
+                h('th', null, t('proposal')),
+                h('th', null, t('operation')),
+                h('th', null, t('behaviorObject')),
+                h('th', null, t('status')),
+              ),
+            ),
+            h(
+              'tbody',
+              null,
+              ...chain.proposals.map((p) =>
+                h(
+                  'tr',
+                  { key: p.proposalId },
+                  h('td', { className: 'txri-mono' }, p.proposalId),
+                  h('td', { className: 'txri-mono' }, p.operationId),
+                  h('td', { className: 'txri-mono' }, `${p.behaviorId} → ${p.objectRef}`),
+                  h('td', null, h(Tag, { text: p.status, tone: chainTone(p.status) })),
+                ),
+              ),
+            ),
+          ),
+        )
+      : null,
+    chain.actions.length > 0
+      ? h(
+          'table',
+          { key: 'at' },
+          h(
+            'thead',
+            null,
+            h(
+              'tr',
+              null,
+              h('th', null, t('action')),
+              h('th', null, t('status')),
+              h('th', null, t('behaviorObject')),
+              h('th', null, t('connector')),
+              h('th', null, t('externalRef')),
+              h('th', null, t('approval')),
+            ),
+          ),
+          h(
+            'tbody',
+            null,
+            ...chain.actions.map((a) => {
+              const recon = isReconcilePending(a)
+              return h(
+                'tr',
+                { key: a.actionId },
+                h('td', { className: 'txri-mono' }, a.actionId),
+                h(
+                  'td',
+                  null,
+                  recon
+                    ? h(Tag, { text: t('pendingReconcile'), tone: 'warn' })
+                    : h(Tag, { text: a.status, tone: chainTone(a.status) }),
+                  connectorSimulated(a.connector) ? h(Tag, { text: t('simulated'), tone: 'warn' }) : null,
+                ),
+                h('td', { className: 'txri-mono' }, `${a.behaviorId} → ${a.objectRef}`),
+                h(
+                  'td',
+                  { className: 'txri-mono' },
+                  a.connector
+                    ? `${a.connector.id}/${a.connector.env}${a.connector.kind ? `/${a.connector.kind}` : ''}`
+                    : '—',
+                ),
+                h('td', { className: 'txri-mono' }, a.externalRef ?? '—'),
+                h('td', { className: 'txri-mono' }, a.approvalDigest.slice(0, 12)),
+              )
+            }),
+          ),
+        )
+      : null,
+    h('p', { key: 'sim', className: 'txri-note' }, t('simulatedNote')),
+    h('p', { key: 'hr', className: 'txri-note' }, t('humanReview')),
+  ]
+}
+
 function ReviewPanel(props: {
   t: (k: string) => string
   ctx: Ctx
@@ -1101,676 +1839,6 @@ function ReviewPanel(props: {
     })()
   }
 
-  const filtered = runs.filter((r) => filter === 'all' || r.reviewStatus === filter)
-
-  const listView = (): ReactNode[] => {
-    const counts = {
-      all: runs.length,
-      pending: runs.filter((r) => r.reviewStatus === 'pending').length,
-      approved: runs.filter((r) => r.reviewStatus === 'approved').length,
-      rejected: runs.filter((r) => r.reviewStatus === 'rejected').length,
-      returned: runs.filter((r) => r.reviewStatus === 'returned').length,
-    }
-    return [
-      h(
-        'div',
-        { key: 'bar', className: 'txri-bar' },
-        h(Button, { type: 'button', disabled: !!busy, onClick: () => loadRuns() }, t('refresh')),
-        h('span', { className: 'txri-note' }, `${t('runs')}: ${runs.length}`),
-        ...(
-          [
-            ['all', t('filterAll')],
-            ['pending', t('filterPending')],
-            ['approved', t('filterApproved')],
-            ['rejected', t('filterRejected')],
-            ['returned', t('filterReturned')],
-          ] as Array<['all' | ReviewStatus, string]>
-        ).map(([key, label]) =>
-          h(Button,
-            {
-              key,
-              type: 'button',
-              className: filter === key ? 'txri-primary' : '',
-              onClick: () => setFilter(key),
-            },
-            `${label} (${counts[key]})`,
-          ),
-        ),
-      ),
-      filtered.length > 0
-        ? h(
-            'table',
-            { key: 'tbl' },
-            h(
-              'thead',
-              null,
-              h(
-                'tr',
-                null,
-                h('th', null, t('runId')),
-                h('th', null, t('scenario')),
-                h('th', null, t('reviewStatus')),
-                h('th', null, t('audit')),
-                h('th', null, t('savedAt')),
-                h('th', null, ''),
-              ),
-            ),
-            h(
-              'tbody',
-              null,
-              ...filtered.slice(0, 40).map((r) =>
-                h(
-                  'tr',
-                  { key: r.runId },
-                  h('td', { className: 'txri-mono' }, r.runId),
-                  h('td', { className: 'txri-mono' }, r.scenarioId),
-                  h(
-                    'td',
-                    null,
-                    h(Tag, { text: t(r.reviewStatus), tone: reviewTone(r.reviewStatus) }),
-                    r.latestDecision?.reason
-                      ? h('div', { className: 'txri-note' }, r.latestDecision.reason)
-                      : null,
-                  ),
-                  h('td', null, h(Tag, { text: r.auditPassed ? t('auditPass') : t('auditFail'), tone: r.auditPassed ? 'ok' : 'err' })),
-                  h('td', { className: 'txri-mono' }, r.savedAt.slice(0, 19).replace('T', ' ')),
-                  h(
-                    'td',
-                    null,
-                    h(Button,
-                      {
-                        type: 'button',
-                        className: detail?.record.runId === r.runId ? 'txri-primary' : '',
-                        disabled: !!busy,
-                        onClick: () => openRun(r.runId),
-                      },
-                      t('openDetail'),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          )
-        : h(EmptyState, { key: 'empty', text: t('empty') }),
-    ]
-  }
-
-  const evidenceView = (): ReactNode[] => {
-    if (!detail) return [h('p', { key: 'ne', className: 'txri-note' }, t('noDetail'))]
-    const rec = detail.record
-    const res = rec.result
-    const cands = res.candidates ?? []
-    const nodes: ReactNode[] = [
-      h('h3', { key: 'et' }, t('evidence')),
-      h('p', { key: 'er', className: 'txri-note txri-mono' }, rec.runId),
-      h(
-        'div',
-        { key: 'meta', className: 'txri-note' },
-        `${t('scenario')}: ${rec.scenarioId} · ${t('package')}: ${rec.package.name}@${rec.package.version} · `,
-        `${t('datasetDigest')}: ${rec.datasetDigest.slice(0, 12)} · `,
-        `${t('threshold')}: ${res.reviewGate?.threshold ?? '—'} · `,
-        `${t('savedAt')}: ${rec.savedAt.slice(0, 19).replace('T', ' ')} · `,
-        `${t('audit')}: `,
-        h(Tag, { text: res.audit?.passed ? t('auditPass') : t('auditFail'), tone: res.audit?.passed ? 'ok' : 'err' }),
-      ),
-    ]
-    if (cands.length === 0) {
-      nodes.push(h('p', { key: 'nc', className: 'txri-note' }, t('noCandidates')))
-      return nodes
-    }
-    const current = cands.find((c) => c.candidateId === selectedCandidate) ?? cands[0]
-    nodes.push(
-      h(
-        'div',
-        { key: 'sel', className: 'txri-cand-row' },
-        h('span', { className: 'txri-note' }, `${t('candidates')}:`),
-        ...cands.map((c) =>
-          h(Button,
-            {
-              key: c.candidateId,
-              type: 'button',
-              className: current && c.candidateId === current.candidateId ? 'txri-primary' : '',
-              onClick: () => setSelectedCandidate(c.candidateId),
-            },
-            c.candidateId,
-          ),
-        ),
-      ),
-    )
-    if (current) {
-      const warn = current.pendingVerification || (current.pendingChecks?.length ?? 0) > 0
-      nodes.push(
-        h(
-          'div',
-          { key: 'cmeta', className: 'txri-note' },
-          `${t('objectRef')}: ${current.objectRef} · `,
-          `${t('riskScore')}: ${current.riskScore}`,
-          current.riskLevel ? ` · ${t('riskLevel')}: ${current.riskLevel}` : '',
-          ` · ${t('hitRules')}: ${current.hitRuleIds.join(', ') || '—'}`,
-        ),
-      )
-      if (warn) {
-        nodes.push(h('div', { key: 'warn', className: 'txri-warnbox' }, t('pendingChecks')))
-      }
-      nodes.push(h('h4', { key: 'ech' }, t('evidenceChain')))
-      nodes.push(
-        current.evidenceChains?.length
-          ? h(
-              'ul',
-              { key: 'ecl' },
-              ...current.evidenceChains.map((e, i) =>
-                h(
-                  'li',
-                  { key: `${e.ruleId}-${i}` },
-                  // 六证据态标签前缀（缺标显式 [未标注]，不裸显冒充）
-                  h('span', { className: 'txri-mono' }, `${evidenceStateTag(t, e.evidenceState)} `),
-                  h('span', { className: 'txri-mono' }, `[${e.ruleId} score=${e.score.toFixed(3)}] `),
-                  e.evidence,
-                ),
-              ),
-            )
-          : h('p', { key: 'ece', className: 'txri-note' }, t('evidenceEmpty')),
-      )
-      nodes.push(h('h4', { key: 'pch' }, t('pendingChecks')))
-      nodes.push(
-        current.pendingChecks?.length
-          ? h(
-              'ul',
-              { key: 'pcl' },
-              ...current.pendingChecks.map((p, i) =>
-                h(
-                  'li',
-                  { key: i },
-                  p.ruleId ? h('span', { className: 'txri-mono' }, `[${p.ruleId}] `) : null,
-                  p.missing?.length ? h('span', { className: 'txri-mono' }, `missing=${p.missing.join(',')} `) : null,
-                  p.note,
-                  // 缺口1：缺特征类条目带可执行回指 →「回查询补数 / 补数重算」一键预填
-                  p.refill !== undefined
-                    ? h(
-                        'div',
-                        { key: `rf${i}`, style: { marginTop: '4px' } },
-                        h('span', { className: 'txri-note' },
-                          `${t('refillSeeds')}: ${p.refill.seedIds.join(', ') || '—'}`
-                          + (p.refill.sourceTypes.length ? ` · ${t('refillSources')}: ${p.refill.sourceTypes.join(', ')}` : '')),
-                        ' ',
-                        h(Button,
-                          {
-                            type: 'button',
-                            'data-e2e': 'refill-query',
-                            onClick: () =>
-                              props.onQuery?.({
-                                ...(p.refill?.sourceTypes[0] !== undefined ? { typeFilter: p.refill.sourceTypes[0] } : {}),
-                                missingHint: `${t('missingFeatures')}: ${(p.refill?.missingFeatures ?? []).join(', ')}`,
-                              }),
-                          },
-                          t('refillQuery'),
-                        ),
-                        ' ',
-                        h(Button,
-                          {
-                            type: 'button',
-                            'data-e2e': 'refill-rerun',
-                            onClick: () =>
-                              props.onRefill?.({
-                                ...(detail?.record.scenarioId !== undefined ? { scenarioId: detail.record.scenarioId } : {}),
-                                seedIds: (p.refill?.seedIds ?? []).join(','),
-                                ...(detail?.record.runId !== undefined ? { refillsRunId: detail.record.runId } : {}),
-                                missingHint: `${t('missingFeatures')}: ${(p.refill?.missingFeatures ?? []).join(', ')}`,
-                              }),
-                          },
-                          t('refillRerun'),
-                        ),
-                      )
-                    : null,
-                ),
-              ),
-            )
-          : h('p', { key: 'pce', className: 'txri-note' }, t('pendingChecksEmpty')),
-      )
-      if (current.narrative?.length) {
-        nodes.push(h('h4', { key: 'nch' }, t('narrative')))
-        nodes.push(
-          // 叙述行同口径前缀六证据态标签（narrativeStates 同序同长；缺失显式 [未标注]）
-          h('ul', { key: 'ncl' }, ...current.narrative.map((n, i) =>
-            h(
-              'li',
-              { key: i },
-              h('span', { className: 'txri-mono' }, `${evidenceStateTag(t, current.narrativeStates?.[i])} `),
-              n,
-            ),
-          )),
-        )
-      }
-    }
-    nodes.push(h('h4', { key: 'rhl' }, t('ruleHitLog')))
-    nodes.push(
-      (res.ruleHitLog ?? []).length
-        ? h(
-            'table',
-            { key: 'rhlt' },
-            h(
-              'thead',
-              null,
-              h(
-                'tr',
-                null,
-                h('th', null, 'ruleId'),
-                h('th', null, 'candidateId'),
-                h('th', null, t('riskScore')),
-                h('th', null, 'ts'),
-              ),
-            ),
-            h(
-              'tbody',
-              null,
-              ...(res.ruleHitLog ?? []).map((hrow, i) =>
-                h(
-                  'tr',
-                  { key: i },
-                  h('td', { className: 'txri-mono' }, hrow.ruleId),
-                  h('td', { className: 'txri-mono' }, hrow.candidateId),
-                  h('td', null, String(hrow.score)),
-                  h('td', { className: 'txri-mono' }, hrow.ts.slice(0, 19).replace('T', ' ')),
-                ),
-              ),
-            ),
-          )
-        : h('p', { key: 'rhle', className: 'txri-note' }, t('evidenceEmpty')),
-    )
-    nodes.push(h('h4', { key: 'ach' }, t('auditChecks')))
-    nodes.push(
-      (res.audit?.checks ?? []).length
-        ? h(
-            'ul',
-            { key: 'acl' },
-            ...(res.audit.checks ?? []).map((c, i) =>
-              h(
-                'li',
-                { key: i },
-                h(Tag, { text: c.closed ? t('closed') : t('open'), tone: c.closed ? 'ok' : 'warn' }),
-                ' ',
-                h('span', { className: 'txri-mono' }, `${c.check}: `),
-                c.detail,
-              ),
-            ),
-          )
-        : h('p', { key: 'ace', className: 'txri-note' }, t('evidenceEmpty')),
-    )
-    nodes.push(
-      h(
-        'p',
-        { key: 'fph', className: 'txri-note' },
-        `${t('forbiddenHits')}: ${(res.audit?.forbiddenPhraseHits ?? []).length}`,
-      ),
-    )
-    return nodes
-  }
-
-  const reviewFormView = (): ReactNode[] => {
-    if (!detail) return []
-    const cands = detail.record.result.candidates ?? []
-    if (cands.length === 0) return []
-    return [
-      h(
-        'div',
-        { key: 'rf', className: 'txri-section' },
-        h('h4', null, t('reviewForm')),
-        h('p', { className: 'txri-note' }, t('reviewOnlyNote')),
-        h(
-          'div',
-          { className: 'txri-cand-row' },
-          h('span', { className: 'txri-note' }, `${t('selectCandidates')}:`),
-          ...cands.map((c) => {
-            const on = selectedIds.includes(c.candidateId)
-            return h(
-              'label',
-              { key: c.candidateId, style: { display: 'inline-flex', gap: '4px', alignItems: 'center' } },
-              h('input', {
-                type: 'checkbox',
-                // e2e 稳定定位：候选勾选框（不与经验回填反例框混淆）
-                'data-e2e': 'cand-check',
-                checked: on,
-                onChange: () => {
-                  setSelectedIds((prev) =>
-                    on ? prev.filter((x) => x !== c.candidateId) : [...prev, c.candidateId])
-                },
-              }),
-              h('span', { className: 'txri-mono' }, c.candidateId),
-            )
-          }),
-        ),
-        h(
-          'div',
-          { className: 'txri-cand-row' },
-          h('span', { className: 'txri-note' }, `${t('decision')}:`),
-          // outcomes 消费（OMF §6.5）：按 UI_MAP.approval.outcomes 生成决定路径按钮；缺省=三路径全量（向后兼容）
-          ...decisionPaths().map((p) =>
-            h(Button,
-              {
-                key: p.token,
-                type: 'button',
-                // 三路径（OMF §6.5）：通过/驳回/退回——退回=打回修改（非终局否决），必带修改意见
-                className: decision === p.value ? p.cls : '',
-                onClick: () => setDecision(p.value),
-              },
-              t(p.key),
-            ),
-          ),
-        ),
-        h(
-          'div',
-          { className: 'txri-cand-row' },
-          h('span', { className: 'txri-note' }, reasonRequired ? t('reasonRequired') : t('reasonLabel')),
-          h('input', {
-            type: 'text',
-            // e2e 稳定定位：复核理由框（不依赖 placeholder 文案）
-            'data-e2e': 'review-reason',
-            value: reason,
-            placeholder: t('reasonLabel'),
-            style: { flex: '1', minWidth: '160px' },
-            onInput: (e: { target: { value: string } }) => setReason(e.target.value),
-          }),
-        ),
-        h(
-          'div',
-          { className: 'txri-bar' },
-          h(Button,
-            {
-              type: 'button',
-              className: 'txri-primary',
-              'data-e2e': 'submit-review',
-              disabled: !canSubmit,
-              onClick: () => submitReview(),
-            },
-            t('submitReview'),
-          ),
-          h(Button,
-            { type: 'button', disabled: !!busy || !detail, onClick: () => exportAudit() },
-            t('exportAudit'),
-          ),
-          !reasonOk && selectedIds.length > 0
-            ? h('span', { className: 'txri-note' }, t('reasonRequired'))
-            : null,
-          approvedBlocked
-            ? h('span', { className: 'txri-note' },
-              disposeBlock === 'insufficient' ? t('reviewNoteInsufficient') : t('reviewNoteContract'))
-            : null,
-          okMsg ? h('span', { className: 'txri-ok' }, okMsg) : null,
-        ),
-      ),
-    ]
-  }
-
-  /** 经验回填面（反馈闭环②断链 A）：人工认定 → 经验卡衔接（新建/回填）。 */
-  const experienceView = (): ReactNode[] => {
-    if (!detail) return []
-    const note = expNote
-    // 反例改判也算有效变更（认定在人工：可置位/清除机械反例）——新建时勾选同理
-    const counterChanged = expCounter !== (note?.counterexample === true)
-    const canSubmitExp =
-      !busy &&
-      (expOutcome !== '' || expReason.trim() !== '' || expMisJudged !== '' || expFocus.trim() !== '' || counterChanged) &&
-      (note !== null || expOutcome !== '')
-    return [
-      h(
-        'div',
-        { key: 'exp', className: 'txri-section' },
-        h('h4', null, t('expSection')),
-        note
-          ? h(
-              'div',
-              { key: 'en', className: 'txri-note' },
-              h(Tag, {
-                text: outcomeText(t, note.outcome),
-                tone: note.outcome === 'success' ? 'ok' : note.outcome === 'failure' ? 'err' : 'warn',
-              }),
-              note.counterexample ? h(Tag, { text: t('expCounter'), tone: 'warn' }) : null,
-              ' ',
-              h('span', { className: 'txri-mono' }, `${t('expSignature')}: ${note.signature.packageScope} / ${note.signature.scenarioId}`),
-              note.outcomeReason ? h('div', null, note.outcomeReason) : null,
-              note.reviewFocus?.length
-                ? h('div', { className: 'txri-mono' }, `reviewFocus: ${note.reviewFocus.join(', ')}`)
-                : null,
-              note.misTransfer
-                ? h(
-                    'div',
-                    null,
-                    `${t('expMisBy')}: ${note.misTransfer.by}`,
-                    note.misTransfer.judged ? ` · ${t('expMisTrue')}` : '',
-                    note.misTransfer.note ? ` · ${note.misTransfer.note}` : '',
-                  )
-                : null,
-            )
-          : h('p', { key: 'em', className: 'txri-note' }, t('expNoteMissing')),
-        h(
-          'div',
-          { key: 'ef', className: 'txri-cand-row' },
-          h('span', { className: 'txri-note' }, `${t('expOutcome')}:`),
-          h(
-            'select',
-            {
-              value: expOutcome,
-              onChange: (e: { target: { value: string } }) => setExpOutcome(e.target.value),
-            },
-            h('option', { value: '' }, '—'),
-            ...(['success', 'partial', 'failure', 'pending-human'] as const).map((o) =>
-              h('option', { key: o, value: o }, outcomeText(t, o)),
-            ),
-          ),
-          h('input', {
-            type: 'text',
-            placeholder: t('expReason'),
-            value: expReason,
-            style: { flex: '1', minWidth: '140px' },
-            onInput: (e: { target: { value: string } }) => setExpReason(e.target.value),
-          }),
-        ),
-        h(
-          'div',
-          { key: 'em2', className: 'txri-cand-row' },
-          // 反例勾选恒可用（认定在人工）：已有卡也可改判/清除机械反例，提交按差异发送
-          h(
-            'label',
-            { style: { display: 'inline-flex', gap: '4px', alignItems: 'center' } },
-            h('input', {
-              type: 'checkbox',
-              'data-e2e': 'exp-counter',
-              checked: expCounter,
-              onChange: () => setExpCounter((v) => !v),
-            }),
-            h('span', { className: 'txri-note' }, t('expCounter')),
-          ),
-          h('span', { className: 'txri-note' }, `${t('expMis')}:`),
-          h(
-            'select',
-            {
-              value: expMisJudged,
-              onChange: (e: { target: { value: string } }) =>
-                setExpMisJudged(e.target.value as '' | 'true' | 'false'),
-            },
-            h('option', { value: '' }, '—'),
-            h('option', { value: 'true' }, t('expMisTrue')),
-            h('option', { value: 'false' }, t('expMisFalse')),
-          ),
-          expMisJudged !== ''
-            ? h('input', {
-                type: 'text',
-                placeholder: t('expMisNote'),
-                value: expMisNote,
-                style: { flex: '1', minWidth: '120px' },
-                onInput: (e: { target: { value: string } }) => setExpMisNote(e.target.value),
-              })
-            : null,
-        ),
-        h(
-          'div',
-          { key: 'efocus', className: 'txri-cand-row' },
-          h('input', {
-            type: 'text',
-            placeholder: t('expFocus'),
-            value: expFocus,
-            style: { flex: '1', minWidth: '200px' },
-            onInput: (e: { target: { value: string } }) => setExpFocus(e.target.value),
-          }),
-        ),
-        h(
-          'div',
-          { key: 'eb', className: 'txri-bar' },
-          h(Button,
-            {
-              type: 'button',
-              className: 'txri-primary',
-              disabled: !canSubmitExp,
-              onClick: () => submitExperience(),
-            },
-            t('expSubmit'),
-          ),
-          h('span', { className: 'txri-note' }, t('humanReview')),
-        ),
-      ),
-    ]
-  }
-
-  const chainView = (): ReactNode[] => {
-    if (!chain) return []
-    const empty = chain.decisions.length === 0 && chain.proposals.length === 0 && chain.actions.length === 0
-    const reconcileActions = chain.actions.filter(isReconcilePending)
-    return [
-      h('h4', { key: 'ct' }, t('chain')),
-      reconcileActions.length > 0
-        ? h(
-            'div',
-            { key: 'rq', className: 'txri-warnbox' },
-            `${t('pendingReconcile')}: ${reconcileActions.map((a) => a.actionId).join(', ')} — ${t('noRetry')}`,
-          )
-        : null,
-      empty ? h('p', { key: 'ce', className: 'txri-note' }, t('chainEmpty')) : null,
-      chain.decisions.length > 0
-        ? h(
-            'table',
-            { key: 'dt' },
-            h(
-              'thead',
-              null,
-              h(
-                'tr',
-                null,
-                h('th', null, t('decision')),
-                h('th', null, 'decisionId'),
-                h('th', null, t('reasonLabel')),
-                h('th', null, t('candidates')),
-                h('th', null, 'reviewer'),
-              ),
-            ),
-            h(
-              'tbody',
-              null,
-              ...chain.decisions.map((d) =>
-                h(
-                  'tr',
-                  { key: d.decisionId },
-                  h('td', null, h(Tag, { text: d.decision, tone: chainTone(d.decision) })),
-                  h('td', { className: 'txri-mono' }, d.decisionId),
-                  h('td', null, d.reason ?? '—'),
-                  h('td', { className: 'txri-mono' }, d.candidateIds.join(', ')),
-                  h('td', { className: 'txri-mono' }, d.reviewer),
-                ),
-              ),
-            ),
-          )
-        : null,
-      chain.proposals.length > 0
-        ? h(
-            'div',
-            { key: 'pn' },
-            h('p', { className: 'txri-note' }, t('proposalNotApproval')),
-            h(
-              'table',
-              null,
-              h(
-                'thead',
-                null,
-                h(
-                  'tr',
-                  null,
-                  h('th', null, t('proposal')),
-                  h('th', null, t('operation')),
-                  h('th', null, t('behaviorObject')),
-                  h('th', null, t('status')),
-                ),
-              ),
-              h(
-                'tbody',
-                null,
-                ...chain.proposals.map((p) =>
-                  h(
-                    'tr',
-                    { key: p.proposalId },
-                    h('td', { className: 'txri-mono' }, p.proposalId),
-                    h('td', { className: 'txri-mono' }, p.operationId),
-                    h('td', { className: 'txri-mono' }, `${p.behaviorId} → ${p.objectRef}`),
-                    h('td', null, h(Tag, { text: p.status, tone: chainTone(p.status) })),
-                  ),
-                ),
-              ),
-            ),
-          )
-        : null,
-      chain.actions.length > 0
-        ? h(
-            'table',
-            { key: 'at' },
-            h(
-              'thead',
-              null,
-              h(
-                'tr',
-                null,
-                h('th', null, t('action')),
-                h('th', null, t('status')),
-                h('th', null, t('behaviorObject')),
-                h('th', null, t('connector')),
-                h('th', null, t('externalRef')),
-                h('th', null, t('approval')),
-              ),
-            ),
-            h(
-              'tbody',
-              null,
-              ...chain.actions.map((a) => {
-                const recon = isReconcilePending(a)
-                return h(
-                  'tr',
-                  { key: a.actionId },
-                  h('td', { className: 'txri-mono' }, a.actionId),
-                  h(
-                    'td',
-                    null,
-                    recon
-                      ? h(Tag, { text: t('pendingReconcile'), tone: 'warn' })
-                      : h(Tag, { text: a.status, tone: chainTone(a.status) }),
-                    connectorSimulated(a.connector) ? h(Tag, { text: t('simulated'), tone: 'warn' }) : null,
-                  ),
-                  h('td', { className: 'txri-mono' }, `${a.behaviorId} → ${a.objectRef}`),
-                  h(
-                    'td',
-                    { className: 'txri-mono' },
-                    a.connector
-                      ? `${a.connector.id}/${a.connector.env}${a.connector.kind ? `/${a.connector.kind}` : ''}`
-                      : '—',
-                  ),
-                  h('td', { className: 'txri-mono' }, a.externalRef ?? '—'),
-                  h('td', { className: 'txri-mono' }, a.approvalDigest.slice(0, 12)),
-                )
-              }),
-            ),
-          )
-        : null,
-      h('p', { key: 'sim', className: 'txri-note' }, t('simulatedNote')),
-      h('p', { key: 'hr', className: 'txri-note' }, t('humanReview')),
-    ]
-  }
-
   return h(
     'div',
     { className: 'txri-gov' },
@@ -1780,14 +1848,25 @@ function ReviewPanel(props: {
     h(
       'div',
       { className: 'txri-layout' },
-      h('div', { className: 'txri-panel' }, ...listView()),
+      h('div', { className: 'txri-panel' }, ...ReviewListView({
+        t, runs, filter, setFilter, busy, detail, loadRuns, openRun,
+      })),
       h(
         'div',
         { className: 'txri-panel' },
-        ...evidenceView(),
-        ...reviewFormView(),
-        ...experienceView(),
-        ...chainView(),
+        ...ReviewEvidenceView({
+          t, detail, selectedCandidate, setSelectedCandidate, onRefill: props.onRefill, onQuery: props.onQuery,
+        }),
+        ...ReviewFormView({
+          t, detail, selectedIds, setSelectedIds, decision, setDecision, reason, setReason, reasonRequired,
+          canSubmit, submitReview, exportAudit, busy, reasonOk, approvedBlocked, disposeBlock, okMsg,
+        }),
+        ...ReviewExperienceView({
+          t, detail, expNote, expOutcome, setExpOutcome, expReason, setExpReason, expCounter, setExpCounter,
+          expMisJudged, setExpMisJudged, expMisNote, setExpMisNote, expFocus, setExpFocus, busy,
+          submitExperience,
+        }),
+        ...ReviewChainView({ t, chain }),
       ),
     ),
   )
@@ -1817,6 +1896,607 @@ interface ApprovalCardState {
   payload: Record<string, unknown>
   operationId?: string
   connector: { id: string; env: string; kind?: string }
+}
+
+function parsePayloadOf(payloadText: string, t: (k: string) => string): Record<string, unknown> {
+  try {
+    const v = JSON.parse(payloadText) as unknown
+    if (v === null || typeof v !== 'object' || Array.isArray(v)) throw new Error('not object')
+    return v as Record<string, unknown>
+  } catch {
+    throw new Error(t('payloadInvalid'))
+  }
+}
+
+// ① 控件推导（吸收 OMF §8.3）：载荷字段派生控件读写——payloadText 仍是唯一事实源。
+function payloadObjOf(payloadText: string): Record<string, unknown> {
+  try {
+    const v = JSON.parse(payloadText) as unknown
+    if (v !== null && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>
+  } catch {
+    // 非法 JSON 时派生表单读空对象，不覆盖用户正在编辑的原文
+  }
+  return {}
+}
+
+interface ActionFieldControlProps {
+  t: (k: string) => string
+  f: UiMapBehavior['fields'][number]
+  payload: Record<string, unknown>
+  knownRefs: string[]
+  busy: string
+  popupField: string
+  setPopupField: (v: string) => void
+  setPayloadField: (name: string, value: unknown) => void
+}
+
+function ActionFieldControl(props: ActionFieldControlProps): ReactNode {
+  const { t, f, payload, knownRefs, busy, popupField, setPopupField, setPayloadField } = props
+  const v = payload[f.name]
+  const sizeStyle = f.control === 'CHECKBOX'
+    ? ({ width: 'auto' } as const)
+    : ({ width: '100%', boxSizing: 'border-box' as const })
+  switch (f.control) {
+    case 'CHECKBOX':
+      return h('input', {
+        type: 'checkbox',
+        style: sizeStyle,
+        checked: v === true,
+        disabled: busy !== '',
+        onChange: (e: { target: { checked: boolean } }) => setPayloadField(f.name, e.target.checked),
+      })
+    case 'NUMBER':
+      return h('input', {
+        type: 'number',
+        style: sizeStyle,
+        value: typeof v === 'number' ? String(v) : '',
+        disabled: busy !== '',
+        onInput: (e: { target: { value: string } }) =>
+          setPayloadField(f.name, e.target.value === '' ? undefined : Number(e.target.value)),
+      })
+    case 'DATEPICKER':
+      return h('input', {
+        type: 'date',
+        style: sizeStyle,
+        value: typeof v === 'string' ? v : '',
+        disabled: busy !== '',
+        onInput: (e: { target: { value: string } }) =>
+          setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
+      })
+    case 'TEXTAREA':
+      // 备注类占整行（§8.4 fullRowTypes）；分支不落 default 文本框——控件映射全量兑现
+      return h('textarea', {
+        style: { ...sizeStyle, minHeight: '56px', resize: 'vertical' },
+        value: typeof v === 'string' ? v : '',
+        disabled: busy !== '',
+        onInput: (e: { target: { value: string } }) =>
+          setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
+      })
+    case 'POPUP_SELECT': {
+      // 弹窗选择（§8.3 ref→POPUP_SELECT）：input 手输兜底不动（语义/交互零变化），
+      // 「选择」按钮弹真浮层点选已知实例引用（refTypes 过滤；裸 id 引用无法判型放行）
+      const pool = knownRefs.filter(
+        (r) => f.refTypes === undefined || !r.includes(':') || f.refTypes.some((t) => r.startsWith(`${t}:`)),
+      )
+      const open = popupField === f.name
+      return h(
+        'div',
+        { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
+        h(
+          'div',
+          { style: { display: 'flex', gap: '4px' } },
+          h('input', {
+            type: 'text',
+            list: `refs-${f.name}`,
+            style: { ...sizeStyle, flex: '1', minWidth: '0' },
+            value: typeof v === 'string' ? v : '',
+            disabled: busy !== '',
+            onInput: (e: { target: { value: string } }) =>
+              setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
+          }),
+          h(Button,
+            {
+              type: 'button',
+              disabled: busy !== '',
+              'data-e2e': `popup-pick-${f.name}`,
+              onClick: () => setPopupField(open ? '' : f.name),
+            },
+            t('popupPick'),
+          ),
+        ),
+        h(
+          'datalist',
+          { id: `refs-${f.name}` },
+          ...pool.map((r) => h('option', { key: r, value: r })),
+        ),
+        // 选项池空态显式化（断链显式化）：refTypes 过滤后无可选实例（类型暂无实例/外部类型）
+        // 不得静默空池——出提示，手输兜底照旧
+        f.refTypes !== undefined && pool.length === 0
+          ? h('span', { style: { fontSize: '10px', color: '#b26a00' } }, `${t('popupPoolEmpty')} [${f.refTypes.join(', ')}]`)
+          : null,
+        // 真弹窗选择器：点遮罩/关闭按钮收起；点项写入字段值并关闭；空池浮层内同样显式提示
+        open
+          ? h(
+              'div',
+              {
+                'data-e2e': `popup-mask-${f.name}`,
+                style: { position: 'fixed', inset: '0', background: 'rgba(0,0,0,0.25)', zIndex: 60 },
+                onClick: () => setPopupField(''),
+              },
+              h(
+                'div',
+                {
+                  'data-e2e': `popup-panel-${f.name}`,
+                  style: {
+                    position: 'absolute',
+                    top: '15%',
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    background: '#fff',
+                    border: '1px solid #ccc',
+                    borderRadius: '6px',
+                    padding: '10px',
+                    minWidth: '240px',
+                    maxHeight: '60vh',
+                    overflow: 'auto',
+                    boxShadow: '0 4px 16px rgba(0,0,0,0.2)',
+                  },
+                  onClick: (e: { stopPropagation(): void }) => e.stopPropagation(),
+                },
+                h(
+                  'div',
+                  { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '6px' } },
+                  h('span', { style: { fontWeight: '600', fontSize: '12px' } }, t('popupPick')),
+                  h(Button,
+                    { type: 'button', 'data-e2e': `popup-close-${f.name}`, onClick: () => setPopupField('') },
+                    t('popupClose'),
+                  ),
+                ),
+                pool.length === 0
+                  ? h(
+                      'p',
+                      { style: { fontSize: '11px', color: '#b26a00', margin: '0' } },
+                      `${t('popupPoolEmpty')}${f.refTypes !== undefined ? ` [${f.refTypes.join(', ')}]` : ''}`,
+                    )
+                  : h(
+                      'ul',
+                      { style: { listStyle: 'none', margin: '0', padding: '0' } },
+                      ...pool.map((r) =>
+                        h(
+                          'li',
+                          { key: r },
+                          h(Button,
+                            {
+                              type: 'button',
+                              'data-e2e': `popup-item-${f.name}`,
+                              style: { width: '100%', textAlign: 'left', cursor: 'pointer' },
+                              onClick: () => {
+                                setPayloadField(f.name, r)
+                                setPopupField('')
+                              },
+                            },
+                            r,
+                          ),
+                        ),
+                      ),
+                    ),
+              ),
+            )
+          : null,
+      )
+    }
+    default:
+      return h('input', {
+        type: 'text',
+        style: sizeStyle,
+        value: typeof v === 'string' || typeof v === 'number' ? String(v) : '',
+        disabled: busy !== '',
+        onInput: (e: { target: { value: string } }) =>
+          setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
+      })
+  }
+}
+
+interface ActionFieldsViewProps {
+  t: (k: string) => string
+  uiBehavior: UiMapBehavior | undefined
+  uiLayout: (typeof UI_MAP)['layouts']['SINGLE_FORM']
+  payloadText: string
+  knownRefs: string[]
+  busy: string
+  popupField: string
+  setPopupField: (v: string) => void
+  setPayloadField: (name: string, value: unknown) => void
+}
+
+function ActionFieldsView(props: ActionFieldsViewProps): ReactNode[] {
+  const { t, uiBehavior, uiLayout, payloadText, knownRefs, busy, popupField, setPopupField, setPayloadField } = props
+  if (uiBehavior === undefined || uiBehavior.fields.length === 0) return []
+  const payload = payloadObjOf(payloadText)
+  const cells: ReactNode[] = []
+  for (const f of uiBehavior.fields) {
+    // 备注类占整行（§8.4 fullRowTypes）：label 与控件各占整行
+    const fullRow = uiLayout.fullRowTypes.includes(f.control)
+    const spanStyle = fullRow ? ({ gridColumn: '1 / -1' } as const) : {}
+    cells.push(
+      h(
+        'label',
+        {
+          key: `l-${f.name}`,
+          style: { textAlign: uiLayout.labelAlign, alignSelf: 'center', fontSize: '12px', color: '#555', ...spanStyle },
+        },
+        `${f.name}${f.required ? ' *' : ''}`,
+      ),
+    )
+    cells.push(h('div', { key: `c-${f.name}`, style: spanStyle }, ActionFieldControl({
+      t, f, payload, knownRefs, busy, popupField, setPopupField, setPayloadField,
+    })))
+  }
+  return [
+    h(
+      'div',
+      {
+        key: 'fields',
+        'data-e2e': 'uimap-form',
+        style: {
+          display: 'grid',
+          // 每字段占「label 自动宽 + 控件 1fr」两列——列对数 = controlsPerRow（兑现每行 N 控件）
+          gridTemplateColumns: `repeat(${uiLayout.controlsPerRow}, auto minmax(0, 1fr))`,
+          columnGap: '12px',
+          rowGap: '6px',
+          margin: '8px 0',
+          alignItems: 'start',
+        },
+      },
+      ...cells,
+    ),
+  ]
+}
+
+interface ActionFormViewProps {
+  t: (k: string) => string
+  decisions: ChainData['decisions']
+  decisionId: string
+  setDecisionId: (v: string) => void
+  candidateId: string
+  setCandidateId: (v: string) => void
+  busy: string
+  behaviorId: string
+  setBehaviorId: (v: string) => void
+  objectRef: string
+  setObjectRef: (v: string) => void
+  payloadText: string
+  setPayloadText: (v: string) => void
+  hasDraftButton: boolean
+  saveDraft: () => void
+  createProposal: () => void
+  fields: ReactNode[]
+}
+
+function ActionFormView(props: ActionFormViewProps): ReactNode[] {
+  const { t, decisions, decisionId, setDecisionId, candidateId, setCandidateId, busy,
+    behaviorId, setBehaviorId, objectRef, setObjectRef, payloadText, setPayloadText,
+    hasDraftButton, saveDraft, createProposal, fields } = props
+  return [
+  h('h4', { key: 'ft' }, t('actionForm')),
+  h('p', { key: 'fn', className: 'txri-note' }, t('actionOnlyApproved')),
+  h(
+    'div',
+    { key: 'f1', className: 'txri-cand-row' },
+    h('label', null, `${t('decision')}: `),
+    h(
+      'select',
+      {
+        value: decisionId,
+        disabled: busy !== '',
+        onChange: (e: { target: { value: string } }) => {
+          setDecisionId(e.target.value)
+          const d = decisions.find((x) => x.decisionId === e.target.value)
+          setCandidateId(d?.candidateIds[0] ?? '')
+        },
+      },
+      ...decisions
+        .filter((d) => d.decision === 'approved')
+        .map((d) => h('option', { key: d.decisionId, value: d.decisionId }, `${d.decisionId} (${d.candidateIds.join(',')})`)),
+    ),
+    h('label', null, `${t('selectCandidates')}: `),
+    h(
+      'select',
+      {
+        value: candidateId,
+        disabled: busy !== '',
+        onChange: (e: { target: { value: string } }) => setCandidateId(e.target.value),
+      },
+      ...(decisions.find((d) => d.decisionId === decisionId)?.candidateIds ?? []).map((c) =>
+        h('option', { key: c, value: c }, c),
+      ),
+    ),
+  ),
+  h(
+    'div',
+    { key: 'f2', className: 'txri-cand-row' },
+    h('label', null, `${t('behaviorObject')}: `),
+    h('input', {
+      type: 'text',
+      value: behaviorId,
+      placeholder: 'BHV-…',
+      style: { width: '160px' },
+      onInput: (e: { target: { value: string } }) => setBehaviorId(e.target.value),
+    }),
+    h('input', {
+      type: 'text',
+      value: objectRef,
+      placeholder: 'TYPE:instance',
+      style: { width: '200px' },
+      onInput: (e: { target: { value: string } }) => setObjectRef(e.target.value),
+    }),
+  ),
+  ...fields,
+  h('textarea', {
+    key: 'f3',
+    className: 'txri-mono',
+    rows: 4,
+    style: { width: '100%', boxSizing: 'border-box' as const },
+    value: payloadText,
+    disabled: busy !== '',
+    onChange: (e: { target: { value: string } }) => setPayloadText(e.target.value),
+  }),
+  ...(hasDraftButton
+    ? [h('p', { key: 'f3n', className: 'txri-note' }, t('draftNote'))]
+    : []),
+  h(
+    'div',
+    { key: 'f4', className: 'txri-bar' },
+    ...(hasDraftButton
+      ? [
+          h(Button,
+            {
+              key: 'draft',
+              type: 'button',
+              disabled: !!busy,
+              'data-e2e': 'save-draft',
+              onClick: () => saveDraft(),
+            },
+            t('saveDraft'),
+          ),
+        ]
+      : []),
+    h(Button,
+      {
+        type: 'button',
+        className: 'txri-primary',
+        disabled: !!busy || !decisionId || !candidateId || behaviorId === '' || objectRef === '',
+        onClick: () => createProposal(),
+      },
+      t('createProposal'),
+    ),
+  ),
+  ]
+}
+
+interface ActionCardViewProps {
+  t: (k: string) => string
+  prep: ApprovalCardState | null
+  busy: string
+  confirmExecute: () => void
+  setPrep: (v: ApprovalCardState | null) => void
+}
+
+function ActionCardView(props: ActionCardViewProps): ReactNode[] {
+  const { t, prep, busy, confirmExecute, setPrep } = props
+  if (!prep) return []
+  const expired = Date.now() > Date.parse(prep.expiresAt)
+  return [
+    h(
+      'div',
+      { key: 'card', className: 'txri-card txri-callout txri-callout-warning' },
+      h('h4', null, t('approvalCard')),
+      h('p', { className: 'txri-note' }, t('approvalCardNote')),
+      h(
+        'div',
+        { className: 'txri-note txri-mono' },
+        `${prep.behaviorId} → ${prep.objectRef}`,
+        prep.operationId !== undefined ? ` · ${t('operation')}: ${prep.operationId}` : '',
+        ` · ${t('connector')}: ${prep.connector.id}/${prep.connector.env}${prep.connector.kind ? `/${prep.connector.kind}` : ''}`,
+      ),
+      h('pre', { className: 'txri-mono', style: { margin: '6px 0', whiteSpace: 'pre-wrap' as const } }, JSON.stringify(prep.payload, null, 2)),
+      // 挑战摘要回显：操作者据此核对绑定面（challengeId + contextDigest 与回带值一致才生效）
+      h(
+        'div',
+        { className: 'txri-note txri-mono', style: { wordBreak: 'break-all' as const } },
+        `${t('challenge')}: ${prep.challengeId} · ${t('contextDigest')}: `,
+        h('code', { title: prep.contextDigest }, prep.contextDigest),
+      ),
+      h(
+        'p',
+        { className: 'txri-note txri-mono' },
+        `${t('expires')}: ${prep.expiresAt.slice(0, 19).replace('T', ' ')}`,
+        expired ? ` · ${t('expired')}` : '',
+      ),
+      h(
+        'div',
+        { className: 'txri-bar' },
+        h(Button,
+          {
+            type: 'button',
+            className: 'txri-primary',
+            disabled: !!busy || expired,
+            onClick: () => confirmExecute(),
+          },
+          busy === 'execute' ? t('executing') : t('confirmExecute'),
+        ),
+        h(Button, { type: 'button', disabled: !!busy, onClick: () => setPrep(null) }, t('cancel')),
+      ),
+    ),
+  ]
+}
+
+interface ActionProposalsViewProps {
+  t: (k: string) => string
+  pendingProposals: ProposalRow[]
+  busy: string
+  setBehaviorId: (v: string) => void
+  setObjectRef: (v: string) => void
+  openApprovalCard: (proposal?: ProposalRow) => void
+}
+
+function ActionProposalsView(props: ActionProposalsViewProps): ReactNode[] {
+  const { t, pendingProposals, busy, setBehaviorId, setObjectRef, openApprovalCard } = props
+  return [
+  h('h4', { key: 'pt' }, t('pendingProposals')),
+  pendingProposals.length === 0
+    ? h('p', { key: 'pe', className: 'txri-note' }, t('pendingProposalsEmpty'))
+    : h(
+        'table',
+        { key: 'ptbl' },
+        h(
+          'thead',
+          null,
+          h(
+            'tr',
+            null,
+            h('th', null, t('proposal')),
+            h('th', null, t('operation')),
+            h('th', null, t('behaviorObject')),
+            h('th', null, ''),
+          ),
+        ),
+        h(
+          'tbody',
+          null,
+          ...pendingProposals.map((p) =>
+            h(
+              'tr',
+              { key: p.proposalId },
+              h('td', { className: 'txri-mono' }, p.proposalId),
+              h('td', { className: 'txri-mono' }, p.operationId),
+              h('td', { className: 'txri-mono' }, `${p.behaviorId} → ${p.objectRef}`),
+              h(
+                'td',
+                null,
+                h(Button,
+                  {
+                    type: 'button',
+                    className: 'txri-primary',
+                    disabled: !!busy,
+                    onClick: () => {
+                      setBehaviorId(p.behaviorId)
+                      setObjectRef(p.objectRef)
+                      openApprovalCard(p)
+                    },
+                  },
+                  t('approveExecute'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+  ]
+}
+
+interface ActionActionsViewProps {
+  t: (k: string) => string
+  actions: ChainData['actions']
+  busy: string
+  reconcile: (actionId: string) => void
+}
+
+function ActionActionsView(props: ActionActionsViewProps): ReactNode[] {
+  const { t, actions, busy, reconcile } = props
+  if (actions.length === 0) return []
+  return [
+    h('h4', { key: 'at' }, t('chain')),
+    h(
+      'table',
+      { key: 'atbl' },
+      h(
+        'thead',
+        null,
+        h(
+          'tr',
+          null,
+          h('th', null, t('action')),
+          h('th', null, t('status')),
+          h('th', null, t('behaviorObject')),
+          h('th', null, t('connector')),
+          h('th', null, t('externalRef')),
+          h('th', null, ''),
+        ),
+      ),
+      h(
+        'tbody',
+        null,
+        ...actions.map((a) => {
+          const needReconcile = a.status === 'unknown' || a.status === 'dispatched' || a.phase === 'dispatched'
+          return h(
+            'tr',
+            { key: a.actionId },
+            h('td', { className: 'txri-mono' }, a.actionId),
+            h(
+              'td',
+              null,
+              needReconcile
+                ? h(Tag, { text: t('pendingReconcile'), tone: 'warn' })
+                : h(Tag, { text: a.status, tone: chainTone(a.status) }),
+              connectorSimulated(a.connector) ? h(Tag, { text: t('simulated'), tone: 'warn' }) : null,
+            ),
+            h('td', { className: 'txri-mono' }, `${a.behaviorId} → ${a.objectRef}`),
+            h(
+              'td',
+              { className: 'txri-mono' },
+              a.connector
+                ? `${a.connector.id}/${a.connector.env}${a.connector.kind ? `/${a.connector.kind}` : ''}`
+                : '—',
+            ),
+            h('td', { className: 'txri-mono' }, a.externalRef ?? '—'),
+            h(
+              'td',
+              null,
+              needReconcile
+                ? h(Button,
+                    { type: 'button', disabled: !!busy, onClick: () => reconcile(a.actionId) },
+                    t('reconcile'),
+                  )
+                : null,
+            ),
+          )
+        }),
+      ),
+    ),
+    h('p', { key: 'hr', className: 'txri-note' }, t('humanReview')),
+  ]
+}
+
+interface ActionFormMeta {
+  decisions: ChainData['decisions']
+  proposals: ProposalRow[]
+  actions: ChainData['actions']
+  pendingProposals: ProposalRow[]
+  uiBehavior: UiMapBehavior | undefined
+  uiLayout: (typeof UI_MAP)['layouts']['SINGLE_FORM']
+  hasDraftButton: boolean
+  knownRefs: string[]
+}
+
+function actionFormMetaOf(chain: ChainData | null, behaviorId: string, objectRef: string): ActionFormMeta {
+  const decisions = chain?.decisions ?? []
+  const proposals = (chain?.proposals ?? []) as ProposalRow[]
+  const actions = chain?.actions ?? []
+  const pendingProposals = proposals.filter((p) => p.status === 'pending')
+  // ①②⑥ 吸收 OMF v9 §8：派生控件表单（§8.3 类型→控件映射 + §8.4 布局默认）+ 审批双按钮（§8.5）
+  const uiBehavior = UI_MAP.behaviors[behaviorId]
+  const uiLayout = UI_MAP.layouts.SINGLE_FORM
+  const hasDraftButton = (uiBehavior?.approval?.buttons ?? []).some((b) => b.id === 'DRAFT')
+  // POPUP_SELECT 选项池（§8.3 弹窗选择）：本面板已知实例引用（主对象/提案/动作），refTypes 过滤
+  const knownRefs = [
+    ...new Set(
+      [objectRef, ...proposals.map((p) => p.objectRef), ...actions.map((a) => a.objectRef)].filter(
+        (s): s is string => typeof s === 'string' && s !== '',
+      ),
+    ),
+  ]
+  return { decisions, proposals, actions, pendingProposals, uiBehavior, uiLayout, hasDraftButton, knownRefs }
 }
 
 function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: string }) {
@@ -1916,31 +2596,10 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
     return h('div', { className: 'txri-gov' }, h('p', { className: 'txri-err' }, 'remote.ontoRuntime missing'))
   }
 
-  const parsePayload = (): Record<string, unknown> => {
-    try {
-      const v = JSON.parse(payloadText) as unknown
-      if (v === null || typeof v !== 'object' || Array.isArray(v)) throw new Error('not object')
-      return v as Record<string, unknown>
-    } catch {
-      throw new Error(t('payloadInvalid'))
-    }
-  }
-
-  // ① 控件推导（吸收 OMF §8.3）：载荷字段派生控件读写——payloadText 仍是唯一事实源。
-  const payloadObj = (): Record<string, unknown> => {
-    try {
-      const v = JSON.parse(payloadText) as unknown
-      if (v !== null && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>
-    } catch {
-      // 非法 JSON 时派生表单读空对象，不覆盖用户正在编辑的原文
-    }
-    return {}
-  }
-
   const setPayloadField = (name: string, value: unknown): void => {
     let base: Record<string, unknown>
     try {
-      base = parsePayload()
+      base = parsePayloadOf(payloadText, t)
     } catch (e) {
       // 写路径同样不覆盖用户正在编辑的非法 JSON原文
       setError(errText(e))
@@ -1970,7 +2629,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
       setBusy('propose')
       setPrep(null)
       try {
-        const payload = parsePayload()
+        const payload = parsePayloadOf(payloadText, t)
         const out = unwrap<{ proposalId: string; operationId: string }>(
           await api.createActionProposal({
             decisionId,
@@ -2005,7 +2664,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
       setBusy('prepare')
       try {
         // 提案执行用提案绑定载荷（意图指纹以提案为准）；表单立新提案用表单载荷
-        const payload = proposal ? proposal.payload : parsePayload()
+        const payload = proposal ? proposal.payload : parsePayloadOf(payloadText, t)
         const out = unwrap<{
           challengeId: string
           contextDigest: string
@@ -2114,490 +2773,8 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
     })()
   }
 
-  const decisions = chain?.decisions ?? []
-  const proposals = (chain?.proposals ?? []) as ProposalRow[]
-  const actions = chain?.actions ?? []
-  const pendingProposals = proposals.filter((p) => p.status === 'pending')
-
-  // ①②⑥ 吸收 OMF v9 §8：派生控件表单（§8.3 类型→控件映射 + §8.4 布局默认）+ 审批双按钮（§8.5）
-  const uiBehavior = UI_MAP.behaviors[behaviorId]
-  const uiLayout = UI_MAP.layouts.SINGLE_FORM
-  const hasDraftButton = (uiBehavior?.approval?.buttons ?? []).some((b) => b.id === 'DRAFT')
-  // POPUP_SELECT 选项池（§8.3 弹窗选择）：本面板已知实例引用（主对象/提案/动作），refTypes 过滤
-  const knownRefs = [
-    ...new Set(
-      [objectRef, ...proposals.map((p) => p.objectRef), ...actions.map((a) => a.objectRef)].filter(
-        (s): s is string => typeof s === 'string' && s !== '',
-      ),
-    ),
-  ]
-
-  const fieldControl = (f: UiMapBehavior['fields'][number]): ReactNode => {
-    const v = payloadObj()[f.name]
-    const sizeStyle = f.control === 'CHECKBOX'
-      ? ({ width: 'auto' } as const)
-      : ({ width: '100%', boxSizing: 'border-box' as const })
-    switch (f.control) {
-      case 'CHECKBOX':
-        return h('input', {
-          type: 'checkbox',
-          style: sizeStyle,
-          checked: v === true,
-          disabled: busy !== '',
-          onChange: (e: { target: { checked: boolean } }) => setPayloadField(f.name, e.target.checked),
-        })
-      case 'NUMBER':
-        return h('input', {
-          type: 'number',
-          style: sizeStyle,
-          value: typeof v === 'number' ? String(v) : '',
-          disabled: busy !== '',
-          onInput: (e: { target: { value: string } }) =>
-            setPayloadField(f.name, e.target.value === '' ? undefined : Number(e.target.value)),
-        })
-      case 'DATEPICKER':
-        return h('input', {
-          type: 'date',
-          style: sizeStyle,
-          value: typeof v === 'string' ? v : '',
-          disabled: busy !== '',
-          onInput: (e: { target: { value: string } }) =>
-            setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
-        })
-      case 'TEXTAREA':
-        // 备注类占整行（§8.4 fullRowTypes）；分支不落 default 文本框——控件映射全量兑现
-        return h('textarea', {
-          style: { ...sizeStyle, minHeight: '56px', resize: 'vertical' },
-          value: typeof v === 'string' ? v : '',
-          disabled: busy !== '',
-          onInput: (e: { target: { value: string } }) =>
-            setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
-        })
-      case 'POPUP_SELECT': {
-        // 弹窗选择（§8.3 ref→POPUP_SELECT）：input 手输兜底不动（语义/交互零变化），
-        // 「选择」按钮弹真浮层点选已知实例引用（refTypes 过滤；裸 id 引用无法判型放行）
-        const pool = knownRefs.filter(
-          (r) => f.refTypes === undefined || !r.includes(':') || f.refTypes.some((t) => r.startsWith(`${t}:`)),
-        )
-        const open = popupField === f.name
-        return h(
-          'div',
-          { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
-          h(
-            'div',
-            { style: { display: 'flex', gap: '4px' } },
-            h('input', {
-              type: 'text',
-              list: `refs-${f.name}`,
-              style: { ...sizeStyle, flex: '1', minWidth: '0' },
-              value: typeof v === 'string' ? v : '',
-              disabled: busy !== '',
-              onInput: (e: { target: { value: string } }) =>
-                setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
-            }),
-            h(Button,
-              {
-                type: 'button',
-                disabled: busy !== '',
-                'data-e2e': `popup-pick-${f.name}`,
-                onClick: () => setPopupField(open ? '' : f.name),
-              },
-              t('popupPick'),
-            ),
-          ),
-          h(
-            'datalist',
-            { id: `refs-${f.name}` },
-            ...pool.map((r) => h('option', { key: r, value: r })),
-          ),
-          // 选项池空态显式化（断链显式化）：refTypes 过滤后无可选实例（类型暂无实例/外部类型）
-          // 不得静默空池——出提示，手输兜底照旧
-          f.refTypes !== undefined && pool.length === 0
-            ? h('span', { style: { fontSize: '10px', color: '#b26a00' } }, `${t('popupPoolEmpty')} [${f.refTypes.join(', ')}]`)
-            : null,
-          // 真弹窗选择器：点遮罩/关闭按钮收起；点项写入字段值并关闭；空池浮层内同样显式提示
-          open
-            ? h(
-                'div',
-                {
-                  'data-e2e': `popup-mask-${f.name}`,
-                  style: { position: 'fixed', inset: '0', background: 'rgba(0,0,0,0.25)', zIndex: 60 },
-                  onClick: () => setPopupField(''),
-                },
-                h(
-                  'div',
-                  {
-                    'data-e2e': `popup-panel-${f.name}`,
-                    style: {
-                      position: 'absolute',
-                      top: '15%',
-                      left: '50%',
-                      transform: 'translateX(-50%)',
-                      background: '#fff',
-                      border: '1px solid #ccc',
-                      borderRadius: '6px',
-                      padding: '10px',
-                      minWidth: '240px',
-                      maxHeight: '60vh',
-                      overflow: 'auto',
-                      boxShadow: '0 4px 16px rgba(0,0,0,0.2)',
-                    },
-                    onClick: (e: { stopPropagation(): void }) => e.stopPropagation(),
-                  },
-                  h(
-                    'div',
-                    { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '6px' } },
-                    h('span', { style: { fontWeight: '600', fontSize: '12px' } }, t('popupPick')),
-                    h(Button,
-                      { type: 'button', 'data-e2e': `popup-close-${f.name}`, onClick: () => setPopupField('') },
-                      t('popupClose'),
-                    ),
-                  ),
-                  pool.length === 0
-                    ? h(
-                        'p',
-                        { style: { fontSize: '11px', color: '#b26a00', margin: '0' } },
-                        `${t('popupPoolEmpty')}${f.refTypes !== undefined ? ` [${f.refTypes.join(', ')}]` : ''}`,
-                      )
-                    : h(
-                        'ul',
-                        { style: { listStyle: 'none', margin: '0', padding: '0' } },
-                        ...pool.map((r) =>
-                          h(
-                            'li',
-                            { key: r },
-                            h(Button,
-                              {
-                                type: 'button',
-                                'data-e2e': `popup-item-${f.name}`,
-                                style: { width: '100%', textAlign: 'left', cursor: 'pointer' },
-                                onClick: () => {
-                                  setPayloadField(f.name, r)
-                                  setPopupField('')
-                                },
-                              },
-                              r,
-                            ),
-                          ),
-                        ),
-                      ),
-                ),
-              )
-            : null,
-        )
-      }
-      default:
-        return h('input', {
-          type: 'text',
-          style: sizeStyle,
-          value: typeof v === 'string' || typeof v === 'number' ? String(v) : '',
-          disabled: busy !== '',
-          onInput: (e: { target: { value: string } }) =>
-            setPayloadField(f.name, e.target.value === '' ? undefined : e.target.value),
-        })
-    }
-  }
-
-  const fieldsView = (): ReactNode[] => {
-    if (uiBehavior === undefined || uiBehavior.fields.length === 0) return []
-    const cells: ReactNode[] = []
-    for (const f of uiBehavior.fields) {
-      // 备注类占整行（§8.4 fullRowTypes）：label 与控件各占整行
-      const fullRow = uiLayout.fullRowTypes.includes(f.control)
-      const spanStyle = fullRow ? ({ gridColumn: '1 / -1' } as const) : {}
-      cells.push(
-        h(
-          'label',
-          {
-            key: `l-${f.name}`,
-            style: { textAlign: uiLayout.labelAlign, alignSelf: 'center', fontSize: '12px', color: '#555', ...spanStyle },
-          },
-          `${f.name}${f.required ? ' *' : ''}`,
-        ),
-      )
-      cells.push(h('div', { key: `c-${f.name}`, style: spanStyle }, fieldControl(f)))
-    }
-    return [
-      h(
-        'div',
-        {
-          key: 'fields',
-          'data-e2e': 'uimap-form',
-          style: {
-            display: 'grid',
-            // 每字段占「label 自动宽 + 控件 1fr」两列——列对数 = controlsPerRow（兑现每行 N 控件）
-            gridTemplateColumns: `repeat(${uiLayout.controlsPerRow}, auto minmax(0, 1fr))`,
-            columnGap: '12px',
-            rowGap: '6px',
-            margin: '8px 0',
-            alignItems: 'start',
-          },
-        },
-        ...cells,
-      ),
-    ]
-  }
-
-  const formView = (): ReactNode[] => [
-    h('h4', { key: 'ft' }, t('actionForm')),
-    h('p', { key: 'fn', className: 'txri-note' }, t('actionOnlyApproved')),
-    h(
-      'div',
-      { key: 'f1', className: 'txri-cand-row' },
-      h('label', null, `${t('decision')}: `),
-      h(
-        'select',
-        {
-          value: decisionId,
-          disabled: busy !== '',
-          onChange: (e: { target: { value: string } }) => {
-            setDecisionId(e.target.value)
-            const d = decisions.find((x) => x.decisionId === e.target.value)
-            setCandidateId(d?.candidateIds[0] ?? '')
-          },
-        },
-        ...decisions
-          .filter((d) => d.decision === 'approved')
-          .map((d) => h('option', { key: d.decisionId, value: d.decisionId }, `${d.decisionId} (${d.candidateIds.join(',')})`)),
-      ),
-      h('label', null, `${t('selectCandidates')}: `),
-      h(
-        'select',
-        {
-          value: candidateId,
-          disabled: busy !== '',
-          onChange: (e: { target: { value: string } }) => setCandidateId(e.target.value),
-        },
-        ...(decisions.find((d) => d.decisionId === decisionId)?.candidateIds ?? []).map((c) =>
-          h('option', { key: c, value: c }, c),
-        ),
-      ),
-    ),
-    h(
-      'div',
-      { key: 'f2', className: 'txri-cand-row' },
-      h('label', null, `${t('behaviorObject')}: `),
-      h('input', {
-        type: 'text',
-        value: behaviorId,
-        placeholder: 'BHV-…',
-        style: { width: '160px' },
-        onInput: (e: { target: { value: string } }) => setBehaviorId(e.target.value),
-      }),
-      h('input', {
-        type: 'text',
-        value: objectRef,
-        placeholder: 'TYPE:instance',
-        style: { width: '200px' },
-        onInput: (e: { target: { value: string } }) => setObjectRef(e.target.value),
-      }),
-    ),
-    ...fieldsView(),
-    h('textarea', {
-      key: 'f3',
-      className: 'txri-mono',
-      rows: 4,
-      style: { width: '100%', boxSizing: 'border-box' as const },
-      value: payloadText,
-      disabled: busy !== '',
-      onChange: (e: { target: { value: string } }) => setPayloadText(e.target.value),
-    }),
-    ...(hasDraftButton
-      ? [h('p', { key: 'f3n', className: 'txri-note' }, t('draftNote'))]
-      : []),
-    h(
-      'div',
-      { key: 'f4', className: 'txri-bar' },
-      ...(hasDraftButton
-        ? [
-            h(Button,
-              {
-                key: 'draft',
-                type: 'button',
-                disabled: !!busy,
-                'data-e2e': 'save-draft',
-                onClick: () => saveDraft(),
-              },
-              t('saveDraft'),
-            ),
-          ]
-        : []),
-      h(Button,
-        {
-          type: 'button',
-          className: 'txri-primary',
-          disabled: !!busy || !decisionId || !candidateId || behaviorId === '' || objectRef === '',
-          onClick: () => createProposal(),
-        },
-        t('createProposal'),
-      ),
-    ),
-  ]
-
-  const cardView = (): ReactNode[] => {
-    if (!prep) return []
-    const expired = Date.now() > Date.parse(prep.expiresAt)
-    return [
-      h(
-        'div',
-        { key: 'card', className: 'txri-card txri-callout txri-callout-warning' },
-        h('h4', null, t('approvalCard')),
-        h('p', { className: 'txri-note' }, t('approvalCardNote')),
-        h(
-          'div',
-          { className: 'txri-note txri-mono' },
-          `${prep.behaviorId} → ${prep.objectRef}`,
-          prep.operationId !== undefined ? ` · ${t('operation')}: ${prep.operationId}` : '',
-          ` · ${t('connector')}: ${prep.connector.id}/${prep.connector.env}${prep.connector.kind ? `/${prep.connector.kind}` : ''}`,
-        ),
-        h('pre', { className: 'txri-mono', style: { margin: '6px 0', whiteSpace: 'pre-wrap' as const } }, JSON.stringify(prep.payload, null, 2)),
-        // 挑战摘要回显：操作者据此核对绑定面（challengeId + contextDigest 与回带值一致才生效）
-        h(
-          'div',
-          { className: 'txri-note txri-mono', style: { wordBreak: 'break-all' as const } },
-          `${t('challenge')}: ${prep.challengeId} · ${t('contextDigest')}: `,
-          h('code', { title: prep.contextDigest }, prep.contextDigest),
-        ),
-        h(
-          'p',
-          { className: 'txri-note txri-mono' },
-          `${t('expires')}: ${prep.expiresAt.slice(0, 19).replace('T', ' ')}`,
-          expired ? ` · ${t('expired')}` : '',
-        ),
-        h(
-          'div',
-          { className: 'txri-bar' },
-          h(Button,
-            {
-              type: 'button',
-              className: 'txri-primary',
-              disabled: !!busy || expired,
-              onClick: () => confirmExecute(),
-            },
-            busy === 'execute' ? t('executing') : t('confirmExecute'),
-          ),
-          h(Button, { type: 'button', disabled: !!busy, onClick: () => setPrep(null) }, t('cancel')),
-        ),
-      ),
-    ]
-  }
-
-  const proposalsView = (): ReactNode[] => [
-    h('h4', { key: 'pt' }, t('pendingProposals')),
-    pendingProposals.length === 0
-      ? h('p', { key: 'pe', className: 'txri-note' }, t('pendingProposalsEmpty'))
-      : h(
-          'table',
-          { key: 'ptbl' },
-          h(
-            'thead',
-            null,
-            h(
-              'tr',
-              null,
-              h('th', null, t('proposal')),
-              h('th', null, t('operation')),
-              h('th', null, t('behaviorObject')),
-              h('th', null, ''),
-            ),
-          ),
-          h(
-            'tbody',
-            null,
-            ...pendingProposals.map((p) =>
-              h(
-                'tr',
-                { key: p.proposalId },
-                h('td', { className: 'txri-mono' }, p.proposalId),
-                h('td', { className: 'txri-mono' }, p.operationId),
-                h('td', { className: 'txri-mono' }, `${p.behaviorId} → ${p.objectRef}`),
-                h(
-                  'td',
-                  null,
-                  h(Button,
-                    {
-                      type: 'button',
-                      className: 'txri-primary',
-                      disabled: !!busy,
-                      onClick: () => {
-                        setBehaviorId(p.behaviorId)
-                        setObjectRef(p.objectRef)
-                        openApprovalCard(p)
-                      },
-                    },
-                    t('approveExecute'),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-  ]
-
-  const actionsView = (): ReactNode[] => {
-    if (actions.length === 0) return []
-    return [
-      h('h4', { key: 'at' }, t('chain')),
-      h(
-        'table',
-        { key: 'atbl' },
-        h(
-          'thead',
-          null,
-          h(
-            'tr',
-            null,
-            h('th', null, t('action')),
-            h('th', null, t('status')),
-            h('th', null, t('behaviorObject')),
-            h('th', null, t('connector')),
-            h('th', null, t('externalRef')),
-            h('th', null, ''),
-          ),
-        ),
-        h(
-          'tbody',
-          null,
-          ...actions.map((a) => {
-            const needReconcile = a.status === 'unknown' || a.status === 'dispatched' || a.phase === 'dispatched'
-            return h(
-              'tr',
-              { key: a.actionId },
-              h('td', { className: 'txri-mono' }, a.actionId),
-              h(
-                'td',
-                null,
-                needReconcile
-                  ? h(Tag, { text: t('pendingReconcile'), tone: 'warn' })
-                  : h(Tag, { text: a.status, tone: chainTone(a.status) }),
-                connectorSimulated(a.connector) ? h(Tag, { text: t('simulated'), tone: 'warn' }) : null,
-              ),
-              h('td', { className: 'txri-mono' }, `${a.behaviorId} → ${a.objectRef}`),
-              h(
-                'td',
-                { className: 'txri-mono' },
-                a.connector
-                  ? `${a.connector.id}/${a.connector.env}${a.connector.kind ? `/${a.connector.kind}` : ''}`
-                  : '—',
-              ),
-              h('td', { className: 'txri-mono' }, a.externalRef ?? '—'),
-              h(
-                'td',
-                null,
-                needReconcile
-                  ? h(Button,
-                      { type: 'button', disabled: !!busy, onClick: () => reconcile(a.actionId) },
-                      t('reconcile'),
-                    )
-                  : null,
-              ),
-            )
-          }),
-        ),
-      ),
-      h('p', { key: 'hr', className: 'txri-note' }, t('humanReview')),
-    ]
-  }
+  const { decisions, actions, pendingProposals, uiBehavior, uiLayout, hasDraftButton, knownRefs } =
+    actionFormMetaOf(chain, behaviorId, objectRef)
 
   return h(
     'div',
@@ -2616,10 +2793,16 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
         ...runs.map((r) => h('option', { key: r.runId, value: r.runId }, r.runId)),
       ),
     ),
-    ...formView(),
-    ...cardView(),
-    ...proposalsView(),
-    ...actionsView(),
+    ...ActionFormView({
+      t, decisions, decisionId, setDecisionId, candidateId, setCandidateId, busy, behaviorId, setBehaviorId,
+      objectRef, setObjectRef, payloadText, setPayloadText, hasDraftButton, saveDraft, createProposal,
+      fields: ActionFieldsView({
+        t, uiBehavior, uiLayout, payloadText, knownRefs, busy, popupField, setPopupField, setPayloadField,
+      }),
+    }),
+    ...ActionCardView({ t, prep, busy, confirmExecute, setPrep }),
+    ...ActionProposalsView({ t, pendingProposals, busy, setBehaviorId, setObjectRef, openApprovalCard }),
+    ...ActionActionsView({ t, actions, busy, reconcile }),
   )
 }
 
