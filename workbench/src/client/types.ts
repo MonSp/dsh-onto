@@ -7,18 +7,18 @@ export type RemoteResult<T> =
 
 export type ReactNode = import('react').ReactNode
 
-export interface LocaleRuntime {
+interface LocaleRuntime {
   register(ns: string, dict: { zh: Record<string, string>; en: Record<string, string> }): void
   bind(ns: string): (key: string) => string
 }
 
-export interface SlotsRuntime {
+interface SlotsRuntime {
   inject(name: string, register: () => unknown): void
   register(spec: Record<string, unknown>, component: unknown): unknown
 }
 
 /** 远程命名空间上的方法：返回形状由 unwrap 统一解包。 */
-export type RemoteFn = (...args: unknown[]) => Promise<unknown>
+type RemoteFn = (...args: unknown[]) => Promise<unknown>
 
 export interface Ctx {
   effect(dispose: void | (() => void), key?: string): void
@@ -31,7 +31,7 @@ export interface Ctx {
 }
 
 /** SidebarRightTabDefinition 最小结构面（与 ui-sidebar-right 对齐）。 */
-export interface SidebarRightTabDefinitionLike {
+interface SidebarRightTabDefinitionLike {
   id: string
   kind: string
   priority?: 'extension' | 'builtin' | 'fallback'
@@ -39,18 +39,7 @@ export interface SidebarRightTabDefinitionLike {
   guide?: Array<{ id: string; order: number; title: () => string; description?: () => string }>
 }
 
-export interface ModuleRequire {
-  (id: 'react'): typeof import('react')
-  (id: string): unknown
-}
-
 export interface PluginModule {
   inject?: string[]
   apply(ctx: Ctx): void
-}
-
-export interface Window {
-  __ModuleLoader__: {
-    load(entry: { id: string; factory(require: ModuleRequire): PluginModule }): void
-  }
 }

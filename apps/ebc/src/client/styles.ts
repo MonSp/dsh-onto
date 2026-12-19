@@ -1,4 +1,4 @@
-/** Minimal TAX run styles (subset of workbench ow-* tokens). */
+/** txri-gov page styles for generated plugins — the minimal TAX run styles plus the full txri-* component set (shared verbatim by ebc/ucr/wst; prefix inherited from the TAX sample, not TAX-specific). */
 export const CSS = `
 .txri-gov { font-size: 13px; line-height: 1.45; color: inherit; }
 .txri-gov h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
@@ -6,6 +6,11 @@ export const CSS = `
 .txri-gov .txri-note { opacity: 0.65; font-size: 12px; margin: 8px 0; }
 .txri-gov .txri-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
 .txri-gov .txri-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+.txri-steps { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 0 0 8px; font-size: 12px; }
+.txri-step { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); opacity: 0.55; }
+.txri-step.done { opacity: 0.85; border-color: color-mix(in srgb, #2f9e44 45%, transparent); color: #2f9e44; }
+.txri-step.current { opacity: 1; border-color: #2f9e44; color: #2f9e44; font-weight: 600; background: color-mix(in srgb, #2f9e44 10%, transparent); }
+.txri-step-sep { opacity: 0.45; }
 .txri-gov button {
   cursor: pointer; border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
   background: transparent; color: inherit; border-radius: 6px; padding: 4px 10px; font-size: 12px;
@@ -67,4 +72,5 @@ export const CSS = `
 .txri-gov .txri-warnbox { border-left: 3px solid #e67700; padding: 6px 10px; margin: 6px 0; font-size: 12px; opacity: 0.95; }
 .txri-gov .txri-section { border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); margin-top: 10px; padding-top: 8px; }
 .txri-gov button.txri-danger { border-color: #e03131; color: #e03131; }
+.txri-gov .ow-empty { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 64px; padding: 12px; border: 1px dashed #e5e7eb; border-radius: 8px; color: #6b7280; font-size: 13px; }
 `

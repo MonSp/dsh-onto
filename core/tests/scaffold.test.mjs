@@ -194,12 +194,16 @@ test('plugin generate：文件齐全、占位清零、契约冻结、包零改�
     // .ps1 落盘带 UTF-8 BOM（PS 5.1 兼容；写盘机制见 scaffold.ts `\uFEFF` 前缀）
     assertPs1Bom(outDir, result.files)
     // chat-run-report：对话报表面（toolview keyed show_run_report + getRunReport 描述符 + 共享校验）
-    assert.ok(readFileSync(join(outDir, 'src', 'client.ts'), 'utf8').includes('getRunReport'))
+    const clientTs = readFileSync(join(outDir, 'src', 'client.ts'), 'utf8')
+    assert.ok(clientTs.includes('getRunReport'))
+    // 答前可答性预检：客户端描述符须登记（否则运行期 api.checkAnswerable is not a function）
+    assert.ok(clientTs.includes("desc('ontoRuntime', 'checkAnswerable'"), '生成 client.ts 须登记 checkAnswerable 描述符')
     const appTs = readFileSync(join(outDir, 'src', 'client', 'app.ts'), 'utf8')
     assert.ok(appTs.includes('tool.call.toolview'))
     assert.ok(appTs.includes('show_run_report'))
     assert.ok(appTs.includes('getRunReport'))
     assert.ok(appTs.includes('listReportPages'))
+    assert.ok(appTs.includes('api.checkAnswerable'), '生成 app.ts 须含 checkAnswerable 调用')
     const reportTs = readFileSync(join(outDir, 'src', 'client', 'report.ts'), 'utf8')
     assert.ok(reportTs.includes('@dsh-onto/core/surface'))
     assert.ok(reportTs.includes('@dsh-onto/core/report'))
@@ -253,6 +257,15 @@ test('plugin generate：文件齐全、占位清零、契约冻结、包零改�
     // 生成插件 tsc 构建闸（type-check 生成源）+ e2e 真跑（connector 臂）：夹具→映射→场景→候选/规则/证据/人审断言
     runGeneratedTsc(outDir)
     runGeneratedE2E(outDir)
+    // P1 批三：ui-kit 源同步进生成物（tokens 与 workbench 权威副本逐字同源；ui/index 与改写后 ui.ts 同源）
+    const wbTokens = readFileSync(join(REPO_ROOT, 'workbench', 'src', 'ui-kit', 'tokens.ts'), 'utf8')
+    assert.equal(readFileSync(join(outDir, 'src', 'client', 'ui', 'tokens.ts'), 'utf8'), wbTokens, '生成物 ui/tokens.ts 须与 workbench ui-kit/tokens.ts 同源')
+    const wbUi = readFileSync(join(REPO_ROOT, 'workbench', 'src', 'client', 'ui.ts'), 'utf8')
+    assert.equal(
+      readFileSync(join(outDir, 'src', 'client', 'ui', 'index.ts'), 'utf8'),
+      wbUi.split("from './react'").join("from '../react'").split("from './types'").join("from '../types'"),
+      '生成物 ui/index.ts 须与 workbench ui.ts 同源（仅相对导入改写）',
+    )
     // 包零改动
     assert.equal(readFileSync(join(dir, 'package.yaml'), 'utf8'), before)
   } finally {
@@ -485,5 +498,95 @@ test('plugin generate dataset 模式：--fixture 指向目录 → 拒绝（不 c
     )
   } finally {
     rmWorkspace(ws.root)
+  }
+})
+
+/** ui-kit 的 react 具名导入集（`import { … } from '<spec>'`）。 */
+function reactImportNames(file, spec) {
+  const src = readFileSync(file, 'utf8')
+  const esc = spec.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const m = src.match(new RegExp(`import\\s*\\{([^}]*)\\}\\s*from\\s*'${esc}'`))
+  assert.ok(m !== null, `${file} 缺 '${spec}' 具名导入`)
+  return m[1].split(',').map((s) => s.trim().split(/\s+as\s+/)[0].trim()).filter((s) => s !== '')
+}
+
+/** TS 源文件的顶层导出名（export let/const/function/class … 及 export { a, b as c }）。 */
+function tsExportNames(file) {
+  const src = readFileSync(file, 'utf8')
+  const names = new Set()
+  for (const m of src.matchAll(/^export\s+(?:async\s+)?(?:let|const|function|class)\s+([A-Za-z_$][\w$]*)/gm)) names.add(m[1])
+  for (const m of src.matchAll(/^export\s*\{([^}]*)\}/gm)) {
+    for (const part of m[1].split(',')) {
+      const name = part.trim().split(/\s+as\s+/).pop()?.trim()
+      if (name) names.add(name)
+    }
+  }
+  return names
+}
+
+test('ui-kit react 导入 ⊆ 各 react.ts 导出（workbench/模板/apps 形状锁）', () => {
+  const kitUi = join(REPO_ROOT, 'workbench', 'src', 'client', 'ui.ts')
+  const kitImports = reactImportNames(kitUi, './react')
+  assert.ok(kitImports.length > 0, 'ui.ts 应有 react 具名导入')
+  const reactFiles = [
+    join(REPO_ROOT, 'workbench', 'src', 'client', 'react.ts'),
+    join(REPO_ROOT, 'core', 'templates', 'plugin', 'src', 'client', 'react.ts'),
+    ...['ebc', 'ucr', 'wst'].map((app) => join(REPO_ROOT, 'apps', app, 'src', 'client', 'react.ts')),
+  ]
+  for (const reactFile of reactFiles) {
+    const exports = tsExportNames(reactFile)
+    for (const name of kitImports) {
+      assert.ok(exports.has(name), `${reactFile} 缺导出 ${name}（kit ui.ts 已导入；kit 新增 react binding 时该 react.ts 须同步补齐）`)
+    }
+  }
+  // apps 镜像 ui/index.ts 的 react 导入须与权威副本同集，且 ⊆ 对应 app react.ts 导出
+  for (const app of ['ebc', 'ucr', 'wst']) {
+    const mirror = join(REPO_ROOT, 'apps', app, 'src', 'client', 'ui', 'index.ts')
+    const imports = reactImportNames(mirror, '../react')
+    assert.deepEqual([...imports].sort(), [...kitImports].sort(), `apps/${app} ui/index.ts 的 react 导入应与 ui.ts 同集`)
+    const exports = tsExportNames(join(REPO_ROOT, 'apps', app, 'src', 'client', 'react.ts'))
+    for (const name of imports) {
+      assert.ok(exports.has(name), `apps/${app}/src/client/react.ts 缺导出 ${name}`)
+    }
+  }
+  // 镜像同源：apps/{ebc,ucr,wst}/src/client/ui/tokens.ts（零导入者，但随 sync 链拷贝须保留）与权威副本逐字一致
+  const wbTokens = readFileSync(join(REPO_ROOT, 'workbench', 'src', 'ui-kit', 'tokens.ts'), 'utf8')
+  for (const app of ['ebc', 'ucr', 'wst']) {
+    const mirrorTokens = join(REPO_ROOT, 'apps', app, 'src', 'client', 'ui', 'tokens.ts')
+    assert.equal(readFileSync(mirrorTokens, 'utf8'), wbTokens, `apps/${app} ui/tokens.ts 应与 workbench ui-kit/tokens.ts 同源`)
+  }
+})
+
+/**
+ * 源级对账（漂移防线）：client/app.ts 的 api.<method>( 调用集 ⊆ client.ts 的
+ * desc('ontoRuntime', '<method>' 登记集——漏登记即运行期 api.X is not a function。
+ * 覆盖模板 + 全部五个 app（aml/tax 为手写插件，同样遵守该不变量）。
+ */
+test('client API 调用 ⊆ allDescriptors 登记（模板 + 全部 apps）', () => {
+  const sources = [
+    ['模板', join(REPO_ROOT, 'core', 'templates', 'plugin')],
+    ...['ebc', 'ucr', 'wst', 'aml', 'tax'].map((app) => [`apps/${app}`, join(REPO_ROOT, 'apps', app)]),
+  ]
+  // 抽取器样例（3 条）：可选链 `api?.x(` 能抽到；`api.x(`/`api().x(`/`api!.x(` 仍能；`myapi.x(` 不命中
+  const extractCalls = (src) =>
+    new Set([...src.matchAll(/\bapi(?:\s*\(\s*\))?\s*(?:\?\.|!?\.)([A-Za-z_$][\w$]*)\s*\(/g)].map((m) => m[1]))
+  assert.deepEqual([...extractCalls('api?.a(1)')], ['a'], 'api?.x( 应能抽到')
+  assert.deepEqual(
+    [...extractCalls('api?.x(1); api()?.y(2); api().z(3); api!.w(4); api.k(5); myapi.nope(6)')].sort(),
+    ['k', 'w', 'x', 'y', 'z'],
+  )
+  assert.equal(extractCalls('myapi.nope(1)').size, 0, 'myapi.x( 不应命中')
+  for (const [name, dir] of sources) {
+    const appTs = readFileSync(join(dir, 'src', 'client', 'app.ts'), 'utf8')
+    const clientTs = readFileSync(join(dir, 'src', 'client.ts'), 'utf8')
+    const calls = extractCalls(appTs)
+    const descs = new Set([...clientTs.matchAll(/desc\('ontoRuntime',\s*'([^']+)'/g)].map((m) => m[1]))
+    assert.ok(calls.size > 0, `${name} client/app.ts 应含 api.* 调用`)
+    const missing = [...calls].filter((m) => !descs.has(m))
+    assert.deepEqual(
+      missing,
+      [],
+      `${name}：以下 api 调用缺 allDescriptors 登记（运行期 api.X is not a function）：${missing.join(', ')}`,
+    )
   }
 })

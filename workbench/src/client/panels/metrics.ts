@@ -5,7 +5,7 @@
  * ───────────────────────────────────────────────────────────────────────── */
 import { h, useState, useEffect, useCallback } from '../react'
 import type { Ctx } from '../types'
-import { Tag, ErrorBanner, Loading } from '../ui'
+import { Tag, ErrorBanner, Loading, Button, Stat, Table } from '../ui'
 import { unwrap, errText } from '../helpers'
 
 interface IssueMetricsView {
@@ -158,9 +158,8 @@ export function MetricsPanel(props: {
     data !== null && data.generatedAt !== null
       ? h('span', { className: 'ow-note' }, `${t('metricsGeneratedAt')}: ${data.generatedAt}`)
       : null,
-    h(
-      'button',
-      { className: 'ow-btn ghost', disabled: busy, onClick: () => void load() },
+    h(Button,
+      { kind: 'ghost', disabled: busy, onClick: () => void load() },
       busy ? t('busy') : t('metricsRefresh'),
     ),
   )
@@ -183,35 +182,29 @@ export function MetricsPanel(props: {
       : `${v.certification.status} · ${v.certification.certified}/${v.certification.stale}/${v.certification.none}/${v.certification.total}`
     // passed === null 显示 —（不得显示 false）；缺数如实表缺
     const quality = `${v.quality.status} · score=${show(v.quality.score)} · passed=${v.quality.passed === null ? na : String(v.quality.passed)}`
-    return h(
-      'tr',
-      { key: `${v.name}@${v.version}` },
-      h('td', null, v.name),
-      h('td', null, v.version),
-      h('td', null, v.status),
-      h('td', null, v.loadError === null ? na : v.loadError),
-      h('td', null, issue),
-      h('td', null, cert),
-      h('td', null, quality),
-    )
+    return {
+      name: v.name,
+      version: v.version,
+      status: v.status,
+      loadError: v.loadError === null ? na : v.loadError,
+      issue,
+      cert,
+      quality,
+    }
   })
-  const draftRows = data.drafts.map((d) =>
-    h(
-      'tr',
-      { key: d.packageId },
-      h('td', null, d.packageId),
-      h('td', null, String(d.total)),
-      h('td', null, String(d.pending)),
-      h('td', null, String(d.approved)),
-      h('td', null, String(d.merged)),
-      h('td', null, String(d.rejected)),
-      h('td', null, String(d.decided)),
-      h('td', null, showRate(d.approvalRate)),
-      h('td', null, showRate(d.rejectionRate)),
-      h('td', null, String(d.reviewedWithTrace)),
-      h('td', null, String(d.withApprovalDigest)),
-    ),
-  )
+  const draftRows = data.drafts.map((d) => ({
+    packageId: d.packageId,
+    total: String(d.total),
+    pending: String(d.pending),
+    approved: String(d.approved),
+    merged: String(d.merged),
+    rejected: String(d.rejected),
+    decided: String(d.decided),
+    approvalRate: showRate(d.approvalRate),
+    rejectionRate: showRate(d.rejectionRate),
+    reviewedWithTrace: String(d.reviewedWithTrace),
+    withApprovalDigest: String(d.withApprovalDigest),
+  }))
   const tot = data.totals
 
   return h(
@@ -224,12 +217,12 @@ export function MetricsPanel(props: {
     h(
       'div',
       { className: 'ow-row' },
-      h('span', { className: 'ow-stat' }, `${t('metricsTotalPackages')}: ${tot.packages}`),
-      h('span', { className: 'ow-stat' }, `${t('metricsTotalVersions')}: ${tot.versions}`),
-      h('span', { className: 'ow-stat' }, `${t('metricsTotalIssued')}: ${tot.issuedVersions}`),
-      h('span', { className: 'ow-stat' }, `${t('metricsTotalInReview')}: ${tot.inReviewVersions}`),
-      h('span', { className: 'ow-stat' }, `${t('metricsTotalDraft')}: ${tot.draftVersions}`),
-      h('span', { className: 'ow-stat' }, `${t('metricsTotalIssueEntries')}: ${tot.issueEntries}`),
+      h(Stat, {}, `${t('metricsTotalPackages')}: ${tot.packages}`),
+      h(Stat, {}, `${t('metricsTotalVersions')}: ${tot.versions}`),
+      h(Stat, {}, `${t('metricsTotalIssued')}: ${tot.issuedVersions}`),
+      h(Stat, {}, `${t('metricsTotalInReview')}: ${tot.inReviewVersions}`),
+      h(Stat, {}, `${t('metricsTotalDraft')}: ${tot.draftVersions}`),
+      h(Stat, {}, `${t('metricsTotalIssueEntries')}: ${tot.issueEntries}`),
     ),
     h(
       'div',
@@ -254,51 +247,39 @@ export function MetricsPanel(props: {
     h('h4', { className: 'ow-h2' }, t('metricsSummary')),
     ...data.summary.map((line, i) => h('div', { key: `s-${i}`, className: 'ow-note' }, line)),
     h('h4', { className: 'ow-h2' }, t('metricsVersions')),
-    h(
-      'table',
-      { className: 'ow-table' },
-      h(
-        'thead',
-        null,
-        h(
-          'tr',
-          null,
-          h('th', null, t('metricsColName')),
-          h('th', null, t('metricsColVersion')),
-          h('th', null, t('metricsColStatus')),
-          h('th', null, t('metricsColLoadError')),
-          h('th', null, t('metricsColIssue')),
-          h('th', null, t('metricsColCertification')),
-          h('th', null, t('metricsColQuality')),
-        ),
-      ),
-      h('tbody', null, ...versionRows),
-    ),
+    h(Table, {
+      columns: [
+        { key: 'name', label: t('metricsColName') },
+        { key: 'version', label: t('metricsColVersion') },
+        { key: 'status', label: t('metricsColStatus') },
+        { key: 'loadError', label: t('metricsColLoadError') },
+        { key: 'issue', label: t('metricsColIssue') },
+        { key: 'cert', label: t('metricsColCertification') },
+        { key: 'quality', label: t('metricsColQuality') },
+      ],
+      rows: versionRows,
+      rowKey: (r) => `${String(r['name'])}@${String(r['version'])}`,
+      emptyRow: false,
+    }),
     h('h4', { className: 'ow-h2' }, t('metricsDrafts')),
-    h(
-      'table',
-      { className: 'ow-table' },
-      h(
-        'thead',
-        null,
-        h(
-          'tr',
-          null,
-          h('th', null, t('metricsColPackage')),
-          h('th', null, t('metricsColDraftTotal')),
-          h('th', null, t('metricsColDraftPending')),
-          h('th', null, t('metricsColDraftApproved')),
-          h('th', null, t('metricsColDraftMerged')),
-          h('th', null, t('metricsColDraftRejected')),
-          h('th', null, t('metricsColDraftDecided')),
-          h('th', null, t('metricsColDraftApprovalRate')),
-          h('th', null, t('metricsColDraftRejectionRate')),
-          h('th', null, t('metricsColDraftReviewed')),
-          h('th', null, t('metricsColDraftDigest')),
-        ),
-      ),
-      h('tbody', null, ...draftRows),
-    ),
+    h(Table, {
+      columns: [
+        { key: 'packageId', label: t('metricsColPackage') },
+        { key: 'total', label: t('metricsColDraftTotal') },
+        { key: 'pending', label: t('metricsColDraftPending') },
+        { key: 'approved', label: t('metricsColDraftApproved') },
+        { key: 'merged', label: t('metricsColDraftMerged') },
+        { key: 'rejected', label: t('metricsColDraftRejected') },
+        { key: 'decided', label: t('metricsColDraftDecided') },
+        { key: 'approvalRate', label: t('metricsColDraftApprovalRate') },
+        { key: 'rejectionRate', label: t('metricsColDraftRejectionRate') },
+        { key: 'reviewedWithTrace', label: t('metricsColDraftReviewed') },
+        { key: 'withApprovalDigest', label: t('metricsColDraftDigest') },
+      ],
+      rows: draftRows,
+      rowKey: (r) => String(r['packageId']),
+      emptyRow: false,
+    }),
     h('h4', { className: 'ow-h2' }, t('metricsGaps')),
     ...data.gaps.map((g, i) => h('div', { key: `g-${i}`, className: 'ow-note' }, g)),
   )

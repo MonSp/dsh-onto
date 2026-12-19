@@ -1,16 +1,18 @@
 import { h } from './react'
 import type { ReactNode } from './types'
-import { Tag } from './ui'
+import { Tag, Button, InlineAlert } from './ui'
+import { fmtNum } from './helpers'
+import { C } from '../ui-kit/tokens'
 import type { OgGraph, OgNode, OgEdge } from './graph'
 
 /** issue.where → 当前节点（graph.issues.where 已在 core 归一为「节点 ID | 'package'」；PREFIX 形态为兼容保留）。 */
-export function matchIssueWhere(where: string, id: string): boolean {
+function matchIssueWhere(where: string, id: string): boolean {
   if (where === id || where.startsWith(`${id}.`)) return true
   const m = /^([A-Z]{2,4}) ([A-Z]+-[A-Z0-9-]+)(?:\.[A-Za-z0-9_-]+)?$/.exec(where)
   return m !== null && m[2] === id
 }
 
-export function findElement(
+function findElement(
   pkg: Record<string, unknown> | null,
   id: string,
 ): { key: string; el: Record<string, unknown> } | null {
@@ -32,6 +34,79 @@ export function findElement(
     if (hit) return { key, el: hit }
   }
   return null
+}
+
+/** 载荷标量值 → 展示文本（字符串逐字；null/数字/布尔走紧凑 JSON 口径；坏数据不崩）。 */
+function payloadScalar(v: unknown): string {
+  if (typeof v === 'string') return v
+  try {
+    return JSON.stringify(v) ?? String(v)
+  } catch {
+    return String(v)
+  }
+}
+
+/** 载荷安全缩进序列化（循环引用标 [Circular]——祖先栈判定：共享（DAG）引用不误标；
+ * BigInt 等其它异常回退 String——不崩）。 */
+function safeJson(v: unknown): string {
+  const stack = new Set<object>()
+  const walk = (val: unknown): unknown => {
+    if (typeof val !== 'object' || val === null) return val
+    if (stack.has(val)) return '[Circular]'
+    stack.add(val)
+    try {
+      if (Array.isArray(val)) return val.map(walk)
+      const out: Record<string, unknown> = {}
+      for (const [k, vv] of Object.entries(val)) out[k] = walk(vv)
+      return out
+    } finally {
+      stack.delete(val)
+    }
+  }
+  try {
+    return JSON.stringify(walk(v), null, 2) ?? String(v)
+  } catch {
+    return String(v)
+  }
+}
+
+/** 嵌套值折叠块（W2 收尾）：摘要=键名，内容=JSON 原文——复杂嵌套可折叠。 */
+function payloadFold(summary: string, v: unknown, key: string): ReactNode {
+  return h(
+    'details',
+    { key, style: { marginTop: 4 } },
+    h('summary', { style: { cursor: 'pointer' } }, summary),
+    h('pre', { className: 'ow-mono', style: { maxHeight: 140, overflow: 'auto', margin: '4px 0 0' } }, safeJson(v)),
+  )
+}
+
+/**
+ * 载荷结构化展示（W2 收尾）：顶层键值行（标量直显 / 嵌套折叠 JSON）+ 原文 JSON 折叠兜底，
+ * 默认结构化；顶层标量/空对象/坏数据不崩。
+ */
+function payloadBlock(payload: unknown, t: (k: string) => string): ReactNode {
+  const isObj = (v: unknown): v is Record<string, unknown> =>
+    v !== null && typeof v === 'object' && !Array.isArray(v)
+  const kv = (key: string, label: string, value: ReactNode): ReactNode =>
+    h('div', { key, className: 'ogc-kv' }, h('b', null, label), h('span', null, value))
+  const entries: Array<[string, unknown]> = Array.isArray(payload)
+    ? payload.map((v, i) => [`#${i}`, v] as [string, unknown])
+    : isObj(payload)
+      ? Object.entries(payload)
+      : []
+  const rows: ReactNode[] = entries.map(([k, v], i) =>
+    v !== null && typeof v === 'object'
+      ? payloadFold(k, v, `pf-${i}`)
+      : kv(`pk-${i}`, k, payloadScalar(v)),
+  )
+  if (rows.length === 0) {
+    rows.push(
+      isObj(payload) || Array.isArray(payload)
+        ? h('span', { key: 'pe', className: 'ow-note' }, t('empty'))
+        : kv('ps', t('payload'), payloadScalar(payload)),
+    )
+  }
+  return h('div', { key: 'payload' }, ...rows, payloadFold(t('payloadRaw'), payload, 'praw'))
 }
 
 export function InspectorView(props: {
@@ -82,7 +157,7 @@ export function InspectorView(props: {
       h('div', { className: 'ow-row' },
         h(Tag, { text: t('edgeDetail'), tone: 'warn' }),
         h(Tag, { text: edge.kind }),
-        onClear ? h('button', { className: 'ow-btn ghost', onClick: onClear }, t('clearSel')) : null),
+        onClear ? h(Button, { kind: 'ghost', onClick: onClear }, t('clearSel')) : null),
       h('h4', null, `${nameOf(edge.from)} → ${nameOf(edge.to)}`),
       kv(t('edgeKind'), edge.kind),
       kv('From', edge.from),
@@ -97,7 +172,7 @@ export function InspectorView(props: {
       'div',
       { className: 'ogc-insp' },
       h('p', { className: 'ow-note', style: { textAlign: 'center', padding: '28px 12px', lineHeight: 1.7 } },
-        h('b', { style: { display: 'block', color: '#1c2333', marginBottom: 6 } }, t('noSelection')),
+        h('b', { style: { display: 'block', color: C.labelPrimary, marginBottom: 6 } }, t('noSelection')),
         t('zoomHint')),
     )
   }
@@ -124,7 +199,7 @@ export function InspectorView(props: {
     if (el['idRule']) rows.push(kv(t('idRule'), el['idRule']))
     if (el['from'] !== undefined && el['to'] !== undefined) rows.push(kv(t('from'), `${el['from']} → ${el['to']}`))
     if (el['anchor'] !== undefined) rows.push(kv(t('anchor'), el['anchor']))
-    if (el['weight'] !== undefined) rows.push(kv(t('weight'), `${el['weight']}  ${String(el['expression'] ?? '')}`))
+    if (el['weight'] !== undefined) rows.push(kv(t('weight'), `${typeof el['weight'] === 'number' ? fmtNum(el['weight'], 3) : String(el['weight'])}  ${String(el['expression'] ?? '')}`))
     if (el['condition'] !== undefined) rows.push(kv(t('condition'), el['condition']))
     if (el['goal'] !== undefined) rows.push(kv(t('goal'), el['goal']))
     if (el['boundary'] !== undefined) rows.push(kv(t('boundary'), el['boundary']))
@@ -138,30 +213,27 @@ export function InspectorView(props: {
       h('div', { key: 'issues' },
         h('b', { className: 'ow-note' }, t('nodeIssues')),
         ...issues.map((i, k) =>
-          h('div', { key: k, className: i.level === 'warn' ? 'ogc-issue warn' : 'ogc-issue' },
+          h(InlineAlert, { key: k, tone: i.level === 'warn' ? 'warn' : 'err' },
             h('b', null, `${i.code} @ ${i.where}`), ' ', i.message))),
     )
   }
   if (cand) {
     rows.push(kv(t('confidence'), cand['confidence']))
     if (cand['rationale']) rows.push(kv(t('rationale'), cand['rationale']))
-    rows.push(
-      h('pre', { key: 'payload', className: 'ow-mono', style: { maxHeight: 140, overflow: 'auto', margin: 0 } },
-        JSON.stringify(cand['payload'] ?? {}, null, 2)),
-    )
+    rows.push(payloadBlock(cand['payload'] ?? {}, t))
     rows.push(
       h('div', { key: 'act', className: 'ow-row' },
         readOnly
           ? null
-          : h('button', {
-              className: 'ow-btn',
+          : h(Button, {
+              kind: 'default',
               disabled: !!busy,
               onClick: () => onDraftAction(node.id, 'approve'),
             }, busy ? t('busy') : t('approveMat')),
         readOnly
           ? null
-          : h('button', {
-              className: 'ow-btn ghost',
+          : h(Button, {
+              kind: 'ghost',
               disabled: !!busy,
               onClick: () => onDraftAction(node.id, 'reject'),
             }, t('reject'))),

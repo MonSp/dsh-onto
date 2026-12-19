@@ -9,10 +9,19 @@ result.json
 docs/compose/
 ontology-agent-closure-plan.md
 T1-T4-source-review-remediation.md
-# 本地设计稿/审计截图/OBM 试产物——不入库
-docs/design/
-docs/audit/
+# docs/design/ 自 2026-12-17 起纳入版本库（P0 拍板）；docs/audit/ 本地评测产物不入库（用户拍板）
+/docs/audit/
 ontology_aml/
+# 本地运行数据 / 演示产物 / 工具痕迹（含演示签名私钥 core/workspace/trust/private/，绝不入库）
+core/workspace/
+/experiences/
+/demo-shots/
+/.qoder/
+/.claude/
+mock-services/ticket-sim/data/
+# 根 workspace 占位 stub 与失配 lockfile（已删 2026-12-18；根目录跑 pnpm install 会再生故保持忽略——各包自带 lockfile）
+/package.json
+/pnpm-lock.yaml
 # 本地启服日志与临时脚本
 scripts/*.log
 scripts/*.log.err
@@ -21,6 +30,8 @@ scripts/start-dsh.bat
 scripts/restart-dsh.ps1
 # 本地临时/日志/PR 草稿/冒烟脚本——不入库
 .tmp-*
+# 构建互斥锁（scripts/build-guard.mjs / verify-serial.mjs）
+.build-lock
 *.log
 *.err
 pr-body*
@@ -31,6 +42,7 @@ scripts/patch-*
 scripts/spawn-*
 scripts/push-*
 scripts/gh-push-*
+!scripts/gh-push-replay.mjs
 scripts/_push_*
 scripts/start-dsh-*.ps1
 negative-transfer-out-*/

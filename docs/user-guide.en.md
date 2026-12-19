@@ -56,8 +56,8 @@ A package is a YAML tree with three layers:
 
 **① Workbench UI** (AML profile)
 
-Sidebar **dsh-onto** → **Packages · Modeling · Knowledge · Validate & Derive · Scenarios · Experience**
-(persistent ontology graph on the right rail).
+Sidebar **dsh-onto** → five task-flow segments **Overview · Modeling · Verify & Issue · Run & Review · Knowledge & Experience**
+(persistent ontology graph on the right rail; the bottom **Expert view** toggle restores the original nine tabs).
 
 **② Knowledge pipeline (recommended start)**
 

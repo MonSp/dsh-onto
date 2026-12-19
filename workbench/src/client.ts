@@ -1,7 +1,8 @@
 /**
  * dsh-onto 工作台 client half —— browser entry（classic script，零 runtime import/export）。
  *
- * 六个 tab：包管理 | 建模 | 知识库 | 校验派生 | 场景运行 | 经验。
+ * 五段任务流（默认）：概览 | 建模 | 验证与签发 | 运行与复核 | 知识与经验（左轨底部「专家视图」开关切回原九个 tab：
+ * 包管理 | 建模 | 知识库 | 校验派生 | 审核计量 | 场景运行 | 审计复核 | 接入 | 经验）。
  * 远程命名空间：ontoWorkspace / ontoModel / ontoValidate / ontoDerive /
  * ontoKnowledge / ontoRuntime（inject 必须列全）。
  *

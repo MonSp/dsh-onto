@@ -1,5 +1,6 @@
 import { h, useMemo, useState, useRef, useCallback, useEffect } from './react'
 import type { ReactNode } from './types'
+import { C, PALETTE, GRAPH_PALETTE } from '../ui-kit/tokens'
 
 /* ═══════════════════════════════════════════════════════════════
  * 图谱画布（conversational-modeling P1）：分层力导 GraphCanvas + 检视器
@@ -22,7 +23,7 @@ export interface OgEdge {
   kind: string
   label?: string
 }
-export interface OgIssue {
+interface OgIssue {
   level: 'error' | 'warn' | 'info'
   code: string
   message: string
@@ -44,24 +45,25 @@ export interface OgGraph {
   }
 }
 
-export const OG_W = 1040
-export const OG_H = 720
-/** 原型口径：白底 + 彩描边。 */
-export const OG_FILL: Record<string, string> = { O1: '#ffffff', O2: '#ffffff', O3: '#ffffff', draft: '#fafafa' }
-export const OG_STROKE: Record<string, string> = { O1: '#3b6fd4', O2: '#d97706', O3: '#16a34a', draft: '#9ca3af' }
+const OG_W = 1040
+const OG_H = 720
+/** 原型口径：白底 + 彩描边（P1 ①：调色板数据源收口到 ui-kit，原值保留=零视觉 diff）。 */
+const OG_STROKE: Record<string, string> = {
+  O1: PALETTE.brand, O2: PALETTE.warnEdge, O3: PALETTE.graphO3, draft: GRAPH_PALETTE.strokeDraft,
+}
 export const OG_EDGE: Record<string, string> = {
-  relation: '#a8b0c3',
-  anchor: '#c4b5a0',
-  dict: '#c4b5a0',
-  'skill-rule': '#c4b5a0',
-  'scenario-step': '#a8b0c3',
+  relation: GRAPH_PALETTE.edgeRelation,
+  anchor: GRAPH_PALETTE.edgeAnchor,
+  dict: GRAPH_PALETTE.edgeAnchor,
+  'skill-rule': GRAPH_PALETTE.edgeAnchor,
+  'scenario-step': GRAPH_PALETTE.edgeScenarioStep,
   // v0.2.1 full-chain: scenario semantic refs (synced with core buildModelGraph)
-  'behavior-ref': '#7c9cbf',
-  'score-ref': '#d4a574',
-  'exclusion-ref': '#c48a8a',
-  feature: '#5b9fd4',
-  ref: '#c5cbd6',
-  applies: '#c5cbd6',
+  'behavior-ref': GRAPH_PALETTE.edgeBehaviorRef,
+  'score-ref': GRAPH_PALETTE.edgeScoreRef,
+  'exclusion-ref': GRAPH_PALETTE.edgeExclusionRef,
+  feature: GRAPH_PALETTE.edgeFeature,
+  ref: GRAPH_PALETTE.edgeRef,
+  applies: GRAPH_PALETTE.edgeRef,
 }
 
 /** Cross-layer edge (O1-O2-O3): thicker for full-chain visibility. */
@@ -75,7 +77,7 @@ export type ScStepLike = { stepId: string; stepType: string; order?: string; ski
 /**
  * 确定性力导：圆环初值 + 固定迭代（无 random），层向弱引力保 O1/O2/O3 大致分区。
  */
-export function layoutForce(graph: OgGraph): { pos: Map<string, { x: number; y: number }>; height: number } {
+function layoutForce(graph: OgGraph): { pos: Map<string, { x: number; y: number }>; height: number } {
   const pos = new Map<string, { x: number; y: number }>()
   const nodes = graph.nodes
   const n = nodes.length
@@ -183,7 +185,7 @@ export function layoutForce(graph: OgGraph): { pos: Map<string, { x: number; y: 
  * 场景步骤链布局（对齐 OBM 聚焦）：pipeline 横向分列，列内竖排。
  * 未归类节点挂在最右「相关」列。
  */
-export function layoutScenarioChain(
+function layoutScenarioChain(
   nodes: OgNode[],
   pipeline: ScStepLike[],
   scenarioId: string,
@@ -285,8 +287,8 @@ export function layoutScenarioChain(
 }
 
 /** 列对齐布局：保证最小竖距，节点多时自动拉高 viewBox，杜绝叠字。 */
-export type LayoutMode = 'force' | 'column' | 'scenario-chain'
-export function layoutGraph(
+type LayoutMode = 'force' | 'column' | 'scenario-chain'
+function layoutGraph(
   graph: OgGraph,
   opts?: { mode?: LayoutMode; pipeline?: ScStepLike[]; scenarioId?: string },
 ): { pos: Map<string, { x: number; y: number }>; height: number; cols?: Array<{ x: number; label: string; stepId: string }> } {
@@ -336,7 +338,7 @@ export function layoutGraph(
   return { pos, height: finalH }
 }
 
-export function edgePath(a: { x: number; y: number }, b: { x: number; y: number }): string {
+function edgePath(a: { x: number; y: number }, b: { x: number; y: number }): string {
   const mx = (a.x + b.x) / 2
   const my = (a.y + b.y) / 2
   const dx = b.x - a.x
@@ -346,11 +348,6 @@ export function edgePath(a: { x: number; y: number }, b: { x: number; y: number 
   const ny = dx / len
   const bulge = Math.min(40, len * 0.1)
   return `M ${a.x} ${a.y} Q ${mx + nx * bulge} ${my + ny * bulge} ${b.x} ${b.y}`
-}
-
-export function nodeWidth(name: string): number {
-  const units = [...name].reduce((s, ch) => s + (ch.charCodeAt(0) > 255 ? 12 : 7), 0)
-  return Math.max(88, Math.min(168, units + 28))
 }
 
 export function GraphCanvas(props: {
@@ -376,7 +373,7 @@ export function GraphCanvas(props: {
     t, graph, selected, selectedEdge, onSelect, onSelectEdge,
     onDraftAction, actionOff, focusId, onViewportResetKey = 0,
     focusSet, playSet, layoutMode = 'force', pipeline, scenarioId,
-    labelMode = 'main',
+    labelMode = 'all',
   } = props
   const { pos, height: vbH, cols } = useMemo(
     () =>
@@ -497,7 +494,8 @@ export function GraphCanvas(props: {
       'svg',
       {
         viewBox: `0 0 ${OG_W} ${vbH}`,
-        role: 'img',
+        // W2 收尾：role=img 会把子树折叠为图片——交互图谱改 group 才能暴露可聚焦节点/边
+        role: 'group',
         'aria-label': 'ontology graph',
         preserveAspectRatio: 'xMidYMid meet',
         style: { width: '100%', height: '100%', display: 'block', touchAction: 'none', cursor: 'grab' },
@@ -522,7 +520,7 @@ export function GraphCanvas(props: {
           h(
             'marker',
             { id: 'ogc-ar', viewBox: '0 0 8 8', refX: 7, refY: 3.5, markerWidth: 6, markerHeight: 6, orient: 'auto' },
-            h('path', { d: 'M1,1 L6,3.5 L1,6', fill: 'none', stroke: '#b0b7c3', strokeWidth: 1.1, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+            h('path', { d: 'M1,1 L6,3.5 L1,6', fill: 'none', stroke: GRAPH_PALETTE.edgeArrow, strokeWidth: 1.1, strokeLinecap: 'round', strokeLinejoin: 'round' }),
           ),
         ),
         // 列头由画布上方 HTML 条渲染（更清晰）
@@ -546,7 +544,7 @@ const dimE = (!!focusSet || !!selected) && !on
               className: `ogc-edge${dimE ? ' dim' : ''}${hot ? ' hot' : ''}${cross ? ' cross' : ''}`,
               d,
               fill: 'none',
-              stroke: OG_EDGE[e.kind] ?? '#c5cbd6',
+              stroke: OG_EDGE[e.kind] ?? GRAPH_PALETTE.edgeDefault,
               strokeWidth: hot || playing ? 2.4 : cross ? 1.6 : 1.15,
               markerEnd: 'url(#ogc-ar)',
               style: { pointerEvents: 'none', opacity: op },
@@ -554,10 +552,20 @@ const dimE = (!!focusSet || !!selected) && !on
             h('path', {
               className: 'ogc-edge-hit',
               d,
+              tabIndex: 0,
+              role: 'button',
+              'aria-label': `${e.kind}: ${e.from} → ${e.to}`,
               onClick: (ev: { stopPropagation: () => void }) => {
                 ev.stopPropagation()
                 onSelect(null)
                 onSelectEdge(e)
+              },
+              onKeyDown: (ev: { key: string; preventDefault: () => void }) => {
+                if (ev.key === 'Enter' || ev.key === ' ') {
+                  ev.preventDefault()
+                  onSelect(null)
+                  onSelectEdge(e)
+                }
               },
             }),
             h('title', null, `${e.kind}: ${e.from} → ${e.to}`),
@@ -569,15 +577,15 @@ const dimE = (!!focusSet || !!selected) && !on
           const short = nd.name.length > 8 ? `${nd.name.slice(0, 7)}…` : nd.name
           const stroke =
             nd.runHit || nd.issueLevel === 'error'
-              ? '#dc2626'
+              ? PALETTE.errEdge
               : nd.issueLevel === 'warn'
-                ? '#d97706'
-                : OG_STROKE[nd.draft ? 'draft' : nd.layer] ?? '#9aa3b2'
+                ? PALETTE.warnEdge
+                : OG_STROKE[nd.draft ? 'draft' : nd.layer] ?? PALETTE.labelTertiary
           const fillC =
-            nd.draft ? '#fafafa'
-            : nd.layer === 'O1' ? '#eaf0fb'
-            : nd.layer === 'O2' ? '#fdf3e4'
-            : '#e8f7ef'
+            nd.draft ? GRAPH_PALETTE.fillDraft
+            : nd.layer === 'O1' ? GRAPH_PALETTE.nodeO1
+            : nd.layer === 'O2' ? GRAPH_PALETTE.nodeO2
+            : GRAPH_PALETTE.nodeO3
           const isSel = selected === nd.id || !!(playSet && playSet.has(nd.id))
           const dimFinal = (!!focusSet || !!selected) && !neighbor.has(nd.id)
           const deg = degree.get(nd.id) ?? 0
@@ -594,20 +602,30 @@ const dimE = (!!focusSet || !!selected) && !on
               key: nd.id,
               className: `ogc-node${dimFinal ? ' dim' : ''}${isSel ? ' selected' : ''}${showLabel ? ' show-label' : ''}`,
               transform: `translate(${p.x},${p.y})`,
+              tabIndex: 0,
+              role: 'button',
+              'aria-label': `${nd.name} ${nd.id} ${nd.layer}`,
               onClick: (ev: { stopPropagation: () => void }) => {
                 ev.stopPropagation()
                 onSelectEdge(null)
                 onSelect(nd.id)
               },
+              onKeyDown: (ev: { key: string; preventDefault: () => void }) => {
+                if (ev.key === 'Enter' || ev.key === ' ') {
+                  ev.preventDefault()
+                  onSelectEdge(null)
+                  onSelect(nd.id)
+                }
+              },
             },
-            h('title', null, `${nd.name}\n${nd.id}\n${nd.layer} · 度数 ${deg}${nd.draft ? ' · 草案' : ''}`),
+            h('title', null, `${nd.name}\n${nd.id}\n${nd.layer} · ${t('graphDegree')} ${deg}${nd.draft ? ` · ${t('graphDraft')}` : ''}`),
             h('circle', {
               r: R,
               fill: fillC,
               stroke,
               strokeWidth: isSel ? 2.6 : 1.5,
               strokeDasharray: nd.draft ? '3 2' : undefined,
-              filter: isSel ? 'drop-shadow(0 2px 6px rgba(59,111,212,.3))' : undefined,
+              filter: isSel ? 'drop-shadow(0 2px 6px rgba(77,107,254,.3))' : undefined,
             }),
             // 度数指示：中心小点
             h('circle', {
@@ -625,11 +643,11 @@ const dimE = (!!focusSet || !!selected) && !on
                 textAnchor: 'start',
                 dominantBaseline: 'central',
                 style: {
-                  fontSize: '11px',
+                  fontSize: 'var(--dsw-font-size-xs, 12px)',
                   fontWeight: isSel ? 700 : 500,
-                  fill: dimFinal ? '#9ca3af' : '#1c2333',
+                  fill: dimFinal ? GRAPH_PALETTE.nodeLabelDim : PALETTE.labelPrimary,
                   paintOrder: 'stroke',
-                  stroke: '#ffffff',
+                  stroke: PALETTE.bgSurface,
                   strokeWidth: 3,
                   strokeLinejoin: 'round',
                 },
@@ -653,12 +671,23 @@ const dimE = (!!focusSet || !!selected) && !on
                 key: action,
                 className: actOff ? 'ogc-act off' : 'ogc-act',
                 transform: `translate(${bx + dx},${NODE_H + 6})`,
-                onClick: actOff
-                  ? undefined
-                  : (e: { stopPropagation: () => void }) => {
-                      e.stopPropagation()
-                      onDraftAction?.(nd.id, action)
-                    },
+                ...(actOff
+                  ? {}
+                  : {
+                      role: 'button',
+                      tabIndex: 0,
+                      'aria-label': `${tip} ${nd.name ?? nd.id}`,
+                      onClick: (e: { stopPropagation: () => void }) => {
+                        e.stopPropagation()
+                        onDraftAction?.(nd.id, action)
+                      },
+                      onKeyDown: (e: { key: string; preventDefault: () => void }) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          onDraftAction?.(nd.id, action)
+                        }
+                      },
+                    }),
               },
               h('title', null, tip),
               h('rect', { width: bw, height: bh, rx: 6, fill, stroke: fg, strokeWidth: 1.2, opacity: actOff ? 0.45 : 1 }),
@@ -670,8 +699,8 @@ const dimE = (!!focusSet || !!selected) && !on
           return h(
             'g',
             { key: `act-${nd.id}`, className: 'ogc-node-acts', transform: `translate(${p.x},${p.y + 16})` },
-            actBtn(0, '✓', 'approve', '#ecfdf5', '#16a34a', t('approveMat')),
-            actBtn(bw + gap, '✕', 'reject', '#fef2f2', '#dc2626', t('reject')),
+            actBtn(0, '✓', 'approve', GRAPH_PALETTE.approveBg, PALETTE.graphO3, t('approveMat')),
+            actBtn(bw + gap, '✕', 'reject', GRAPH_PALETTE.rejectBg, PALETTE.errEdge, t('reject')),
           )
         }),
       ),
@@ -680,8 +709,8 @@ const dimE = (!!focusSet || !!selected) && !on
       'div',
       {
         style: {
-          position: 'absolute', left: 12, bottom: 44, fontSize: 11, color: '#6b7280',
-          background: 'rgba(255,255,255,.92)', border: '1px solid #e5e7eb', borderRadius: 8,
+          position: 'absolute', left: 12, bottom: 44, fontSize: 'var(--dsw-font-size-xs, 12px)', color: C.labelSecondary,
+          background: 'rgba(255,255,255,.92)', border: `1px solid ${C.line}`, borderRadius: 8,
           padding: '4px 8px', pointerEvents: 'none',
         },
       },
@@ -692,8 +721,8 @@ const dimE = (!!focusSet || !!selected) && !on
           'div',
           {
             style: {
-              position: 'absolute', left: 12, top: 12, fontSize: 11, color: '#3b6fd4',
-              background: '#eef2ff', border: '1px solid #c7d7f8', borderRadius: 8,
+              position: 'absolute', left: 12, top: 12, fontSize: 'var(--dsw-font-size-xs, 12px)', color: C.brand,
+              background: C.fill, border: `1px solid ${C.lineFocus}`, borderRadius: 8,
               padding: '4px 8px', pointerEvents: 'none',
             },
           },

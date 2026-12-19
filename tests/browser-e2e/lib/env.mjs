@@ -21,6 +21,14 @@ export const OUT_DIR = join(REPO_ROOT, 'tests', 'browser-e2e', '.out')
 
 const PATH_PREFIX = `D:\\nvm\\v24.22.1;${join(HARNESS_DIR, 'node_modules', '.bin')}`
 
+/** 宿主冷启动等待上限（默认 120s；可用环境变量 DSH_E2E_START_TIMEOUT_MS 覆盖，非法值回退默认）。 */
+export const START_TIMEOUT_MS = (() => {
+  const raw = process.env.DSH_E2E_START_TIMEOUT_MS
+  if (raw === undefined || raw.trim() === '') return 120000
+  const n = Number(raw)
+  return Number.isFinite(n) && n > 0 ? n : 120000
+})()
+
 function sh(cmd, args, opts = {}) {
   // .CMD/.BAT 不能裸 spawn（Windows）——经 cmd /c 执行
   const isCmd = /\.(cmd|bat)$/i.test(cmd)
@@ -101,7 +109,8 @@ export function readToken(logFile) {
  * pipe 会在父进程退出后 EPIPE 把宿主拖死），等待监听并解析 token。
  * 返回 { pid, token, url, logFile }。
  */
-export async function startHost({ profile, port, env = {}, logStem }) {
+export async function startHost({ profile, port, env = {}, logStem, timeoutMs }) {
+  const limit = timeoutMs ?? START_TIMEOUT_MS
   const logDir = OUT_DIR
   mkdirSync(logDir, { recursive: true })
   const logFile = join(logDir, `${logStem ?? `host-${port}`}.out.log`)
@@ -121,14 +130,23 @@ export async function startHost({ profile, port, env = {}, logStem }) {
   child.unref()
 
   const t0 = Date.now()
-  while (Date.now() - t0 < 40000) {
+  while (Date.now() - t0 < limit) {
     const token = readToken(logFile)
     if (token && findHostPid(port) !== null) {
       return { pid: child.pid, token, url: `http://127.0.0.1:${port}/?token=${token}`, logFile }
     }
     await new Promise((r) => setTimeout(r, 400))
   }
-  throw new Error(`宿主启动超时（${profile}@${port}）：${logFile}`)
+  // 超时回收：尽力终止已启动的 detached 子进程并等待端口释放（失败不掩盖原超时错误）
+  try {
+    if (typeof child.pid === 'number') {
+      sh('taskkill', ['/PID', String(child.pid), '/F', '/T'])
+      await waitPortFree(port, 5000)
+    }
+  } catch {
+    /* 回收失败不掩盖原超时错误 */
+  }
+  throw new Error(`宿主启动超时（${profile}@${port}，${limit}ms）：${logFile}`)
 }
 
 /** mock 依赖（wst-api 只读 mock）在位检查。 */

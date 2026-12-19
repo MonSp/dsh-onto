@@ -84,14 +84,55 @@ export default {
     })
 
     const text0 = await bodyText(c)
-    c.expect('工作台导航在场（包管理/建模/知识库/校验派生/场景运行）',
-      ['包管理', '建模', '知识库', '校验派生', '场景运行'].every((t) => text0.includes(t)), text0.slice(0, 300))
+    // P2 C1 任务流 IA：默认 5 段导航（概览/建模/验证与签发/运行与复核/知识与经验）
+    c.expect('工作台五段导航在场（概览/建模/验证与签发/运行与复核/知识与经验）',
+      ['概览', '建模', '验证与签发', '运行与复核', '知识与经验'].every((t) => text0.includes(t)), text0.slice(0, 300))
+
+    // P2 C1：点左轨底部「专家视图」开关 → 切回原 9 项导航（后续步骤沿用原 9 项按钮可及名，零改动）
+    const expert = await c.step('用户点左轨底部「专家视图」开关 → 切回原 9 项专家导航', async () => {
+      const r = await c.program(`
+        const toggle = page.locator('[data-e2e="expert-toggle"]')
+        const present = await toggle.count()
+        const pressedBefore = present > 0 ? await toggle.first().getAttribute('aria-pressed') : null
+        if (present > 0) {
+          await toggle.first().click()
+          await page.waitForTimeout(800)
+        }
+        const navText = present > 0 ? await page.locator('.ow-nav').first().innerText() : ''
+        return { present, pressedBefore, navText }
+      `, { fatal: true, timeoutMs: 60000 })
+      await c.shot('expert-nav')
+      return r
+    })
+    c.expect('专家视图开关在场（左轨底部，aria-pressed 切换）',
+      (expert?.present ?? 0) > 0 && expert?.pressedBefore === 'false', JSON.stringify(expert ?? {}))
+    c.expect('专家视图 9 项导航在场（包管理/建模/知识库/校验派生/审核计量/场景运行/审计复核/接入/经验）',
+      ['包管理', '建模', '知识库', '校验派生', '审核计量', '场景运行', '审计复核', '接入', '经验']
+        .every((t) => String(expert?.navText ?? '').includes(t)),
+      String(expert?.navText ?? '').slice(0, 300))
 
     // 选包：建模/场景运行面板都要 selected 包——优先选 DRAFT 行（盖章按钮才可用；ISSUED 只读）
     const sel = await c.step('用户在「包管理」选一个业务包（优先 DRAFT——ISSUED 只读）', async () => {
       const r = await c.program(`
         await page.getByRole('button', { name: /包管理/ }).first().click()
-        await page.waitForTimeout(1500)
+        // P1 批二（PM 已批准）：固定 waitForTimeout(1500) → 三态条件轮询（上限 10s）。
+        // 三态终止：① 可选行>0（数据就绪，立即停）②「包列表：」错误横幅（加载失败，立即停）
+        // ③ 空态占位（持续至 10s 上限才停——占位行在 listVersions 在途时即同步渲染，
+        //    过早停止会把「慢加载」误判为「真无包」，反而制造跳过误报；到上限后交由
+        //    下方空态守卫按原判据裁决）。新 bundle 首跳 >1.5s 的偶发误报由 ① 的
+        //    10s 窗口消除；空态守卫判据（rows/selectable/emptyRow/listErr）与红线断言零改动。
+        const _t0 = Date.now()
+        for (;;) {
+          const _rs = page.locator('table tr')
+          const _rn = await _rs.count()
+          let _sel = 0
+          for (let _i = 0; _i < _rn; _i++) {
+            if (await _rs.nth(_i).getByRole('button', { name: '选择', exact: true }).count()) { _sel++; break }
+          }
+          const _err = await page.locator('[role="alert"]:has-text("包列表：")').count()
+          if (_sel > 0 || _err > 0 || Date.now() - _t0 >= 10000) break
+          await page.waitForTimeout(250)
+        }
         const rows = page.locator('table tr')
         const n = await rows.count()
         let pickedDraft = false
@@ -144,34 +185,38 @@ export default {
       c.expect('包管理版本表可见且可选包', (sel?.rows ?? 0) > 0 && sel?.picked === true, JSON.stringify(sel ?? {}))
     }
 
-    const s3form = await c.step('用户切「场景运行」，核对金标判定入口的诚实禁用口径', async () => {
-      // 空态守卫：未选中包 → 场景运行面不渲染判定表单（run 面板 selected 缺席即回占位卡），
-      // 不再裸 waitFor 超时误红；选了包仍必须出表单（缺席=真回归，fatal 不变）
-      if (sel?.picked !== true) return { skipped: '未选中包——场景运行面不渲染判定表单（诚实跳过）' }
+    const s3form = await c.step('用户切「场景运行」，核对未选 A 列 run 时详情入口的诚实禁用口径', async () => {
+      // 空态守卫：未选中包 → 场景运行面不渲染详情入口（run 面板 selected 缺席即回占位卡），
+      // 不再裸 waitFor 超时误红；选了包仍必须出入口（缺席=真回归，fatal 不变）
+      if (sel?.picked !== true) return { skipped: '未选中包——场景运行面不渲染详情入口（诚实跳过）' }
       const r = await c.program(`
         await page.getByRole('button', { name: /场景运行/ }).first().click()
         await page.waitForTimeout(1500)
-        const form = page.locator('[data-e2e="golden-judge-form"]')
-        await form.waitFor({ timeout: 15000 })
-        const btn = page.locator('[data-e2e="golden-judge-btn"]')
-        await btn.waitFor({ timeout: 5000 })
-        // 空值/未选 run → 按钮诚实禁用（假入口不留）
-        const disabledEmpty = await btn.isDisabled()
+        const opener = page.locator('[data-e2e="run-detail-open"]')
+        await opener.waitFor({ timeout: 15000 })
+        // 未选 A 列 run → 详情入口诚实禁用（假入口不留）；判定表单在抽屉内尚未打开
+        const disabledEmpty = await opener.isDisabled()
         return { disabledEmpty }
       `, { fatal: true, timeoutMs: 60000 })
-      await c.shot('golden-form')
+      await c.shot('run-detail-locked')
       return r
     })
-    const s3 = await c.step('用户选 A 列 run、填金标 ID 发起一次金标判定（署名=宿主身份自动绑定）', async () => {
+    const s3 = await c.step('用户选 A 列 run、打开详情抽屉、填金标 ID 发起一次金标判定（署名=宿主身份自动绑定）', async () => {
       // 空态守卫：未选中包 → 面板未渲染无 run 列（诚实跳过，不冒充「暂无运行记录」）
       if (sel?.picked !== true) return { skipped: '未选中包——场景运行面未渲染，无 run 列（诚实跳过）', rn: 0 }
       const r = await c.program(`
         const radios = page.locator('input[name="onto-run-a"]')
         const rn = await radios.count()
-        if (rn === 0) return { skipped: '工作区暂无运行记录', rn }
+        if (rn === 0) return { skipped: '工作区当前页暂无运行记录', rn }
         await radios.first().click()
         await page.waitForTimeout(300)
+        const opener = page.locator('[data-e2e="run-detail-open"]')
+        await opener.waitFor({ timeout: 5000 })
+        const openerEnabled = !(await opener.isDisabled())
+        await opener.click()
         const form = page.locator('[data-e2e="golden-judge-form"]')
+        await form.waitFor({ timeout: 10000 })
+        const formVisible = await form.isVisible().catch(() => false)
         const inputs = form.locator('input')
         await inputs.nth(0).fill(${JSON.stringify(env.goldenId ?? '')})
         const byNote = await page.locator('[data-e2e="golden-judge-by"]').count()
@@ -184,7 +229,16 @@ export default {
         const outText = outCount > 0
           ? await out.first().innerText()
           : (await page.locator('body').innerText()).slice(-600)
-        return { rn, enabled, byNote, outCount, outText: String(outText).slice(0, 500) }
+        const bodyOpen = await page.locator('body').innerText()
+        const hasGoldenLabel = String(bodyOpen).includes('金标判定')
+        // 金标面（详情抽屉）全量文本：关闭前捕获，用于禁语红线扫描（含 golden-judge-out 回执）
+        const drawerEl = page.locator('.ow-drawer')
+        const drawerText = (await drawerEl.count()) > 0 ? await drawerEl.first().innerText() : bodyOpen
+        // 关闭详情抽屉（回到主区，后续步骤可继续点导航）
+        const closeBtn = page.locator('.ow-drawer-head button').first()
+        if (await closeBtn.count()) { await closeBtn.click(); await page.waitForTimeout(400) }
+        const drawerClosed = (await page.locator('.ow-drawer-mask').count()) === 0
+        return { rn, openerEnabled, formVisible, enabled, byNote, outCount, outText: String(outText).slice(0, 500), hasGoldenLabel, drawerText: String(drawerText).slice(0, 4000), drawerClosed }
       `, { fatal: true, timeoutMs: 60000 })
       await c.shot('golden-judged')
       return r
@@ -193,16 +247,19 @@ export default {
     const text1 = await bodyText(c)
     // 空态守卫：表单面未渲染（未选包）→ 入口断言诚实跳过；渲染了就必须在场（原严格断言）
     if (s3form?.skipped) {
-      c.expect('（未选中包——场景运行面未渲染判定表单，入口断言诚实跳过）', true, '')
+      c.expect('（未选中包——场景运行面未渲染详情入口，入口断言诚实跳过）', true, '')
     } else {
-      c.expect('金标判定入口在场（golden-judge-form + 判定按钮）', text1.includes('金标判定'), text1.slice(0, 300))
-      // NIT-1 补断言：disabledEmpty 此前只探测未消费——空值/未选 run 的诚实禁用必须真锁定
-      c.expect('空值/未选 run → 判定按钮诚实禁用（假入口不留）',
+      // NIT-1 补断言：disabledEmpty 此前只探测未消费——未选 A 列 run 的诚实禁用必须真锁定
+      c.expect('未选 A 列 run → 详情入口诚实禁用（假入口不留）',
         s3form?.disabledEmpty === true, JSON.stringify(s3form ?? {}))
     }
     if (s3?.skipped) {
       c.expect(`（金标判定诚实跳过：${s3.skipped}——入口验证到禁用闸为止，不伪造判定）`, true, '')
     } else {
+      c.expect('金标判定入口在场（详情抽屉内 golden-judge-form + 判定按钮）', s3?.hasGoldenLabel === true, JSON.stringify(s3 ?? {}).slice(0, 300))
+      c.expect('选 A 列 run 后详情入口启用 → 抽屉打开（golden-judge-form 可见）且可关闭',
+        s3?.openerEnabled === true && s3?.formVisible === true && s3?.drawerClosed === true,
+        JSON.stringify({ openerEnabled: s3?.openerEnabled, formVisible: s3?.formVisible, drawerClosed: s3?.drawerClosed }))
       c.expect('填金标后判定按钮启用（必填闸成对：空禁用/满可用；署名=宿主身份无输入框）',
         s3?.enabled === true && (s3?.byNote ?? 0) > 0, JSON.stringify(s3 ?? {}))
       c.expect('判定回执上墙（golden-judge-out：判定词 + sha256 金标指纹）',
@@ -220,6 +277,8 @@ export default {
       } catch { /* 读取失败如实 null */ }
       c.expect('金标读取审计署名 = 宿主身份（host:*，不收自称/冒名）',
         typeof accessBy === 'string' && accessBy.startsWith('host:'), String(accessBy))
+      // 禁语红线覆盖金标面（详情抽屉打开态全文，含 golden-judge-out 判定回执）
+      c.expect('金标面（详情抽屉）无禁语', scanForbidden(String(s3?.drawerText ?? '')).length === 0, scanForbidden(String(s3?.drawerText ?? '')).join(','))
     }
     // 红线无条件（NIT-2 更名如实：s3form 跳过时未入金标面，text1 是当前面全文——
     // 断言扫的始终是 bodyText 全文，名字不再冒充「金标面」专属）
