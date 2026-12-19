@@ -175,13 +175,15 @@ export function MetricsPanel(props: {
   }
 
   const empty = data.versions.length === 0 && data.drafts.length === 0
+  const certStatusLabel = (status: string): string =>
+    status === 'certified' ? t('metricsCertified') : status === 'partial' ? t('certPartial') : status === 'pending' ? t('certPending') : status
   const versionRows = data.versions.map((v) => {
     const issue = v.issue === null ? na : `${v.issue.entries} (${t('metricsColIssue')} ${v.issue.issuers.join('/') || na})`
     const cert = v.certification === null
       ? na
-      : `${v.certification.status} · ${v.certification.certified}/${v.certification.stale}/${v.certification.none}/${v.certification.total}`
+      : `${certStatusLabel(v.certification.status)} · ${t('metricsCertified')} ${v.certification.certified} / ${t('metricsStale')} ${v.certification.stale} / ${t('metricsNone')} ${v.certification.none} / ${t('metricsTotal')} ${v.certification.total}`
     // passed === null 显示 —（不得显示 false）；缺数如实表缺
-    const quality = `${v.quality.status} · score=${show(v.quality.score)} · passed=${v.quality.passed === null ? na : String(v.quality.passed)}`
+    const quality = `${v.quality.status} · ${t('metricsScoreLbl')}=${show(v.quality.score)} · ${t('metricsPassedLbl')}=${v.quality.passed === null ? na : String(v.quality.passed)}`
     return {
       name: v.name,
       version: v.version,
@@ -227,12 +229,12 @@ export function MetricsPanel(props: {
     h(
       'div',
       { className: 'ow-note' },
-      `${t('metricsTotalCert')}: certified=${tot.certification.certified} stale=${tot.certification.stale} none=${tot.certification.none} total=${tot.certification.total}`,
+      `${t('metricsTotalCert')}：${t('metricsCertified')} ${tot.certification.certified} · ${t('metricsStale')} ${tot.certification.stale} · ${t('metricsNone')} ${tot.certification.none} · ${t('metricsTotal')} ${tot.certification.total}`,
     ),
     h(
       'div',
       { className: 'ow-note' },
-      `${t('metricsTotalDrafts')}: total=${tot.drafts.total} pending=${tot.drafts.pending} approved=${tot.drafts.approved} merged=${tot.drafts.merged} rejected=${tot.drafts.rejected} decided=${tot.drafts.decided}`,
+      `${t('metricsTotalDrafts')}：total=${tot.drafts.total} · ${t('metricsColDraftPending')} ${tot.drafts.pending} · ${t('metricsColDraftApproved')} ${tot.drafts.approved} · ${t('metricsColDraftMerged')} ${tot.drafts.merged} · ${t('metricsColDraftRejected')} ${tot.drafts.rejected} · ${t('metricsColDraftDecided')} ${tot.drafts.decided}`,
     ),
     h(
       'div',
@@ -242,7 +244,7 @@ export function MetricsPanel(props: {
     h(
       'div',
       { className: 'ow-note' },
-      `${t('metricsTotalQuality')}: reports=${tot.quality.reports} missing=${tot.quality.missing} unreadable=${tot.quality.unreadable} min=${show(tot.quality.min)} avg=${show(tot.quality.avg)} max=${show(tot.quality.max)} passed=${tot.quality.passed} failed=${tot.quality.failed}`,
+      `${t('metricsTotalQuality')}：${t('metricsReportsLbl')} ${tot.quality.reports} · ${t('metricsMissingLbl')} ${tot.quality.missing} · ${t('metricsUnreadableLbl')} ${tot.quality.unreadable} · ${t('metricsMinLbl')} ${show(tot.quality.min)} · ${t('metricsAvgLbl')} ${show(tot.quality.avg)} · ${t('metricsMaxLbl')} ${show(tot.quality.max)} · ${t('metricsPassedLbl')} ${tot.quality.passed} · ${t('metricsFailedLbl')} ${tot.quality.failed}`,
     ),
     h('h4', { className: 'ow-h2' }, t('metricsSummary')),
     ...data.summary.map((line, i) => h('div', { key: `s-${i}`, className: 'ow-note' }, line)),

@@ -257,6 +257,8 @@ export default {
         tamper = { file: runFile, original: readFileSync(runFile, 'utf8') }
         const rec = JSON.parse(tamper.original)
         rec.datasetDigest = 'tampered-e2e-snapshot-digest'
+        // prep 运行带 inputDigest 双摘要（scenario-prep S2.4）：篡改须同步改双摘要（模拟运行台账被换）
+        if ('inputDigest' in rec) rec.inputDigest = 'tampered-e2e-snapshot-digest'
         writeFileSync(runFile, JSON.stringify(rec, null, 2), 'utf8')
       }
     }
@@ -311,7 +313,7 @@ export default {
     try {
       if (!existsSync(insuffFile)) {
         saveRunRecord(wsRoot, buildRunRecord({
-          package: { name: 'wst-ops', version: '1.1.0' },
+          package: { name: 'wst-ops', version: '1.2.0' },
           dataset: { objects: [], relations: [], candidates: [] },
           result: {
             scenarioId: 'SCN-WST-HAZARD-MIX',

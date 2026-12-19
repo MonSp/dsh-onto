@@ -1,4 +1,4 @@
-/** 生成物：UI 生成契约冻结自已签发包 wst-ops@1.1.0（吸收 OMF v9 §8：控件映射/布局默认/审批双按钮）。 */
+/** 生成物：UI 生成契约冻结自已签发包 wst-ops@1.2.0（吸收 OMF v9 §8：控件映射/布局默认/审批双按钮）。 */
 import type { UiMap } from '@dsh-onto/core'
 
 export const UI_MAP: UiMap = {
@@ -79,6 +79,18 @@ export const UI_MAP: UiMap = {
         {
           "name": "fillLevel",
           "type": "float",
+          "control": "NUMBER",
+          "required": false
+        },
+        {
+          "name": "fillRatio",
+          "type": "float",
+          "control": "NUMBER",
+          "required": false
+        },
+        {
+          "name": "hazardFlag",
+          "type": "int",
           "control": "NUMBER",
           "required": false
         },

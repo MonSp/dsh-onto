@@ -53,7 +53,7 @@ export default {
 
     const textP = await panelText(c)
     c.expect('投影调试卡可见（统计/投影特征键/派生配方/事实覆盖）',
-      textP.includes('特征投影调试') && textP.includes('投影特征键')
+      textP.includes('特征投影') && textP.includes('投影特征键')
         && textP.includes('派生配方') && textP.includes('事实覆盖'), textP.slice(-300))
     c.expect('投影卡零 attrs 正文泄漏之外无禁语', scanForbidden(textP).length === 0, scanForbidden(textP).join(','))
 

@@ -164,14 +164,14 @@ export async function checkMock(baseUrl) {
  * 最后同步发布线（deploy.ps1 步骤 4 同款：seed-release import + 条件激活）。
  * --force 覆盖生成物；.env / node_modules / deploy 日志不在生成集，不受影响。
  *
- * 生成源 = 发布线最新已签发包 wst-ops@1.1.0（含动作契约/字典 labels/控件映射——
+ * 生成源 = 发布线最新已签发包 wst-ops@1.2.0（含动作契约/字典 labels/控件映射——
  * 勿退回 packages/wst/1.0.0（wst-ops@1.0.0）：那会把 OMF 新面从生成物里回退掉）。
  * 发布线必须跟版：strict release 闸「新运行只绑活动版本」——生成物钉 1.1.0 而活动版
  * 停在旧版时整链 RELEASE_VERSION_NOT_ACTIVE（血泪教训：只重生成不跟版 = 全链红）。
  */
 export function regeneratePlugin({ outDir, scenarioId, sourceId, fixture }) {
   mkdirSync(outDir, { recursive: true })
-  const srcDir = join(REPO_ROOT, 'packages', 'wst-ops', '1.1.0')
+  const srcDir = join(REPO_ROOT, 'packages', 'wst-ops', '1.2.0')
   const args = [
     join(REPO_ROOT, 'core', 'dist', 'cli.js'),
     'plugin', 'generate',
@@ -260,7 +260,7 @@ export function seedGolden(root, golden) {
 export function seedWorkbenchState(root) {
   const packages = [
     { name: 'aml', version: '1.0.0' },
-    { name: 'wst-ops', version: '1.1.0' },
+    { name: 'wst-ops', version: '1.2.0' },
   ]
   const seededPackages = []
   for (const { name, version } of packages) {
@@ -274,7 +274,7 @@ export function seedWorkbenchState(root) {
     }
   }
   const packageSeeded = seededPackages.includes('aml@1.0.0')
-  const wstPackageSeeded = seededPackages.includes('wst-ops@1.1.0')
+  const wstPackageSeeded = seededPackages.includes('wst-ops@1.2.0')
   const runsDir = join(root, 'runs')
   mkdirSync(runsDir, { recursive: true })
   const countRuns = () => readdirSync(runsDir).filter((f) => /^run-[A-Za-z0-9][A-Za-z0-9_-]*\.json$/.test(f)).length

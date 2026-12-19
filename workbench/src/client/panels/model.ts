@@ -342,7 +342,7 @@ export function ModelPanel(props: {
                   if (kind === 'behaviors') return `⚓ ${String(el['anchor'] ?? '?')}`
                   if (kind === 'scoreRules') return `w=${typeof el['weight'] === 'number' ? fmtNum(el['weight'], 3) : String(el['weight'] ?? 0)} ${String(el['expression'] ?? '').slice(0, 30)}`
                   if (kind === 'exclusionRules') return `${String(el['action'] ?? '')} ${String(el['condition'] ?? '').slice(0, 30)}`
-                  if (kind === 'skillTemplates') return `Σw=${Object.values((el['weights'] as Record<string, number>) ?? {}).reduce((s: number, v) => s + (typeof v === 'number' ? v : 0), 0)}`
+                  if (kind === 'skillTemplates') return `Σw=${fmtNum(Math.round(Object.values((el['weights'] as Record<string, number>) ?? {}).reduce((s: number, v) => s + (typeof v === 'number' ? v : 0), 0) * 1e6) / 1e6)}`
                   if (kind === 'scenarios') return String(el['goal'] ?? '').slice(0, 40)
                   if (kind === 'objects') {
                     const attrs = (el['attributes'] as unknown[]) ?? []

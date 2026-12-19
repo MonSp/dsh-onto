@@ -140,11 +140,11 @@ export function generatePlugin(input: GeneratePluginInput): GeneratePluginResult
     __SOURCE_ID__: sourceId ?? '',
     __DATA_MODE__: datasetMode ? 'dataset' : 'connector',
     __SUBTITLE_ZH__: datasetMode
-      ? '选场景 → 运行数据（JSON）内联运行 → 候选与证据；与 Agent run_scenario(dataset) 同源'
-      : '选场景 → sourceId 取数运行 → 候选与证据；与 Agent run_scenario 同源',
+      ? '选场景 → 填运行数据（JSON）探索运行 → 查看候选与证据（与 Agent 对话内联数据同一运行链路）'
+      : '选场景 → 选择受控数据源取数 → 查看候选与证据（与 Agent 对话同一运行链路）',
     __SUBTITLE_EN__: datasetMode
-      ? 'Pick scenario → run with inline dataset JSON → candidates & evidence; same path as Agent run_scenario(dataset)'
-      : 'Pick scenario → sourceId fetch → candidates & evidence; same path as Agent run_scenario',
+      ? 'Pick scenario → run with inline dataset JSON → candidates & evidence (same path as Agent run_scenario dataset)'
+      : 'Pick scenario → fetch from a managed source → candidates & evidence (same path as Agent run_scenario)',
     __SCENARIO_ID__: input.scenarioId,
     __ENV_API_URL__: `DSH_${tag}_API_URL`,
     __ENV_API_KIND__: `DSH_${tag}_API_KIND`,
@@ -157,8 +157,8 @@ export function generatePlugin(input: GeneratePluginInput): GeneratePluginResult
     __PROFILE_NAME__: input.profileName ?? `dsh-${slug}`,
     __PANEL_ZH__: `${meta.domain} 运行`,
     __PANEL_EN__: `${meta.domain} Run`,
-    __TITLE_ZH__: `${scenario.name} 最小运行页`,
-    __TITLE_EN__: `${input.scenarioId} Minimal Run Page`,
+    __TITLE_ZH__: `${scenario.name} · 运行页`,
+    __TITLE_EN__: `${input.scenarioId} · Run page`,
     __DOMAIN__: meta.domain,
     __DOMAIN_LOWER__: meta.domain.toLowerCase(),
     __SCOPE_TYPES__: scopeTypes.join(','),

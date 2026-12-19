@@ -31,6 +31,7 @@ export function PackagesPanel(props: {
   const [exportText, setExportText] = useState('')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [okMsg, setOkMsg] = useState('')
   // P0-3 二轮深比：认证三态徽章（name@version → rollup）
   const [certMap, setCertMap] = useState<Record<string, { status: string; certified: number; total: number }>>({})
   // P2 二轮深比：版本 diff（A/B 选择 + 配对结果）
@@ -85,16 +86,18 @@ export function PackagesPanel(props: {
   }, [modelApi, versions])
 
   const call = useCallback(
-    async (label: string, fn: () => Promise<unknown>) => {
+    async (label: string, fn: () => Promise<unknown>, okText?: string) => {
       if (!api) {
         setError('remote ontoWorkspace missing')
         return
       }
       setBusy(label)
       setError('')
+      setOkMsg('')
       try {
         await fn()
         reload()
+        if (okText !== undefined) setOkMsg(okText)
       } catch (e) {
         setError(errText(e))
       } finally {
@@ -228,7 +231,7 @@ export function PackagesPanel(props: {
                     onClick: () =>
                       void call('review', async () => {
                         unwrap(await api!.transition({ name: v.name, version: v.version, to: 'IN_REVIEW' }))
-                      }),
+                      }, `${t('reviewSubmitted')}: ${v.name}@${v.version}`),
                   }, t('toReview'))
                 : null,
               v.status === 'IN_REVIEW'
@@ -242,6 +245,19 @@ export function PackagesPanel(props: {
                       setIssueFor(v)
                     },
                   }, t('issue'))
+                : null,
+              // ISSUED 行直接给出 Fork 入口（tagline「改需 fork」与操作对齐，不必先展开 ⋯）
+              v.status === 'ISSUED'
+                ? h(Button, {
+                    kind: 'default',
+                    disabled: !!busy,
+                    'data-e2e': 'row-fork',
+                    onClick: () => {
+                      setError('')
+                      setForkTo('')
+                      setForkFor(v)
+                    },
+                  }, t('fork'))
                 : null,
               // 次要动作收进 ⋯（行内二级 tr 展开）
               h(Button, {
@@ -312,14 +328,23 @@ export function PackagesPanel(props: {
           { className: 'ow-confirm', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': `${t('issue')}: ${issueFor.name}@${issueFor.version}` },
           h('b', { className: 'ow-confirm-title' }, `${t('issue')}: ${issueFor.name}@${issueFor.version}`),
           h('div', { className: 'ow-confirm-msg' }, t('issueConfirm')),
+          h('div', { className: 'ow-row' },
+            h('span', { className: 'ow-label' }, t('issueBy')),
+            h(Tag, { text: t('required'), tone: 'warn' }),
+          ),
           h(Input, {
             autoFocus: true,
+            required: true,
+            'aria-required': true,
             'aria-label': t('issueBy'),
             placeholder: t('issueBy'),
             value: issueBy,
             onChange: (e: { target: { value: string } }) => setIssueBy(e.target.value),
           }),
           error ? h('p', { className: 'ow-note' }, error) : null,
+          !issueBy.trim()
+            ? h('p', { className: 'ow-note', 'data-e2e': 'issue-required-hint' }, t('issueNeedBy'))
+            : null,
           h(
             'div',
             { className: 'ow-confirm-actions' },
@@ -336,7 +361,7 @@ export function PackagesPanel(props: {
                   void call('issue', async () => {
                     unwrap(await api!.transition({ name: target.name, version: target.version, to: 'ISSUED', issuedBy: by }))
                     closeIssue()
-                  })
+                  }, `${t('issuedReceipt')}: ${target.name}@${target.version}（${by}）`)
                 },
               },
               busy === 'issue' ? t('busy') : t('issue'),
@@ -384,7 +409,7 @@ export function PackagesPanel(props: {
                   void call('fork', async () => {
                     unwrap(await api!.forkVersion({ name: target.name, fromVersion: target.version, toVersion: to }))
                     closeFork()
-                  })
+                  }, `${t('forkedReceipt')}: ${target.name}@${to}`)
                 },
               },
               busy === 'fork' ? t('busy') : t('fork'),
@@ -400,6 +425,7 @@ export function PackagesPanel(props: {
     h('h3', { className: 'ow-h2' }, t('tabPackages')),
     h('p', { className: 'ow-note' }, t('readme')),
     h(ErrorBanner, { text: error }),
+    okMsg ? h(OkBanner, { text: okMsg }) : null,
     h(
       Row,
       { label: t('create') },

@@ -90,6 +90,7 @@ export function CanvasArea(props: {
             h('span', null, h('i', { className: 'ogc-dot', style: { background: C.bgSurface, border: `1.5px solid ${C.errEdge}` } }), ' error / run-hit'),
             h('span', null, h('i', { className: 'ogc-dot', style: { background: C.fill, border: `1.5px dashed ${C.graphDerived}` } }), ` ${t('derivedView')}`),
           ),
+          h('p', { className: 'ow-note', style: { margin: '4px 0 0' } }, t('legendHint')),
           h(
             'div',
             { className: 'ogc-edge-legend', style: { width: '100%', borderTop: `1px solid ${C.lineSoft}`, marginTop: 4, paddingTop: 6 } },

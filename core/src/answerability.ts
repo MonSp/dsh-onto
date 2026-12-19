@@ -349,7 +349,7 @@ export function checkAnswerable(
     if (typeCount !== undefined && candidateKeys.has(feat)) return { ok: true }
     return {
       ok: false,
-      detail: `特征 ${feat} 无声明来源（featureSources/featureRecipes 均未声明），包里没有该数据`,
+      detail: `特征 ${feat} 未在包内绑定到对象事实或配方（featureSources/featureRecipes 均未声明）——若由连接器映射供数，请补包声明；正式通道请先运行并以数据状态（dataStatus）为准`,
       suggestedAction: 'clarify',
     }
   }

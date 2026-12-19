@@ -506,9 +506,11 @@ test('e2e/wst-api：snapshot 模式一次取数，对象/关系/候选/行为计
   assert.equal(behs.filter((b) => b.type === 'BHV-WST-MIX').length, 2)
   assert.equal(behs.filter((b) => b.type === 'BHV-WST-DUMP').length, 3)
   assert.ok(behs.every((b) => b.objectRef.startsWith('BIN-')))
-  // businessWindow 按 timeField=lastEmptiedAt（min=BIN-01 11-11T10:00+08，max=BIN-02 11-12T14:00+08）
-  assert.equal(out.businessWindow.from, '2026-11-11T02:00:00.000Z')
-  assert.equal(out.businessWindow.to, '2026-11-12T06:00:00.000Z')
+  // businessWindow 按 timeField=lastEmptiedAt（mock 按当前时刻重定）：跨度保持 28h，窗尾恒在 72h 时效门内
+  const bwFrom = Date.parse(out.businessWindow.from)
+  const bwTo = Date.parse(out.businessWindow.to)
+  assert.equal(bwTo - bwFrom, 28 * 3600_000)
+  assert.ok(Number.isFinite(bwTo) && Date.now() - bwTo <= 72 * 3600_000, out.businessWindow.to)
   assert.equal(connector.nature, 'simulated')
 })
 

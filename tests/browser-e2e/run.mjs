@@ -187,9 +187,9 @@ async function main() {
       const seededSet = new Set(Array.isArray(seeded.seededPackages) ? seeded.seededPackages : [])
       if (!Array.isArray(seeded.seededPackages)) {
         if (seeded.packageSeeded) seededSet.add('aml@1.0.0')
-        if (seeded.wstPackageSeeded) seededSet.add('wst-ops@1.1.0')
+        if (seeded.wstPackageSeeded) seededSet.add('wst-ops@1.2.0')
       }
-      const packageStatus = ['aml@1.0.0', 'wst-ops@1.1.0']
+      const packageStatus = ['aml@1.0.0', 'wst-ops@1.2.0']
         .map((pkg) => `${pkg} ${seededSet.has(pkg) ? '已种入' : '已存在'}`)
         .join(' / ')
       console.log(`工作区状态种子：包 ${packageStatus} · 新增运行 ${seeded.runsSeeded} 轮`)

@@ -19,7 +19,7 @@ import { UI_MAP } from '../uimap'
 const NS = 'dsh-wst.run'
 const PANEL_ID = 'dsh-wst-run'
 const PKG_NAME = 'wst-ops'
-const PKG_VERSION = '1.1.0'
+const PKG_VERSION = '1.2.0'
 const DEFAULT_SCENARIO = 'SCN-WST-HAZARD-MIX'
 /** 生成期默认源 id（部署 env 登记可不在 source-configs.json；标注 string 防 token 替换后字面量窄化）。 */
 const SOURCE_ID: string = 'SRC-WST-CORE'
@@ -128,6 +128,35 @@ function statusTone(s: string | undefined): 'ok' | 'warn' | 'err' | undefined {
   if (s === 'conditional' || s === 'pending') return 'warn'
   if (s === 'insufficient' || s === 'unverified' || s === 'non-conformant') return 'err'
   return undefined
+}
+
+function dataStatusText(t: (k: string) => string, status: string): string {
+  const key = status === 'verified' ? 'dsVerified'
+    : status === 'insufficient' ? 'dsInsufficient'
+    : status === 'unverified' ? 'dsUnverified'
+    : status === 'conditional' ? 'dsConditional' : ''
+  return key === '' ? status : `${t(key)}（${status}）`
+}
+
+function contractStatusText(t: (k: string) => string, status: string): string {
+  const key = status === 'conformant' ? 'csConformant' : status === 'non-conformant' ? 'csNonConformant' : ''
+  return key === '' ? status : `${t(key)}（${status}）`
+}
+
+function decisionTextOf(t: (k: string) => string, token: string): string {
+  const key = token === 'approved' ? 'approved' : token === 'rejected' ? 'rejected' : token === 'returned' ? 'returned' : token === 'pending' ? 'pending' : ''
+  return key === '' ? token : t(key)
+}
+
+function sampleDatasetText(): string {
+  const firstType = Object.keys(UI_MAP.objects)[0] ?? ''
+  if (firstType === '') return JSON.stringify({ objects: [], relations: [], behaviors: [], candidates: [] }, null, 2)
+  return JSON.stringify({
+    objects: [{ id: 'SAMPLE-01', type: firstType, attrs: {} }],
+    relations: [],
+    behaviors: [],
+    candidates: [{ candidateId: 'CAND-SAMPLE-01', objectRef: 'SAMPLE-01', features: {}, tags: [] }],
+  }, null, 2)
 }
 
 function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPrefill | null }) {
@@ -346,7 +375,7 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
   }
 
   const resultView = (): ReactNode[] => {
-    if (!report) return [h(EmptyState, { key: 'e', text: t('empty') })]
+    if (!report) return [h(EmptyState, { key: 'e', text: t('resultEmpty') })]
     // surface 同源回退链（issue #33 缺口5）：优先 wire getRunReport 解析结果（随包 reportSurface
     // → 工作区沉淀页 → 默认模板，与对话 show_run_report 同源）；旧后端无 surface 字段时
     // 回退本地随包 preset → 默认模板。
@@ -368,14 +397,19 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
         'div',
         { key: 'meta', className: 'txri-bar' },
         report.summary.dataStatus !== undefined
-          ? h('span', { className: `tag ${statusTone(report.summary.dataStatus) ?? ''}` }, `${t('dataStatus')}: ${report.summary.dataStatus}`)
+          ? h('span', { className: `tag ${statusTone(report.summary.dataStatus) ?? ''}` }, `${t('dataStatus')}: ${dataStatusText(t, report.summary.dataStatus)}`)
           : null,
         report.summary.contractStatus !== undefined
-          ? h('span', { className: `tag ${statusTone(report.summary.contractStatus) ?? ''}` }, `${t('contractStatus')}: ${report.summary.contractStatus}`)
+          ? h('span', { className: `tag ${statusTone(report.summary.contractStatus) ?? ''}` }, `${t('contractStatus')}: ${contractStatusText(t, report.summary.contractStatus)}`)
           : null,
         h('span', { className: `tag ${report.summary.auditPassed ? 'ok' : 'err'}` }, `${t('audit')}: ${report.summary.auditPassed ? t('auditPass') : t('auditFail')}`),
         h('span', { className: 'tag ok' }, t('humanReview')),
       ),
+      ...(report.summary.dataStatus === 'insufficient'
+        ? [h('div', { key: 'statusnote', className: 'txri-warnbox', 'data-e2e': 'result-status-note' }, t('insufficientBox'))]
+        : report.summary.contractStatus === 'non-conformant'
+          ? [h('div', { key: 'statusnote', className: 'txri-warnbox', 'data-e2e': 'result-status-note' }, t('contractBox'))]
+          : []),
       // 回退留痕上墙（不静默吞）：wire surfaceNotes 优先；旧后端回退本地 preset 校验提示
       ...(resolved !== null
         ? resolved.surfaceNotes.map((n, i) => h('p', { key: `bs${i}`, className: 'txri-note' }, n))
@@ -480,6 +514,17 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
             placeholder: '{ "objects": [], "relations": [], "behaviors": [], "candidates": [] }',
             onChange: (e: { target: { value: string } }) => setDatasetText(e.target.value),
           }),
+          h(
+            'div',
+            { className: 'txri-bar' },
+            h(Button, {
+              type: 'button',
+              'data-e2e': 'dataset-sample',
+              disabled: busy !== '',
+              onClick: () => setDatasetText(sampleDatasetText()),
+            }, t('datasetSampleBtn')),
+            h('span', { className: 'txri-note' }, t('datasetFieldsHint')),
+          ),
           h('p', { className: 'txri-note' }, t('datasetHint')),
         )
       : h('p', { className: 'txri-note' }, t('sourceHint')),
@@ -505,13 +550,19 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
               : g.suggestedAction
             return h('p', { key: `ag-${i}`, className: 'txri-note' }, `[${g.kind}] ${g.name}：${g.detail} → ${action}`)
           }),
+          channel === 'source'
+            ? h('p', { key: 'pnote', className: 'txri-note' }, t('precheckStaticNote'))
+            : null,
+          !answerability.answerable
+            ? h('p', { key: 'pnext', className: 'txri-note' }, t('precheckNextStep'))
+            : null,
         )
       : null,
     dataTrust
       ? h(
           'p',
           { className: 'txri-note' },
-          `${t('dataTrust')}: ${dataTrust.provenance} (${dataTrust.verified ? t('verified') : t('unverified')}) — ${dataTrust.note}`,
+          `${t('dataTrust')}: ${dataTrust.provenance === 'connector' ? t('dataTrustConnector') : dataTrust.provenance === 'file' ? t('dataTrustFile') : t('dataTrustInline')}（${dataTrust.verified ? t('verified') : t('unverified')}）— ${dataTrust.note}`,
         )
       : null,
     // 缺口1：补数重算预填提示（复核面一键带出；可清除关联）
@@ -869,11 +920,23 @@ interface ReviewListProps {
   detail: RunDetail | null
   loadRuns: () => void
   openRun: (runId: string) => void
+  query: string
+  setQuery: (v: string) => void
+  limit: number
+  setLimit: (v: number | ((prev: number) => number)) => void
 }
 
 function ReviewListView(props: ReviewListProps): ReactNode[] {
-  const { t, runs, filter, setFilter, busy, detail, loadRuns, openRun } = props
-  const filtered = runs.filter((r) => filter === 'all' || r.reviewStatus === filter)
+  const { t, runs, filter, setFilter, busy, detail, loadRuns, openRun, query, setQuery, limit, setLimit } = props
+  const q = query.trim().toLowerCase()
+  const filtered = runs.filter((r) =>
+    (filter === 'all' || r.reviewStatus === filter)
+    && (q === ''
+      || r.runId.toLowerCase().includes(q)
+      || r.scenarioId.toLowerCase().includes(q)
+      || `${r.package?.name ?? ''}@${r.package?.version ?? ''}`.toLowerCase().includes(q)))
+  const sorted = [...filtered].sort((a, b) => (a.savedAt < b.savedAt ? 1 : a.savedAt > b.savedAt ? -1 : 0))
+  const shown = sorted.slice(0, limit)
   const counts = {
     all: runs.length,
     pending: runs.filter((r) => r.reviewStatus === 'pending').length,
@@ -886,7 +949,7 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
       'div',
       { key: 'bar', className: 'txri-bar' },
       h(Button, { type: 'button', disabled: !!busy, onClick: () => loadRuns() }, t('refresh')),
-      h('span', { className: 'txri-note' }, `${t('runs')}: ${runs.length}`),
+      h('span', { className: 'txri-note' }, `${t('queueTotal')}: ${runs.length}`),
       ...(
         [
           ['all', t('filterAll')],
@@ -906,8 +969,23 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
           `${label} (${counts[key]})`,
         ),
       ),
+      h('input', {
+        type: 'search',
+        'data-e2e': 'review-queue-search',
+        placeholder: t('queueSearchPh'),
+        'aria-label': t('queueSearchPh'),
+        value: query,
+        disabled: !!busy,
+        style: { minWidth: '180px' },
+        onChange: (e: { target: { value: string } }) => {
+          setQuery(e.target.value)
+          setLimit(40)
+        },
+      }),
     ),
-    filtered.length > 0
+    h('p', { key: 'cnt', className: 'txri-note' },
+      t('queueShowing').replace('{shown}', String(shown.length)).replace('{total}', String(sorted.length))),
+    sorted.length > 0
       ? h(
           'table',
           { key: 'tbl' },
@@ -928,7 +1006,7 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
           h(
             'tbody',
             null,
-            ...filtered.slice(0, 40).map((r) =>
+            ...shown.map((r) =>
               h(
                 'tr',
                 { key: r.runId },
@@ -962,6 +1040,15 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
           ),
         )
       : h(EmptyState, { key: 'empty', text: t('empty') }),
+    sorted.length > shown.length
+      ? h(Button, {
+          key: 'more',
+          type: 'button',
+          'data-e2e': 'review-queue-more',
+          disabled: !!busy,
+          onClick: () => setLimit((n) => n + 40),
+        }, t('queueShowMore'))
+      : null,
   ]
 }
 
@@ -990,6 +1077,12 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
       `${t('datasetDigest')}: ${rec.datasetDigest.slice(0, 12)} · `,
       `${t('threshold')}: ${fmtNum(res.reviewGate?.threshold)} · `,
       `${t('savedAt')}: ${rec.savedAt.slice(0, 19).replace('T', ' ')} · `,
+      res.dataStatus !== undefined
+        ? h('span', null, `${t('dataStatus')}: `, h(Tag, { text: dataStatusText(t, res.dataStatus), tone: statusTone(res.dataStatus) }), ' · ')
+        : null,
+      res.contractStatus !== undefined
+        ? h('span', null, `${t('contractStatus')}: `, h(Tag, { text: contractStatusText(t, res.contractStatus), tone: statusTone(res.contractStatus) }), ' · ')
+        : null,
       `${t('audit')}: `,
       h(Tag, { text: res.audit?.passed ? t('auditPass') : t('auditFail'), tone: res.audit?.passed ? 'ok' : 'err' }),
     ),
@@ -1183,6 +1276,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
       `${t('forbiddenHits')}: ${(res.audit?.forbiddenPhraseHits ?? []).length}`,
     ),
   )
+  nodes.push(h('p', { key: 'agloss', className: 'txri-note' }, t('auditGlossary')))
   return nodes
 }
 
@@ -1247,18 +1341,20 @@ function ReviewFormView(props: ReviewFormProps): ReactNode[] {
         { className: 'txri-cand-row' },
         h('span', { className: 'txri-note' }, `${t('decision')}:`),
         // outcomes 消费（OMF §6.5）：按 UI_MAP.approval.outcomes 生成决定路径按钮；缺省=三路径全量（向后兼容）
-        ...decisionPaths().map((p) =>
-          h(Button,
+        ...decisionPaths().map((p) => {
+          const soften = p.value === 'approved' && disposeBlock !== null
+          return h(Button,
             {
               key: p.token,
               type: 'button',
               // 三路径（OMF §6.5）：通过/驳回/退回——退回=打回修改（非终局否决），必带修改意见
-              className: decision === p.value ? p.cls : '',
+              className: decision === p.value && !soften ? p.cls : '',
+              title: soften ? t('approveBlockedHint') : undefined,
               onClick: () => setDecision(p.value),
             },
             t(p.key),
-          ),
-        ),
+          )
+        }),
       ),
       h(
         'div',
@@ -1339,9 +1435,9 @@ function ReviewExperienceView(props: ReviewExperienceProps): ReactNode[] {
     (note !== null || expOutcome !== '')
   return [
     h(
-      'div',
-      { key: 'exp', className: 'txri-section' },
-      h('h4', null, t('expSection')),
+      'details',
+      { key: 'exp', className: 'txri-section', 'data-e2e': 'exp-section' },
+      h('summary', null, t('expSection')),
       note
         ? h(
             'div',
@@ -1610,6 +1706,8 @@ function ReviewPanel(props: {
   const api = ctx.remote['ontoRuntime']
   const [runs, setRuns] = useState<RunRow[]>([])
   const [filter, setFilter] = useState<'all' | ReviewStatus>('all')
+  const [queueQuery, setQueueQuery] = useState('')
+  const [queueLimit, setQueueLimit] = useState(40)
   const [detail, setDetail] = useState<RunDetail | null>(null)
   const [chain, setChain] = useState<ChainData | null>(null)
   // 请求序号守卫：detail/chain 取数竞态时只认最后一次请求（旧响应不落新选择）
@@ -1702,6 +1800,10 @@ function ReviewPanel(props: {
         setDetail(detailOut)
         setChain(chainOut)
         setExpNote(expOut)
+        const res0 = detailOut.record?.result
+        const blocked0 = res0?.dataStatus === 'insufficient'
+          || (typeof res0?.contractStatus === 'string' && res0.contractStatus !== 'conformant')
+        setDecision(blocked0 ? 'returned' : 'approved')
         // 反例勾选回显当前值（回填按差异发送，可清除机械置位的反例——认定在人工）
         setExpCounter(expOut?.counterexample === true)
         const cands = detailOut.record?.result?.candidates ?? []
@@ -1753,7 +1855,7 @@ function ReviewPanel(props: {
             ...(reason.trim() !== '' ? { reason: reason.trim() } : {}),
           }),
         )
-        setOkMsg(`${t('reviewSubmitted')}: ${out.decisionId} (${out.decision})`)
+        setOkMsg(`${t('reviewSubmitted')}: ${out.decisionId}（${decisionTextOf(t, out.decision)}）`)
         // 先取链再复位表单；busy 保持到全部在途工作结束（防连点重复提交同一决定）
         const [chainOut, expOut] = await Promise.all([
           Promise.resolve(api.reviewChain({ runId: rec.runId })).then((v) => unwrap<ChainData>(v)),
@@ -1851,6 +1953,7 @@ function ReviewPanel(props: {
       { className: 'txri-layout' },
       h('div', { className: 'txri-panel' }, ...ReviewListView({
         t, runs, filter, setFilter, busy, detail, loadRuns, openRun,
+        query: queueQuery, setQuery: setQueueQuery, limit: queueLimit, setLimit: setQueueLimit,
       })),
       h(
         'div',
@@ -2505,6 +2608,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
   const api = ctx.remote['ontoRuntime']
   const [runs, setRuns] = useState<RunRow[]>([])
   const [runId, setRunId] = useState('')
+  const [runFilter, setRunFilter] = useState('')
   const [chain, setChain] = useState<ChainData | null>(null)
   // 请求序号守卫：快速切换 run 时旧 reviewChain 响应不覆盖新选择
   const [reqGuard] = useState(() => ({ n: 0 }))
@@ -2774,6 +2878,15 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
     })()
   }
 
+  const runQ = runFilter.trim().toLowerCase()
+  const visibleRuns = runQ === ''
+    ? runs
+    : runs.filter((r) =>
+        r.runId.toLowerCase().includes(runQ)
+        || r.scenarioId.toLowerCase().includes(runQ)
+        || `${r.package?.name ?? ''}@${r.package?.version ?? ''}`.toLowerCase().includes(runQ))
+  const runOptionText = (r: RunRow): string =>
+    `${r.runId} · ${r.scenarioId} · ${r.savedAt.slice(0, 16).replace('T', ' ')} · ${r.package?.name ?? ''}@${r.package?.version ?? ''}`
   const { decisions, actions, pendingProposals, uiBehavior, uiLayout, hasDraftButton, knownRefs } =
     actionFormMetaOf(chain, behaviorId, objectRef)
 
@@ -2788,12 +2901,23 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
       'div',
       { className: 'txri-bar' },
       h('label', null, `${t('runId')}: `),
+      h('input', {
+        type: 'search',
+        'data-e2e': 'action-run-filter',
+        placeholder: t('actionRunFilterPh'),
+        'aria-label': t('actionRunFilterPh'),
+        value: runFilter,
+        disabled: busy !== '',
+        style: { minWidth: '180px' },
+        onChange: (e: { target: { value: string } }) => setRunFilter(e.target.value),
+      }),
       h(
         'select',
         { value: runId, disabled: busy !== '', onChange: (e: { target: { value: string } }) => setRunId(e.target.value) },
-        ...runs.map((r) => h('option', { key: r.runId, value: r.runId }, r.runId)),
+        ...visibleRuns.map((r) => h('option', { key: r.runId, value: r.runId }, runOptionText(r))),
       ),
     ),
+    h('p', { className: 'txri-note' }, t('actionRunHint')),
     ...ActionFormView({
       t, decisions, decisionId, setDecisionId, candidateId, setCandidateId, busy, behaviorId, setBehaviorId,
       objectRef, setObjectRef, payloadText, setPayloadText, hasDraftButton, saveDraft, createProposal,
@@ -3364,7 +3488,7 @@ function ObjectPanel(props: {
             ),
           ),
         )
-      : h(EmptyState, { text: t('empty') }),
+      : h(EmptyState, { text: t('objectsEmptyHint') }),
     // 缺口2：特征投影调试入口（与 Agent project_features 同源；recipes 可选）
     h(
       'div',

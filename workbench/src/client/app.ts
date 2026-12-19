@@ -312,7 +312,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
                       setExpert(false)
                     }
                   },
-                  title: t('expertView'),
+                  title: t('expertViewHint'),
                 },
                 h('span', { className: 'ico' }, '⚙'),
                 t('expertView'),

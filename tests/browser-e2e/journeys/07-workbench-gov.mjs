@@ -318,6 +318,35 @@ export default {
       return r
     })
 
+    const s4b = await c.step('用户在清单视图点「删除」→ 确认框含元素标识与影响提示 → 取消零写入', async () => {
+      if (s4?.skipped || s4?.readOnly === true || sel?.picked !== true) {
+        return { skipped: '建模清单不可写/未选包——删除确认面诚实跳过' }
+      }
+      const r = await c.program(`
+        const del = page.getByRole('button', { name: '删除', exact: true })
+        const dn = await del.count()
+        if (dn === 0) return { skipped: '清单未见删除按钮' }
+        await del.first().click()
+        await page.waitForTimeout(400)
+        const dlg = page.locator('.ow-confirm[role="alertdialog"]')
+        const msg = (await dlg.first().innerText().catch(() => '')) || ''
+        const cancel = dlg.getByRole('button', { name: '取消', exact: true })
+        if (await cancel.count()) await cancel.first().click()
+        await page.waitForTimeout(300)
+        return { dn, msg: msg.slice(0, 400), gone: (await dlg.count()) === 0 }
+      `, { fatal: true, timeoutMs: 30000 })
+      await c.shot('delete-confirm')
+      return r
+    })
+    if (s4b?.skipped) {
+      c.expect(`（删除确认面诚实跳过：${s4b.skipped}）`, true, '')
+    } else {
+      c.expect('删除确认框含元素标识与影响提示（确认删除 + 影响 + 元素 ID）',
+        typeof s4b?.msg === 'string' && s4b.msg.includes('确认删除该元素') && s4b.msg.includes('影响：') && /「.+」/.test(s4b.msg),
+        String(s4b?.msg ?? '').slice(0, 300))
+      c.expect('取消删除不落库（确认框收起）', s4b?.gone === true, JSON.stringify(s4b ?? {}))
+    }
+
     const s5 = await c.step('用户切「场景运行」选 A/B 两轮对比，核对评测槽与证据态列', async () => {
       const r = await c.program(`
         await page.getByRole('button', { name: /场景运行/ }).first().click()
@@ -483,7 +512,7 @@ export default {
         if (wstOpts.length === 0) {
           return { skipped: 'profile 工作区无 wst-ops 版本（' + opts.slice(0, 3).join(',') + '…）' }
         }
-        const seedPick = 'wst-ops@1.1.0'
+        const seedPick = 'wst-ops@1.2.0'
         const pick = wstOpts.includes(seedPick)
           ? seedPick
           : wstOpts.slice().sort((a, b) => {
@@ -557,9 +586,9 @@ export default {
     } else {
       const st = String(s7?.text ?? '')
       const picked = s7?.pick ?? '—'
-      c.expect(`探查建议 / 属性覆盖区块渲染（选中 ${picked}：取数来源 data:inline + 覆盖表 OBJ-WST-BIN 6/6/0、OBJ-WST-ROUTE 4/4/0）`,
+      c.expect(`探查建议 / 属性覆盖区块渲染（选中 ${picked}：取数来源 data:inline + 覆盖表 OBJ-WST-BIN 8/8/0、OBJ-WST-ROUTE 4/4/0）`,
         st.includes('探查建议 / 属性覆盖') && st.includes('取数来源: data:inline') && st.includes('OBJ-WST-BIN') && st.includes('OBJ-WST-ROUTE')
-        && st.includes('6 / 6 / 0') && st.includes('4 / 4 / 0'),
+        && st.includes('8 / 8 / 0') && st.includes('4 / 4 / 0'),
         st.slice(0, 300))
       c.expect(`探查口径提示上墙（选中 ${picked}：既有映射不重复建议 bins/routes + 未匹配 dumps + 空样本 alerts）`,
         st.includes('已由既有对象源映射覆盖的集合（未重复建议）：bins, routes') && st.includes('未匹配到对象类型的集合：dumps')
@@ -567,6 +596,38 @@ export default {
         st.slice(-400))
       c.expect('接入探查面零 JS 报错（pageerror + console.error）', (s7?.errs ?? []).length === 0, JSON.stringify((s7?.errs ?? []).slice(0, 3)))
       c.expect('接入探查面无禁语', scanForbidden(st).length === 0, scanForbidden(st).join(','))
+    }
+
+    const s8 = await c.step('用户切到 ISSUED 包（wst-ops@1.2.0）→ 建模只读提示 + 画布白话图例（只读）', async () => {
+      const r = await c.program(`
+        const sel = page.locator('select[data-e2e="pkg-ctx-select"]')
+        const opts = await sel.locator('option').evaluateAll((os) => os.map((o) => o.value))
+        if (!opts.includes('wst-ops@1.2.0')) return { skipped: '工作区无 wst-ops@1.2.0（合法空工作区）' }
+        await sel.selectOption('wst-ops@1.2.0')
+        await page.waitForTimeout(600)
+        await page.getByRole('button', { name: /建模/ }).first().click()
+        let nodes = 0
+        for (let i = 0; i < 20; i++) {
+          await page.waitForTimeout(500)
+          nodes = await page.locator('.ogc-node').count()
+          if (nodes > 0) break
+        }
+        const body = await page.locator('body').innerText()
+        return { nodes, body: body.slice(0, 2500) }
+      `, { fatal: true, timeoutMs: 60000 })
+      await c.shot('issued-readonly-canvas')
+      return r
+    })
+    if (s8?.skipped) {
+      c.expect(`（ISSUED 只读面诚实跳过：${s8.skipped}）`, true, '')
+    } else {
+      c.expect('ISSUED 只读提示上墙（ISSUED 只读 · 改需 Fork + 禁用入口说明）',
+        String(s8?.body ?? '').includes('ISSUED 只读') && String(s8?.body ?? '').includes('已禁用'),
+        String(s8?.body ?? '').slice(0, 300))
+      c.expect('画布与白话图例渲染（图谱节点 > 0 + 图例/边类型白话提示）',
+        Number(s8?.nodes ?? 0) > 0 && String(s8?.body ?? '').includes('图例：O1=对象/关系') && String(s8?.body ?? '').includes('anchor=行为锚定对象'),
+        JSON.stringify({ nodes: s8?.nodes }))
+      c.expect('ISSUED 只读面无禁语', scanForbidden(String(s8?.body ?? '')).length === 0, scanForbidden(String(s8?.body ?? '')).join(','))
     }
 
     c.expect('治理面无禁语', scanForbidden(text2).length === 0, scanForbidden(text2).join(','))

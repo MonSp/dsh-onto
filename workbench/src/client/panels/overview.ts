@@ -12,7 +12,7 @@
  * ───────────────────────────────────────────────────────────────────────── */
 import { h, useEffect, useState } from '../react'
 import type { Ctx } from '../types'
-import { Button, Card, Stat, Steps, Table, Tag } from '../ui'
+import { Button, Card, Stat, Table, Tag } from '../ui'
 import { fmtNum, unwrap } from '../helpers'
 import type { VersionRow } from './packages'
 
@@ -131,14 +131,6 @@ export function OverviewPanel(props: {
       : `${t('drift')}${gate.reason ? `: ${gate.reason}` : ''}`
   const gateTone: 'ok' | 'warn' | 'err' | undefined = gate === null || gate === 'error' ? undefined : gate.ok ? 'ok' : 'err'
 
-  const steps = [
-    { key: 'overview', label: t('segOverview') },
-    { key: 'model', label: t('segModel') },
-    { key: 'verify', label: t('segVerify') },
-    { key: 'run', label: t('segRun') },
-    { key: 'knowledge', label: t('segKnowledge') },
-  ]
-
   type Todo = { key: string; text: string; tab: OverviewJump }
   const todos: Todo[] = []
   if (!selected) {
@@ -170,7 +162,7 @@ export function OverviewPanel(props: {
   return h(
     'div',
     { className: 'ow-ov' },
-    h(Steps, { steps, current: 0 }),
+    h('p', { className: 'ow-note', 'data-e2e': 'ov-guide' }, t('ovGuide')),
     // 当前包卡：name@version / 状态 / 域 / 认证 + 显式快捷跳转
     h(
       Card,
@@ -190,6 +182,7 @@ export function OverviewPanel(props: {
               : null,
           )
         : h('p', { className: 'ow-note' }, t('none')),
+      cert ? h('p', { className: 'ow-note', title: t('certHint') }, t('certHint')) : null,
       h(
         'div',
         { className: 'ow-row' },
