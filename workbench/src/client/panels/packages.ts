@@ -185,8 +185,9 @@ export function PackagesPanel(props: {
         const expanded = openKey === key
         const cert = certMap[key]
         const certNode = (() => {
-          // P0-3 认证三态徽章（wire rollup 单点口径）
+          // P0-3 认证三态徽章（wire rollup 单点口径）——0 认证且未开展时静默，避免每行 0/N 噪声
           if (!cert) return null
+          if (cert.status === 'pending' && cert.certified === 0) return null
           const label = cert.status === 'certified' ? t('certCertified') : cert.status === 'partial' ? t('certPartial') : t('certPending')
           return h(Tag, {
             key: 'cert',

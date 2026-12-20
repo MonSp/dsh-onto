@@ -893,6 +893,19 @@ function actionStatusOf(t: (k: string) => string, status: string, simulated: boo
   return { text: t('actionPending'), tone: 'warn' }
 }
 
+function relationDisplayOf(t: (k: string) => string, id: string): string {
+  const suffix = id.replace(/^REL-[A-Z0-9]+-/, '').replace(/-/g, '_').toUpperCase()
+  const key: Record<string, string> = {
+    COVERS: 'relCovers',
+    CONTAINS: 'relContains',
+    REFERENCES: 'relReferences',
+    OWNS: 'relOwns',
+    USES: 'relUses',
+  }
+  const k = key[suffix]
+  return k === undefined ? id : `${t(k)}（${id}）`
+}
+
 function featureNameOf(t: (k: string) => string, name: string): string {
   if (name === 'fillRatio') return t('featureFillRatio')
   if (name === 'mixCount') return t('featureMixCount')
@@ -1299,7 +1312,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
         `${t('objectRef')}: ${objectDisplayOf(current.objectRef)} · `,
         `${t('riskScore')}: ${fmtNum(current.riskScore)}`,
         current.riskLevel ? ` · ${t('riskLevel')}: ${current.riskLevel}` : '',
-        ` · ${t('hitRules')}: ${current.hitRuleIds.join(', ') || '—'}`,
+        ` · ${t('hitRules')}: ${t('ruleCount').replace('{n}', String(current.hitRuleIds.length))}${current.hitRuleIds.length > 0 ? `（${current.hitRuleIds.join(', ')}）` : ''}`,
       ),
     )
     if (warn) {
@@ -2907,7 +2920,8 @@ function actionFormMetaOf(chain: ChainData | null, behaviorId: string, objectRef
   const decisions = chain?.decisions ?? []
   const proposals = (chain?.proposals ?? []) as ProposalRow[]
   const actions = chain?.actions ?? []
-  const pendingProposals = proposals.filter((p) => p.status === 'pending')
+  // 最新提案置顶（旧会话遗留 pending 不抢占「批准执行」首个入口）
+  const pendingProposals = proposals.filter((p) => p.status === 'pending').reverse()
   // ①②⑥ 吸收 OMF v9 §8：派生控件表单（§8.3 类型→控件映射 + §8.4 布局默认）+ 审批双按钮（§8.5）
   const uiBehavior = UI_MAP.behaviors[behaviorId]
   const uiLayout = UI_MAP.layouts.SINGLE_FORM
@@ -2996,11 +3010,11 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
     })()
   }
 
-  const loadChain = (id: string) => {
+  const loadChain = (id: string, opts?: { keepError?: boolean }) => {
     if (!api || id === '') return
     const seq = ++reqGuard.n
     void (async () => {
-      setError('')
+      if (!opts?.keepError) setError('')
       try {
         const [out, runOut] = await Promise.all([
           Promise.resolve(api.reviewChain({ runId: id })).then((v) => unwrap<ChainData>(v)),
@@ -3023,7 +3037,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
         }
       } catch (e) {
         if (seq !== reqGuard.n) return
-        setError(errText(e))
+        if (!opts?.keepError) setError(errText(e))
       }
     })()
   }
@@ -3201,6 +3215,8 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
         // P0-1 拒绝码上墙（双语）：PROPOSAL_REQUIRED 如实呈现；其余拒绝回退原文（不吞原因）
         const emsg = e instanceof Error ? e.message : String(e)
         setError(emsg.includes('PROPOSAL_REQUIRED') ? t('errProposalRequired') : errText(e))
+        // 被拒不刷新链会残留已消费提案的「批准执行」入口：拒绝后重拉治理链（保留拒绝错误卡）
+        loadChain(runId, { keepError: true })
       } finally {
         setBusy('')
       }
@@ -3643,7 +3659,7 @@ function ObjectPanel(props: {
                     'tr',
                     { key: r.id },
                     h('td', { className: 'txri-mono' }, r.id),
-                    h('td', { className: 'txri-mono' }, r.type),
+                    h('td', null, relationDisplayOf(t, r.type)),
                     h('td', { className: 'txri-mono' }, r.from),
                     h('td', { className: 'txri-mono' }, r.to),
                   ),

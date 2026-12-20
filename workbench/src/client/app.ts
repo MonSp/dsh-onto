@@ -158,7 +158,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
           cur
             ? h(Tag, { text: pkgStatusLabel(t, cur.status), tone: cur.status === 'ISSUED' ? 'ok' : cur.status === 'IN_REVIEW' ? 'warn' : undefined })
             : null,
-          cert
+          cert && (cert.certified > 0 || cert.status !== 'pending')
             ? h(Badge, {
                 text: `${t('certTitle')}: ${t('certCountLabel')} ${cert.certified}/${cert.total}`,
                 title: certLabel === '' ? t('certHint') : `${certLabel} · ${t('certHint')}`,

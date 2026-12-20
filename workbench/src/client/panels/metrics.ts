@@ -192,7 +192,7 @@ export function MetricsPanel(props: {
       : `${v.issue.entries} ${t('metricsEntriesUnit')}（${t('metricsIssuersLabel')} ${v.issue.issuers.join('/') || na}）`
     const cert = v.certification === null
       ? na
-      : `${certStatusLabel(v.certification.status)} · ${t('metricsCertified')} ${v.certification.certified}${v.certification.stale > 0 ? ` / ${t('metricsStale')} ${v.certification.stale}` : ''} / ${t('metricsNone')} ${v.certification.none}（${t('metricsTotal')} ${v.certification.total}）`
+      : `${v.certification.certified}/${v.certification.total}${v.certification.stale > 0 ? ` · ${t('metricsStale')} ${v.certification.stale}` : ''}`
     // passed === null 显示 —（不得显示 false）；缺数如实表缺
     const quality = `${qualityStatusLabel(v.quality.status)} · ${t('metricsScoreLbl')} ${show(v.quality.score)} · ${v.quality.passed === null ? na : v.quality.passed ? t('metricsPassedLbl') : t('metricsFailedLbl')}`
     return {

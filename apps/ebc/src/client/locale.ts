@@ -363,6 +363,12 @@ export const zh = {
   projectNone: '（本次投影无此项）',
   viewFullEvidence: '查看完整证据 ↓',
   compareNone: '不对比',
+  relCovers: '覆盖',
+  relContains: '包含',
+  relReferences: '引用',
+  relOwns: '归属',
+  relUses: '使用',
+  ruleCount: '{n} 条',
 }
 
 export const en: Record<string, string> = {
@@ -728,4 +734,10 @@ export const en: Record<string, string> = {
   projectNone: '(none in this projection run)',
   viewFullEvidence: 'View full evidence ↓',
   compareNone: 'No comparison',
+  relCovers: 'Covers',
+  relContains: 'Contains',
+  relReferences: 'References',
+  relOwns: 'Owns',
+  relUses: 'Uses',
+  ruleCount: '{n}',
 }
