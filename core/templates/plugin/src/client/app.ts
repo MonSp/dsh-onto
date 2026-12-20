@@ -793,7 +793,7 @@ function ReportPages(props: { t: (k: string) => string; ctx: Ctx }) {
                 value: compareRunId,
                 onChange: (e: { target: { value: string } }) => setCompareRunId(e.target.value),
               },
-              h('option', { value: '' }, '—'),
+              h('option', { value: '' }, t('compareNone')),
               ...runOptions
                 .filter((r) => r.runId !== runId)
                 .map((r) => h('option', { key: r.runId, value: r.runId }, r.runId)),
@@ -1230,7 +1230,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
   const cands = res.candidates ?? []
   const noEvidenceText = res.dataStatus === 'insufficient' ? t('evidenceEmptyInsufficient') : t('evidenceEmpty')
   const nodes: ReactNode[] = [
-    h('h3', { key: 'et' }, t('evidence')),
+    h('h3', { key: 'et', 'data-e2e': 'evidence-root', style: { scrollMarginTop: '64px' } }, t('evidence')),
     h('p', { key: 'er', className: 'txri-note txri-mono' }, rec.runId),
     h(
       'div',
@@ -1502,12 +1502,35 @@ function ReviewFormView(props: ReviewFormProps): ReactNode[] {
   if (!detail) return []
   const cands = detail.record.result.candidates ?? []
   if (cands.length === 0) return []
+  const focusCand = cands.find((c) => c.candidateId === selectedIds[0]) ?? cands[0]
   return [
     h(
       'div',
       { key: 'rf', className: 'txri-section txri-review-form' },
       h('h4', null, t('reviewForm')),
       h('p', { className: 'txri-note' }, t('reviewOnlyNote')),
+      h(
+        'div',
+        { className: 'txri-form-summary', 'data-e2e': 'review-evidence-summary' },
+        h('b', null, objectDisplayOf(focusCand.objectRef)),
+        ' · ',
+        `${t('riskScore')} ${fmtNum(focusCand.riskScore)}`,
+        focusCand.riskLevel ? ` · ${t('riskLevel')} ${focusCand.riskLevel}` : '',
+        ` · ${t('hitRules')} ${focusCand.hitRuleIds.length}`,
+        ' ',
+        h(Button,
+          {
+            type: 'button',
+            className: 'txri-secondary',
+            onClick: () => {
+              try {
+                document.querySelector('[data-e2e="evidence-root"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              } catch { /* ignore scroll errors */ }
+            },
+          },
+          t('viewFullEvidence'),
+        ),
+      ),
       h(
         'div',
         { className: 'txri-cand-row' },
@@ -3566,7 +3589,7 @@ function ObjectPanel(props: {
       h(
         'div',
         { key: 'ex', className: 'txri-card', 'data-e2e': 'expand-view', style: { scrollMarginTop: '64px' } },
-        h('h4', null, `${t('neighborhood')}: ${expanded.seedId} (hops=${expanded.hops})`),
+        h('h4', null, t('neighborhoodTitle').replace('{seed}', expanded.seedId).replace('{hops}', String(expanded.hops))),
         h(
           'div',
           { key: 'st', className: 'txri-bar' },
@@ -3585,7 +3608,10 @@ function ObjectPanel(props: {
             h(
               'li',
               { key: `${o.type}:${o.id}` },
-              h('span', { className: 'txri-mono' }, `${o.type}:${o.id} `),
+              h('b', { style: { fontWeight: 650 } }, objectDisplayOf(`${o.type}:${o.id}`)),
+              ' ',
+              h('span', { className: 'txri-note txri-mono', title: `${o.type}:${o.id}` }, `${o.type}:${o.id}`),
+              ' ',
               h(Button,
                 {
                   type: 'button',
@@ -3607,7 +3633,7 @@ function ObjectPanel(props: {
               h(
                 'thead',
                 null,
-                h('tr', null, h('th', null, 'id'), h('th', null, 'type'), h('th', null, 'from'), h('th', null, 'to')),
+                h('tr', null, h('th', null, t('relIdCol')), h('th', null, t('relTypeCol')), h('th', null, t('relFromCol')), h('th', null, t('relToCol'))),
               ),
               h(
                 'tbody',
@@ -3684,11 +3710,11 @@ function ObjectPanel(props: {
                 h('li', { key: p.candidateId }, h('span', { className: 'txri-mono' }, `${p.candidateId}: ${p.keys.join(', ') || '—'}`)),
               ),
             )
-          : h(EmptyState, { text: t('empty') }),
+          : h('p', { className: 'txri-note' }, t('projectNone')),
         h('h5', null, t('derivedRecipes')),
         projOut.derived.length
           ? h('p', { className: 'txri-mono' }, projOut.derived.join(', '))
-          : h(EmptyState, { text: t('empty') }),
+          : h('p', { className: 'txri-note' }, t('projectNone')),
         h('h5', null, t('featureOverrides')),
         projOut.overrides.length
           ? h(
@@ -3698,7 +3724,7 @@ function ObjectPanel(props: {
                 h('li', { key: i }, h('span', { className: 'txri-mono' }, `${o.candidateId}.${o.key}`)),
               ),
             )
-          : h(EmptyState, { text: t('empty') }),
+          : h('p', { className: 'txri-note' }, t('projectNone')),
       ),
     ]
   }
@@ -3881,6 +3907,7 @@ function ObjectPanel(props: {
           ),
         )
       : h(EmptyState, { text: t('objectsEmptyHint') }),
+    ...expandView(),
     // 缺口2：特征投影调试入口（与 Agent project_features 同源；recipes 可选）——收进专家折叠区
     h(
       'details',
@@ -3905,7 +3932,6 @@ function ObjectPanel(props: {
       ),
       ...projectView(),
     ),
-    ...expandView(),
   )
 }
 

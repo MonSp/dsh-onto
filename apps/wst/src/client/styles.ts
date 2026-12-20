@@ -346,6 +346,13 @@ export const CSS = `
 .txri-ruleid { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px; color: var(--txri-ink-3); margin-left: 4px; }
 .txri-review-form { position: static; box-shadow: var(--txri-shadow); background: #fbfcff; border-color: #dfe6ff; }
 .txri-gov .txri-section.txri-review-form { margin-top: 0; margin-bottom: 12px; }
+
+/* Round11: opaque sticky tabs, scroll margins, review summary row */
+.txri-tabbar { background: #eef1f7; border-color: #dfe4ee; box-shadow: 0 6px 16px -12px rgba(16,24,40,.35); }
+.txri-gov .txri-card, .txri-gov .txri-panel, .txri-gov > h3, .txri-gov > h4, .txri-gov .txri-form-card { scroll-margin-top: 64px; }
+.txri-form-summary { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 8px; padding: 7px 10px; border-radius: 9px; background: #f4f7ff; border: 1px solid #dfe6ff; font-size: 12px; color: var(--txri-ink-2); }
+.txri-form-summary b { color: var(--txri-ink); font-weight: 680; }
+.txri-form-summary button { padding: 3px 8px; font-size: 11px; }
 @media (max-width: 980px) {
   .txri-shell { padding: 16px 16px 40px; }
   .txri-gov .txri-layout { grid-template-columns: 1fr; }
