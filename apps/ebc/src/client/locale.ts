@@ -84,7 +84,7 @@ export const zh = {
   objectRef: '对象',
   evidence: '证据链',
   pendingChecks: '待核实项',
-  humanReview: '须人工复核（humanReviewRequired=true）',
+  humanReview: '须人工复核',
   dataStatus: '数据状态',
   contractStatus: '契约状态',
   audit: '审计',
@@ -352,6 +352,8 @@ export const zh = {
   colCandidate: '候选',
   colTime: '时间',
   approvalTechSummary: '技术详情：挑战号 / 上下文摘要 / 操作号',
+  ruleScore: '规则得分',
+  auditGlossaryTitle: '审计项代码说明（专家）',
 }
 
 export const en: Record<string, string> = {
@@ -438,7 +440,7 @@ export const en: Record<string, string> = {
   objectRef: 'Object',
   evidence: 'Evidence chain',
   pendingChecks: 'Pending verification',
-  humanReview: 'Human review required (humanReviewRequired=true)',
+  humanReview: 'Human review required',
   dataStatus: 'Data status',
   contractStatus: 'Contract',
   audit: 'Audit',
@@ -706,4 +708,6 @@ export const en: Record<string, string> = {
   colCandidate: 'Candidate',
   colTime: 'Time',
   approvalTechSummary: 'Technical details: challenge / context digest / operation',
+  ruleScore: 'Rule score',
+  auditGlossaryTitle: 'Audit code glossary (expert)',
 }

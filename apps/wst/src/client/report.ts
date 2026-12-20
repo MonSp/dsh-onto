@@ -42,9 +42,9 @@ const EVIDENCE_STATE_KEY: Record<string, string> = {
 
 /** 证据态前缀标签：缺失（旧记录）/null=缺省 → [未标注] 显式；未知态如实回显词面，不装懂。 */
 export function evidenceStateTag(t: T, state: string | null | undefined): string {
-  if (state === undefined || state === null || state === '') return `[${t('evUnmarked')}]`
+  if (state === undefined || state === null || state === '') return t('evUnmarked')
   const key = EVIDENCE_STATE_KEY[state]
-  return key === undefined ? `[${state}]` : `[${t(key)}]`
+  return key === undefined ? String(state) : t(key)
 }
 
 /**

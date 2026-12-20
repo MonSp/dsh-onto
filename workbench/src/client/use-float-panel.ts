@@ -29,8 +29,8 @@ export function useFloatPanel(): {
     floats: null,
     derived: null,
   })
-  const [boardCollapsed, setBoardCollapsed] = useState(false)
-  const [derivedCollapsed, setDerivedCollapsed] = useState(false)
+  const [boardCollapsed, setBoardCollapsed] = useState(true)
+  const [derivedCollapsed, setDerivedCollapsed] = useState(true)
   const panelDragRef = useRef<{ key: string; dx: number; dy: number; stage: HTMLElement } | null>(null)
 
   const onPanelHandleDown = (e: {

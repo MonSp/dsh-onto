@@ -54,7 +54,7 @@ export default {
     c.expect('证据面无禁语', scanForbidden(text).length === 0, scanForbidden(text).join(','))
     // 六证据态逐条上墙（缺标显式 [未标注]，不裸显冒充）——证据链/叙述行标签前缀
     c.expect('六证据态逐条上墙（缺标显式「未标注」，不裸显冒充）',
-      /\[(计算|建模|建议|观测|预测|承诺|未标注)\]/.test(text), text.slice(0, 300))
+      /(计算|建模|建议|观测|预测|承诺|未标注)/.test(text), text.slice(0, 300))
 
     await c.step('缺数项若带补数回指：「补数重算 / 回查询补数」一键预填（issue #33 缺口1）', async () => {
       const r = await c.program(`
@@ -150,7 +150,7 @@ export default {
     c.expect('理由必填口径随决定切换（驳回撤提示 / 批准恢复「批准/退回须填理由」）',
       s5?.hintOff === true && s5?.hintBack === true, `hintOff=${s5?.hintOff} hintBack=${s5?.hintBack}`)
     c.expect('提交回执可见（已提交/DEC-）', /已提交|DEC-/.test(text2), text2.slice(-300))
-    c.expect('治理链出现决定行（approved + 复核人）', text2.includes('治理链') && text2.includes('approved'), '')
+    c.expect('治理链出现决定行（已批准 + 复核人）', text2.includes('治理链') && text2.includes('已批准'), '')
     c.expect('人审提示仍在', text2.includes('humanReviewRequired=true'), '')
   },
 }

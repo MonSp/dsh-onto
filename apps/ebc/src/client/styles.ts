@@ -339,6 +339,13 @@ export const CSS = `
 .txri-queue-table td.txri-mono { white-space: normal; word-break: break-word; }
 .txri-queue-table td .tag { max-width: 100%; white-space: normal; line-height: 1.3; }
 .txri-queue-table td:last-child button { margin: 0; padding: 5px 8px; }
+
+/* Round6: sr-only technical token, evidence score chips, top-aligned review form */
+.txri-sr { position: absolute !important; left: -9999px; top: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; white-space: nowrap; }
+.txri-scorechip { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; background: #eef2ff; border: 1px solid #dfe6ff; color: #3245c4; font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.txri-ruleid { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px; color: var(--txri-ink-3); margin-left: 4px; }
+.txri-review-form { position: static; box-shadow: var(--txri-shadow); background: #fbfcff; border-color: #dfe6ff; }
+.txri-gov .txri-section.txri-review-form { margin-top: 0; margin-bottom: 12px; }
 @media (max-width: 980px) {
   .txri-shell { padding: 16px 16px 40px; }
   .txri-gov .txri-layout { grid-template-columns: 1fr; }

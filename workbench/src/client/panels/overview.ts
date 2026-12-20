@@ -159,6 +159,55 @@ export function OverviewPanel(props: {
           : tab === 'knowledge' ? t('tabKnowledge')
             : t('ovOpenPackages')
 
+  const pkgTable = (limit: number | null) => h(Table, {
+    columns: [
+      { key: 'name', label: t('name') },
+      { key: 'version', label: t('version') },
+      { key: 'domain', label: t('domain') },
+      {
+        key: 'status',
+        label: t('status'),
+        renderer: (_, i) => h(Tag, { text: pkgStatusLabel(t, versions[i].status), tone: statusTone(versions[i].status) }),
+      },
+      {
+        key: 'actions',
+        label: t('actions'),
+        renderer: (_, i) => h(Button, {
+          kind: 'ghost',
+          onClick: () => setSelected({ name: versions[i].name, version: versions[i].version }),
+        }, t('select')),
+      },
+    ],
+    rows: (limit === null ? versions : versions.slice(0, limit)).map((v) => ({ name: v.name, version: v.version, domain: v.domain })),
+    rowKey: (_, i) => `${versions[i].name}@${versions[i].version}`,
+    empty: t('empty'),
+  })
+  if (!selected) {
+    return h(
+      'div',
+      { className: 'ow-ov' },
+      h(
+        Card,
+        { title: t('ovWelcomeTitle') },
+        h('p', { className: 'ow-note', 'data-e2e': 'ov-guide' }, t('ovGuide')),
+        h(
+          'div',
+          { className: 'ow-row' },
+          h(Button, { kind: 'primary', 'data-e2e': 'ov-pick-cta', onClick: () => onJump('packages') }, t('ovPickCta')),
+        ),
+      ),
+      h(
+        Card,
+        { title: t('tabPackages') },
+        pkgTable(6),
+        h(
+          'div',
+          { className: 'ow-row', style: { marginTop: 8 } },
+          h(Button, { kind: 'ghost', onClick: () => onJump('packages') }, t('ovOpenPackages')),
+        ),
+      ),
+    )
+  }
   return h(
     'div',
     { className: 'ow-ov' },
@@ -240,29 +289,7 @@ export function OverviewPanel(props: {
         { className: 'ow-row' },
         h(Button, { kind: 'ghost', onClick: () => onJump('packages') }, t('ovOpenPackages')),
       ),
-      h(Table, {
-        columns: [
-          { key: 'name', label: t('name') },
-          { key: 'version', label: t('version') },
-          { key: 'domain', label: t('domain') },
-          {
-            key: 'status',
-            label: t('status'),
-            renderer: (_, i) => h(Tag, { text: pkgStatusLabel(t, versions[i].status), tone: statusTone(versions[i].status) }),
-          },
-          {
-            key: 'actions',
-            label: t('actions'),
-            renderer: (_, i) => h(Button, {
-              kind: 'ghost',
-              onClick: () => setSelected({ name: versions[i].name, version: versions[i].version }),
-            }, t('select')),
-          },
-        ],
-        rows: versions.map((v) => ({ name: v.name, version: v.version, domain: v.domain })),
-        rowKey: (_, i) => `${versions[i].name}@${versions[i].version}`,
-        empty: t('empty'),
-      }),
+      pkgTable(6),
     ),
   )
 }

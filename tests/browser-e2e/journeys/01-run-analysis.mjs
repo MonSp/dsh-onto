@@ -41,7 +41,7 @@ export default {
     const text = await panelText(c)
     c.expect('跑完能看到 runId', /runId:\s*\S+/.test(text), text.slice(0, 500))
     c.expect('能看到数据依据（dataTrust）', text.includes('数据依据'), '')
-    c.expect('数据状态为已核实（dataStatus=verified）', text.includes('已核实（verified）'), text.slice(0, 500))
+    c.expect('数据状态为已核实（dataStatus=verified）', text.includes('已核实') && text.includes('契约符合'), text.slice(0, 500))
     c.expect('正式通道风险结论可用（风险分非 0 且命中规则可见）',
       text.includes('0.94') && text.includes('RULE-WST-SCORE-FILL'), text.slice(0, 700))
     c.expect('审计结论以标签呈现（通过/未过）', text.includes('审计') && (text.includes('通过') || text.includes('未过')), '')

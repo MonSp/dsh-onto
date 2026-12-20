@@ -238,7 +238,7 @@ export function MetricsPanel(props: {
     h(
       'details',
       { className: 'ow-adv', 'data-e2e': 'metrics-summary' },
-      h('summary', null, `${t('metricsSummaryTitle')} · ${t('metricsSummaryToggle')}`),
+      h('summary', null, t('metricsSummaryToggle')),
       h('div', { className: 'ow-summary-list' },
         ...data.summary.map((line, i) => h('div', { key: `s-${i}`, className: 'ow-note' }, line))),
     ),

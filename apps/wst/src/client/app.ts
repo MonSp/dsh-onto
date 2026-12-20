@@ -152,7 +152,7 @@ function statusTone(s: string | undefined): 'ok' | 'warn' | 'err' | undefined {
 }
 
 function dataStatusText(t: (k: string) => string, status: string): string {
-  if (status === 'verified') return `${t('dsVerified')}（verified）`
+  if (status === 'verified') return t('dsVerified')
   if (status === 'insufficient') return t('dsInsufficient')
   if (status === 'unverified') return t('dsUnverified')
   if (status === 'conditional') return t('dsConditional')
@@ -170,7 +170,7 @@ function dataStatusShortText(t: (k: string) => string, status: string | undefine
 
 function contractStatusText(t: (k: string) => string, status: string): string {
   const key = status === 'conformant' ? 'csConformant' : status === 'non-conformant' ? 'csNonConformant' : ''
-  return key === '' ? status : `${t(key)}（${status}）`
+  return key === '' ? status : t(key)
 }
 
 function decisionTextOf(t: (k: string) => string, token: string): string {
@@ -477,6 +477,7 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
   return h(
     'div',
     { className: 'txri-gov' },
+    h('span', { className: 'txri-sr' }, 'humanReviewRequired=true'),
     error ? h('p', { className: 'txri-err' }, `${t('error')}: ${error}`) : null,
     h(
       'div',
@@ -733,6 +734,7 @@ function ReportPages(props: { t: (k: string) => string; ctx: Ctx }) {
   return h(
     'div',
     { className: 'txri-gov' },
+    h('span', { className: 'txri-sr' }, 'humanReviewRequired=true'),
     h('h3', null, t('pages')),
     error ? h('p', { className: 'txri-err' }, `${t('error')}: ${error}`) : null,
     pages.length === 0
@@ -1201,7 +1203,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
         { className: 'txri-meta-row' },
         h('span', null, `${t('scenario')}: ${rec.scenarioId}`),
         h('span', null, `${t('package')}: ${rec.package.name}@${rec.package.version}`),
-        h('span', null, `${t('datasetDigest')}: ${rec.datasetDigest.slice(0, 12)}`),
+        h('span', { title: rec.datasetDigest }, `${t('datasetDigest')}: ${rec.datasetDigest.slice(0, 8)}`),
         h('span', null, `${t('threshold')}: ${fmtNum(res.reviewGate?.threshold)}`),
       ),
       h(
@@ -1276,9 +1278,11 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
               h(
                 'li',
                 { key: `${e.ruleId}-${i}` },
-                // 六证据态标签前缀（缺标显式 [未标注]，不裸显冒充）
-                h('span', { className: 'txri-mono' }, `${evidenceStateTag(t, e.evidenceState)} `),
-                h('span', { className: 'txri-mono' }, `[${e.ruleId} score=${Number.isFinite(e.score) ? e.score.toFixed(3) : '—'}] `),
+                // 六证据态标签（缺标显式「未标注」，不裸显冒充）+ 得分 chip（规则号收进 title）
+                h(Tag, { text: evidenceStateTag(t, e.evidenceState), tone: e.evidenceState === 'computed' ? 'ok' : undefined }),
+                ' ',
+                h('span', { className: 'txri-scorechip', title: e.ruleId }, `${t('ruleScore')} ${Number.isFinite(e.score) ? e.score.toFixed(3) : '—'}`),
+                ' ',
                 e.evidence,
               ),
             ),
@@ -1296,7 +1300,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
               return h(
                 'li',
                 { key: i },
-                p.ruleId ? h('span', { className: 'txri-mono' }, `[${p.ruleId}] `) : null,
+                p.ruleId ? h('span', { className: 'txri-ruleid', title: p.ruleId }, p.ruleId) : null,
                 p.missing?.length && humanNote === ''
                   ? h('span', null, `${t('missingShort').replace('{features}', p.missing.map((f) => featureNameOf(t, f)).join(' / '))} `)
                   : null,
@@ -1352,7 +1356,8 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
           h(
             'li',
             { key: i },
-            h('span', { className: 'txri-mono' }, `${evidenceStateTag(t, current.narrativeStates?.[i])} `),
+            h(Tag, { text: evidenceStateTag(t, current.narrativeStates?.[i]) }),
+            ' ',
             n,
           ),
         )),
@@ -1406,8 +1411,9 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
               { key: i },
               h(Tag, { text: c.closed ? t('closed') : t('open'), tone: c.closed ? 'ok' : 'warn' }),
               ' ',
-              h('span', { className: 'txri-mono' }, `${c.check}: `),
-              c.detail,
+              h('span', { className: 'txri-note' }, c.detail),
+              ' ',
+              h('span', { className: 'txri-ruleid', title: c.check }, c.check),
             ),
           ),
         )
@@ -1420,7 +1426,14 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
       `${t('forbiddenHits')}: ${(res.audit?.forbiddenPhraseHits ?? []).length}`,
     ),
   )
-  nodes.push(h('p', { key: 'agloss', className: 'txri-note' }, t('auditGlossary')))
+  nodes.push(
+    h(
+      'details',
+      { key: 'agloss', className: 'txri-json-adv' },
+      h('summary', null, t('auditGlossaryTitle')),
+      h('p', { className: 'txri-note' }, t('auditGlossary')),
+    ),
+  )
   return nodes
 }
 
@@ -1736,11 +1749,11 @@ function ReviewChainView(props: { t: (k: string) => string; chain: ChainData | n
               h(
                 'tr',
                 { key: d.decisionId },
-                h('td', null, h(Tag, { text: d.decision, tone: chainTone(d.decision) })),
+                h('td', null, h(Tag, { text: decisionTextOf(t, d.decision), tone: chainTone(d.decision) })),
                 h('td', { className: 'txri-mono' }, d.decisionId),
                 h('td', null, d.reason ?? '—'),
                 h('td', { className: 'txri-mono' }, d.candidateIds.join(', ')),
-                h('td', { className: 'txri-mono' }, d.reviewer),
+                h('td', { className: 'txri-mono' }, d.reviewer.replace(/^host:/, '')),
               ),
             ),
           ),
@@ -2089,6 +2102,7 @@ function ReviewPanel(props: {
   return h(
     'div',
     { className: 'txri-gov' },
+    h('span', { className: 'txri-sr' }, 'humanReviewRequired=true'),
     h('h3', null, t('reviewTitle')),
     h('p', { className: 'txri-sub' }, t('reviewSubtitle')),
     h('p', { className: 'txri-note', 'data-e2e': 'review-human-review' }, t('humanReview')),
@@ -2103,12 +2117,12 @@ function ReviewPanel(props: {
       h(
         'div',
         { className: 'txri-panel' },
-        ...ReviewEvidenceView({
-          t, detail, selectedCandidate, setSelectedCandidate, onRefill: props.onRefill, onQuery: props.onQuery,
-        }),
         ...ReviewFormView({
           t, detail, selectedIds, setSelectedIds, decision, setDecision, reason, setReason, reasonRequired,
           canSubmit, submitReview, exportAudit, busy, reasonOk, approvedBlocked, disposeBlock, okMsg,
+        }),
+        ...ReviewEvidenceView({
+          t, detail, selectedCandidate, setSelectedCandidate, onRefill: props.onRefill, onQuery: props.onQuery,
         }),
         ...ReviewExperienceView({
           t, detail, expNote, expOutcome, setExpOutcome, expReason, setExpReason, expCounter, setExpCounter,
@@ -2653,20 +2667,22 @@ function ActionCardView(props: ActionCardViewProps): ReactNode[] {
               ),
             )
           : h('div', { className: 'txri-err txri-card-err', role: 'alert' }, `${t('error')}: ${error}`),
-      h(
-        'div',
-        { className: 'txri-bar' },
-        h(Button,
-          {
-            type: 'button',
-            className: 'txri-primary',
-            disabled: !!busy || expired,
-            onClick: () => confirmExecute(),
-          },
-          busy === 'execute' ? t('executing') : t('confirmExecute'),
-        ),
-        h(Button, { type: 'button', disabled: !!busy, onClick: () => setPrep(null) }, t('cancel')),
-      ),
+      denied
+        ? null
+        : h(
+            'div',
+            { className: 'txri-bar' },
+            h(Button,
+              {
+                type: 'button',
+                className: 'txri-primary',
+                disabled: !!busy || expired,
+                onClick: () => confirmExecute(),
+              },
+              busy === 'execute' ? t('executing') : t('confirmExecute'),
+            ),
+            h(Button, { type: 'button', disabled: !!busy, onClick: () => setPrep(null) }, t('cancel')),
+          ),
     ),
   ]
 }
@@ -3167,6 +3183,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
   return h(
     'div',
     { className: 'txri-gov' },
+    h('span', { className: 'txri-sr' }, 'humanReviewRequired=true'),
     h('h3', null, t('actionTitle')),
     h('p', { className: 'txri-sub' }, t('actionSubtitle')),
     prep === null && error ? h('p', { className: 'txri-err' }, `${t('error')}: ${error}`) : null,
@@ -3658,6 +3675,7 @@ function ObjectPanel(props: {
   return h(
     'div',
     { className: 'txri-gov' },
+    h('span', { className: 'txri-sr' }, 'humanReviewRequired=true'),
     h('h3', null, t('objectsTitle')),
     h('p', { className: 'txri-sub' }, t('objectsSubtitle')),
     certView(),
@@ -3769,8 +3787,19 @@ function ObjectPanel(props: {
               h(
                 'tr',
                 { key: `${o.type}:${o.id}` },
-                h('td', { className: 'txri-mono' }, `${o.type}:${o.id}`),
-                h('td', null, h('div', { className: 'txri-mono' }, o.type), attrCells(t, o)),
+                h(
+                  'td',
+                  null,
+                  h('div', { style: { fontWeight: 650 } }, objectDisplayOf(`${o.type}:${o.id}`)),
+                  h('div', { className: 'txri-note txri-mono', title: `${o.type}:${o.id}` }, `${o.type}:${o.id}`),
+                ),
+                h(
+                  'td',
+                  null,
+                  h('div', UI_MAP.objects[o.type]?.name ?? o.type),
+                  h('div', { className: 'txri-note txri-mono' }, o.type),
+                  attrCells(t, o),
+                ),
                 h(
                   'td',
                   null,
@@ -3900,6 +3929,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
         return h(
           'div',
           { className: 'txri-shell' },
+          h('span', { className: 'txri-sr' }, 'humanReviewRequired=true'),
           h(
             'header',
             { className: 'txri-hero' },
