@@ -350,7 +350,7 @@ import { C, TOKEN_VARS_CSS, TYPE_VARS_CSS } from '../ui-kit/tokens'
       '.ow-btn.primary:disabled,.ow-btn.danger:disabled{background:#c7cfdd;border-color:transparent;color:#fff;filter:none;box-shadow:none;opacity:1;}',
       '.ow-kpi-grid{grid-template-columns:repeat(auto-fit,minmax(250px,1fr));}',
       '.ow-kpi{min-width:0;overflow-wrap:anywhere;}',
-      '.ogc-node:not(:hover):not(.selected) .nlabel{opacity:0 !important;}',
+      '.ogc-node .nlabel,.ogc-lbl{paint-order:stroke fill;stroke:rgba(255,255,255,.92);stroke-width:3px;stroke-linejoin:round;}',
       '.ogc-floats{width:252px;}',
       '.ow-table td .ow-tag{white-space:nowrap;}',
     ].join('\n')
