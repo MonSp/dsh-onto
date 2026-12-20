@@ -355,4 +355,15 @@ import { C, TOKEN_VARS_CSS, TYPE_VARS_CSS } from '../ui-kit/tokens'
       '.ow-table td .ow-tag{white-space:nowrap;}',
       '.ow-kpi-grid{grid-template-columns:repeat(auto-fit,minmax(320px,1fr));}',
       '.ow-kpi{white-space:pre-line;word-break:normal;overflow-wrap:break-word;}',
+      /* P4 第四轮：对比度与可读性（多角度盲测 P1） */
+      '.ow-in,.ow-sel,.ow-textarea{border-color:#8a94a6;}',
+      '.ow-in::placeholder,.ow-textarea::placeholder{color:#667085;opacity:1;}',
+      '.ow-btn.primary:disabled,.ow-btn.danger:disabled{background:#f2f4f7;border-color:#d0d6e0;color:#667085;filter:none;box-shadow:none;opacity:1;}',
+      '.ow-shell input[type="checkbox"],.ow-shell input[type="radio"],.ow-wrap input[type="checkbox"],.ow-wrap input[type="radio"],.ow-confirm input[type="checkbox"]{accent-color:var(--ow-brand);}',
+      '.ow-wrap .ow-head .ow-h1{font-size:20px;}',
+      '.ow-warn-groups{display:flex;flex-direction:column;gap:6px;}',
+      '.ow-warn-group{border:1px solid var(--ow-border);border-radius:10px;padding:4px 10px;background:#fbfcff;}',
+      '.ow-warn-group summary{cursor:pointer;display:flex;align-items:center;gap:6px;padding:5px 0;font-weight:600;}',
+      '.ow-warn-group table{margin:4px 0 8px;}',
+      '.ogc-edge-legend button i{height:0;border-top-width:3px;filter:brightness(.78) saturate(1.25);}',
     ].join('\n')

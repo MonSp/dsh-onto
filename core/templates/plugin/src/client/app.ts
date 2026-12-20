@@ -814,6 +814,17 @@ function connectorSimulated(connector?: { id: string; env: string; kind?: string
   return kind !== 'formal'
 }
 
+function connectorDisplayOf(t: (k: string) => string, connector?: { id: string; env: string; kind?: string }): string {
+  if (connector === undefined) return '—'
+  if (connectorSimulated(connector)) return t('simulatedConnector')
+  return `${connector.id}/${connector.env}${connector.kind ? `/${connector.kind}` : ''}`
+}
+
+function behaviorDisplayOf(id: string): string {
+  const name = UI_MAP.behaviors[id]?.name
+  return name === undefined || name === '' ? id : `${name}（${id}）`
+}
+
 type ReviewStatus = 'pending' | 'approved' | 'rejected' | 'returned'
 
 interface RunRow {
@@ -1682,7 +1693,7 @@ function ReviewChainView(props: { t: (k: string) => string; chain: ChainData | n
                   { key: p.proposalId },
                   h('td', { className: 'txri-mono' }, p.proposalId),
                   h('td', { className: 'txri-mono' }, p.operationId),
-                  h('td', { className: 'txri-mono' }, `${p.behaviorId} → ${p.objectRef}`),
+                  h('td', { className: 'txri-mono' }, `${behaviorDisplayOf(p.behaviorId)} → ${p.objectRef}`),
                   h('td', null, h(Tag, { text: p.status, tone: chainTone(p.status) })),
                 ),
               ),
@@ -1725,7 +1736,7 @@ function ReviewChainView(props: { t: (k: string) => string; chain: ChainData | n
                     : h(Tag, { text: a.status, tone: chainTone(a.status) }),
                   connectorSimulated(a.connector) ? h(Tag, { text: t('simulated'), tone: 'warn' }) : null,
                 ),
-                h('td', { className: 'txri-mono' }, `${a.behaviorId} → ${a.objectRef}`),
+                h('td', { className: 'txri-mono' }, `${behaviorDisplayOf(a.behaviorId)} → ${a.objectRef}`),
                 h(
                   'td',
                   { className: 'txri-mono' },
@@ -2567,7 +2578,7 @@ function ActionProposalsView(props: ActionProposalsViewProps): ReactNode[] {
               { key: p.proposalId },
               h('td', { className: 'txri-mono' }, p.proposalId),
               h('td', { className: 'txri-mono' }, p.operationId),
-              h('td', { className: 'txri-mono' }, `${p.behaviorId} → ${p.objectRef}`),
+              h('td', { className: 'txri-mono' }, `${behaviorDisplayOf(p.behaviorId)} → ${p.objectRef}`),
               h(
                 'td',
                 null,
@@ -2638,14 +2649,8 @@ function ActionActionsView(props: ActionActionsViewProps): ReactNode[] {
                 : h(Tag, { text: a.status, tone: chainTone(a.status) }),
               connectorSimulated(a.connector) ? h(Tag, { text: t('simulated'), tone: 'warn' }) : null,
             ),
-            h('td', { className: 'txri-mono' }, `${a.behaviorId} → ${a.objectRef}`),
-            h(
-              'td',
-              { className: 'txri-mono' },
-              a.connector
-                ? `${a.connector.id}/${a.connector.env}${a.connector.kind ? `/${a.connector.kind}` : ''}`
-                : '—',
-            ),
+            h('td', { className: 'txri-mono' }, `${behaviorDisplayOf(a.behaviorId)} → ${a.objectRef}`),
+            h('td', { className: 'txri-mono' }, connectorDisplayOf(t, a.connector)),
             h('td', { className: 'txri-mono' }, a.externalRef ?? '—'),
             h(
               'td',

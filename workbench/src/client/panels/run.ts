@@ -764,7 +764,7 @@ export function RunPanel(props: {
       { className: 'ow-row' },
       h(Button,
         {
-          kind: 'default',
+          kind: selA && selB && selA !== selB ? 'primary' : 'default',
           disabled: !!busy || !selA || !selB || selA === selB,
           onClick: doCompare,
         },
@@ -801,16 +801,16 @@ export function RunPanel(props: {
               {
                 key: 'runA',
                 label: 'A',
-                renderer: (_, i) => h(Radio, {
-                  name: 'onto-run-a', 'aria-label': `A ${pagedRuns[i].runId}`, checked: selA === pagedRuns[i].runId,
+                renderer: (_, i) => h('input', {
+                  type: 'checkbox', name: 'onto-run-a', 'aria-label': `A ${pagedRuns[i].runId}`, checked: selA === pagedRuns[i].runId,
                   onChange: () => setSelA(pagedRuns[i].runId),
                 }),
               },
               {
                 key: 'runB',
                 label: 'B',
-                renderer: (_, i) => h(Radio, {
-                  name: 'onto-run-b', 'aria-label': `B ${pagedRuns[i].runId}`, checked: selB === pagedRuns[i].runId,
+                renderer: (_, i) => h('input', {
+                  type: 'checkbox', name: 'onto-run-b', 'aria-label': `B ${pagedRuns[i].runId}`, checked: selB === pagedRuns[i].runId,
                   onChange: () => setSelB(pagedRuns[i].runId),
                 }),
               },

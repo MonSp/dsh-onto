@@ -263,42 +263,70 @@ export function ValidatePanel(props: {
           null,
           // 无 error 时给出「可提交评审 / 签发」指引（签发仍人工）
           errN === 0 ? h('p', { className: 'ow-note' }, t('validateOkHint')) : null,
-          ...(['errors', 'warnings', 'info'] as const).map((level) =>
-            h(
-              'div',
-              { key: level },
-              h('div', { className: 'ow-label' }, `${t(level)} ${(r[level] ?? []).length}`),
-              (r[level] ?? []).length === 0
-                ? h('p', { className: 'ow-note' }, level === 'errors' ? t('noErrors') : '—')
-                : h(
-                'table',
-                { className: 'ow-table' },
-                h(
-                  'tbody',
-                  null,
-                  ...((r[level] ?? []) as Array<Record<string, string>>).map((issue, i: number) =>
+          ...(['errors', 'warnings', 'info'] as const).map((level) => {
+            const list = (r[level] ?? []) as Array<Record<string, string>>
+            if (list.length === 0) {
+              return h(
+                'div',
+                { key: level },
+                h('div', { className: 'ow-label' }, `${t(level)} 0`),
+                h('p', { className: 'ow-note' }, level === 'errors' ? t('noErrors') : '—'),
+              )
+            }
+            if (level === 'warnings') {
+              const groups = new Map<string, Array<Record<string, string>>>()
+              for (const issue of list) {
+                const code = issue['code'] ?? 'OTHER'
+                const arr = groups.get(code)
+                if (arr === undefined) groups.set(code, [issue])
+                else arr.push(issue)
+              }
+              const sorted = [...groups.entries()].sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1))
+              return h(
+                'div',
+                { key: level, className: 'ow-warn-groups' },
+                h('div', { className: 'ow-label' }, `${t(level)} ${list.length}（${sorted.map(([code, rows]) => `${code}×${rows.length}`).join(' / ')}）`),
+                ...sorted.map(([code, rows], gi) =>
+                  h(
+                    'details',
+                    { key: code, className: 'ow-warn-group', open: gi === 0 },
+                    h('summary', null, h(Tag, { text: code, tone: 'warn' }), h('span', { className: 'ow-note' }, ` × ${rows.length}`)),
                     h(
-                      'tr',
-                      { key: i },
-                      h('td', null, h(Tag, { text: issue['code'] ?? '', tone: level === 'errors' ? 'err' : level === 'warnings' ? 'warn' : undefined })),
-                      h('td', { className: 'ow-mono' }, `${issue['where'] ?? ''} ${issue['message'] ?? ''}`),
-                      level === 'errors'
-                        ? h(
-                            'td',
-                            null,
-                            h(Button, {
-                              kind: 'ghost',
-                              disabled: !props.onJump,
-                              onClick: () => props.onJump?.('model'),
-                            }, t('goFixModel')),
-                          )
-                        : null,
+                      'table',
+                      { className: 'ow-table' },
+                      h('tbody', null, ...rows.map((issue, i) =>
+                        h('tr', { key: i }, h('td', { className: 'ow-mono' }, `${issue['where'] ?? ''} ${issue['message'] ?? ''}`)),
+                      )),
                     ),
                   ),
                 ),
+              )
+            }
+            return h(
+              'div',
+              { key: level },
+              h('div', { className: 'ow-label' }, `${t(level)} ${list.length}`),
+              h(
+                'table',
+                { className: 'ow-table' },
+                h('tbody', null, ...list.map((issue, i: number) =>
+                  h(
+                    'tr',
+                    { key: i },
+                    h('td', null, h(Tag, { text: issue['code'] ?? '', tone: level === 'errors' ? 'err' : undefined })),
+                    h('td', { className: 'ow-mono' }, `${issue['where'] ?? ''} ${issue['message'] ?? ''}`),
+                    level === 'errors'
+                      ? h('td', null, h(Button, {
+                          kind: 'ghost',
+                          disabled: !props.onJump,
+                          onClick: () => props.onJump?.('model'),
+                        }, t('goFixModel')))
+                      : null,
+                  ),
+                )),
               ),
-            ),
-          ),
+            )
+          }),
         )
       : null,
   )

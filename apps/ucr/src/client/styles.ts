@@ -8,7 +8,7 @@ export const CSS = `
   --txri-ink-2: #3d4759;
   --txri-ink-3: #5f6b7e;
   --txri-line: #e5e8f0;
-  --txri-line-strong: #d3d9e6;
+  --txri-line-strong: #8a94a6;
   --txri-surface: #ffffff;
   --txri-bg: #f5f7fb;
   --txri-ok: #0f8a55;
@@ -171,8 +171,8 @@ export const CSS = `
 }
 .txri-gov .txri-stat .k { color: var(--txri-ink-2); font-size: 11px; font-weight: 550; }
 .txri-gov .txri-stat .v { font-size: 20px; font-weight: 750; color: var(--txri-ink); font-variant-numeric: tabular-nums; line-height: 1.2; }
-.txri-gov .txri-chart svg { display: block; max-width: 100%; color: var(--txri-brand); }
-.txri-gov .txri-chart svg text { fill: var(--txri-ink-2); font-weight: 550; }
+.txri-gov .txri-chart svg { display: block; max-width: 100%; color: var(--txri-brand-strong); }
+.txri-gov .txri-chart svg text { fill: var(--txri-ink-2); font-weight: 550; font-size: 11px; }
 .txri-gov .txri-chart { margin: 8px 0 12px; padding: 10px 12px; border-radius: 12px; background: #fbfcff; border: 1px solid #eef1f8; }
 .txri-gov .txri-chart .txri-note { color: var(--txri-ink-2); }
 
@@ -265,7 +265,8 @@ export const CSS = `
 .txri-gov button.txri-segbtn { border-color: var(--txri-line-strong); background: #fff; color: var(--txri-ink); }
 .txri-gov button.txri-segbtn:hover:not(:disabled) { background: #f5f8ff; border-color: #b7c4ff; }
 .txri-gov button.txri-segbtn.on { background: var(--txri-brand-soft); border-color: #b7c4ff; color: var(--txri-brand-strong); font-weight: 650; box-shadow: none; }
-.txri-gov button.txri-primary:disabled, .txri-gov button.txri-danger:disabled { background: #c7cfdd; color: #fff; border-color: transparent; box-shadow: none; opacity: 1; }
+.txri-gov button.txri-primary:disabled, .txri-gov button.txri-danger:disabled { background: #f2f4f7; color: #667085; border-color: #d0d6e0; box-shadow: none; opacity: 1; }
+.txri-gov input::placeholder, .txri-gov textarea::placeholder { color: #667085; opacity: 1; }
 .txri-gov button.txri-secondary { background: #fff; color: var(--txri-ink-2); }
 .txri-precheck-card { padding: 12px 14px; margin-bottom: 10px; border: 1px solid var(--txri-line); border-left: 4px solid var(--txri-brand); border-radius: 12px; background: #fbfcff; }
 .txri-precheck-card.ok { border-left-color: var(--txri-ok); background: #fbfffd; }
