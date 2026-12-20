@@ -53,9 +53,13 @@ export function evidenceStateTag(t: T, state: string | null | undefined): string
  */
 export function evidenceStatesCell(t: T, states: readonly (string | null | undefined)[] | null | undefined): string {
   if (states === undefined || states === null) return '—'
-  return states
-    .map((s) => (s === undefined || s === null || s === '' ? t('evUnmarked') : (EVIDENCE_STATE_KEY[s] === undefined ? String(s) : t(EVIDENCE_STATE_KEY[s]))))
-    .join('|') || t('evUnmarked')
+  const counts = new Map<string, number>()
+  for (const s of states) {
+    const label = s === undefined || s === null || s === '' ? t('evUnmarked') : (EVIDENCE_STATE_KEY[s] === undefined ? String(s) : t(EVIDENCE_STATE_KEY[s]))
+    counts.set(label, (counts.get(label) ?? 0) + 1)
+  }
+  const parts = [...counts.entries()].map(([label, n]) => (n > 1 ? `${label}×${n}` : label))
+  return parts.join('、') || t('evUnmarked')
 }
 
 export interface ToolResultContentBlock {
@@ -1185,7 +1189,7 @@ function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
           : t('cmpMaxDelta').replace('{id}', hl.maxDelta.candidateId).replace('{delta}', signed(hl.maxDelta.delta)))),
     ),
     h('p', { className: 'txri-note', 'data-e2e': 'diff-eval' },
-      evalEmpty ? t('cmpEvalEmpty') : `A [${evalPart(diff.head.evalA)}] → B [${evalPart(diff.head.evalB)}]`),
+      evalEmpty ? t('cmpEvalEmpty') : `A：${evalPart(diff.head.evalA)} → B：${evalPart(diff.head.evalB)}`),
     diff.deltas.length === 0
       ? h('p', { className: 'txri-note' }, t('noCandidates'))
       : h(

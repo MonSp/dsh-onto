@@ -347,6 +347,11 @@ export const zh = {
   actionFailed: '执行失败',
   actionPending: '待对账',
   humanReviewFoot: '须人工复核：动作执行须由人工在批准卡中确认',
+  auditStructuralShort: '仅结构通过',
+  colRule: '规则',
+  colCandidate: '候选',
+  colTime: '时间',
+  approvalTechSummary: '技术详情：挑战号 / 上下文摘要 / 操作号',
 }
 
 export const en: Record<string, string> = {
@@ -696,4 +701,9 @@ export const en: Record<string, string> = {
   actionFailed: 'Failed',
   actionPending: 'Pending reconcile',
   humanReviewFoot: 'Human review required: a human must confirm execution on the approval card',
+  auditStructuralShort: 'Structure only',
+  colRule: 'Rule',
+  colCandidate: 'Candidate',
+  colTime: 'Time',
+  approvalTechSummary: 'Technical details: challenge / context digest / operation',
 }

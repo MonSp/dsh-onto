@@ -6,7 +6,7 @@
 import { h, useState, useEffect, useCallback } from '../react'
 import type { Ctx } from '../types'
 import { Tag, ErrorBanner, Loading, Button, Stat, Table } from '../ui'
-import { unwrap, errText } from '../helpers'
+import { unwrap, errText, pkgStatusLabel } from '../helpers'
 
 interface IssueMetricsView {
   entries: number
@@ -198,7 +198,7 @@ export function MetricsPanel(props: {
     return {
       name: v.name,
       version: v.version,
-      status: v.status,
+      status: pkgStatusLabel(t, v.status),
       loadError: v.loadError === null ? na : v.loadError,
       issue,
       cert,

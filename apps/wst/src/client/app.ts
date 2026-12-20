@@ -43,6 +43,7 @@ function fmtPayloadValue(t: (k: string) => string, v: unknown): string {
   if (typeof v === 'boolean') return v ? t('boolYes') : t('boolNo')
   if (v === null || v === undefined) return '—'
   if (typeof v === 'object') return JSON.stringify(v)
+  if (typeof v === 'string' && v.startsWith('OBJ-') && v.includes(':')) return objectDisplayOf(v)
   return String(v)
 }
 
@@ -152,6 +153,15 @@ function statusTone(s: string | undefined): 'ok' | 'warn' | 'err' | undefined {
 
 function dataStatusText(t: (k: string) => string, status: string): string {
   if (status === 'verified') return `${t('dsVerified')}（verified）`
+  if (status === 'insufficient') return t('dsInsufficient')
+  if (status === 'unverified') return t('dsUnverified')
+  if (status === 'conditional') return t('dsConditional')
+  return status
+}
+
+function dataStatusShortText(t: (k: string) => string, status: string | undefined): string {
+  if (status === undefined) return t('dsUnverified')
+  if (status === 'verified') return t('dsVerified')
   if (status === 'insufficient') return t('dsInsufficient')
   if (status === 'unverified') return t('dsUnverified')
   if (status === 'conditional') return t('dsConditional')
@@ -781,9 +791,9 @@ function ReportPages(props: { t: (k: string) => string; ctx: Ctx }) {
 
 /* ── 复核面（issue #30 WP-A）：队列 → 证据 → 决定 → 治理链（形制参照 apps/aml 治理工作台） ── */
 
-function Tag(props: { text: string; tone?: 'ok' | 'warn' | 'err' }) {
+function Tag(props: { text: string; tone?: 'ok' | 'warn' | 'err'; title?: string }) {
   const cls = props.tone ? `tag ${props.tone}` : 'tag'
-  return h('span', { className: cls }, props.text)
+  return h('span', { className: cls, title: props.title }, props.text)
 }
 
 function reviewTone(status: string): 'ok' | 'warn' | 'err' | undefined {
@@ -1092,7 +1102,7 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
     sorted.length > 0
       ? h(
           'table',
-          { key: 'tbl' },
+          { key: 'tbl', className: 'txri-queue-table' },
           h(
             'thead',
             null,
@@ -1100,7 +1110,6 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
               'tr',
               null,
               h('th', null, t('runId')),
-              h('th', null, t('scenario')),
               h('th', null, t('reviewColDataBasis')),
               h('th', null, t('reviewStatus')),
               h('th', null, t('reviewColAudit')),
@@ -1115,35 +1124,35 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
               h(
                 'tr',
                 { key: r.runId },
-                h('td', { className: 'txri-mono' }, r.runId),
-                h('td', { className: 'txri-mono' }, r.scenarioId),
+                h('td', { className: 'txri-mono', title: `${r.runId} · ${r.scenarioId}` }, r.runId),
                 h(
                   'td',
                   null,
                   h(Tag, {
-                    text: r.dataStatus === undefined ? t('dsUnverified') : dataStatusText(t, r.dataStatus),
+                    text: dataStatusShortText(t, r.dataStatus),
                     tone: r.dataStatus === undefined ? undefined : statusTone(r.dataStatus),
                   }),
                 ),
                 h(
                   'td',
                   null,
-                  h(Tag, { text: t(r.reviewStatus), tone: reviewTone(r.reviewStatus) }),
-                  r.latestDecision?.reason
-                    ? h('div', { className: 'txri-note' }, r.latestDecision.reason)
-                    : null,
+                  h(Tag, {
+                    text: t(r.reviewStatus),
+                    tone: reviewTone(r.reviewStatus),
+                    ...(r.latestDecision?.reason ? { title: r.latestDecision.reason } : {}),
+                  }),
                 ),
                 h(
                   'td',
                   null,
                   h(Tag, {
                     text: r.auditPassed
-                      ? (r.dataStatus === 'insufficient' ? t('auditPassStructural') : t('auditPass'))
+                      ? (r.dataStatus === 'insufficient' ? t('auditStructuralShort') : t('auditPass'))
                       : t('auditFail'),
                     tone: r.auditPassed ? (r.dataStatus === 'insufficient' ? 'warn' : 'ok') : 'err',
                   }),
                 ),
-                h('td', { className: 'txri-mono' }, r.savedAt.slice(0, 19).replace('T', ' ')),
+                h('td', { className: 'txri-mono', title: r.savedAt }, r.savedAt.slice(5, 16).replace('T', ' ')),
                 h(
                   'td',
                   null,
@@ -1362,10 +1371,10 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
             h(
               'tr',
               null,
-              h('th', null, 'ruleId'),
-              h('th', null, 'candidateId'),
+              h('th', null, t('colRule')),
+              h('th', null, t('colCandidate')),
               h('th', null, t('riskScore')),
-              h('th', null, 'ts'),
+              h('th', null, t('colTime')),
             ),
           ),
           h(
@@ -2579,7 +2588,6 @@ function ActionCardView(props: ActionCardViewProps): ReactNode[] {
         'div',
         { className: 'txri-approval-summary' },
         h('div', null, `${t('behaviorObject')}: ${behaviorName} → ${objectDisplayOf(prep.objectRef)}`),
-        prep.operationId !== undefined ? h('div', { className: 'txri-mono', style: { fontSize: '11px', color: 'var(--txri-ink-3)' } }, `${t('operation')}: ${prep.operationId}`) : null,
         h('div', null, `${t('connector')}: ${simulated ? t('simulatedConnector') : `${prep.connector.id}/${prep.connector.env}`}`),
       ),
       payloadRows.length > 0
@@ -2600,18 +2608,26 @@ function ActionCardView(props: ActionCardViewProps): ReactNode[] {
         h('summary', null, t('rawPayload')),
         h('pre', { className: 'txri-mono', style: { margin: '6px 0', whiteSpace: 'pre-wrap' as const } }, JSON.stringify(prep.payload, null, 2)),
       ),
-      // 挑战摘要回显：操作者据此核对绑定面（challengeId + contextDigest 与回带值一致才生效）
-      h(
-        'div',
-        { className: 'txri-approval-proof txri-note txri-mono' },
-        `${t('challenge')}: ${prep.challengeId} · ${t('contextDigest')}: `,
-        h('code', { title: prep.contextDigest }, prep.contextDigest),
-      ),
       h(
         'p',
-        { className: 'txri-note txri-mono' },
+        { className: 'txri-note' },
         `${t('expires')}: ${prep.expiresAt.slice(0, 19).replace('T', ' ')}`,
         expired ? ` · ${t('expired')}` : '',
+      ),
+      // 挑战摘要与操作号收入技术详情：决策面只留业务摘要；核验时可展开
+      h(
+        'details',
+        { className: 'txri-json-adv', 'data-e2e': 'approval-tech' },
+        h('summary', null, t('approvalTechSummary')),
+        prep.operationId !== undefined
+          ? h('div', { className: 'txri-note txri-mono' }, `${t('operation')}: ${prep.operationId}`)
+          : null,
+        h(
+          'div',
+          { className: 'txri-approval-proof txri-note txri-mono' },
+          `${t('challenge')}: ${prep.challengeId} · ${t('contextDigest')}: `,
+          h('code', { title: prep.contextDigest }, prep.contextDigest),
+        ),
       ),
       error === undefined
         ? null

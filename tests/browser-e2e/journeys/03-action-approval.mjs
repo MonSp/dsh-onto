@@ -179,8 +179,20 @@ export default {
       `, { fatal: true, timeoutMs: 45000 })
       await c.shot('approval-card')
     })
+    await c.step('用户展开批准卡技术详情，核对挑战号与上下文摘要', async () => {
+      await c.program(`
+        ${PANEL_JS}
+        const d = panel.locator('[data-e2e="approval-tech"]')
+        if (await d.count()) {
+          const el = d.first()
+          if (!(await el.evaluate((x) => x.open))) await el.locator('summary').click()
+          await page.waitForTimeout(150)
+        }
+        return { ok: true }
+      `, { fatal: true, timeoutMs: 30000 })
+    })
 
-    // —— B1 回归：批准卡必须回显挑战与上下文摘要 ——
+    // —— B1 回归：批准卡必须回显挑战与上下文摘要（技术详情内） ——
     const cardText = await panelText(c)
     c.expect('批准卡显示「上下文摘要」并带 64 位摘要值',
       cardText.includes('上下文摘要') && /[0-9a-f]{32,}/i.test(cardText), cardText.slice(0, 500))

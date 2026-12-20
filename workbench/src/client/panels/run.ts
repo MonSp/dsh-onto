@@ -25,7 +25,13 @@ function evLabel(t: (k: string) => string, s: string | null | undefined): string
  *（显式「未标注」）两义分列，不合并。 */
 function evStatesCell(t: (k: string) => string, states: readonly (string | null | undefined)[] | null | undefined): string {
   if (states === undefined || states === null) return '—'
-  return states.map((s) => evLabel(t, s)).join('|') || t('evUnmarked')
+  const counts = new Map<string, number>()
+  for (const s of states) {
+    const label = evLabel(t, s)
+    counts.set(label, (counts.get(label) ?? 0) + 1)
+  }
+  const parts = [...counts.entries()].map(([label, n]) => (n > 1 ? `${label}×${n}` : label))
+  return parts.join('、') || t('evUnmarked')
 }
 
 /** 空数据集判定（W7a）：objects/relations/behaviors/candidates 均空/缺省（含空对象/空骨架/非对象）→ 不发空跑。 */
@@ -1155,7 +1161,7 @@ export function RunPanel(props: {
       ),
       // 评测槽（断链④）：accuracy/steps/token 随对比面上墙
       h('p', { className: 'ow-note', 'data-e2e': 'diff-eval' },
-        evalEmpty ? t('cmpEvalEmpty') : `A [${evalPart(d.evalA)}] → B [${evalPart(d.evalB)}]`),
+        evalEmpty ? t('cmpEvalEmpty') : `A：${evalPart(d.evalA)} → B：${evalPart(d.evalB)}`),
       h(Table, {
         columns: [
           { key: 'candidateId', label: t('cmpCandidateCol'), renderer: (_, i) => h('span', { className: 'ow-mono' }, d.candidates[i].candidateId) },

@@ -326,6 +326,19 @@ export const CSS = `
 .txri-rule-added { color: var(--txri-ok); font-weight: 600; font-size: 12px; }
 .txri-rule-removed { color: var(--txri-err); font-weight: 600; font-size: 12px; }
 
+
+/* Round5: queue table fits 640px column (no horizontal clipping of actions) */
+.txri-gov .txri-layout > .txri-panel:first-child table.txri-queue-table { display: table; table-layout: fixed; width: 100%; max-width: 100%; overflow: visible; font-size: 11px; }
+.txri-queue-table th, .txri-queue-table td { padding: 6px 4px; white-space: normal; word-break: break-word; overflow-wrap: anywhere; vertical-align: middle; }
+.txri-queue-table th:nth-child(1), .txri-queue-table td:nth-child(1) { width: 21%; }
+.txri-queue-table th:nth-child(2), .txri-queue-table td:nth-child(2) { width: 17%; }
+.txri-queue-table th:nth-child(3), .txri-queue-table td:nth-child(3) { width: 14%; }
+.txri-queue-table th:nth-child(4), .txri-queue-table td:nth-child(4) { width: 15%; }
+.txri-queue-table th:nth-child(5), .txri-queue-table td:nth-child(5) { width: 18%; }
+.txri-queue-table th:nth-child(6), .txri-queue-table td:nth-child(6) { width: 15%; }
+.txri-queue-table td.txri-mono { white-space: normal; word-break: break-word; }
+.txri-queue-table td .tag { max-width: 100%; white-space: normal; line-height: 1.3; }
+.txri-queue-table td:last-child button { margin: 0; padding: 5px 8px; }
 @media (max-width: 980px) {
   .txri-shell { padding: 16px 16px 40px; }
   .txri-gov .txri-layout { grid-template-columns: 1fr; }
