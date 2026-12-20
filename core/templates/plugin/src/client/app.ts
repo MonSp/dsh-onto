@@ -3254,15 +3254,17 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
     ),
     h('p', { className: 'txri-note' }, t('actionRunHint')),
     ...ActionCardView({ t, prep, busy, confirmExecute, setPrep, ...(error ? { error } : {}), ...(onGoReview ? { onReReview: onGoReview } : {}) }),
-    h('div', { className: 'txri-card txri-form-card' },
-      ...ActionFormView({
-        t, decisions, decisionId, setDecisionId, candidateId, onCandidateChange, busy, behaviorId, setBehaviorId,
-        objectRef, setObjectRef, objectOptions, payloadText, setPayloadText, hasDraftButton, saveDraft, createProposal,
-        fields: ActionFieldsView({
-          t, uiBehavior, uiLayout, payloadText, knownRefs: objectOptions, busy, popupField, setPopupField, setPayloadField,
-        }),
-      }),
-    ),
+    prep === null
+      ? h('div', { className: 'txri-card txri-form-card' },
+          ...ActionFormView({
+            t, decisions, decisionId, setDecisionId, candidateId, onCandidateChange, busy, behaviorId, setBehaviorId,
+            objectRef, setObjectRef, objectOptions, payloadText, setPayloadText, hasDraftButton, saveDraft, createProposal,
+            fields: ActionFieldsView({
+              t, uiBehavior, uiLayout, payloadText, knownRefs: objectOptions, busy, popupField, setPopupField, setPayloadField,
+            }),
+          }),
+        )
+      : null,
     ...ActionProposalsView({ t, pendingProposals, busy, setBehaviorId, setObjectRef, openApprovalCard }),
     ...ActionActionsView({ t, actions, busy, reconcile }),
   )
