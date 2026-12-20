@@ -140,7 +140,7 @@ export default {
         // 先找 DRAFT 行（盖章按钮才可用；ISSUED 只读走禁用分支）
         for (let i = 0; i < n && !picked; i++) {
           const txt = await rows.nth(i).innerText().catch(() => '')
-          if (!txt.includes('DRAFT')) continue
+          if (!txt.includes('草稿') && !txt.includes('DRAFT')) continue
           const btn = rows.nth(i).getByRole('button', { name: '选择', exact: true })
           if (await btn.count()) {
             await btn.first().click()

@@ -319,9 +319,10 @@ export function ValidatePanel(props: {
                       h('tbody', null, ...rows.map((issue, i) => {
                         const where = String(issue['where'] ?? '')
                         const msg = String(issue['message'] ?? '')
+                        const humanMsg = msg.replace(/exclusionRefs/g, t('termExclusionRefs'))
                         const line = code === 'ID_UNREFERENCED' && where !== ''
                           ? `${where} ${t('unreferencedSuffix')}`
-                          : (where !== '' && msg.startsWith(`${where} `) ? msg : `${where} ${msg}`.trim())
+                          : (where !== '' && humanMsg.startsWith(`${where} `) ? humanMsg : `${where} ${humanMsg}`.trim())
                         return h('tr', { key: i }, h('td', { className: 'ow-mono' }, line))
                       })),
                     ),

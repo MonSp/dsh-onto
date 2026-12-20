@@ -1296,7 +1296,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
       h(
         'div',
         { key: 'cmeta', className: 'txri-note' },
-        `${t('objectRef')}: ${current.objectRef} · `,
+        `${t('objectRef')}: ${objectDisplayOf(current.objectRef)} · `,
         `${t('riskScore')}: ${fmtNum(current.riskScore)}`,
         current.riskLevel ? ` · ${t('riskLevel')}: ${current.riskLevel}` : '',
         ` · ${t('hitRules')}: ${current.hitRuleIds.join(', ') || '—'}`,
@@ -3547,6 +3547,11 @@ function ObjectPanel(props: {
           truncated: out.truncated === true,
           stats: out.stats ?? { seeds: 0, objects: 0, relations: 0, candidates: 0 },
         })
+        setTimeout(() => {
+          try {
+            document.querySelector('[data-e2e="expand-view"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          } catch { /* ignore scroll errors */ }
+        }, 80)
       } catch (e) {
         setError(errText(e))
       } finally {
@@ -3560,7 +3565,7 @@ function ObjectPanel(props: {
     return [
       h(
         'div',
-        { key: 'ex', className: 'txri-card' },
+        { key: 'ex', className: 'txri-card', 'data-e2e': 'expand-view', style: { scrollMarginTop: '64px' } },
         h('h4', null, `${t('neighborhood')}: ${expanded.seedId} (hops=${expanded.hops})`),
         h(
           'div',

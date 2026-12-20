@@ -1162,6 +1162,7 @@ export function RunPanel(props: {
       // 评测槽（断链④）：accuracy/steps/token 随对比面上墙
       h('p', { className: 'ow-note', 'data-e2e': 'diff-eval' },
         evalEmpty ? t('cmpEvalEmpty') : `A：${evalPart(d.evalA)} → B：${evalPart(d.evalB)}`),
+      h('div', { className: 'ow-cmp-scroll' },
       h(Table, {
         columns: [
           { key: 'candidateId', label: t('cmpCandidateCol'), renderer: (_, i) => h('span', { className: 'ow-mono' }, d.candidates[i].candidateId) },
@@ -1236,6 +1237,7 @@ export function RunPanel(props: {
               : null,
           )
         : null,
+      ),
       h('p', { className: 'ow-note', 'data-e2e': 'compare-legend' }, t('cmpLegend')),
     )
   }
