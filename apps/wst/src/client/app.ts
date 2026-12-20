@@ -1231,260 +1231,264 @@ interface ReviewEvidenceProps {
   selectedCandidate: string
   setSelectedCandidate: (v: string) => void
   candidateStatuses?: Record<string, string>
+  section?: 'summary' | 'detail' | 'all'
   onRefill?: (p: { scenarioId?: string; seedIds?: string; refillsRunId?: string; missingHint?: string }) => void
   onQuery?: (p: { typeFilter?: string; missingHint?: string }) => void
 }
 
 function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
   const { t, detail, selectedCandidate, setSelectedCandidate } = props
-  if (!detail) return [h('p', { key: 'ne', className: 'txri-note' }, t('noDetail'))]
+  const section = props.section ?? 'all'
+  if (!detail) {
+    return section === 'detail' ? [] : [h('p', { key: 'ne', className: 'txri-note' }, t('noDetail'))]
+  }
   const rec = detail.record
   const res = rec.result
   const cands = res.candidates ?? []
   const noEvidenceText = res.dataStatus === 'insufficient' ? t('evidenceEmptyInsufficient') : t('evidenceEmpty')
-  const nodes: ReactNode[] = [
-    h('h3', { key: 'et', 'data-e2e': 'evidence-root', style: { scrollMarginTop: '64px' } }, t('evidence')),
-    h('p', { key: 'er', className: 'txri-note txri-mono' }, rec.runId),
-    h(
-      'div',
-      { key: 'meta', className: 'txri-meta-grid' },
+  const summary: ReactNode[] = []
+  const detailNodes: ReactNode[] = []
+  if (section !== 'detail') {
+    summary.push(h('h3', { key: 'et' }, t('evidence')))
+    summary.push(h('p', { key: 'er', className: 'txri-note txri-mono' }, rec.runId))
+    summary.push(
       h(
         'div',
-        { className: 'txri-meta-row' },
-        h('span', null, `${t('scenario')}: ${rec.scenarioId}`),
-        h('span', null, `${t('package')}: ${rec.package.name}@${rec.package.version}`),
-        h('span', { title: rec.datasetDigest }, `${t('datasetDigest')}: ${rec.datasetDigest.slice(0, 8)}`),
-        h('span', null, `${t('threshold')}: ${fmtNum(res.reviewGate?.threshold)}`),
-      ),
-      h(
-        'div',
-        { className: 'txri-meta-row' },
-        h('span', { className: 'txri-nowrap' }, `${t('savedAt')}: ${rec.savedAt.slice(0, 19).replace('T', ' ')}`),
-        res.dataStatus !== undefined
-          ? h('span', { className: 'txri-meta-kv' }, `${t('dataStatus')}: `, h(Tag, { text: dataStatusText(t, res.dataStatus), tone: statusTone(res.dataStatus) }))
-          : null,
-        res.contractStatus !== undefined
-          ? h('span', { className: 'txri-meta-kv' }, `${t('contractStatus')}: `, h(Tag, { text: contractStatusText(t, res.contractStatus), tone: statusTone(res.contractStatus) }))
-          : null,
-        h('span', { className: 'txri-meta-kv' }, `${t('reviewColAudit')}: `, h(Tag, {
-          text: res.audit?.passed
-            ? (res.dataStatus === 'insufficient' ? t('auditPassStructural') : t('auditPass'))
-            : t('auditFail'),
-          tone: res.audit?.passed ? (res.dataStatus === 'insufficient' ? 'warn' : 'ok') : 'err',
-        })),
-      ),
-    ),
-    res.dataStatus === 'insufficient'
-      ? h('div', { key: 'dispose', className: 'txri-warnbox', 'data-e2e': 'dispose-banner' }, t('disposeBannerInsufficient'))
-      : typeof res.contractStatus === 'string' && res.contractStatus !== 'conformant'
-        ? h('div', { key: 'dispose', className: 'txri-warnbox', 'data-e2e': 'dispose-banner' }, t('disposeBannerContract'))
-        : null,
-  ]
-  if (cands.length === 0) {
-    nodes.push(h('p', { key: 'nc', className: 'txri-note' }, t('noCandidates')))
-    return nodes
-  }
-  const current = cands.find((c) => c.candidateId === selectedCandidate) ?? cands[0]
-  nodes.push(
-    h(
-      'div',
-      { key: 'sel', className: 'txri-cand-row' },
-      h('span', { className: 'txri-note' }, `${t('candidates')}:`),
-      ...cands.map((c) =>
-        h(Button,
-          {
-            key: c.candidateId,
-            type: 'button',
-            className: current && c.candidateId === current.candidateId ? 'txri-primary' : '',
-            onClick: () => setSelectedCandidate(c.candidateId),
-          },
-          `${c.candidateId}${props.candidateStatuses?.[c.candidateId] ? ` · ${props.candidateStatuses[c.candidateId]}` : ''}`,
+        { key: 'meta', className: 'txri-meta-grid' },
+        h(
+          'div',
+          { className: 'txri-meta-row' },
+          h('span', null, `${t('scenario')}: ${rec.scenarioId}`),
+          h('span', null, `${t('package')}: ${rec.package.name}@${rec.package.version}`),
+          h('span', { title: rec.datasetDigest }, `${t('datasetDigest')}: ${rec.datasetDigest.slice(0, 8)}`),
+          h('span', null, `${t('threshold')}: ${fmtNum(res.reviewGate?.threshold)}`),
+        ),
+        h(
+          'div',
+          { className: 'txri-meta-row' },
+          h('span', { className: 'txri-nowrap' }, `${t('savedAt')}: ${rec.savedAt.slice(0, 19).replace('T', ' ')}`),
+          res.dataStatus !== undefined
+            ? h('span', { className: 'txri-meta-kv' }, `${t('dataStatus')}: `, h(Tag, { text: dataStatusText(t, res.dataStatus), tone: statusTone(res.dataStatus) }))
+            : null,
+          res.contractStatus !== undefined
+            ? h('span', { className: 'txri-meta-kv' }, `${t('contractStatus')}: `, h(Tag, { text: contractStatusText(t, res.contractStatus), tone: statusTone(res.contractStatus) }))
+            : null,
+          h('span', { className: 'txri-meta-kv' }, `${t('reviewColAudit')}: `, h(Tag, {
+            text: res.audit?.passed
+              ? (res.dataStatus === 'insufficient' ? t('auditPassStructural') : t('auditPass'))
+              : t('auditFail'),
+            tone: res.audit?.passed ? (res.dataStatus === 'insufficient' ? 'warn' : 'ok') : 'err',
+          })),
         ),
       ),
-    ),
-  )
-  if (current) {
-    const warn = current.pendingVerification || (current.pendingChecks?.length ?? 0) > 0
-    nodes.push(
-      h(
-        'div',
-        { key: 'cmeta', className: 'txri-note' },
-        `${t('objectRef')}: ${objectDisplayOf(current.objectRef)} · `,
-        `${t('riskScore')}: ${fmtNum(current.riskScore)}`,
-        current.riskLevel ? ` · ${t('riskLevel')}: ${current.riskLevel}` : '',
-        ` · ${t('hitRules')}: ${t('ruleCount').replace('{n}', String(current.hitRuleIds.length))}${current.hitRuleIds.length > 0 ? `（${current.hitRuleIds.join(', ')}）` : ''}`,
-      ),
     )
-    if (warn) {
-      nodes.push(h('div', { key: 'warn', className: 'txri-warnbox' }, t('pendingChecks')))
-    }
-    nodes.push(h('h4', { key: 'ech' }, t('evidenceDetail')))
-    nodes.push(
-      current.evidenceChains?.length
-        ? h(
-            'ul',
-            { key: 'ecl' },
-            ...current.evidenceChains.map((e, i) =>
-              h(
-                'li',
-                { key: `${e.ruleId}-${i}` },
-                // 六证据态标签（缺标显式「未标注」，不裸显冒充）+ 得分 chip（规则号收进 title）
-                h(Tag, { text: evidenceStateTag(t, e.evidenceState), tone: e.evidenceState === 'computed' ? 'ok' : undefined }),
-                ' ',
-                h('span', { className: 'txri-scorechip', title: e.ruleId }, `${t('ruleScore')} ${Number.isFinite(e.score) ? e.score.toFixed(3) : '—'}`),
-                ' ',
-                e.evidence,
-              ),
-            ),
-          )
-        : h('p', { key: 'ece', className: 'txri-note' }, noEvidenceText),
-    )
-    nodes.push(h('h4', { key: 'pch' }, t('pendingChecks')))
-    nodes.push(
-      current.pendingChecks?.length
-        ? h(
-            'ul',
-            { key: 'pcl' },
-            ...current.pendingChecks.map((p, i) => {
-              const humanNote = p.note === undefined ? '' : humanizeFeatureTokens(t, p.note)
-              return h(
-                'li',
-                { key: i },
-                p.ruleId ? h('span', { className: 'txri-ruleid', title: p.ruleId }, p.ruleId) : null,
-                p.missing?.length && humanNote === ''
-                  ? h('span', null, `${t('missingShort').replace('{features}', p.missing.map((f) => featureNameOf(t, f)).join(' / '))} `)
-                  : null,
-                humanNote !== '' ? humanNote : null,
-                // 缺口1：缺特征类条目带可执行回指 →「回查询补数 / 补数重算」一键预填
-                p.refill !== undefined
-                  ? h(
-                      'div',
-                      { key: `rf${i}`, style: { marginTop: '4px' } },
-                      h('span', { className: 'txri-note' },
-                        `${t('refillSeeds')}: ${p.refill.seedIds.join(', ') || '—'}`
-                        + (p.refill.sourceTypes.length ? ` · ${t('refillSources')}: ${p.refill.sourceTypes.join(', ')}` : '')),
-                      ' ',
-                      h(Button,
-                        {
-                          type: 'button',
-                          'data-e2e': 'refill-query',
-                          onClick: () =>
-                            props.onQuery?.({
-                              ...(p.refill?.sourceTypes[0] !== undefined ? { typeFilter: p.refill.sourceTypes[0] } : {}),
-                              missingHint: `${t('missingFeatures')}: ${(p.refill?.missingFeatures ?? []).join(', ')}`,
-                            }),
-                        },
-                        t('refillQuery'),
-                      ),
-                      ' ',
-                      h(Button,
-                        {
-                          type: 'button',
-                          'data-e2e': 'refill-rerun',
-                          onClick: () =>
-                            props.onRefill?.({
-                              ...(detail?.record.scenarioId !== undefined ? { scenarioId: detail.record.scenarioId } : {}),
-                              seedIds: (p.refill?.seedIds ?? []).join(','),
-                              ...(detail?.record.runId !== undefined ? { refillsRunId: detail.record.runId } : {}),
-                              missingHint: `${t('missingFeatures')}: ${(p.refill?.missingFeatures ?? []).join(', ')}`,
-                            }),
-                        },
-                        t('refillRerun'),
-                      ),
-                    )
-                  : null,
-              )
-            }),
-          )
-        : h('p', { key: 'pce', className: 'txri-note' }, t('pendingChecksEmpty')),
-    )
-    if (current.narrative?.length) {
-      nodes.push(h('h4', { key: 'nch' }, t('narrative')))
-      nodes.push(
-        // 叙述行同口径前缀六证据态标签（narrativeStates 同序同长；缺失显式 [未标注]）
-        h('ul', { key: 'ncl' }, ...current.narrative.map((n, i) =>
-          h(
-            'li',
-            { key: i },
-            h(Tag, { text: evidenceStateTag(t, current.narrativeStates?.[i]) }),
-            ' ',
-            n,
-          ),
-        )),
-      )
+    if (res.dataStatus === 'insufficient') {
+      summary.push(h('div', { key: 'dispose', className: 'txri-warnbox', 'data-e2e': 'dispose-banner' }, t('disposeBannerInsufficient')))
+    } else if (typeof res.contractStatus === 'string' && res.contractStatus !== 'conformant') {
+      summary.push(h('div', { key: 'dispose', className: 'txri-warnbox', 'data-e2e': 'dispose-banner' }, t('disposeBannerContract')))
     }
   }
-  nodes.push(h('h4', { key: 'rhl' }, t('ruleHitLog')))
-  nodes.push(
-    (res.ruleHitLog ?? []).length
-      ? h(
-          'table',
-          { key: 'rhlt' },
-          h(
-            'thead',
-            null,
-            h(
-              'tr',
-              null,
-              h('th', null, t('colRule')),
-              h('th', null, t('colCandidate')),
-              h('th', null, t('riskScore')),
-              h('th', null, t('colTime')),
-            ),
+  if (cands.length === 0) {
+    if (section !== 'detail') summary.push(h('p', { key: 'nc', className: 'txri-note' }, t('noCandidates')))
+    return section === 'detail' ? [] : summary
+  }
+  const current = cands.find((c) => c.candidateId === selectedCandidate) ?? cands[0]
+  if (section !== 'detail') {
+    summary.push(
+      h(
+        'div',
+        { key: 'sel', className: 'txri-cand-row' },
+        h('span', { className: 'txri-note' }, `${t('candidates')}:`),
+        ...cands.map((c) =>
+          h(Button,
+            {
+              key: c.candidateId,
+              type: 'button',
+              className: current && c.candidateId === current.candidateId ? 'txri-primary' : '',
+              onClick: () => setSelectedCandidate(c.candidateId),
+            },
+            `${c.candidateId}${props.candidateStatuses?.[c.candidateId] ? ` · ${props.candidateStatuses[c.candidateId]}` : ''}`,
           ),
-          h(
-            'tbody',
-            null,
-            ...(res.ruleHitLog ?? []).map((hrow, i) =>
-              h(
-                'tr',
-                { key: i },
-                h('td', { className: 'txri-mono' }, hrow.ruleId),
-                h('td', { className: 'txri-mono' }, hrow.candidateId),
-                h('td', null, fmtNum(hrow.score)),
-                h('td', { className: 'txri-mono' }, hrow.ts.slice(0, 19).replace('T', ' ')),
-              ),
-            ),
-          ),
-        )
-      : h('p', { key: 'rhle', className: 'txri-note' }, noEvidenceText),
-  )
-  nodes.push(h('h4', { key: 'ach' }, t('auditChecks')))
-  nodes.push(
-    (res.audit?.checks ?? []).length
-      ? h(
-          'ul',
-          { key: 'acl' },
-          ...(res.audit.checks ?? []).map((c, i) =>
+        ),
+      ),
+    )
+    if (current) {
+      const warn = current.pendingVerification || (current.pendingChecks?.length ?? 0) > 0
+      summary.push(
+        h(
+          'div',
+          { key: 'cmeta', className: 'txri-note' },
+          `${t('objectRef')}: ${objectDisplayOf(current.objectRef)} · `,
+          `${t('riskScore')}: ${fmtNum(current.riskScore)}`,
+          current.riskLevel ? ` · ${t('riskLevel')}: ${current.riskLevel}` : '',
+          ` · ${t('hitRules')}: ${t('ruleCount').replace('{n}', String(current.hitRuleIds.length))}${current.hitRuleIds.length > 0 ? `（${current.hitRuleIds.join(', ')}）` : ''}`,
+        ),
+      )
+      if (warn) summary.push(h('div', { key: 'warn', className: 'txri-warnbox' }, t('pendingChecks')))
+      if (current.narrative?.length) {
+        summary.push(h('h4', { key: 'nch' }, t('narrative')))
+        summary.push(
+          h('ul', { key: 'ncl' }, ...current.narrative.map((n, i) =>
             h(
               'li',
               { key: i },
-              h(Tag, { text: c.closed ? t('closed') : t('open'), tone: c.closed ? 'ok' : 'warn' }),
+              h(Tag, { text: evidenceStateTag(t, current.narrativeStates?.[i]) }),
               ' ',
-              h('span', { className: 'txri-note' }, c.detail),
-              ' ',
-              h('span', { className: 'txri-ruleid', title: c.check }, c.check),
+              n,
             ),
-          ),
+          )),
         )
-      : h('p', { key: 'ace', className: 'txri-note' }, res.dataStatus === 'insufficient' ? t('auditChecksEmptyInsufficient') : noEvidenceText),
-  )
-  nodes.push(
-    h(
-      'p',
-      { key: 'fph', className: 'txri-note' },
-      `${t('forbiddenHits')}: ${(res.audit?.forbiddenPhraseHits ?? []).length}`,
-    ),
-  )
-  nodes.push(
-    h(
-      'details',
-      { key: 'agloss', className: 'txri-json-adv' },
-      h('summary', null, t('auditGlossaryTitle')),
-      h('p', { className: 'txri-note' }, t('auditGlossary')),
-    ),
-  )
-  return nodes
+      }
+    }
+  }
+  if (section !== 'summary') {
+    detailNodes.push(h('h3', { key: 'edt', 'data-e2e': 'evidence-root', style: { scrollMarginTop: '64px' } }, t('evidenceDetailTitle')))
+    if (current) {
+      detailNodes.push(h('h4', { key: 'ech' }, t('evidenceDetail')))
+      detailNodes.push(
+        current.evidenceChains?.length
+          ? h(
+              'ul',
+              { key: 'ecl' },
+              ...current.evidenceChains.map((e, i) =>
+                h(
+                  'li',
+                  { key: `${e.ruleId}-${i}` },
+                  h(Tag, { text: evidenceStateTag(t, e.evidenceState), tone: e.evidenceState === 'computed' ? 'ok' : undefined }),
+                  ' ',
+                  h('span', { className: 'txri-scorechip', title: e.ruleId }, `${t('ruleScore')} ${Number.isFinite(e.score) ? e.score.toFixed(3) : '—'}`),
+                  ' ',
+                  e.evidence,
+                ),
+              ),
+            )
+          : h('p', { key: 'ece', className: 'txri-note' }, noEvidenceText),
+      )
+      detailNodes.push(h('h4', { key: 'pch' }, t('pendingChecks')))
+      detailNodes.push(
+        current.pendingChecks?.length
+          ? h(
+              'ul',
+              { key: 'pcl' },
+              ...current.pendingChecks.map((p, i) => {
+                const humanNote = p.note === undefined ? '' : humanizeFeatureTokens(t, p.note)
+                return h(
+                  'li',
+                  { key: i },
+                  p.ruleId ? h('span', { className: 'txri-ruleid', title: p.ruleId }, p.ruleId) : null,
+                  p.missing?.length && humanNote === ''
+                    ? h('span', null, `${t('missingShort').replace('{features}', p.missing.map((f) => featureNameOf(t, f)).join(' / '))} `)
+                    : null,
+                  humanNote !== '' ? humanNote : null,
+                  p.refill !== undefined
+                    ? h(
+                        'div',
+                        { key: `rf${i}`, style: { marginTop: '4px' } },
+                        h('span', { className: 'txri-note' },
+                          `${t('refillSeeds')}: ${p.refill.seedIds.join(', ') || '—'}`
+                          + (p.refill.sourceTypes.length ? ` · ${t('refillSources')}: ${p.refill.sourceTypes.join(', ')}` : '')),
+                        ' ',
+                        h(Button,
+                          {
+                            type: 'button',
+                            'data-e2e': 'refill-query',
+                            onClick: () =>
+                              props.onQuery?.({
+                                ...(p.refill?.sourceTypes[0] !== undefined ? { typeFilter: p.refill.sourceTypes[0] } : {}),
+                                missingHint: `${t('missingFeatures')}: ${(p.refill?.missingFeatures ?? []).join(', ')}`,
+                              }),
+                          },
+                          t('refillQuery'),
+                        ),
+                        ' ',
+                        h(Button,
+                          {
+                            type: 'button',
+                            'data-e2e': 'refill-rerun',
+                            onClick: () =>
+                              props.onRefill?.({
+                                ...(detail?.record.scenarioId !== undefined ? { scenarioId: detail.record.scenarioId } : {}),
+                                seedIds: (p.refill?.seedIds ?? []).join(','),
+                                ...(detail?.record.runId !== undefined ? { refillsRunId: detail.record.runId } : {}),
+                                missingHint: `${t('missingFeatures')}: ${(p.refill?.missingFeatures ?? []).join(', ')}`,
+                              }),
+                          },
+                          t('refillRerun'),
+                        ),
+                      )
+                    : null,
+                )
+              }),
+            )
+          : h('p', { key: 'pce', className: 'txri-note' }, t('pendingChecksEmpty')),
+      )
+    }
+    detailNodes.push(h('h4', { key: 'rhl' }, t('ruleHitLog')))
+    detailNodes.push(
+      (res.ruleHitLog ?? []).length
+        ? h(
+            'table',
+            { key: 'rhlt' },
+            h(
+              'thead',
+              null,
+              h('tr', null,
+                h('th', null, t('colRule')),
+                h('th', null, t('colCandidate')),
+                h('th', null, t('riskScore')),
+                h('th', null, t('colTime')),
+              ),
+            ),
+            h(
+              'tbody',
+              null,
+              ...(res.ruleHitLog ?? []).map((hrow, i) =>
+                h(
+                  'tr',
+                  { key: i },
+                  h('td', { className: 'txri-mono' }, hrow.ruleId),
+                  h('td', { className: 'txri-mono' }, hrow.candidateId),
+                  h('td', null, fmtNum(hrow.score)),
+                  h('td', { className: 'txri-mono' }, hrow.ts.slice(0, 19).replace('T', ' ')),
+                ),
+              ),
+            ),
+          )
+        : h('p', { key: 'rhle', className: 'txri-note' }, noEvidenceText),
+    )
+    detailNodes.push(h('h4', { key: 'ach' }, t('auditChecks')))
+    detailNodes.push(
+      (res.audit?.checks ?? []).length
+        ? h(
+            'ul',
+            { key: 'acl' },
+            ...(res.audit.checks ?? []).map((c, i) =>
+              h(
+                'li',
+                { key: i },
+                h(Tag, { text: c.closed ? t('closed') : t('open'), tone: c.closed ? 'ok' : 'warn' }),
+                ' ',
+                h('span', { className: 'txri-note' }, c.detail),
+                ' ',
+                h('span', { className: 'txri-ruleid', title: c.check }, c.check),
+              ),
+            ),
+          )
+        : h('p', { key: 'ace', className: 'txri-note' }, res.dataStatus === 'insufficient' ? t('auditChecksEmptyInsufficient') : noEvidenceText),
+    )
+    detailNodes.push(h('p', { key: 'fph', className: 'txri-note' }, `${t('forbiddenHits')}: ${(res.audit?.forbiddenPhraseHits ?? []).length}`))
+    detailNodes.push(
+      h(
+        'details',
+        { key: 'agloss', className: 'txri-json-adv' },
+        h('summary', null, t('auditGlossaryTitle')),
+        h('p', { className: 'txri-note' }, t('auditGlossary')),
+      ),
+    )
+  }
+  if (section === 'summary') return summary
+  if (section === 'detail') return detailNodes
+  return [...summary, ...detailNodes]
 }
 
 interface ReviewFormProps {
@@ -1815,10 +1819,10 @@ function ReviewChainView(props: { t: (k: string) => string; chain: ChainData | n
               'tr',
               null,
               h('th', null, t('decision')),
-              h('th', null, 'decisionId'),
+              h('th', null, t('decIdCol')),
               h('th', null, t('reasonLabel')),
               h('th', null, t('candidates')),
-              h('th', null, 'reviewer'),
+              h('th', null, t('reviewerCol')),
             ),
           ),
           h(
@@ -2197,12 +2201,15 @@ function ReviewPanel(props: {
       h(
         'div',
         { className: 'txri-panel' },
+        ...ReviewEvidenceView({
+          t, detail, selectedCandidate, setSelectedCandidate, candidateStatuses: candStatuses, section: 'summary', onRefill: props.onRefill, onQuery: props.onQuery,
+        }),
         ...ReviewFormView({
           t, detail, selectedIds, setSelectedIds, candidateStatuses: candStatuses, decision, setDecision, reason, setReason, reasonRequired,
           canSubmit, submitReview, exportAudit, busy, reasonOk, approvedBlocked, disposeBlock, okMsg,
         }),
         ...ReviewEvidenceView({
-          t, detail, selectedCandidate, setSelectedCandidate, candidateStatuses: candStatuses, onRefill: props.onRefill, onQuery: props.onQuery,
+          t, detail, selectedCandidate, setSelectedCandidate, candidateStatuses: candStatuses, section: 'detail', onRefill: props.onRefill, onQuery: props.onQuery,
         }),
         ...ReviewExperienceView({
           t, detail, expNote, expOutcome, setExpOutcome, expReason, setExpReason, expCounter, setExpCounter,
@@ -2234,6 +2241,8 @@ interface ApprovalCardState {
   contextDigest: string
   expiresAt: string
   proposalId?: string
+  decisionId?: string
+  candidateId?: string
   behaviorId: string
   objectRef: string
   payload: Record<string, unknown>
@@ -2682,6 +2691,9 @@ function ActionCardView(props: ActionCardViewProps): ReactNode[] {
         'div',
         { className: 'txri-approval-summary' },
         h('div', null, `${t('behaviorObject')}: ${behaviorName} → ${objectDisplayOf(prep.objectRef)}`),
+        prep.decisionId !== undefined || prep.candidateId !== undefined
+          ? h('div', null, `${t('approvalSource')}: ${[prep.decisionId, prep.candidateId].filter((x) => x !== undefined && x !== '').join(' · ')}`)
+          : null,
         h('div', null, `${t('connector')}: ${simulated ? t('simulatedConnector') : `${prep.connector.id}/${prep.connector.env}`}`),
       ),
       payloadRows.length > 0
@@ -3153,6 +3165,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
           contextDigest: out.contextDigest,
           expiresAt: out.expiresAt,
           ...(proposal ? { proposalId: proposal.proposalId } : {}),
+          ...(proposal ? { decisionId: proposal.decisionId, candidateId: proposal.candidateId } : { decisionId, candidateId }),
           behaviorId: out.approvalCard.behaviorId,
           objectRef: out.approvalCard.objectRef,
           payload: out.approvalCard.payload,

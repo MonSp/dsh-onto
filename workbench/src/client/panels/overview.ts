@@ -159,29 +159,6 @@ export function OverviewPanel(props: {
           : tab === 'knowledge' ? t('tabKnowledge')
             : t('ovOpenPackages')
 
-  const pkgTable = (limit: number | null) => h(Table, {
-    columns: [
-      { key: 'name', label: t('name') },
-      { key: 'version', label: t('version') },
-      { key: 'domain', label: t('domain') },
-      {
-        key: 'status',
-        label: t('status'),
-        renderer: (_, i) => h(Tag, { text: pkgStatusLabel(t, versions[i].status), tone: statusTone(versions[i].status) }),
-      },
-      {
-        key: 'actions',
-        label: t('actions'),
-        renderer: (_, i) => h(Button, {
-          kind: 'ghost',
-          onClick: () => setSelected({ name: versions[i].name, version: versions[i].version }),
-        }, t('select')),
-      },
-    ],
-    rows: (limit === null ? versions : versions.slice(0, limit)).map((v) => ({ name: v.name, version: v.version, domain: v.domain })),
-    rowKey: (_, i) => `${versions[i].name}@${versions[i].version}`,
-    empty: t('empty'),
-  })
   if (!selected) {
     return h(
       'div',
@@ -194,18 +171,6 @@ export function OverviewPanel(props: {
           'div',
           { className: 'ow-row' },
           h(Button, { kind: 'primary', 'data-e2e': 'ov-pick-cta', onClick: () => onJump('packages') }, t('ovPickCta')),
-        ),
-      ),
-      h(
-        Card,
-        { title: t('tabPackages') },
-        pkgTable(6),
-        h(
-          'div',
-          { className: 'ow-row', style: { marginTop: 8 } },
-          h(Button, { kind: 'ghost', onClick: () => onJump('packages') }, t('ovOpenPackages')),
-          h('span', { className: 'ow-note' },
-            t('ovVersionCountHint').replace('{shown}', String(Math.min(6, versions.length))).replace('{total}', String(versions.length))),
         ),
       ),
     )
@@ -281,17 +246,6 @@ export function OverviewPanel(props: {
               ),
             ),
           ),
-    ),
-    // 精简包表：选中只写 selectedStore，不自动跳转；另有「包管理」入口
-    h(
-      Card,
-      { title: t('tabPackages') },
-      h(
-        'div',
-        { className: 'ow-row' },
-        h(Button, { kind: 'ghost', onClick: () => onJump('packages') }, t('ovOpenPackages')),
-      ),
-      pkgTable(6),
     ),
   )
 }

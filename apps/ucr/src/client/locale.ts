@@ -369,6 +369,10 @@ export const zh = {
   relOwns: '归属',
   relUses: '使用',
   ruleCount: '{n} 条',
+  approvalSource: '来源（复核决定 · 候选）',
+  decIdCol: '决定号',
+  reviewerCol: '复核人',
+  evidenceDetailTitle: '证据明细与审计',
 }
 
 export const en: Record<string, string> = {
@@ -740,4 +744,8 @@ export const en: Record<string, string> = {
   relOwns: 'Owns',
   relUses: 'Uses',
   ruleCount: '{n}',
+  approvalSource: 'Source (review decision · candidate)',
+  decIdCol: 'Decision ID',
+  reviewerCol: 'Reviewer',
+  evidenceDetailTitle: 'Evidence details & audit',
 }

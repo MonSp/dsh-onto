@@ -257,6 +257,9 @@ export function MetricsPanel(props: {
       rowKey: (r) => `${String(r['name'])}@${String(r['version'])}`,
       emptyRow: false,
     }),
+    tot.certification.certified === 0 && tot.certification.total > 0
+      ? h('p', { className: 'ow-note' }, t('metricsCertNote'))
+      : null,
     h('h4', { className: 'ow-h2' }, t('metricsDrafts')),
     h(Table, {
       columns: [
