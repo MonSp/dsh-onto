@@ -300,7 +300,7 @@ export function SourcePanel(props: {
       label,
       ...groups.map((g) => {
         const dk = `${blockKey}:${g.key}`
-        const open = diagOpen[dk] ?? g.defaultOpen
+        const open = diagOpen[dk] ?? (g.key === 'warn' || g.key === 'err' ? true : g.defaultOpen)
         const weak = g.key === 'info'
         return h(
           'div',
@@ -418,7 +418,7 @@ export function SourcePanel(props: {
         h('p', { className: 'ow-note' }, `${t('srcOrigin')}: ${str(explore['origin'])}`),
         h('div', { className: 'ow-label' }, t('srcExploreBtn')),
         exSuggestions.length === 0
-          ? h('p', { className: 'ow-note' }, '—')
+          ? h('p', { className: 'ow-note' }, t('srcExploreNoMap'))
           : h(Table, {
               columns: [
                 { key: 'collection', label: t('srcExploreCollection'), className: 'ow-mono' },
@@ -542,7 +542,7 @@ export function SourcePanel(props: {
             h(Field, { label: t('srcSamples') },
               h(Input, { 'aria-label': t('srcSamples'), value: samples, onChange: (e: { target: { value: string } }) => setSamples(e.target.value) })),
             h(Field, { label: t('srcCollections') },
-              h(Input, { 'aria-label': t('srcCollections'), value: collectionsText, placeholder: 'bins,alerts', onChange: (e: { target: { value: string } }) => setCollectionsText(e.target.value) })),
+              h(Input, { 'aria-label': t('srcCollections'), value: collectionsText, placeholder: t('srcCollectionsPh'), onChange: (e: { target: { value: string } }) => setCollectionsText(e.target.value) })),
           ),
           h(Field, { label: t('srcJson') },
             h(Textarea, {
@@ -648,7 +648,7 @@ export function SourcePanel(props: {
     // 主 CTA：下一步引导；上一步可回看（输入/结果状态不丢）
     h(
       'div',
-      { className: 'ow-row', style: { marginTop: 10 } },
+      { className: 'ow-row ow-step-foot', style: { marginTop: 10 } },
       h(Button, { kind: 'ghost', disabled: !!busy || step === 0, onClick: () => setStep((s) => Math.max(0, s - 1)) }, t('prevStep')),
       step < stepMax
         ? h(Button, { kind: 'primary', disabled: !!busy, onClick: () => setStep((s) => Math.min(stepMax, s + 1)) }, `${t('nextStep')}: ${stepLabels[step + 1]}`)

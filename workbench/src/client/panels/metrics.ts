@@ -171,6 +171,7 @@ export function MetricsPanel(props: {
       { kind: 'ghost', disabled: busy, onClick: () => void load() },
       busy ? t('busy') : t('metricsRefresh'),
     ),
+    h('p', { className: 'ow-note', style: { margin: '4px 0 0' } }, t('metricsScopeNote')),
   )
 
   if (data === null) {
