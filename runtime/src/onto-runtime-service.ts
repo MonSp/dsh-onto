@@ -581,6 +581,8 @@ export class OntoRuntime extends RuntimeRemoteService {
       auditPassed: boolean
       dataStatus?: RunRecord['result']['dataStatus']
       contractStatus?: RunRecord['result']['contractStatus']
+      candidateCount: number
+      candidateReviews: Record<string, 'pending' | 'approved' | 'rejected' | 'returned'>
       startedAt: string
       savedAt: string
       reviewStatus: 'pending' | 'approved' | 'rejected' | 'returned'
@@ -604,14 +606,22 @@ export class OntoRuntime extends RuntimeRemoteService {
       }
       const rows = this.visibleRuns().map((r) => {
         const decisions = byRun.get(r.runId) ?? []
-        const latest = decisions.length === 0
-          ? undefined
-          : [...decisions].sort((a, b) =>
-              a.createdAt < b.createdAt ? 1
-              : a.createdAt > b.createdAt ? -1
-              : a.decisionId < b.decisionId ? 1
-              : a.decisionId > b.decisionId ? -1
-              : 0)[0]
+        const sortedAsc = [...decisions].sort((a, b) =>
+          a.createdAt < b.createdAt ? -1
+          : a.createdAt > b.createdAt ? 1
+          : a.decisionId < b.decisionId ? -1
+          : a.decisionId > b.decisionId ? 1
+          : 0)
+        const latest = sortedAsc[sortedAsc.length - 1]
+        // 逐候选复核留痕：初始 pending，按决定时间升序覆盖被该决定点名的候选（同候选多次决定取最新）
+        const runCands = r.result.candidates ?? []
+        const candidateReviews: Record<string, 'pending' | 'approved' | 'rejected' | 'returned'> = {}
+        for (const c of runCands) candidateReviews[c.candidateId] = 'pending'
+        for (const d of sortedAsc) {
+          for (const cid of d.candidateIds) {
+            if (cid in candidateReviews) candidateReviews[cid] = d.decision as 'approved' | 'rejected' | 'returned'
+          }
+        }
         return {
           runId: r.runId,
           scenarioId: r.scenarioId,
@@ -621,6 +631,8 @@ export class OntoRuntime extends RuntimeRemoteService {
           auditPassed: r.result.audit.passed === true,
           ...(r.result.dataStatus !== undefined ? { dataStatus: r.result.dataStatus } : {}),
           ...(r.result.contractStatus !== undefined ? { contractStatus: r.result.contractStatus } : {}),
+          candidateCount: runCands.length,
+          candidateReviews,
           startedAt: r.startedAt,
           savedAt: r.savedAt,
           reviewStatus: (latest?.decision ?? 'pending') as 'pending' | 'approved' | 'rejected' | 'returned',

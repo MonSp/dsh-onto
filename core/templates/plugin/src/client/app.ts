@@ -173,6 +173,35 @@ function contractStatusText(t: (k: string) => string, status: string): string {
   return key === '' ? status : t(key)
 }
 
+function reviewStatusDisplay(t: (k: string) => string, r: RunRow): { text: string; tone: 'ok' | 'warn' | 'err' | undefined } {
+  const total = r.candidateCount ?? 0
+  const vals = Object.values(r.candidateReviews ?? {})
+  const approvedN = vals.filter((v) => v === 'approved').length
+  const decidedN = vals.filter((v) => v !== 'pending').length
+  if (total > 0 && r.reviewStatus === 'approved' && approvedN < total) {
+    return {
+      text: t('partialApproved').replace('{a}', String(approvedN)).replace('{total}', String(total)),
+      tone: 'warn',
+    }
+  }
+  if (total > 0 && r.reviewStatus !== 'pending' && decidedN > 0 && decidedN < total) {
+    return { text: `${t(r.reviewStatus)}（${decidedN}/${total}）`, tone: reviewTone(r.reviewStatus) }
+  }
+  return { text: t(r.reviewStatus), tone: reviewTone(r.reviewStatus) }
+}
+
+function candidateStatusMap(t: (k: string) => string, chain: ChainData | null, detail: RunDetail | null): Record<string, string> {
+  const map: Record<string, string> = {}
+  for (const c of detail?.record.result.candidates ?? []) map[c.candidateId] = t('pending')
+  if (!chain) return map
+  for (const d of chain.decisions) {
+    for (const cid of d.candidateIds) {
+      map[cid] = decisionTextOf(t, d.decision)
+    }
+  }
+  return map
+}
+
 function decisionTextOf(t: (k: string) => string, token: string): string {
   const key = token === 'approved' ? 'approved' : token === 'rejected' ? 'rejected' : token === 'returned' ? 'returned' : token === 'pending' ? 'pending' : ''
   return key === '' ? token : t(key)
@@ -888,6 +917,8 @@ interface RunRow {
   auditPassed: boolean
   dataStatus?: string
   contractStatus?: string
+  candidateCount?: number
+  candidateReviews?: Record<string, string>
   savedAt: string
   reviewStatus: ReviewStatus
   latestDecision?: {
@@ -1139,9 +1170,14 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
                   'td',
                   null,
                   h(Tag, {
-                    text: t(r.reviewStatus),
-                    tone: reviewTone(r.reviewStatus),
-                    ...(r.latestDecision?.reason ? { title: r.latestDecision.reason } : {}),
+                    ...(() => {
+                      const disp = reviewStatusDisplay(t, r)
+                      return {
+                        text: disp.text,
+                        tone: disp.tone,
+                        ...(r.latestDecision?.reason ? { title: r.latestDecision.reason } : {}),
+                      }
+                    })(),
                   }),
                 ),
                 h(
@@ -1181,6 +1217,7 @@ interface ReviewEvidenceProps {
   detail: RunDetail | null
   selectedCandidate: string
   setSelectedCandidate: (v: string) => void
+  candidateStatuses?: Record<string, string>
   onRefill?: (p: { scenarioId?: string; seedIds?: string; refillsRunId?: string; missingHint?: string }) => void
   onQuery?: (p: { typeFilter?: string; missingHint?: string }) => void
 }
@@ -1248,7 +1285,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
             className: current && c.candidateId === current.candidateId ? 'txri-primary' : '',
             onClick: () => setSelectedCandidate(c.candidateId),
           },
-          c.candidateId,
+          `${c.candidateId}${props.candidateStatuses?.[c.candidateId] ? ` · ${props.candidateStatuses[c.candidateId]}` : ''}`,
         ),
       ),
     ),
@@ -1442,6 +1479,7 @@ interface ReviewFormProps {
   detail: RunDetail | null
   selectedIds: string[]
   setSelectedIds: (v: string[] | ((prev: string[]) => string[])) => void
+  candidateStatuses?: Record<string, string>
   decision: 'approved' | 'rejected' | 'returned' | 'submitted'
   setDecision: (v: 'approved' | 'rejected' | 'returned' | 'submitted') => void
   reason: string
@@ -1490,6 +1528,9 @@ function ReviewFormView(props: ReviewFormProps): ReactNode[] {
               },
             }),
             h('span', { className: 'txri-mono' }, c.candidateId),
+            props.candidateStatuses?.[c.candidateId]
+              ? h('span', { className: 'txri-note' }, `（${props.candidateStatuses[c.candidateId]}）`)
+              : null,
           )
         }),
       ),
@@ -2101,6 +2142,7 @@ function ReviewPanel(props: {
     })()
   }
 
+  const candStatuses = candidateStatusMap(t, chain, detail)
   return h(
     'div',
     { className: 'txri-gov' },
@@ -2120,11 +2162,11 @@ function ReviewPanel(props: {
         'div',
         { className: 'txri-panel' },
         ...ReviewFormView({
-          t, detail, selectedIds, setSelectedIds, decision, setDecision, reason, setReason, reasonRequired,
+          t, detail, selectedIds, setSelectedIds, candidateStatuses: candStatuses, decision, setDecision, reason, setReason, reasonRequired,
           canSubmit, submitReview, exportAudit, busy, reasonOk, approvedBlocked, disposeBlock, okMsg,
         }),
         ...ReviewEvidenceView({
-          t, detail, selectedCandidate, setSelectedCandidate, onRefill: props.onRefill, onQuery: props.onQuery,
+          t, detail, selectedCandidate, setSelectedCandidate, candidateStatuses: candStatuses, onRefill: props.onRefill, onQuery: props.onQuery,
         }),
         ...ReviewExperienceView({
           t, detail, expNote, expOutcome, setExpOutcome, expReason, setExpReason, expCounter, setExpCounter,
