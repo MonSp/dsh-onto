@@ -373,6 +373,8 @@ export const zh = {
   decIdCol: '决定号',
   reviewerCol: '复核人',
   evidenceDetailTitle: '证据明细与审计',
+  pagesSubtitle: '报表页用于沉淀固定报表与跨运行对比；本次实时运行结果请在「运行」页查看。',
+  compareHint: '选择另一运行可生成两轮对比',
 }
 
 export const en: Record<string, string> = {
@@ -748,4 +750,6 @@ export const en: Record<string, string> = {
   decIdCol: 'Decision ID',
   reviewerCol: 'Reviewer',
   evidenceDetailTitle: 'Evidence details & audit',
+  pagesSubtitle: 'Report pages persist fixed reports and cross-run comparisons; view live run results on the Run tab.',
+  compareHint: 'Pick another run to generate a two-run comparison',
 }

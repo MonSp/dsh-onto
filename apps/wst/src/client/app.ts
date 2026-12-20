@@ -765,6 +765,7 @@ function ReportPages(props: { t: (k: string) => string; ctx: Ctx }) {
     { className: 'txri-gov' },
     h('span', { className: 'txri-sr' }, 'humanReviewRequired=true'),
     h('h3', null, t('pages')),
+    h('p', { className: 'txri-sub' }, t('pagesSubtitle')),
     error ? h('p', { className: 'txri-err' }, `${t('error')}: ${error}`) : null,
     pages.length === 0
       ? h('p', { className: 'txri-note' }, t('pagesEmpty'))
@@ -798,6 +799,9 @@ function ReportPages(props: { t: (k: string) => string; ctx: Ctx }) {
                 .filter((r) => r.runId !== runId)
                 .map((r) => h('option', { key: r.runId, value: r.runId }, r.runId)),
             ),
+            compareRunId === ''
+              ? h('span', { className: 'txri-note' }, t('compareHint'))
+              : null,
           ),
           diff !== null ? h(ComparePanel, { diff, t }) : null,
           page && report
@@ -1250,7 +1254,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
   const detailNodes: ReactNode[] = []
   if (section !== 'detail') {
     summary.push(h('h3', { key: 'et' }, t('evidence')))
-    summary.push(h('p', { key: 'er', className: 'txri-note txri-mono' }, rec.runId))
+    summary.push(h('p', { key: 'er', className: 'txri-note txri-mono', title: rec.datasetDigest }, rec.runId))
     summary.push(
       h(
         'div',
@@ -1260,7 +1264,6 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
           { className: 'txri-meta-row' },
           h('span', null, `${t('scenario')}: ${rec.scenarioId}`),
           h('span', null, `${t('package')}: ${rec.package.name}@${rec.package.version}`),
-          h('span', { title: rec.datasetDigest }, `${t('datasetDigest')}: ${rec.datasetDigest.slice(0, 8)}`),
           h('span', null, `${t('threshold')}: ${fmtNum(res.reviewGate?.threshold)}`),
         ),
         h(
@@ -1321,7 +1324,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
           `${t('objectRef')}: ${objectDisplayOf(current.objectRef)} · `,
           `${t('riskScore')}: ${fmtNum(current.riskScore)}`,
           current.riskLevel ? ` · ${t('riskLevel')}: ${current.riskLevel}` : '',
-          ` · ${t('hitRules')}: ${t('ruleCount').replace('{n}', String(current.hitRuleIds.length))}${current.hitRuleIds.length > 0 ? `（${current.hitRuleIds.join(', ')}）` : ''}`,
+          ` · ${t('hitRules')}: ${t('ruleCount').replace('{n}', String(current.hitRuleIds.length))}`,
         ),
       )
       if (warn) summary.push(h('div', { key: 'warn', className: 'txri-warnbox' }, t('pendingChecks')))

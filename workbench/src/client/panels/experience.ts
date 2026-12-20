@@ -6,7 +6,7 @@
  * ───────────────────────────────────────────────────────────────────────── */
 import { h, useState, useEffect } from '../react'
 import type { Ctx, ReactNode } from '../types'
-import { Tag, ErrorBanner, IdCell, TimeCell, Button, Stat, Input, Select, EmptyState, Drawer, Field, Radio } from '../ui'
+import { Tag, ErrorBanner, IdCell, TimeCell, Button, Stat, Input, Select, EmptyState, Drawer, Field, Radio, Table } from '../ui'
 import { unwrap, errText } from '../helpers'
 
 /** outcome 原 token → locale key（展示本地化；提交值仍传原 token）。 */
@@ -425,49 +425,42 @@ export function ExperiencePanel(props: {
       }),
     ),
     filteredRows.length > 0
-      ? h(
-          'div',
-          { style: { display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'stretch' } },
-          ...filteredRows.map((r) =>
-            h(
-              'div',
-              { key: r.runId, className: 'ow-card', style: { flex: '1 1 320px', minWidth: 280, maxWidth: 460, boxSizing: 'border-box' } },
-              h(
-                'div',
-                { className: 'ow-row' },
-                h('b', { className: 'ow-mono', title: r.runId }, shortRun(r.runId)),
-                h(Tag, {
-                  text: outcomeText(t, r.outcome),
-                  tone: r.outcome === 'success' ? 'ok' : r.outcome === 'failure' ? 'err' : 'warn',
-                }),
-                h('span', { className: 'ow-note' }, r.scenarioId),
-              ),
-              h(
-                'div',
-                { className: 'ow-row' },
-                h('span', { className: 'ow-label' }, t('savedAt')),
-                h(TimeCell, { value: r.savedAt }),
-              ),
-              h(
-                'div',
-                { className: 'ow-row' },
-                h('span', { className: 'ow-label' }, t('expFocus')),
-                h('span', { className: 'ow-note' }, r.reviewFocus.join(', ') || '—'),
-              ),
-              h(
-                'div',
-                { className: 'ow-row' },
-                h(Tag, { text: `${t('expCounter')}: ${r.counterexample ? '✓' : '—'}`, tone: r.counterexample ? 'ok' : undefined }),
-                h(Tag, { text: `${t('expMis')}: ${r.misTransferJudged ? '✓' : '—'}`, tone: r.misTransferJudged ? 'warn' : undefined }),
-              ),
-              h(
-                'div',
-                { className: 'ow-row' },
-                h(Button, { kind: 'default', disabled: !!busy, onClick: () => openNote(r.runId) }, t('expReviewBtn')),
-              ),
-            ),
-          ),
-        )
+      ? h('div', { 'data-e2e': 'exp-list' }, h(Table, {
+          columns: [
+            { key: 'run', label: t('runId'), renderer: (_, i) => h('span', { className: 'ow-mono', title: filteredRows[i].runId }, shortRun(filteredRows[i].runId)) },
+            { key: 'scenario', label: t('scenario'), renderer: (_, i) => filteredRows[i].scenarioId },
+            {
+              key: 'outcome',
+              label: t('expOutcome'),
+              renderer: (_, i) => h(Tag, {
+                text: outcomeText(t, filteredRows[i].outcome),
+                tone: filteredRows[i].outcome === 'success' ? 'ok' : filteredRows[i].outcome === 'failure' ? 'err' : 'warn',
+              }),
+            },
+            {
+              key: 'focusCount',
+              label: t('expColFocusCount'),
+              renderer: (_, i) => filteredRows[i].reviewFocus.length > 0
+                ? h('span', { title: filteredRows[i].reviewFocus.join(', ') }, `${filteredRows[i].reviewFocus.length}`)
+                : '—',
+            },
+            {
+              key: 'flags',
+              label: t('expColFlags'),
+              renderer: (_, i) => h('span', { className: 'ow-note' },
+                `${t('expCounter')}: ${filteredRows[i].counterexample ? '✓' : '—'} · ${t('expMis')}: ${filteredRows[i].misTransferJudged ? '✓' : '—'}`),
+            },
+            { key: 'savedAt', label: t('savedAt'), renderer: (_, i) => h(TimeCell, { value: filteredRows[i].savedAt }) },
+            {
+              key: 'actions',
+              label: t('actions'),
+              renderer: (_, i) => h(Button, { kind: 'default', disabled: !!busy, onClick: () => openNote(filteredRows[i].runId) }, t('expReviewBtn')),
+            },
+          ],
+          rows: filteredRows.map((r) => ({ runId: r.runId, scenarioId: r.scenarioId })),
+          rowKey: (_, i) => filteredRows[i].runId,
+          emptyRow: false,
+        }))
       : h(EmptyState, { text: t('empty') }),
     // 详情 + 回填表单同屏（W10：右侧 Drawer，不再挤在列表行内）
     h(Drawer, {
