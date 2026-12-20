@@ -405,6 +405,14 @@ export function SourcePanel(props: {
       )
     : null
 
+  const humanizeGap = (raw: unknown): string => {
+    let g = str(raw)
+    g = g.replace(/confidence=([0-9.]+)\s*<\s*([0-9.]+)\s*→\s*[^；;]*(?:forcedReview)[^；;]*/g, (_m, c: string, min: string) =>
+      t('srcConfBelow').replace('{c}', c).replace('{min}', min))
+    g = g.replace(/forcedReview/g, t('termForcedReview'))
+    g = g.replace(/confidence=/g, `${t('termConfidence')}=`)
+    return g
+  }
   const exSuggestions = arr(explore?.['suggestions']).filter(isRec)
   const exCoverage = arr(explore?.['coverage']).filter(isRec)
   const exGaps = arr(explore?.['gaps'])
@@ -459,7 +467,7 @@ export function SourcePanel(props: {
             }),
         diagSection(exDiags, 'explore'),
         exGaps.length > 0
-          ? h('div', null, h('div', { className: 'ow-label' }, t('srcExploreGaps')), ...exGaps.map((g, k) => h('p', { key: k, className: 'ow-note' }, str(g))))
+          ? h('div', null, h('div', { className: 'ow-label' }, t('srcExploreGaps')), ...exGaps.map((g, k) => h('p', { key: k, className: 'ow-note' }, humanizeGap(g))))
           : null,
       )
     : null

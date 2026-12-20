@@ -334,12 +334,12 @@ export function ModelPanel(props: {
               { key: 'name', label: t('name'), renderer: (_, i) => String(arr[i]['name']) },
               {
                 key: 'kind',
-                label: t('kind'),
+                label: kind === 'objects' ? t('colAttrCount') : kind === 'relations' ? t('colEndpoints') : kind === 'behaviors' ? t('colAnchor') : t('kind'),
                 className: 'ow-note',
                 renderer: (_, i) => {
                   const el = arr[i]
                   if (kind === 'relations') return `${String(el['from'] ?? '?')} → ${String(el['to'] ?? '?')}`
-                  if (kind === 'behaviors') return `⚓ ${String(el['anchor'] ?? '?')}`
+                  if (kind === 'behaviors') return `${t('anchorsTo')} ${String(el['anchor'] ?? '?')}`
                   if (kind === 'scoreRules') return `w=${typeof el['weight'] === 'number' ? fmtNum(el['weight'], 3) : String(el['weight'] ?? 0)} ${String(el['expression'] ?? '').slice(0, 30)}`
                   if (kind === 'exclusionRules') return `${String(el['action'] ?? '')} ${String(el['condition'] ?? '').slice(0, 30)}`
                   if (kind === 'skillTemplates') return `Σw=${fmtNum(Math.round(Object.values((el['weights'] as Record<string, number>) ?? {}).reduce((s: number, v) => s + (typeof v === 'number' ? v : 0), 0) * 1e6) / 1e6)}`

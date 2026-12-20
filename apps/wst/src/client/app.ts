@@ -885,6 +885,10 @@ function shortRef(ref: string): string {
   return ref.length > 16 ? `${ref.slice(0, 12)}…` : ref
 }
 
+function shortDecisionId(id: string): string {
+  return id.length > 12 ? `${id.slice(0, 12)}…` : id
+}
+
 /** 动作状态业务文案（演练链路独立于真实成败：演练完成/演练失败/演练处理中）。 */
 function actionStatusOf(t: (k: string) => string, status: string, simulated: boolean): { text: string; tone: 'ok' | 'warn' | 'err' } {
   if (simulated) {
@@ -1836,7 +1840,7 @@ function ReviewChainView(props: { t: (k: string) => string; chain: ChainData | n
                 'tr',
                 { key: d.decisionId },
                 h('td', null, h(Tag, { text: decisionTextOf(t, d.decision), tone: chainTone(d.decision) })),
-                h('td', { className: 'txri-mono' }, d.decisionId),
+                h('td', { className: 'txri-mono', title: d.decisionId }, shortDecisionId(d.decisionId)),
                 h('td', null, d.reason ?? '—'),
                 h('td', { className: 'txri-mono' }, d.candidateIds.join(', ')),
                 h('td', { className: 'txri-mono' }, d.reviewer.replace(/^host:/, '')),
@@ -2695,7 +2699,7 @@ function ActionCardView(props: ActionCardViewProps): ReactNode[] {
         { className: 'txri-approval-summary' },
         h('div', null, `${t('behaviorObject')}: ${behaviorName} → ${objectDisplayOf(prep.objectRef)}`),
         prep.decisionId !== undefined || prep.candidateId !== undefined
-          ? h('div', null, `${t('approvalSource')}: ${[prep.decisionId, prep.candidateId].filter((x) => x !== undefined && x !== '').join(' · ')}`)
+          ? h('div', { title: prep.decisionId }, `${t('approvalSource')}: ${[prep.decisionId !== undefined ? shortDecisionId(prep.decisionId) : undefined, prep.candidateId].filter((x) => x !== undefined && x !== '').join(' · ')}`)
           : null,
         h('div', null, `${t('connector')}: ${simulated ? t('simulatedConnector') : `${prep.connector.id}/${prep.connector.env}`}`),
       ),

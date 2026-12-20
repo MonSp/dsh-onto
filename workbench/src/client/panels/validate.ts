@@ -341,8 +341,11 @@ export function ValidatePanel(props: {
                   h(
                     'tr',
                     { key: i },
-                    h('td', null, h(Tag, { text: issue['code'] ?? '', tone: level === 'errors' ? 'err' : undefined })),
-                    h('td', { className: 'ow-mono' }, `${issue['where'] ?? ''} ${issue['message'] ?? ''}`),
+                    h('td', null, h('span', { title: String(issue['code'] ?? '') }, h(Tag, {
+                      text: level === 'info' && issue['code'] === 'COVERAGE' ? t('infoCoverage') : String(issue['code'] ?? ''),
+                      tone: level === 'errors' ? 'err' : undefined,
+                    }))),
+                    h('td', { className: 'ow-mono' }, `${issue['where'] ?? ''} ${String(issue['message'] ?? '').replace(/^package\s+/, '')}`),
                     level === 'errors'
                       ? h('td', null, h(Button, {
                           kind: 'ghost',
