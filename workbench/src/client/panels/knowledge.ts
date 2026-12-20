@@ -42,6 +42,24 @@ function payloadRowsSig(rows: PayloadEditRow[]): string {
   return rows.map((r) => `${r.key}\u0001${r.kind}\u0001${r.text}`).join('\u0002')
 }
 
+const SOURCE_TYPE_LABEL_KEY: Record<string, string> = {
+  LEGACY_SYS: 'srcLegacySys',
+  CASE_SAMPLE: 'srcCaseSample',
+  POLICY: 'srcPolicy',
+  SCHEMA_API: 'srcSchemaApi',
+  WORK_ORDER: 'srcWorkOrder',
+  CONVERSATION: 'srcConversation',
+  DOCUMENT: 'srcDocument',
+}
+function sourceTypeLabel(t: (k: string) => string, v: string): string {
+  const key = SOURCE_TYPE_LABEL_KEY[v]
+  return key === undefined ? v : t(key)
+}
+function parseStatusLabel(t: (k: string) => string, v: string): string {
+  const key = v === 'uploaded' ? 'kbParseUploaded' : v === 'parsed' ? 'kbParseParsed' : (v === 'error' || v === 'failed') ? 'kbParseError' : undefined
+  return key === undefined ? v : t(key)
+}
+
 export function KnowledgePanel(props: {
   t: (k: string) => string
   apis: Ctx
@@ -664,19 +682,26 @@ export function KnowledgePanel(props: {
       h(
         Row,
         null,
+        h('span', { className: 'ow-label' }, t('sourceType')),
         h(Select, {
           'aria-label': t('sourceType'),
           value: sourceType,
           onChange: (e: { target: { value: string } }) => setSourceType(e.target.value),
-        }, ...['LEGACY_SYS', 'CASE_SAMPLE', 'POLICY', 'SCHEMA_API', 'WORK_ORDER', 'CONVERSATION', 'DOCUMENT'].map((k) => h('option', { key: k, value: k }, k))),
+        }, ...['LEGACY_SYS', 'CASE_SAMPLE', 'POLICY', 'SCHEMA_API', 'WORK_ORDER', 'CONVERSATION', 'DOCUMENT'].map((k) => h('option', { key: k, value: k }, sourceTypeLabel(t, k)))),
+        h('span', { className: 'ow-label' }, t('sourceName')),
         h(Input, { 'aria-label': t('sourceName'), placeholder: t('sourceName'), value: sourceName, onChange: (e: { target: { value: string } }) => setSourceName(e.target.value) }),
       ),
-      h(Textarea, {
-        'aria-label': t('content'),
-        placeholder: t('content'),
-        value: content,
-        onChange: (e: { target: { value: string } }) => setContent(e.target.value),
-      }),
+      h(
+        'div',
+        { className: 'ow-field-col' },
+        h('span', { className: 'ow-label' }, t('content')),
+        h(Textarea, {
+          'aria-label': t('content'),
+          placeholder: t('content'),
+          value: content,
+          onChange: (e: { target: { value: string } }) => setContent(e.target.value),
+        }),
+      ),
       h(Button,
         {
           kind: 'default',
@@ -724,8 +749,8 @@ export function KnowledgePanel(props: {
       h(Table, {
         columns: [
           { key: 'name', label: t('sourceName'), renderer: (_, i) => sources[i].name },
-          { key: 'sourceType', label: t('sourceType'), renderer: (_, i) => sources[i].sourceType },
-          { key: 'status', label: t('status'), renderer: (_, i) => sources[i].parseStatus },
+          { key: 'sourceType', label: t('sourceType'), renderer: (_, i) => sourceTypeLabel(t, sources[i].sourceType) },
+          { key: 'status', label: t('status'), renderer: (_, i) => parseStatusLabel(t, sources[i].parseStatus) },
           { key: 'parseReport', label: t('parseReport'), className: 'ow-note', renderer: (_, i) => parseReports[sources[i].id] ?? '—' },
           {
             key: 'actions',

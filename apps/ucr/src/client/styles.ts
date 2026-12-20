@@ -25,6 +25,7 @@ export const CSS = `
   color: var(--txri-ink);
 }
 .txri-shell {
+  width: 100%; box-sizing: border-box;
   max-width: 1240px;
   margin: 0 auto;
   padding: 22px 28px 56px;
@@ -241,6 +242,7 @@ export const CSS = `
 .txri-gov .txri-result-meta { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 8px 0 10px; }
 
 .txri-shell {
+  width: 100%; box-sizing: border-box;
   background: #f6f8fc; border: 1px solid #e9edf5; border-radius: 20px;
   max-width: 1320px; padding: 20px 24px 46px; margin: 10px auto 0;
 }
@@ -309,6 +311,10 @@ export const CSS = `
 .txri-json-adv summary { cursor: pointer; font-size: 12px; color: var(--txri-ink-2); font-weight: 600; user-select: none; }
 .txri-json-adv summary:hover { color: var(--txri-brand-strong); }
 .txri-json-adv textarea, .txri-json-adv pre { margin-top: 6px; }
+.txri-gov .txri-attr-grid { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 4px; }
+.txri-gov .txri-attr { display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 8px; border-radius: 6px; background: #f6f8fc; border: 1px solid #e9edf5; font-size: 11.5px; }
+.txri-gov .txri-attr em { font-style: normal; color: var(--txri-ink-2); font-weight: 600; }
+.txri-gov .txri-attr b { color: var(--txri-ink); font-weight: 650; }
 @media (max-width: 980px) {
   .txri-shell { padding: 16px 16px 40px; }
   .txri-gov .txri-layout { grid-template-columns: 1fr; }

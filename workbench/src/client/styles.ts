@@ -366,4 +366,6 @@ import { C, TOKEN_VARS_CSS, TYPE_VARS_CSS } from '../ui-kit/tokens'
       '.ow-warn-group summary{cursor:pointer;display:flex;align-items:center;gap:6px;padding:5px 0;font-weight:600;}',
       '.ow-warn-group table{margin:4px 0 8px;}',
       '.ogc-edge-legend button i{height:0;border-top-width:3px;filter:brightness(.78) saturate(1.25);}',
+      '.ow-field-col{display:flex;flex-direction:column;gap:4px;}',
     ].join('\n')
+

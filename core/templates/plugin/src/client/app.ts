@@ -1032,8 +1032,20 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
         },
       }),
     ),
-    h('p', { key: 'cnt', className: 'txri-note' },
-      t('queueShowing').replace('{shown}', String(shown.length)).replace('{total}', String(sorted.length))),
+    h(
+      'div',
+      { key: 'cnt', className: 'txri-bar' },
+      h('span', { className: 'txri-note' },
+        t('queueShowing').replace('{shown}', String(shown.length)).replace('{total}', String(sorted.length))),
+      sorted.length > shown.length
+        ? h(Button, {
+            type: 'button',
+            'data-e2e': 'review-queue-more',
+            disabled: !!busy,
+            onClick: () => setLimit((n) => n + 40),
+          }, `${t('queueShowMore')} (+${Math.min(40, sorted.length - shown.length)})`)
+        : null,
+    ),
     sorted.length > 0
       ? h(
           'table',
@@ -1089,15 +1101,6 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
           ),
         )
       : h(EmptyState, { key: 'empty', text: t('empty') }),
-    sorted.length > shown.length
-      ? h(Button, {
-          key: 'more',
-          type: 'button',
-          'data-e2e': 'review-queue-more',
-          disabled: !!busy,
-          onClick: () => setLimit((n) => n + 40),
-        }, t('queueShowMore'))
-      : null,
   ]
 }
 
@@ -3117,21 +3120,49 @@ function attrValueControl(attr: UiMapAttr, value: unknown): ReactNode {
 }
 
 /** 对象属性面（UiMapAttr.control 逐条消费）：有值属性按控件渲染，无属性不占位。 */
-function attrCells(o: BrowseRow): ReactNode {
+const ATTR_LABEL_KEY: Record<string, string> = {
+  binId: 'attrBinId',
+  binNo: 'attrBinNo',
+  zone: 'attrZone',
+  wasteType: 'attrWasteType',
+  fillLevel: 'attrFillLevel',
+  fillRatio: 'attrFillRatio',
+  hazardFlag: 'attrHazardFlag',
+  lastEmptiedAt: 'attrLastEmptiedAt',
+  routeId: 'attrRouteId',
+  routeNo: 'attrRouteNo',
+  stopCount: 'attrStopCount',
+  plannedMinutes: 'attrPlannedMinutes',
+}
+function attrLabelOf(t: (k: string) => string, name: string): string {
+  const key = ATTR_LABEL_KEY[name]
+  if (key !== undefined) return t(key)
+  return name.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())
+}
+function attrCells(t: (k: string) => string, o: BrowseRow): ReactNode {
   const spec = UI_MAP.objects[o.type]
-  const items = (spec?.attributes ?? []).filter((a) => o.attrs !== undefined && o.attrs[a.name] !== undefined)
-  if (items.length === 0) return null
+  const attrs = spec?.attributes ?? []
+  const keys = attrs.length > 0 ? attrs.map((a) => a.name) : Object.keys(o.attrs ?? {})
+  const present = keys.filter((name) => o.attrs !== undefined && o.attrs[name] !== undefined)
+  if (present.length === 0) return null
   return h(
     'div',
-    { 'data-e2e': 'uimap-attrs', style: { display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '2px' } },
-    ...items.map((a) =>
-      h(
+    { 'data-e2e': 'uimap-attrs', className: 'txri-attr-grid' },
+    ...present.map((name) => {
+      const a = attrs.find((x) => x.name === name)
+      const raw = o.attrs?.[name]
+      let display = raw === null || raw === undefined ? '—' : String(raw)
+      if (a?.enumValuesRef !== undefined && typeof raw === 'string') {
+        display = UI_MAP.dicts[a.enumValuesRef]?.labels?.[raw] ?? raw
+      }
+      if (a?.type === 'date' && typeof raw === 'string' && raw.length >= 10) display = raw.slice(0, 10)
+      return h(
         'span',
-        { key: a.name, style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } },
-        h('span', { style: { fontSize: '11px', color: '#777' } }, `${a.name}${a.required ? ' *' : ''}`),
-        attrValueControl(a, o.attrs?.[a.name]),
-      ),
-    ),
+        { key: name, className: 'txri-attr' },
+        h('em', null, attrLabelOf(t, name)),
+        h('b', null, display),
+      )
+    }),
   )
 }
 
@@ -3354,7 +3385,7 @@ function ObjectPanel(props: {
                 },
                 t('actOnObject'),
               ),
-              attrCells(o),
+              attrCells(t, o),
             ),
           ),
         ),
@@ -3598,7 +3629,7 @@ function ObjectPanel(props: {
                 'tr',
                 { key: `${o.type}:${o.id}` },
                 h('td', { className: 'txri-mono' }, `${o.type}:${o.id}`),
-                h('td', null, h('div', { className: 'txri-mono' }, o.type), attrCells(o)),
+                h('td', null, h('div', { className: 'txri-mono' }, o.type), attrCells(t, o)),
                 h(
                   'td',
                   null,
