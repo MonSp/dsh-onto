@@ -25,6 +25,8 @@ const DEFAULT_SCENARIO = 'SCN-WST-HAZARD-MIX'
 const SOURCE_ID: string = 'SRC-WST-CORE'
 /** 数据通道：connector = sourceId 取数；dataset = 运行页内联 JSON（纯内容包）。 */
 const DATA_MODE: string = 'connector'
+const FIRST_BEHAVIOR_ID = Object.keys(UI_MAP.behaviors)[0] ?? ''
+const FIRST_OBJECT_TYPE = Object.keys(UI_MAP.objects)[0] ?? ''
 
 function unwrap<T>(result: unknown): T {
   if (result && typeof result === 'object' && 'ok' in (result as Record<string, unknown>)) {
@@ -375,7 +377,23 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
   }
 
   const resultView = (): ReactNode[] => {
-    if (!report) return [h(EmptyState, { key: 'e', text: t('resultEmpty') })]
+    if (!report) {
+      return [
+        h(
+          'div',
+          { key: 'e', className: 'txri-empty-guide' },
+          h('div', { className: 'txri-empty-icon', 'aria-hidden': true }, '◎'),
+          h('h4', null, t('emptyGuideTitle')),
+          h('p', { className: 'txri-note' }, t('resultEmpty')),
+          h('ol', { className: 'txri-empty-steps' },
+            h('li', null, t('emptyGuide1')),
+            h('li', null, t('emptyGuide2')),
+            h('li', null, t('emptyGuide3')),
+          ),
+          h('p', { className: 'txri-empty-outcome' }, t('emptyOutcome')),
+        ),
+      ]
+    }
     // surface 同源回退链（issue #33 缺口5）：优先 wire getRunReport 解析结果（随包 reportSurface
     // → 工作区沉淀页 → 默认模板，与对话 show_run_report 同源）；旧后端无 surface 字段时
     // 回退本地随包 preset → 默认模板。
@@ -395,7 +413,7 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
         : null,
       h(
         'div',
-        { key: 'meta', className: 'txri-bar' },
+        { key: 'meta', className: 'txri-bar txri-result-meta' },
         report.summary.dataStatus !== undefined
           ? h('span', { className: `tag ${statusTone(report.summary.dataStatus) ?? ''}` }, `${t('dataStatus')}: ${dataStatusText(t, report.summary.dataStatus)}`)
           : null,
@@ -410,9 +428,11 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
         : report.summary.contractStatus === 'non-conformant'
           ? [h('div', { key: 'statusnote', className: 'txri-warnbox', 'data-e2e': 'result-status-note' }, t('contractBox'))]
           : []),
-      // 回退留痕上墙（不静默吞）：wire surfaceNotes 优先；旧后端回退本地 preset 校验提示
+      // 回退留痕（内部审计保留在 wire surfaceNotes；业务面只显示一句友好说明）
       ...(resolved !== null
-        ? resolved.surfaceNotes.map((n, i) => h('p', { key: `bs${i}`, className: 'txri-note' }, n))
+        ? (resolved.surfaceSource === 'default'
+            ? [h('p', { key: 'bsdefault', className: 'txri-note' }, t('reportDefaultNote'))]
+            : [])
         : presetSurface !== undefined && !presetOk
           ? [h('p', { key: 'bs', className: 'txri-note' }, t('reportBadSurface'))]
           : []),
@@ -429,12 +449,10 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
   return h(
     'div',
     { className: 'txri-gov' },
-    h('h3', null, t('title')),
-    h('p', { className: 'txri-sub' }, t('subtitle')),
     error ? h('p', { className: 'txri-err' }, `${t('error')}: ${error}`) : null,
     h(
       'div',
-      { className: 'txri-bar' },
+      { className: 'txri-bar txri-controlbar' },
       h('label', null, `${t('scenario')}: `),
       h(
         'select',
@@ -449,7 +467,7 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
       h(Button,
         {
           type: 'button',
-          className: channel === 'dataset' ? 'txri-primary' : '',
+          className: channel === 'dataset' ? 'txri-segbtn on' : 'txri-segbtn',
           disabled: busy !== '',
           onClick: () => setChannel('dataset'),
         },
@@ -458,7 +476,7 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
       h(Button,
         {
           type: 'button',
-          className: channel === 'source' ? 'txri-primary' : '',
+          className: channel === 'source' ? 'txri-segbtn on' : 'txri-segbtn',
           disabled: busy !== '',
           onClick: () => setChannel('source'),
         },
@@ -485,10 +503,11 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
         : null,
       h('input', {
         type: 'text',
-        placeholder: t('seedIds'),
+        placeholder: t('seedIdsShort'),
+        title: t('seedIds'),
         value: seedIdsText,
         disabled: busy !== '',
-        style: { minWidth: '140px' },
+        style: { minWidth: '220px' },
         onChange: (e: { target: { value: string } }) => setSeedIdsText(e.target.value),
       }),
       h(Button,
@@ -532,7 +551,7 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
     answerability
       ? h(
           'div',
-          { className: 'txri-bar', style: { display: 'block' } },
+          { className: `txri-precheck-card ${answerability.answerable ? 'ok' : 'warn'}` },
           h(
             'p',
             null,
@@ -540,6 +559,7 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
               answerability.answerable ? t('answerable') : t('notAnswerable')),
             ` ${t('coverage')}: ${fmtNum(answerability.coverage)}（${answerability.satisfied}/${answerability.checked}）`,
           ),
+          h('div', { className: 'txri-pbar' }, h('div', { className: 'txri-pfill', style: { width: `${Math.round(answerability.coverage * 100)}%` } })),
           answerability.requiredInputs.length > 0
             ? h('p', { className: 'txri-note' }, `${t('requiredInputs')}: ${answerability.requiredInputs.join('、')}`)
             : null,
@@ -720,6 +740,7 @@ function ReportPages(props: { t: (k: string) => string; ctx: Ctx }) {
                 .map((r) => h('option', { key: r.runId, value: r.runId }, r.runId)),
             ),
           ),
+          diff !== null ? h(ComparePanel, { diff, t }) : null,
           page && report
             ? checked !== null && checked.ok
               ? h(ReportSurface, {
@@ -736,7 +757,6 @@ function ReportPages(props: { t: (k: string) => string; ctx: Ctx }) {
                   reportTextSummary(report, t),
                 )
             : h('p', { className: 'txri-note' }, t('reportLoading')),
-          diff !== null ? h(ComparePanel, { diff, t }) : null,
         ),
   )
 }
@@ -1000,7 +1020,7 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
               h('th', null, t('reviewStatus')),
               h('th', null, t('audit')),
               h('th', null, t('savedAt')),
-              h('th', null, ''),
+              h('th', null, t('colActions')),
             ),
           ),
           h(
@@ -1072,20 +1092,33 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
     h('p', { key: 'er', className: 'txri-note txri-mono' }, rec.runId),
     h(
       'div',
-      { key: 'meta', className: 'txri-note' },
-      `${t('scenario')}: ${rec.scenarioId} · ${t('package')}: ${rec.package.name}@${rec.package.version} · `,
-      `${t('datasetDigest')}: ${rec.datasetDigest.slice(0, 12)} · `,
-      `${t('threshold')}: ${fmtNum(res.reviewGate?.threshold)} · `,
-      `${t('savedAt')}: ${rec.savedAt.slice(0, 19).replace('T', ' ')} · `,
-      res.dataStatus !== undefined
-        ? h('span', null, `${t('dataStatus')}: `, h(Tag, { text: dataStatusText(t, res.dataStatus), tone: statusTone(res.dataStatus) }), ' · ')
-        : null,
-      res.contractStatus !== undefined
-        ? h('span', null, `${t('contractStatus')}: `, h(Tag, { text: contractStatusText(t, res.contractStatus), tone: statusTone(res.contractStatus) }), ' · ')
-        : null,
-      `${t('audit')}: `,
-      h(Tag, { text: res.audit?.passed ? t('auditPass') : t('auditFail'), tone: res.audit?.passed ? 'ok' : 'err' }),
+      { key: 'meta', className: 'txri-meta-grid' },
+      h(
+        'div',
+        { className: 'txri-meta-row' },
+        h('span', null, `${t('scenario')}: ${rec.scenarioId}`),
+        h('span', null, `${t('package')}: ${rec.package.name}@${rec.package.version}`),
+        h('span', null, `${t('datasetDigest')}: ${rec.datasetDigest.slice(0, 12)}`),
+        h('span', null, `${t('threshold')}: ${fmtNum(res.reviewGate?.threshold)}`),
+      ),
+      h(
+        'div',
+        { className: 'txri-meta-row' },
+        h('span', { className: 'txri-nowrap' }, `${t('savedAt')}: ${rec.savedAt.slice(0, 19).replace('T', ' ')}`),
+        res.dataStatus !== undefined
+          ? h('span', { className: 'txri-meta-kv' }, `${t('dataStatus')}: `, h(Tag, { text: dataStatusText(t, res.dataStatus), tone: statusTone(res.dataStatus) }))
+          : null,
+        res.contractStatus !== undefined
+          ? h('span', { className: 'txri-meta-kv' }, `${t('contractStatus')}: `, h(Tag, { text: contractStatusText(t, res.contractStatus), tone: statusTone(res.contractStatus) }))
+          : null,
+        h('span', { className: 'txri-meta-kv' }, `${t('audit')}: `, h(Tag, { text: res.audit?.passed ? t('auditPass') : t('auditFail'), tone: res.audit?.passed ? 'ok' : 'err' })),
+      ),
     ),
+    res.dataStatus === 'insufficient'
+      ? h('div', { key: 'dispose', className: 'txri-warnbox', 'data-e2e': 'dispose-banner' }, t('disposeBannerInsufficient'))
+      : typeof res.contractStatus === 'string' && res.contractStatus !== 'conformant'
+        ? h('div', { key: 'dispose', className: 'txri-warnbox', 'data-e2e': 'dispose-banner' }, t('disposeBannerContract'))
+        : null,
   ]
   if (cands.length === 0) {
     nodes.push(h('p', { key: 'nc', className: 'txri-note' }, t('noCandidates')))
@@ -1125,7 +1158,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
     if (warn) {
       nodes.push(h('div', { key: 'warn', className: 'txri-warnbox' }, t('pendingChecks')))
     }
-    nodes.push(h('h4', { key: 'ech' }, t('evidenceChain')))
+    nodes.push(h('h4', { key: 'ech' }, t('evidenceDetail')))
     nodes.push(
       current.evidenceChains?.length
         ? h(
@@ -2227,7 +2260,7 @@ function ActionFieldsView(props: ActionFieldsViewProps): ReactNode[] {
         'label',
         {
           key: `l-${f.name}`,
-          style: { textAlign: uiLayout.labelAlign, alignSelf: 'center', fontSize: '12px', color: '#555', ...spanStyle },
+          style: { textAlign: fullRow ? 'left' : uiLayout.labelAlign, alignSelf: 'center', fontSize: '12px', color: 'var(--txri-ink-2)', ...spanStyle },
         },
         `${f.name}${f.required ? ' *' : ''}`,
       ),
@@ -2323,15 +2356,15 @@ function ActionFormView(props: ActionFormViewProps): ReactNode[] {
     h('input', {
       type: 'text',
       value: behaviorId,
-      placeholder: 'BHV-…',
-      style: { width: '160px' },
+      placeholder: t('actionBehaviorPh').replace('{example}', FIRST_BEHAVIOR_ID || 'ID'),
+      style: { width: '180px' },
       onInput: (e: { target: { value: string } }) => setBehaviorId(e.target.value),
     }),
     h('input', {
       type: 'text',
       value: objectRef,
-      placeholder: 'TYPE:instance',
-      style: { width: '200px' },
+      placeholder: t('actionObjectPh').replace('{example}', FIRST_OBJECT_TYPE === '' ? 'TYPE:ID' : `${FIRST_OBJECT_TYPE}:ID`),
+      style: { width: '220px' },
       onInput: (e: { target: { value: string } }) => setObjectRef(e.target.value),
     }),
   ),
@@ -2379,6 +2412,7 @@ function ActionFormView(props: ActionFormViewProps): ReactNode[] {
 }
 
 interface ActionCardViewProps {
+  error?: string
   t: (k: string) => string
   prep: ApprovalCardState | null
   busy: string
@@ -2387,7 +2421,7 @@ interface ActionCardViewProps {
 }
 
 function ActionCardView(props: ActionCardViewProps): ReactNode[] {
-  const { t, prep, busy, confirmExecute, setPrep } = props
+  const { t, prep, busy, confirmExecute, setPrep, error } = props
   if (!prep) return []
   const expired = Date.now() > Date.parse(prep.expiresAt)
   return [
@@ -2417,6 +2451,7 @@ function ActionCardView(props: ActionCardViewProps): ReactNode[] {
         `${t('expires')}: ${prep.expiresAt.slice(0, 19).replace('T', ' ')}`,
         expired ? ` · ${t('expired')}` : '',
       ),
+      error ? h('div', { className: 'txri-err txri-card-err', role: 'alert' }, `${t('error')}: ${error}`) : null,
       h(
         'div',
         { className: 'txri-bar' },
@@ -2616,7 +2651,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
   const [candidateId, setCandidateId] = useState('')
   const [behaviorId, setBehaviorId] = useState('')
   const [objectRef, setObjectRef] = useState('')
-  const [payloadText, setPayloadText] = useState('{ "amount": 1 }')
+  const [payloadText, setPayloadText] = useState('{}')
   const [prep, setPrep] = useState<ApprovalCardState | null>(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -2918,14 +2953,17 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
       ),
     ),
     h('p', { className: 'txri-note' }, t('actionRunHint')),
-    ...ActionFormView({
-      t, decisions, decisionId, setDecisionId, candidateId, setCandidateId, busy, behaviorId, setBehaviorId,
-      objectRef, setObjectRef, payloadText, setPayloadText, hasDraftButton, saveDraft, createProposal,
-      fields: ActionFieldsView({
-        t, uiBehavior, uiLayout, payloadText, knownRefs, busy, popupField, setPopupField, setPayloadField,
+    h('div', { className: 'txri-card txri-form-card' },
+      ...ActionFormView({
+        t, decisions, decisionId, setDecisionId, candidateId, setCandidateId, busy, behaviorId, setBehaviorId,
+        objectRef, setObjectRef, payloadText, setPayloadText, hasDraftButton, saveDraft, createProposal,
+        fields: ActionFieldsView({
+          t, uiBehavior, uiLayout, payloadText, knownRefs, busy, popupField, setPopupField, setPayloadField,
+        }),
       }),
-    }),
-    ...ActionCardView({ t, prep, busy, confirmExecute, setPrep }),
+    ),
+    ...(prep !== null && error ? [h('div', { key: 'inlinerr', className: 'txri-err txri-inline-err', role: 'alert' }, `${t('error')}: ${error}`)] : []),
+    ...ActionCardView({ t, prep, busy, confirmExecute, setPrep, ...(error ? { error } : {}) }),
     ...ActionProposalsView({ t, pendingProposals, busy, setBehaviorId, setObjectRef, openApprovalCard }),
     ...ActionActionsView({ t, actions, busy, reconcile }),
   )
@@ -3362,12 +3400,12 @@ function ObjectPanel(props: {
     prefillHint !== '' ? h('p', { key: 'pht', className: 'txri-note' }, prefillHint) : null,
     h(
       'div',
-      { className: 'txri-bar' },
+      { className: 'txri-bar txri-controlbar' },
       h('span', { className: 'txri-note' }, `${t('channel')}:`),
       h(Button,
         {
           type: 'button',
-          className: channel === 'dataset' ? 'txri-primary' : '',
+          className: channel === 'dataset' ? 'txri-segbtn on' : 'txri-segbtn',
           disabled: busy !== '',
           onClick: () => setChannel('dataset'),
         },
@@ -3376,7 +3414,7 @@ function ObjectPanel(props: {
       h(Button,
         {
           type: 'button',
-          className: channel === 'source' ? 'txri-primary' : '',
+          className: channel === 'source' ? 'txri-segbtn on' : 'txri-segbtn',
           disabled: busy !== '',
           onClick: () => setChannel('source'),
         },
@@ -3494,7 +3532,7 @@ function ObjectPanel(props: {
       'div',
       { key: 'pjbar', className: 'txri-bar' },
       h(Button,
-        { type: 'button', className: 'txri-primary', disabled: !!busy, 'data-e2e': 'project-features', onClick: project },
+        { type: 'button', className: 'txri-secondary', disabled: !!busy, 'data-e2e': 'project-features', onClick: project },
         busy === 'project' ? t('running') : t('projectBtn'),
       ),
       h('input', {
@@ -3582,15 +3620,50 @@ export function createPlugin(React: typeof import('react')): PluginModule {
         })
         return h(
           'div',
-          null,
+          { className: 'txri-shell' },
           h(
-            'div',
-            { className: 'txri-steps', role: 'group', 'aria-label': t('flowGuide') },
-            ...flowNodes,
+            'header',
+            { className: 'txri-hero' },
+            h(
+              'div',
+              { className: 'txri-hero-main' },
+              h(
+                'div',
+                { className: 'txri-mark', 'aria-hidden': true },
+                h(
+                  'svg',
+                  { viewBox: '0 0 24 24', width: 22, height: 22, fill: 'none' },
+                  h('circle', { cx: 6, cy: 12, r: 2.2, fill: 'currentColor' }),
+                  h('circle', { cx: 18, cy: 6, r: 2.2, fill: 'currentColor' }),
+                  h('circle', { cx: 18, cy: 18, r: 2.2, fill: 'currentColor' }),
+                  h('path', { d: 'M8 11l8-4M8 13l8 4', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' }),
+                ),
+              ),
+              h(
+                'div',
+                { className: 'txri-hero-text' },
+                h('div', { className: 'txri-eyebrow' }, t('heroEyebrow')),
+                h('h1', { className: 'txri-hero-title' }, t('title')),
+                h('p', { className: 'txri-hero-sub' }, t('subtitle')),
+              ),
+            ),
+            h(
+              'div',
+              { className: 'txri-hero-chips' },
+              h('span', { className: 'txri-chip' }, t('heroChipReview')),
+              h('span', { className: 'txri-chip txri-chip-muted' }, `${PKG_NAME}@${PKG_VERSION}`),
+            ),
           ),
+          flowIndex >= 0
+            ? h(
+                'div',
+                { className: 'txri-steps', role: 'group', 'aria-label': t('flowGuide') },
+                ...flowNodes,
+              )
+            : null,
           h(
             'div',
-            { className: 'txri-bar' },
+            { className: 'txri-bar txri-tabbar' },
             ...tabs.map(([key, label]) =>
               h(Button,
                 {

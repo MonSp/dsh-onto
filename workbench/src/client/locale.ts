@@ -2,6 +2,7 @@
 
     export const zh = {
       panel: 'dsh-onto',
+      brandSub: '业务本体建模',
       title: 'dsh-onto 业务本体建模平台',
       subtitle: '判定在规则引擎，认定在人工',
       // P2 C1 任务流 IA（5 段 + 专家视图）
@@ -506,6 +507,8 @@
       partialSkip: '部分跳过',
       issueConfirm: '确认签发该版本？签发后 ISSUED 只读，修改须 fork 新版本。',
       issueNeedBy: '请填写签发人（人工）后「签发」按钮才可用',
+      currentPkg: '当前包',
+      noErrors: '（无错误）',
       reviewSubmitted: '已提交评审',
       issuedReceipt: '已签发',
       forkedReceipt: '已 Fork 新版本',
@@ -691,6 +694,7 @@
 
     export const en = {
       panel: 'dsh-onto',
+      brandSub: 'Ontology Studio',
       title: 'dsh-onto Business Ontology Platform',
       subtitle: 'Rules judge; humans decide',
       // P2 C1 task-flow IA (5 segments + expert view)
@@ -1195,6 +1199,8 @@
       partialSkip: 'partially skipped',
       issueConfirm: 'Issue this version? ISSUED is read-only; changes require a fork.',
       issueNeedBy: 'Enter the issuer (human) to enable the Issue button',
+      currentPkg: 'Current',
+      noErrors: '(no errors)',
       reviewSubmitted: 'Submitted for review',
       issuedReceipt: 'Issued',
       forkedReceipt: 'Forked new version',

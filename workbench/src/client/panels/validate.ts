@@ -267,8 +267,10 @@ export function ValidatePanel(props: {
             h(
               'div',
               { key: level },
-              h('div', { className: 'ow-label' }, t(level)),
-              h(
+              h('div', { className: 'ow-label' }, `${t(level)} ${(r[level] ?? []).length}`),
+              (r[level] ?? []).length === 0
+                ? h('p', { className: 'ow-note' }, level === 'errors' ? t('noErrors') : '—')
+                : h(
                 'table',
                 { className: 'ow-table' },
                 h(

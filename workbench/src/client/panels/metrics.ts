@@ -228,26 +228,19 @@ export function MetricsPanel(props: {
     ),
     h(
       'div',
-      { className: 'ow-note' },
-      `${t('metricsTotalCert')}：${t('metricsCertified')} ${tot.certification.certified} · ${t('metricsStale')} ${tot.certification.stale} · ${t('metricsNone')} ${tot.certification.none} · ${t('metricsTotal')} ${tot.certification.total}`,
-    ),
-    h(
-      'div',
-      { className: 'ow-note' },
-      `${t('metricsTotalDrafts')}：total=${tot.drafts.total} · ${t('metricsColDraftPending')} ${tot.drafts.pending} · ${t('metricsColDraftApproved')} ${tot.drafts.approved} · ${t('metricsColDraftMerged')} ${tot.drafts.merged} · ${t('metricsColDraftRejected')} ${tot.drafts.rejected} · ${t('metricsColDraftDecided')} ${tot.drafts.decided}`,
-    ),
-    h(
-      'div',
-      { className: 'ow-note' },
-      `${t('metricsTotalRates')}: ${showRate(tot.drafts.approvalRate)} / ${showRate(tot.drafts.rejectionRate)}`,
-    ),
-    h(
-      'div',
-      { className: 'ow-note' },
-      `${t('metricsTotalQuality')}：${t('metricsReportsLbl')} ${tot.quality.reports} · ${t('metricsMissingLbl')} ${tot.quality.missing} · ${t('metricsUnreadableLbl')} ${tot.quality.unreadable} · ${t('metricsMinLbl')} ${show(tot.quality.min)} · ${t('metricsAvgLbl')} ${show(tot.quality.avg)} · ${t('metricsMaxLbl')} ${show(tot.quality.max)} · ${t('metricsPassedLbl')} ${tot.quality.passed} · ${t('metricsFailedLbl')} ${tot.quality.failed}`,
+      { className: 'ow-kpi-grid' },
+      h('div', { className: 'ow-kpi' },
+        `${t('metricsTotalCert')}：${t('metricsCertified')} ${tot.certification.certified} · ${t('metricsStale')} ${tot.certification.stale} · ${t('metricsNone')} ${tot.certification.none} · ${t('metricsTotal')} ${tot.certification.total}`),
+      h('div', { className: 'ow-kpi' },
+        `${t('metricsTotalDrafts')}：total=${tot.drafts.total} · ${t('metricsColDraftPending')} ${tot.drafts.pending} · ${t('metricsColDraftApproved')} ${tot.drafts.approved} · ${t('metricsColDraftMerged')} ${tot.drafts.merged} · ${t('metricsColDraftRejected')} ${tot.drafts.rejected} · ${t('metricsColDraftDecided')} ${tot.drafts.decided}`),
+      h('div', { className: 'ow-kpi' },
+        `${t('metricsTotalRates')}: ${showRate(tot.drafts.approvalRate)} / ${showRate(tot.drafts.rejectionRate)}`),
+      h('div', { className: 'ow-kpi' },
+        `${t('metricsTotalQuality')}：${t('metricsReportsLbl')} ${tot.quality.reports} · ${t('metricsMissingLbl')} ${tot.quality.missing} · ${t('metricsUnreadableLbl')} ${tot.quality.unreadable} · ${t('metricsMinLbl')} ${show(tot.quality.min)} · ${t('metricsAvgLbl')} ${show(tot.quality.avg)} · ${t('metricsMaxLbl')} ${show(tot.quality.max)} · ${t('metricsPassedLbl')} ${tot.quality.passed} · ${t('metricsFailedLbl')} ${tot.quality.failed}`),
     ),
     h('h4', { className: 'ow-h2' }, t('metricsSummary')),
-    ...data.summary.map((line, i) => h('div', { key: `s-${i}`, className: 'ow-note' }, line)),
+    h('div', { className: 'ow-summary-list' },
+      ...data.summary.map((line, i) => h('div', { key: `s-${i}`, className: 'ow-note' }, line))),
     h('h4', { className: 'ow-h2' }, t('metricsVersions')),
     h(Table, {
       columns: [

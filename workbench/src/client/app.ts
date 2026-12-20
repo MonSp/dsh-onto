@@ -259,7 +259,28 @@ export function createPlugin(React: typeof import('react')): PluginModule {
           h(
             'nav',
             { className: 'ow-nav', 'aria-label': t('title') },
-            h('div', { className: 'brand' }, 'dsh-onto'),
+            h(
+              'div',
+              { className: 'brand' },
+              h(
+                'span',
+                { className: 'brand-mark', 'aria-hidden': true },
+                h(
+                  'svg',
+                  { viewBox: '0 0 24 24', width: 18, height: 18, fill: 'none' },
+                  h('circle', { cx: 6, cy: 12, r: 2.2, fill: 'currentColor' }),
+                  h('circle', { cx: 18, cy: 6, r: 2.2, fill: 'currentColor' }),
+                  h('circle', { cx: 18, cy: 18, r: 2.2, fill: 'currentColor' }),
+                  h('path', { d: 'M8 11l8-4M8 13l8 4', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' }),
+                ),
+              ),
+              h(
+                'span',
+                { className: 'brand-text' },
+                h('b', null, 'dsh-onto'),
+                h('span', { className: 'brand-sub' }, t('brandSub')),
+              ),
+            ),
             ...(expert
               ? nav.map(([key, label, ico]) =>
                   h(

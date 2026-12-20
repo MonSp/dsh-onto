@@ -208,7 +208,7 @@ export function PackagesPanel(props: {
               tone: v.status === 'ISSUED' ? 'ok' : v.status === 'IN_REVIEW' ? 'warn' : undefined,
             }),
             props.selected && props.selected.name === v.name && props.selected.version === v.version
-              ? h(Tag, { text: '✓', tone: 'ok' })
+              ? h(Tag, { text: t('currentPkg'), tone: 'ok' })
               : null,
             certNode,
           ),
@@ -226,7 +226,7 @@ export function PackagesPanel(props: {
               // 每行主操作按状态：DRAFT→提交评审（primary）；IN_REVIEW→签发（primary，开模态）；ISSUED 无额外主操作
               v.status === 'DRAFT'
                 ? h(Button, {
-                    kind: 'primary',
+                    kind: 'default',
                     disabled: !!busy,
                     onClick: () =>
                       void call('review', async () => {
