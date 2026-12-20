@@ -5,7 +5,7 @@ import { zh, en } from './locale'
 import { CSS } from './styles'
 import { installT } from './i18n'
 import { useSharedSelected } from './shared'
-import { unwrap, errText, selectedStore } from './helpers'
+import { unwrap, errText, selectedStore, pkgStatusLabel } from './helpers'
 import type { SelectedPkg } from './helpers'
 import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, Button, Select, Badge, Tabs } from './ui'
 import { PackagesPanel, type VersionRow } from './panels/packages'
@@ -154,16 +154,14 @@ export function createPlugin(React: typeof import('react')): PluginModule {
           'div',
           { className: 'ow-ctx-bar', 'data-e2e': 'pkg-context' },
           h('span', { className: 'ow-label' }, t('selected')),
-          selected
-            ? h('b', { className: 'ow-ctx-pkg ow-mono' }, selValue)
-            : h('span', { className: 'ow-note' }, t('none')),
           selected && selected.auto === true ? h(Tag, { text: t('autoOpened') }) : null,
           cur
-            ? h(Tag, { text: cur.status, tone: cur.status === 'ISSUED' ? 'ok' : cur.status === 'IN_REVIEW' ? 'warn' : undefined })
+            ? h(Tag, { text: pkgStatusLabel(t, cur.status), tone: cur.status === 'ISSUED' ? 'ok' : cur.status === 'IN_REVIEW' ? 'warn' : undefined })
             : null,
           cert
             ? h(Badge, {
-                text: `${t('certTitle')}: ${certLabel} ${cert.certified}/${cert.total}`,
+                text: `${t('certTitle')}: ${t('certCountLabel')} ${cert.certified}/${cert.total}`,
+                title: certLabel === '' ? t('certHint') : `${certLabel} · ${t('certHint')}`,
                 tone: cert.status === 'certified' ? 'ok' : cert.status === 'partial' ? 'warn' : undefined,
               })
             : null,
@@ -187,7 +185,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
             },
             h('option', { key: '', value: '' }, t('none')),
             ...versions.map((v) =>
-              h('option', { key: `${v.name}@${v.version}`, value: `${v.name}@${v.version}` }, `${v.name}@${v.version}（${v.status}）`),
+              h('option', { key: `${v.name}@${v.version}`, value: `${v.name}@${v.version}` }, `${v.name}@${v.version} · ${pkgStatusLabel(t, v.status)}`),
             ),
           ),
         )
@@ -249,6 +247,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
         ]
 
         const seg = segmentOf(tab)
+        const pageTitle = t(TAB_LABEL_KEY[tab])
         const isCanvas = tab === 'model'
         const tabsForSeg = SEGMENTS.find((s) => s.key === seg)?.tabs ?? ['overview']
         const showTabs = !expert && tabsForSeg.length > 1
@@ -360,8 +359,8 @@ export function createPlugin(React: typeof import('react')): PluginModule {
                     h(
                       'div',
                       { className: 'ow-head' },
-                      h('h2', { className: 'ow-h1' }, t('title')),
-                      h('span', { className: 'ow-sub' }, t('subtitle')),
+                      h('h2', { className: 'ow-h1' }, pageTitle),
+                      h('span', { className: 'ow-sub' }, `${t('title')} · ${t('subtitle')}`),
                     ),
                   ),
                   h(
@@ -472,7 +471,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
                 h(
                   'option',
                   { key: `${v.name}@${v.version}`, value: `${v.name}@${v.version}` },
-                  `${v.name}@${v.version}（${v.status}）`,
+                  `${v.name}@${v.version} · ${pkgStatusLabel(t, v.status)}`,
                 )),
             ),
           ),

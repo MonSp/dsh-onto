@@ -51,6 +51,61 @@ export interface RunDiffView {
   }
 }
 
+/** 候选在两轮中的出现态（both=两轮都有；onlyA=仅 A；onlyB=仅 B）。 */
+export type DiffCandidatePresence = 'both' | 'onlyA' | 'onlyB'
+export function diffCandidatePresence(c: { riskScoreA: number | null; riskScoreB: number | null }): DiffCandidatePresence {
+  if (c.riskScoreA !== null && c.riskScoreB !== null) return 'both'
+  if (c.riskScoreA !== null) return 'onlyA'
+  return 'onlyB'
+}
+
+/** 对比结论摘要（纯函数）：候选增删/共有、规则命中增删、排除增删、最大分数变化。 */
+export interface DiffHeadline {
+  candidatesA: number
+  candidatesB: number
+  both: number
+  onlyA: number
+  onlyB: number
+  deltaCount: number
+  addedRules: number
+  removedRules: number
+  excludedAdded: number
+  excludedRemoved: number
+  maxDelta: { candidateId: string; delta: number } | null
+}
+export function diffHeadlineOf(view: RunDiffView): DiffHeadline {
+  let candidatesA = 0
+  let candidatesB = 0
+  let both = 0
+  let onlyA = 0
+  let onlyB = 0
+  let maxDelta: { candidateId: string; delta: number } | null = null
+  for (const d of view.deltas) {
+    const p = diffCandidatePresence(d)
+    if (d.riskScoreA !== null) candidatesA++
+    if (d.riskScoreB !== null) candidatesB++
+    if (p === 'both') both++
+    else if (p === 'onlyA') onlyA++
+    else onlyB++
+    if (d.riskScoreDelta !== null && (maxDelta === null || Math.abs(d.riskScoreDelta) > Math.abs(maxDelta.delta))) {
+      maxDelta = { candidateId: d.candidateId, delta: d.riskScoreDelta }
+    }
+  }
+  return {
+    candidatesA,
+    candidatesB,
+    both,
+    onlyA,
+    onlyB,
+    deltaCount: view.summary.deltaCount,
+    addedRules: view.summary.addedCount,
+    removedRules: view.summary.removedCount,
+    excludedAdded: view.excludedAdded.length,
+    excludedRemoved: view.excludedRemoved.length,
+    maxDelta,
+  }
+}
+
 /** 对比视图稳定字段引用表。 */
 export const DIFF_FIELD_REFS = [
   'head.runIdA',

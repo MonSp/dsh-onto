@@ -114,18 +114,25 @@ export function ValidatePanel(props: {
     h('div', { className: 'ow-row' }, h(Loading, { text: busy ? `${t('busy')} (${busy})` : '' })),
     h(ErrorBanner, { text: error }),
     // W6 首屏状态板：质量分 / passed Tag / 错误数 / 警告数 / 派生门禁（drift 显式上墙）
-    h(
-      'div',
-      { className: 'ow-row' },
-      h(Tag, { text: `${t('score')} ${fmtNum(r?.score)}`, tone: r ? (r.passed ? 'ok' : 'err') : undefined }),
-      h(Tag, {
-        text: r === null ? t('gateUnknown') : r.passed ? t('passed') : t('failed'),
-        tone: r === null ? undefined : r.passed ? 'ok' : 'err',
-      }),
+    (() => {
+      const sc = typeof r?.score === 'number' ? r.score : null
+      const low = sc !== null && sc < 60
+      return h(
+        'div',
+        { className: 'ow-row' },
+        h(Tag, {
+          text: `${t('score')} ${fmtNum(r?.score)}${low ? ` · ${t('qualityLowHint')}` : ''}`,
+          tone: r ? (low ? 'warn' : r.passed ? 'ok' : 'err') : undefined,
+        }),
+        h(Tag, {
+          text: r === null ? t('gateUnknown') : r.passed ? t('validateNoErrors') : t('failed'),
+          tone: r === null ? undefined : r.passed ? 'ok' : 'err',
+        }),
       h(Stat, {}, `${t('errors')} ${errN === null ? '—' : errN}`),
-      h(Stat, {}, `${t('warnings')} ${r ? (r.warnings?.length ?? 0) : '—'}`),
-      gateTag,
-    ),
+        h(Stat, {}, `${t('warnings')} ${r ? (r.warnings?.length ?? 0) : '—'}`),
+        gateTag,
+      )
+    })(),
     // 主 CTA「一键预检」（primary）+ 次级 ghost 组（单独执行校验 / 派生 / 门禁）
     h(
       'div',
@@ -200,46 +207,55 @@ export function ValidatePanel(props: {
         },
         busy === 'preflight' ? t('busy') : t('preflightRun'),
       ),
-      h(Button,
-        {
-          kind: 'ghost',
-          disabled: !!busy,
-          onClick: () =>
-            void act('validate', async (alive) => {
-              const out = unwrap<{ report: Record<string, unknown> }>(await vApi!.validate({ name: selected.name, version: selected.version }))
-              if (!alive()) return // 清理批-12
-              setReport(out.report)
-            }),
-        },
-        busy === 'validate' ? t('busy') : t('validateBtn'),
-      ),
-      h(Button,
-        {
-          kind: 'ghost',
-          disabled: !!busy,
-          onClick: () =>
-            void act('derive', async (alive) => {
-              const out = unwrap<{ sources: number; derived: number; sourceDigest: string }>(
-                await dApi!.derive({ name: selected.name, version: selected.version }),
-              )
-              if (!alive()) return // 清理批-12
-              setDeriveInfo(`sources=${out.sources} derived=${out.derived} digest=${out.sourceDigest.slice(0, 12)}…`)
-            }),
-        },
-        busy === 'derive' ? t('busy') : t('deriveBtn'),
-      ),
-      h(Button,
-        {
-          kind: 'ghost',
-          disabled: !!busy,
-          onClick: () =>
-            void act('gate', async (alive) => {
-              const out = unwrap<Record<string, unknown>>(await dApi!.gate({ name: selected.name, version: selected.version }))
-              if (!alive()) return // 清理批-12
-              setGate(out)
-            }),
-        },
-        busy === 'gate' ? t('busy') : t('gateBtn'),
+    ),
+    h(
+      'details',
+      { className: 'ow-adv', 'data-e2e': 'validate-more' },
+      h('summary', null, t('moreSingleActions')),
+      h(
+        'div',
+        { className: 'ow-row', style: { marginTop: 8 } },
+          h(Button,
+            {
+              kind: 'ghost',
+              disabled: !!busy,
+              onClick: () =>
+                void act('validate', async (alive) => {
+                  const out = unwrap<{ report: Record<string, unknown> }>(await vApi!.validate({ name: selected.name, version: selected.version }))
+                  if (!alive()) return // 清理批-12
+                  setReport(out.report)
+                }),
+            },
+            busy === 'validate' ? t('busy') : t('validateBtn'),
+          ),
+          h(Button,
+            {
+              kind: 'ghost',
+              disabled: !!busy,
+              onClick: () =>
+                void act('derive', async (alive) => {
+                  const out = unwrap<{ sources: number; derived: number; sourceDigest: string }>(
+                    await dApi!.derive({ name: selected.name, version: selected.version }),
+                  )
+                  if (!alive()) return // 清理批-12
+                  setDeriveInfo(`sources=${out.sources} derived=${out.derived} digest=${out.sourceDigest.slice(0, 12)}…`)
+                }),
+            },
+            busy === 'derive' ? t('busy') : t('deriveBtn'),
+          ),
+          h(Button,
+            {
+              kind: 'ghost',
+              disabled: !!busy,
+              onClick: () =>
+                void act('gate', async (alive) => {
+                  const out = unwrap<Record<string, unknown>>(await dApi!.gate({ name: selected.name, version: selected.version }))
+                  if (!alive()) return // 清理批-12
+                  setGate(out)
+                }),
+            },
+            busy === 'gate' ? t('busy') : t('gateBtn'),
+          ),
       ),
     ),
     // 预检步骤回显（校验 → 派生 → 门禁；静态 Steps，无点击）
@@ -281,7 +297,11 @@ export function ValidatePanel(props: {
                 if (arr === undefined) groups.set(code, [issue])
                 else arr.push(issue)
               }
-              const sorted = [...groups.entries()].sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1))
+              const lowPriority = (code: string): boolean => code === 'ID_UNREFERENCED'
+              const sorted = [...groups.entries()].sort((a, b) =>
+                Number(lowPriority(a[0])) - Number(lowPriority(b[0]))
+                || a[1].length - b[1].length
+                || (a[0] < b[0] ? -1 : 1))
               return h(
                 'div',
                 { key: level, className: 'ow-warn-groups' },
@@ -289,14 +309,19 @@ export function ValidatePanel(props: {
                 ...sorted.map(([code, rows], gi) =>
                   h(
                     'details',
-                    { key: code, className: 'ow-warn-group', open: gi === 0 },
+                    { key: code, className: 'ow-warn-group', open: gi === 0 && !(lowPriority(code) && sorted.length > 1) },
                     h('summary', null, h(Tag, { text: code, tone: 'warn' }), h('span', { className: 'ow-note' }, ` × ${rows.length}`)),
                     h(
                       'table',
                       { className: 'ow-table' },
-                      h('tbody', null, ...rows.map((issue, i) =>
-                        h('tr', { key: i }, h('td', { className: 'ow-mono' }, `${issue['where'] ?? ''} ${issue['message'] ?? ''}`)),
-                      )),
+                      h('tbody', null, ...rows.map((issue, i) => {
+                        const where = String(issue['where'] ?? '')
+                        const msg = String(issue['message'] ?? '')
+                        const line = code === 'ID_UNREFERENCED' && where !== ''
+                          ? `${where} ${t('unreferencedSuffix')}`
+                          : (where !== '' && msg.startsWith(`${where} `) ? msg : `${where} ${msg}`.trim())
+                        return h('tr', { key: i }, h('td', { className: 'ow-mono' }, line))
+                      })),
                     ),
                   ),
                 ),

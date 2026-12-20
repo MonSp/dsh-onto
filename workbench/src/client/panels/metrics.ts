@@ -163,7 +163,7 @@ export function MetricsPanel(props: {
     'div',
     { className: 'ow-row' },
     h('h3', { className: 'ow-h2' }, t('tabMetrics')),
-    h(Tag, { text: `${t('metricsShape')} 1` }),
+    h('span', { title: t('metricsShapeTip') }, h(Tag, { text: `${t('metricsShape')} v1` })),
     data !== null && data.generatedAt !== null
       ? h('span', { className: 'ow-note', 'data-e2e': 'metrics-generated', title: data.generatedAt }, `${t('metricsGeneratedAt')}: ${fmtLocal(data.generatedAt)}`)
       : null,
@@ -228,39 +228,27 @@ export function MetricsPanel(props: {
     h(ErrorBanner, { text: error }),
     empty ? h('p', { className: 'ow-note' }, t('metricsEmpty')) : null,
     h(
-      'div',
-      { className: 'ow-row' },
-      h(Stat, {}, `${t('metricsTotalPackages')}: ${tot.packages}`),
-      h(Stat, {}, `${t('metricsTotalVersions')}: ${tot.versions}`),
-      h(Stat, {}, `${t('metricsTotalIssued')}: ${tot.issuedVersions}`),
-      h(Stat, {}, `${t('metricsTotalInReview')}: ${tot.inReviewVersions}`),
-      h(Stat, {}, `${t('metricsTotalDraft')}: ${tot.draftVersions}`),
-      h(Stat, {}, `${t('metricsTotalIssueEntries')}: ${tot.issueEntries}`),
+      'p',
+      { className: 'ow-totals-line' },
+      `${t('metricsTotalPackages')}: ${tot.packages} · ${t('metricsTotalVersions')}: ${tot.versions}`
+        + ` · ${t('metricsTotalIssued')}: ${tot.issuedVersions} · ${t('metricsTotalInReview')}: ${tot.inReviewVersions}`
+        + ` · ${t('metricsTotalDraft')}: ${tot.draftVersions} · ${t('metricsTotalIssueEntries')}: ${tot.issueEntries}`
+        + ` · ${t('metricsDraftsTotalPrefix')}${t('metricsTotalOf')} ${tot.drafts.total}`,
     ),
     h(
-      'div',
-      { className: 'ow-kpi-grid' },
-      h('div', { className: 'ow-kpi' },
-        `${t('metricsTotalCert')}：${t('metricsCertified')} ${tot.certification.certified} · ${t('metricsStale')} ${tot.certification.stale} · ${t('metricsNone')} ${tot.certification.none} · ${t('metricsTotal')} ${tot.certification.total}${
-          tot.certification.total > 0 && tot.certification.certified === 0 && tot.certification.stale === 0
-            ? `\n${t('metricsCertNote')}` : ''}`),
-      h('div', { className: 'ow-kpi' },
-        `${t('metricsTotalDrafts')}：${t('metricsTotalOf')} ${tot.drafts.total} · ${t('metricsColDraftPending')} ${tot.drafts.pending} · ${t('metricsColDraftApproved')} ${tot.drafts.approved} · ${t('metricsColDraftMerged')} ${tot.drafts.merged} · ${t('metricsColDraftRejected')} ${tot.drafts.rejected} · ${t('metricsColDraftDecided')} ${tot.drafts.decided}`),
-      h('div', { className: 'ow-kpi' },
-        `${t('metricsTotalRates')}: ${pct(tot.drafts.approvalRate)} / ${pct(tot.drafts.rejectionRate)}`),
-      h('div', { className: 'ow-kpi' },
-        `${t('metricsTotalQuality')}：${t('metricsReportsLbl')} ${tot.quality.reports} · ${t('metricsMissingLbl')} ${tot.quality.missing} · ${t('metricsUnreadableLbl')} ${tot.quality.unreadable} · ${t('metricsMinLbl')} ${show(tot.quality.min)} · ${t('metricsAvgLbl')} ${show(tot.quality.avg)} · ${t('metricsMaxLbl')} ${show(tot.quality.max)} · ${t('metricsPassedLbl')} ${tot.quality.passed} · ${t('metricsFailedLbl')} ${tot.quality.failed}`),
+      'details',
+      { className: 'ow-adv', 'data-e2e': 'metrics-summary' },
+      h('summary', null, `${t('metricsSummaryTitle')} · ${t('metricsSummaryToggle')}`),
+      h('div', { className: 'ow-summary-list' },
+        ...data.summary.map((line, i) => h('div', { key: `s-${i}`, className: 'ow-note' }, line))),
     ),
-    h('h4', { className: 'ow-h2' }, t('metricsSummary')),
-    h('div', { className: 'ow-summary-list' },
-      ...data.summary.map((line, i) => h('div', { key: `s-${i}`, className: 'ow-note' }, line))),
     h('h4', { className: 'ow-h2' }, t('metricsVersions')),
     h(Table, {
       columns: [
         { key: 'name', label: t('metricsColName') },
         { key: 'version', label: t('metricsColVersion') },
         { key: 'status', label: t('metricsColStatus') },
-        { key: 'loadError', label: t('metricsColLoadError') },
+        ...(versionRows.some((r) => r.loadError !== na) ? [{ key: 'loadError', label: t('metricsColLoadError') }] : []),
         { key: 'issue', label: t('metricsColIssue') },
         { key: 'cert', label: t('metricsColCertification') },
         { key: 'quality', label: t('metricsColQuality') },

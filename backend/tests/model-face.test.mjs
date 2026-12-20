@@ -624,7 +624,7 @@ test('实测 P0/P1/P2/P3 修复源断言：签发门禁+迁移重派生 / 物化
   assert.ok(kb.includes('getCandidate(id: string)'), 'KnowledgeStore 须暴露 getCandidate 供端点前置校验')
 
   const wb = readWorkbenchClientSrc()
-  assert.ok(wb.includes("approveSkip: '批准已记录，但物化未落地（被跳过）'"), '物化跳过须错误条上墙（不得绿勾吞掉）')
+  assert.ok(wb.includes("approveSkip: '批准已记录，但写入包未落地（被跳过）'"), '写入包跳过须错误条上墙（不得绿勾吞掉）')
   assert.ok(wb.includes("setError(`${t('approveSkip')}"), '单条批准全跳过须走 setError')
   // 误迁移 by 口径升级（反馈闭环②断链 A 身份修复）：前端不再收自报身份（formBy 已移除），
   // 服务端以宿主可信身份 fail-closed 覆盖——比前端拦更硬

@@ -1,6 +1,13 @@
 import type { RemoteResult } from '../types'
 import { t } from './i18n'
 
+export function pkgStatusLabel(t: (k: string) => string, status: string): string {
+  if (status === 'DRAFT') return `${t('statusDraft')}（DRAFT）`
+  if (status === 'IN_REVIEW') return `${t('statusInReview')}（IN_REVIEW）`
+  if (status === 'ISSUED') return `${t('statusIssued')}（ISSUED）`
+  return status
+}
+
 export function errText(e: unknown): string {
   if (e && typeof e === 'object' && 'message' in e && typeof (e as { message: unknown }).message === 'string') {
     return (e as { message: string }).message

@@ -13,7 +13,7 @@
 import { h, useEffect, useState } from '../react'
 import type { Ctx } from '../types'
 import { Button, Card, Stat, Table, Tag } from '../ui'
-import { fmtNum, unwrap } from '../helpers'
+import { fmtNum, unwrap, pkgStatusLabel } from '../helpers'
 import type { VersionRow } from './packages'
 
 export type OverviewJump = 'model' | 'validate' | 'run' | 'knowledge' | 'packages'
@@ -137,7 +137,7 @@ export function OverviewPanel(props: {
     todos.push({ key: 'pick', text: t('ovTodoPick'), tab: 'packages' })
   } else {
     if (cur && cur.status !== 'ISSUED') {
-      todos.push({ key: 'status', text: `${t('status')}: ${cur.status}`, tab: 'packages' })
+      todos.push({ key: 'status', text: `${t('status')}: ${pkgStatusLabel(t, cur.status)}`, tab: 'packages' })
     }
     if (quality && quality.errors > 0) {
       todos.push({ key: 'errors', text: `${t('validateErrors')}: ${quality.errors}`, tab: 'validate' })
@@ -149,7 +149,7 @@ export function OverviewPanel(props: {
       todos.push({ key: 'drafts', text: `${t('draftCount')}: ${drafts.pending}`, tab: 'knowledge' })
     }
     if (cert !== null && cert.status !== 'certified') {
-      todos.push({ key: 'cert', text: `${t('certTitle')}: ${certLabel} ${cert.certified}/${cert.total}`, tab: 'model' })
+      todos.push({ key: 'cert', text: `${t('certTitle')}: ${t('certCountLabel')} ${cert.certified}/${cert.total}`, tab: 'model' })
     }
   }
   const jumpLabel = (tab: OverviewJump): string =>
@@ -172,25 +172,31 @@ export function OverviewPanel(props: {
             'div',
             { className: 'ow-row' },
             h('b', { className: 'ow-ctx-pkg ow-mono' }, `${selected.name}@${selected.version}`),
-            cur ? h(Tag, { text: cur.status, tone: statusTone(cur.status) }) : null,
+            cur ? h(Tag, { text: pkgStatusLabel(t, cur.status), tone: statusTone(cur.status) }) : null,
             cur ? h('span', { className: 'ow-note' }, `${t('domain')}: ${cur.domain}`) : null,
             cert
               ? h(Tag, {
-                  text: `${t('certTitle')}: ${certLabel} ${cert.certified}/${cert.total}`,
+                  text: `${t('certTitle')}: ${t('certCountLabel')} ${cert.certified}/${cert.total}`,
                   tone: cert.status === 'certified' ? 'ok' : cert.status === 'partial' ? 'warn' : undefined,
                 })
               : null,
           )
-        : h('p', { className: 'ow-note' }, t('none')),
+        : h('p', { className: 'ow-note' }, t('ovTodoPick')),
       cert ? h('p', { className: 'ow-note', title: t('certHint') }, t('certHint')) : null,
-      h(
-        'div',
-        { className: 'ow-row' },
-        // 显式快捷跳转：未选包时诚实禁用（选包不再自动跳页）
-        h(Button, { kind: 'default', disabled: !selected, onClick: () => onJump('model') }, t('ovGoModel')),
-        h(Button, { kind: 'ghost', disabled: !selected, onClick: () => onJump('validate') }, t('ovGoValidate')),
-        h(Button, { kind: 'ghost', disabled: !selected, onClick: () => onJump('run') }, t('ovGoRun')),
-      ),
+      selected
+        ? h(
+            'div',
+            { className: 'ow-row' },
+            // 显式快捷跳转：已选包时直达建模/校验/运行
+            h(Button, { kind: 'default', onClick: () => onJump('model') }, t('ovGoModel')),
+            h(Button, { kind: 'ghost', onClick: () => onJump('validate') }, t('ovGoValidate')),
+            h(Button, { kind: 'ghost', onClick: () => onJump('run') }, t('ovGoRun')),
+          )
+        : h(
+            'div',
+            { className: 'ow-row' },
+            h(Button, { kind: 'primary', 'data-e2e': 'ov-pick-cta', onClick: () => onJump('packages') }, t('ovPickCta')),
+          ),
     ),
     // 状态板：只读快照（drift 显式上墙；不展示 needReviewN）
     h(
@@ -203,7 +209,7 @@ export function OverviewPanel(props: {
         h(Stat, {}, `${t('validateErrors')}: ${quality ? quality.errors : na}`),
         h(Stat, { tone: gateTone }, `${t('deriveGate')}: ${gateText}`),
         h(Stat, {}, `${t('draftCount')}: ${drafts ? `${drafts.pending}/${drafts.total}` : na}`),
-        h(Stat, {}, `${t('runRecords')}: ${runN === null ? na : `${runN}${t('ovRunsUnit')}`}`),
+        h(Stat, {}, `${t('runRecords')}: ${selected && runN !== null ? `${runN}${t('ovRunsUnit')}` : na}`),
       ),
     ),
     // 待办列表：每项带显式跳转
@@ -242,7 +248,7 @@ export function OverviewPanel(props: {
           {
             key: 'status',
             label: t('status'),
-            renderer: (_, i) => h(Tag, { text: versions[i].status, tone: statusTone(versions[i].status) }),
+            renderer: (_, i) => h(Tag, { text: pkgStatusLabel(t, versions[i].status), tone: statusTone(versions[i].status) }),
           },
           {
             key: 'actions',

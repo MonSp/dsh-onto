@@ -178,6 +178,52 @@ function layoutForce(graph: OgGraph): { pos: Map<string, { x: number; y: number 
       p.y = Math.max(40, Math.min(OG_H - 48, p.y))
     }
   }
+  // 标签避让：轴对齐最小间距松弛（两行中文标签约 84×26px）+ 适配画布展开
+  const MIN_X = 104
+  const MIN_Y = 78
+  const xs = [...pos.values()].map((p) => p.x)
+  const ys = [...pos.values()].map((p) => p.y)
+  const minX = Math.min(...xs)
+  const maxX = Math.max(...xs)
+  const minY = Math.min(...ys)
+  const maxY = Math.max(...ys)
+  const stretchX = maxX - minX > 1 ? (OG_W - 180) / (maxX - minX) : 1
+  const stretchY = maxY - minY > 1 ? (OG_H - 150) / (maxY - minY) : 1
+  for (const p of pos.values()) {
+    p.x = Math.max(90, Math.min(OG_W - 90, 90 + (p.x - minX) * Math.min(stretchX, 2.4)))
+    p.y = Math.max(60, Math.min(OG_H - 78, 60 + (p.y - minY) * Math.min(stretchY, 2.4)))
+  }
+  for (let pass = 0; pass < 28; pass++) {
+    let moved = false
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const a = pos.get(nodes[i].id)
+        const b = pos.get(nodes[j].id)
+        if (!a || !b) continue
+        const dx = b.x - a.x
+        const dy = b.y - a.y
+        if (Math.abs(dx) < MIN_X && Math.abs(dy) < MIN_Y) {
+          const ox = MIN_X - Math.abs(dx)
+          const oy = MIN_Y - Math.abs(dy)
+          if (ox <= oy) {
+            const sgn = dx >= 0 ? 1 : -1
+            a.x -= (ox / 2) * sgn
+            b.x += (ox / 2) * sgn
+          } else {
+            const sgn = dy >= 0 ? 1 : -1
+            a.y -= (oy / 2) * sgn
+            b.y += (oy / 2) * sgn
+          }
+          moved = true
+        }
+      }
+    }
+    for (const p of pos.values()) {
+      p.x = Math.max(74, Math.min(OG_W - 74, p.x))
+      p.y = Math.max(48, Math.min(OG_H - 64, p.y))
+    }
+    if (!moved) break
+  }
   return { pos, height: OG_H }
 }
 
@@ -574,7 +620,11 @@ const dimE = (!!focusSet || !!selected) && !on
         ...graph.nodes.map((nd) => {
           const p = pos.get(nd.id)
           if (!p) return null
-          const short = nd.name.length > 8 ? `${nd.name.slice(0, 7)}…` : nd.name
+          const labelLines: string[] = []
+          for (let i = 0; i < nd.name.length && labelLines.length < 2; i += 7) {
+            const chunk = nd.name.slice(i, i + 7)
+            labelLines.push(labelLines.length === 1 && i + 7 < nd.name.length ? `${chunk.slice(0, 6)}…` : chunk)
+          }
           const stroke =
             nd.runHit || nd.issueLevel === 'error'
               ? PALETTE.errEdge
@@ -627,32 +677,38 @@ const dimE = (!!focusSet || !!selected) && !on
               strokeDasharray: nd.draft ? '3 2' : undefined,
               filter: isSel ? 'drop-shadow(0 2px 6px rgba(77,107,254,.3))' : undefined,
             }),
-            // 度数指示：中心小点
-            h('circle', {
-              r: deg >= labelCut ? 3.5 : 2.2,
-              fill: stroke,
-              opacity: 0.85,
-              style: { pointerEvents: 'none' },
-            }),
+            // 类型缩写进节点内（非仅颜色编码；与下方文字标签双重编码）
+            h(
+              'text',
+              {
+                x: 0,
+                y: 0.5,
+                textAnchor: 'middle',
+                dominantBaseline: 'central',
+                style: { fontSize: '9px', fontWeight: 750, fill: stroke, pointerEvents: 'none', letterSpacing: '-.02em' },
+              },
+              nd.layer,
+            ),
             h(
               'text',
               {
                 className: 'nlabel',
-                x: R + 6,
-                y: 1,
-                textAnchor: 'start',
-                dominantBaseline: 'central',
+                x: 0,
+                y: R + 14,
+                textAnchor: 'middle',
                 style: {
                   fontSize: 'var(--dsw-font-size-xs, 12px)',
-                  fontWeight: isSel ? 700 : 500,
+                  fontWeight: isSel ? 700 : 550,
                   fill: dimFinal ? GRAPH_PALETTE.nodeLabelDim : PALETTE.labelPrimary,
                   paintOrder: 'stroke',
                   stroke: PALETTE.bgSurface,
-                  strokeWidth: 3,
+                  strokeWidth: 3.5,
                   strokeLinejoin: 'round',
                 },
               },
-              short,
+              ...labelLines.map((line, li) =>
+                h('tspan', { key: li, x: 0, dy: li === 0 ? 0 : 12 }, line),
+              ),
             ),
           )
         }),

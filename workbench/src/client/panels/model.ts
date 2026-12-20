@@ -346,7 +346,7 @@ export function ModelPanel(props: {
                   if (kind === 'scenarios') return String(el['goal'] ?? '').slice(0, 40)
                   if (kind === 'objects') {
                     const attrs = (el['attributes'] as unknown[]) ?? []
-                    return `${attrs.length} attrs`
+                    return t('attrsCount').replace('{n}', String(attrs.length))
                   }
                   return ''
                 },

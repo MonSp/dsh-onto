@@ -271,6 +271,12 @@ export default {
           ${PANEL_JS}
           await panel.getByRole('button', { name: '确认执行', exact: true }).click()
           await page.waitForTimeout(4500)
+          const tech = panel.locator('[data-e2e="execute-denied-tech"]')
+          if (await tech.count()) {
+            const el = tech.first()
+            if (!(await el.evaluate((x) => x.open))) await el.locator('summary').click()
+            await page.waitForTimeout(150)
+          }
           const t = await panel.innerText()
           const err = (await panel.locator('.txri-err').first().innerText().catch(() => '')) || ''
           return {
@@ -379,12 +385,12 @@ export default {
           const submit = panel.locator('button[data-e2e="submit-review"]')
           const disabledOnApprove = await submit.isDisabled()
           const tApprove = await panel.innerText().catch(() => '')
-          const noteShown = tApprove.includes('依据不足待补数')
+          const noteShown = tApprove.includes('数据依据不足：该运行不可批准处置')
           const rejectBtn = panel.getByRole('button', { name: '驳回', exact: true })
           if (await rejectBtn.count()) { await rejectBtn.first().click(); await page.waitForTimeout(200) }
           const enabledOnReject = !(await submit.isDisabled())
           const tReject = await panel.innerText()
-          const noteHidden = !tReject.includes('依据不足待补数')
+          const noteHidden = !tReject.includes('数据依据不足：该运行不可批准处置')
           // 切回批准（不提交，零写入）
           if (await approveBtn.count()) { await approveBtn.first().click(); await page.waitForTimeout(200) }
           const stillDisabled = await submit.isDisabled()
@@ -394,7 +400,7 @@ export default {
         return r
       })
       c.expect('insufficient 运行：勾选候选+填理由后「批准」提交按钮仍禁用', ins?.disabledOnApprove === true, JSON.stringify(ins ?? {}))
-      c.expect('insufficient 运行：禁用原因如实上墙（依据不足待补数）', ins?.noteShown === true, JSON.stringify(ins ?? {}))
+      c.expect('insufficient 运行：禁用原因如实上墙（数据依据不足：该运行不可批准处置）', ins?.noteShown === true, JSON.stringify(ins ?? {}))
       c.expect('insufficient 运行：切「驳回」提交恢复可用、原因提示撤下（驳回/退回不受限）',
         ins?.enabledOnReject === true && ins?.noteHidden === true, JSON.stringify(ins ?? {}))
       c.expect('insufficient 运行：未落任何批准（面板无已提交回执）', ins?.submitted === false, JSON.stringify(ins ?? {}))

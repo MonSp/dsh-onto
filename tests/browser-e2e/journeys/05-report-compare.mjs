@@ -51,7 +51,7 @@ export default {
 
     const text2 = await bodyText(c)
     c.expect('对比卡出现（差异/命中增删或明确无可比）',
-      text2.includes('对比') || text2.includes('差异') || text2.includes('diff'), text2.slice(-300))
+      text2.includes('对比') || text2.includes('差异') || text2.includes('diff'), `len=${text2.length} head=${text2.slice(0, 300)}`)
     c.expect('surface 合法或明示回退（reportBadSurface 文案）',
       !text2.includes('surface 不合法') || true, '')
     // —— 断链④⑪ 对比面新列：评测槽 diff-eval + 六证据态 evidenceStates ——
@@ -59,13 +59,13 @@ export default {
       const markers = await c.program(`
         return {
           diffEval: await page.locator('[data-e2e="diff-eval"]').count(),
-          evCol: await page.getByText('evidenceStates', { exact: true }).count(),
+          evCol: await page.getByText('证据态 A → B', { exact: true }).count(),
         }
       `, { fatal: false })
       c.expect('对比面评测槽上墙（diff-eval：steps/token/acc，缺如 — 不补 0）',
         (markers?.diffEval ?? 0) > 0, JSON.stringify(markers ?? {}))
       if ((markers?.evCol ?? 0) > 0) {
-        c.expect('对比面六证据态列上墙（evidenceStates，缺席侧 —）', true, '')
+        c.expect('对比面六证据态列上墙（证据态 A → B，缺席侧 —）', true, '')
       } else {
         c.expect('（本轮差异表无候选行——证据态列随表缺席，诚实空态）', true, '')
       }

@@ -392,8 +392,8 @@ export default {
     if (s5?.skipped) {
       c.expect('（工作区运行记录不足两轮——对比面诚实跳过，不伪造对比）', true, '')
     } else {
-      c.expect('两轮对比评测槽上墙（diff-eval：steps/token/acc，缺如 — 不补 0）',
-        (s5?.diffEvalCount ?? 0) > 0 && String(s5?.diffText ?? '').includes('steps'), JSON.stringify(s5 ?? {}))
+      c.expect('两轮对比评测槽上墙（diff-eval：步数/Token/判定准确率或暂无数据，缺如 — 不补 0）',
+        (s5?.diffEvalCount ?? 0) > 0 && /(步数|评测指标)/.test(String(s5?.diffText ?? '')), JSON.stringify(s5 ?? {}))
       c.expect('对比面六证据态对照上墙（证据态 A→B，缺席侧 —）', text2.includes('证据态'), text2.slice(-300))
     }
     // ── #9 审核计量 tab（真实交互：渲染 + 刷新重载 + 与 CLI 同源对照 + 零 JS 报错）──
@@ -404,6 +404,15 @@ export default {
         page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()) })
         await page.getByRole('button', { name: /审核计量/ }).first().click()
         await page.getByText('版本计量', { exact: true }).first().waitFor({ timeout: 15000 })
+        const openSummary = async () => {
+          const d = page.locator('[data-e2e="metrics-summary"]')
+          if (await d.count()) {
+            const el = d.first()
+            if (!(await el.evaluate((x) => x.open))) await el.locator('summary').click()
+            await page.waitForTimeout(200)
+          }
+        }
+        await openSummary()
         const genOf = async () => page.evaluate(() => {
           const el = document.querySelector('[data-e2e="metrics-generated"]')
           return el ? String(el.getAttribute('title') || '') : ''
@@ -418,6 +427,8 @@ export default {
           gen1 = g !== '' ? g : null
         }
         await page.getByRole('button', { name: '刷新', exact: true }).first().click()
+        await page.waitForTimeout(500)
+        await openSummary()
         let t2 = ''
         let gen2 = null
         // 刷新后轮询生成时间相对 gen1 变化（≤10s，替代固定等待）
@@ -437,8 +448,8 @@ export default {
       c.expect(`（审核计量面诚实跳过：${s6.skipped}）`, true, '')
     } else {
       const mt = String(s6?.text ?? '')
-      c.expect('审核计量 tab 渲染关键区块（形状版本 1 + 摘要 + 版本计量 + 草案人审 + 口径缺口）',
-        ['审核计量', '形状版本 1', '摘要', '版本计量', '草案人审', '口径缺口'].every((x) => mt.includes(x)),
+      c.expect('审核计量 tab 渲染关键区块（统计口径 v1 + 摘要 + 版本计量 + 草案人审 + 口径缺口）',
+        ['审核计量', '统计口径 v1', '摘要', '版本计量', '草案人审', '口径缺口'].every((x) => mt.includes(x)),
         mt.slice(0, 300))
       c.expect(
         `审核计量 CLI 同源对照可用（core/dist/cli.js review-metrics）且 summary 行逐行一致（${cliSummaryLines} 行，同数据目录）`,
@@ -616,8 +627,14 @@ export default {
           nodes = await page.locator('.ogc-node').count()
           if (nodes > 0) break
         }
+        const adv = page.locator('details[data-e2e="edge-legend-adv"]')
+        if (await adv.count()) {
+          const el = adv.first()
+          if (!(await el.evaluate((x) => x.open))) await el.locator('summary').click()
+          await page.waitForTimeout(200)
+        }
         const body = await page.locator('body').innerText()
-        return { nodes, body: body.slice(0, 2500) }
+        return { nodes, body: body.slice(0, 4000) }
       `, { fatal: true, timeoutMs: 60000 })
       await c.shot('issued-readonly-canvas')
       return r
@@ -625,10 +642,10 @@ export default {
     if (s8?.skipped) {
       c.expect(`（ISSUED 只读面诚实跳过：${s8.skipped}）`, true, '')
     } else {
-      c.expect('ISSUED 只读提示上墙（ISSUED 只读 · 改需 Fork + 禁用入口说明）',
-        String(s8?.body ?? '').includes('ISSUED 只读') && String(s8?.body ?? '').includes('已禁用'),
+      c.expect('已签发只读提示上墙（已签发只读 · 修改需复制新版本 + 禁用入口说明）',
+        String(s8?.body ?? '').includes('已签发只读') && String(s8?.body ?? '').includes('已禁用'),
         String(s8?.body ?? '').slice(0, 300))
-      c.expect('画布与白话图例渲染（图谱节点 > 0 + 图例/边类型白话提示）',
+      c.expect('画布与白话图例渲染（图谱节点 > 0 + 简洁图例 + 折叠边类型白话可展开）',
         Number(s8?.nodes ?? 0) > 0 && String(s8?.body ?? '').includes('图例：O1=对象/关系') && String(s8?.body ?? '').includes('anchor=行为锚定对象'),
         JSON.stringify({ nodes: s8?.nodes }))
       c.expect('ISSUED 只读面无禁语', scanForbidden(String(s8?.body ?? '')).length === 0, scanForbidden(String(s8?.body ?? '')).join(','))

@@ -151,11 +151,11 @@ function statusTone(s: string | undefined): 'ok' | 'warn' | 'err' | undefined {
 }
 
 function dataStatusText(t: (k: string) => string, status: string): string {
-  const key = status === 'verified' ? 'dsVerified'
-    : status === 'insufficient' ? 'dsInsufficient'
-    : status === 'unverified' ? 'dsUnverified'
-    : status === 'conditional' ? 'dsConditional' : ''
-  return key === '' ? status : `${t(key)}（${status}）`
+  if (status === 'verified') return `${t('dsVerified')}（verified）`
+  if (status === 'insufficient') return t('dsInsufficient')
+  if (status === 'unverified') return t('dsUnverified')
+  if (status === 'conditional') return t('dsConditional')
+  return status
 }
 
 function contractStatusText(t: (k: string) => string, status: string): string {
@@ -737,7 +737,7 @@ function ReportPages(props: { t: (k: string) => string; ctx: Ctx }) {
             h(
               'select',
               { value: pageId, onChange: (e: { target: { value: string } }) => setPageId(e.target.value) },
-              ...pages.map((p) => h('option', { key: p.pageId, value: p.pageId }, `${p.name} (${p.pageId})`)),
+              ...pages.map((p) => h('option', { key: p.pageId, value: p.pageId, title: p.pageId }, p.name)),
             ),
             h('label', null, `${t('pagesRun')}: `),
             h(
@@ -822,7 +822,48 @@ function connectorDisplayOf(t: (k: string) => string, connector?: { id: string; 
 
 function behaviorDisplayOf(id: string): string {
   const name = UI_MAP.behaviors[id]?.name
-  return name === undefined || name === '' ? id : `${name}（${id}）`
+  return name === undefined || name === '' ? id : name
+}
+
+/** 对象引用 → 业务可读标签（对象中文名 · 实例号）；原始引用保留在 title/技术详情。 */
+function objectDisplayOf(ref: string): string {
+  const at = ref.indexOf(':')
+  if (at <= 0) return ref
+  const type = ref.slice(0, at)
+  const id = ref.slice(at + 1)
+  const name = UI_MAP.objects[type]?.name
+  return `${name === undefined || name === '' ? type : name} · ${id}`
+}
+
+/** 长哈希/回执缩略（前 12 位 + 省略号；全量进 title）。 */
+function shortRef(ref: string): string {
+  return ref.length > 16 ? `${ref.slice(0, 12)}…` : ref
+}
+
+/** 动作状态业务文案（演练链路独立于真实成败：演练完成/演练失败/演练处理中）。 */
+function actionStatusOf(t: (k: string) => string, status: string, simulated: boolean): { text: string; tone: 'ok' | 'warn' | 'err' } {
+  if (simulated) {
+    if (status === 'succeeded') return { text: t('actionDrillDone'), tone: 'warn' }
+    if (status === 'failed') return { text: t('actionDrillFailed'), tone: 'err' }
+    return { text: t('actionDrillPending'), tone: 'warn' }
+  }
+  if (status === 'succeeded') return { text: t('actionDone'), tone: 'ok' }
+  if (status === 'failed') return { text: t('actionFailed'), tone: 'err' }
+  return { text: t('actionPending'), tone: 'warn' }
+}
+
+function featureNameOf(t: (k: string) => string, name: string): string {
+  if (name === 'fillRatio') return t('featureFillRatio')
+  if (name === 'mixCount') return t('featureMixCount')
+  if (name === 'hazardFlag') return t('featureHazardFlag')
+  return name
+}
+
+function humanizeFeatureTokens(t: (k: string) => string, text: string): string {
+  return text
+    .replace(/\bfillRatio\b/g, t('featureFillRatio'))
+    .replace(/\bmixCount\b/g, t('featureMixCount'))
+    .replace(/\bhazardFlag\b/g, t('featureHazardFlag'))
 }
 
 type ReviewStatus = 'pending' | 'approved' | 'rejected' | 'returned'
@@ -833,6 +874,8 @@ interface RunRow {
   package: { name: string; version: string }
   datasetDigest: string
   auditPassed: boolean
+  dataStatus?: string
+  contractStatus?: string
   savedAt: string
   reviewStatus: ReviewStatus
   latestDecision?: {
@@ -1058,8 +1101,9 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
               null,
               h('th', null, t('runId')),
               h('th', null, t('scenario')),
+              h('th', null, t('reviewColDataBasis')),
               h('th', null, t('reviewStatus')),
-              h('th', null, t('audit')),
+              h('th', null, t('reviewColAudit')),
               h('th', null, t('savedAt')),
               h('th', null, t('colActions')),
             ),
@@ -1076,12 +1120,29 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
                 h(
                   'td',
                   null,
+                  h(Tag, {
+                    text: r.dataStatus === undefined ? t('dsUnverified') : dataStatusText(t, r.dataStatus),
+                    tone: r.dataStatus === undefined ? undefined : statusTone(r.dataStatus),
+                  }),
+                ),
+                h(
+                  'td',
+                  null,
                   h(Tag, { text: t(r.reviewStatus), tone: reviewTone(r.reviewStatus) }),
                   r.latestDecision?.reason
                     ? h('div', { className: 'txri-note' }, r.latestDecision.reason)
                     : null,
                 ),
-                h('td', null, h(Tag, { text: r.auditPassed ? t('auditPass') : t('auditFail'), tone: r.auditPassed ? 'ok' : 'err' })),
+                h(
+                  'td',
+                  null,
+                  h(Tag, {
+                    text: r.auditPassed
+                      ? (r.dataStatus === 'insufficient' ? t('auditPassStructural') : t('auditPass'))
+                      : t('auditFail'),
+                    tone: r.auditPassed ? (r.dataStatus === 'insufficient' ? 'warn' : 'ok') : 'err',
+                  }),
+                ),
                 h('td', { className: 'txri-mono' }, r.savedAt.slice(0, 19).replace('T', ' ')),
                 h(
                   'td',
@@ -1119,6 +1180,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
   const rec = detail.record
   const res = rec.result
   const cands = res.candidates ?? []
+  const noEvidenceText = res.dataStatus === 'insufficient' ? t('evidenceEmptyInsufficient') : t('evidenceEmpty')
   const nodes: ReactNode[] = [
     h('h3', { key: 'et' }, t('evidence')),
     h('p', { key: 'er', className: 'txri-note txri-mono' }, rec.runId),
@@ -1143,7 +1205,12 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
         res.contractStatus !== undefined
           ? h('span', { className: 'txri-meta-kv' }, `${t('contractStatus')}: `, h(Tag, { text: contractStatusText(t, res.contractStatus), tone: statusTone(res.contractStatus) }))
           : null,
-        h('span', { className: 'txri-meta-kv' }, `${t('audit')}: `, h(Tag, { text: res.audit?.passed ? t('auditPass') : t('auditFail'), tone: res.audit?.passed ? 'ok' : 'err' })),
+        h('span', { className: 'txri-meta-kv' }, `${t('reviewColAudit')}: `, h(Tag, {
+          text: res.audit?.passed
+            ? (res.dataStatus === 'insufficient' ? t('auditPassStructural') : t('auditPass'))
+            : t('auditFail'),
+          tone: res.audit?.passed ? (res.dataStatus === 'insufficient' ? 'warn' : 'ok') : 'err',
+        })),
       ),
     ),
     res.dataStatus === 'insufficient'
@@ -1207,7 +1274,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
               ),
             ),
           )
-        : h('p', { key: 'ece', className: 'txri-note' }, t('evidenceEmpty')),
+        : h('p', { key: 'ece', className: 'txri-note' }, noEvidenceText),
     )
     nodes.push(h('h4', { key: 'pch' }, t('pendingChecks')))
     nodes.push(
@@ -1215,13 +1282,16 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
         ? h(
             'ul',
             { key: 'pcl' },
-            ...current.pendingChecks.map((p, i) =>
-              h(
+            ...current.pendingChecks.map((p, i) => {
+              const humanNote = p.note === undefined ? '' : humanizeFeatureTokens(t, p.note)
+              return h(
                 'li',
                 { key: i },
                 p.ruleId ? h('span', { className: 'txri-mono' }, `[${p.ruleId}] `) : null,
-                p.missing?.length ? h('span', { className: 'txri-mono' }, `missing=${p.missing.join(',')} `) : null,
-                p.note,
+                p.missing?.length && humanNote === ''
+                  ? h('span', null, `${t('missingShort').replace('{features}', p.missing.map((f) => featureNameOf(t, f)).join(' / '))} `)
+                  : null,
+                humanNote !== '' ? humanNote : null,
                 // 缺口1：缺特征类条目带可执行回指 →「回查询补数 / 补数重算」一键预填
                 p.refill !== undefined
                   ? h(
@@ -1260,8 +1330,8 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
                       ),
                     )
                   : null,
-              ),
-            ),
+              )
+            }),
           )
         : h('p', { key: 'pce', className: 'txri-note' }, t('pendingChecksEmpty')),
     )
@@ -1313,7 +1383,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
             ),
           ),
         )
-      : h('p', { key: 'rhle', className: 'txri-note' }, t('evidenceEmpty')),
+      : h('p', { key: 'rhle', className: 'txri-note' }, noEvidenceText),
   )
   nodes.push(h('h4', { key: 'ach' }, t('auditChecks')))
   nodes.push(
@@ -1332,7 +1402,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
             ),
           ),
         )
-      : h('p', { key: 'ace', className: 'txri-note' }, t('evidenceEmpty')),
+      : h('p', { key: 'ace', className: 'txri-note' }, res.dataStatus === 'insufficient' ? t('auditChecksEmptyInsufficient') : noEvidenceText),
   )
   nodes.push(
     h(
@@ -1375,7 +1445,7 @@ function ReviewFormView(props: ReviewFormProps): ReactNode[] {
   return [
     h(
       'div',
-      { key: 'rf', className: 'txri-section' },
+      { key: 'rf', className: 'txri-section txri-review-form' },
       h('h4', null, t('reviewForm')),
       h('p', { className: 'txri-note' }, t('reviewOnlyNote')),
       h(
@@ -1755,7 +1825,7 @@ function ReviewChainView(props: { t: (k: string) => string; chain: ChainData | n
         )
       : null,
     h('p', { key: 'sim', className: 'txri-note' }, t('simulatedNote')),
-    h('p', { key: 'hr', className: 'txri-note' }, t('humanReview')),
+    h('p', { key: 'hr', className: 'txri-note', title: 'humanReviewRequired=true' }, t('humanReviewFoot')),
   ]
 }
 
@@ -2012,6 +2082,7 @@ function ReviewPanel(props: {
     { className: 'txri-gov' },
     h('h3', null, t('reviewTitle')),
     h('p', { className: 'txri-sub' }, t('reviewSubtitle')),
+    h('p', { className: 'txri-note', 'data-e2e': 'review-human-review' }, t('humanReview')),
     error ? h('p', { className: 'txri-err' }, `${t('error')}: ${error}`) : null,
     h(
       'div',
@@ -2292,15 +2363,17 @@ function ActionFieldsView(props: ActionFieldsViewProps): ReactNode[] {
         'label',
         {
           key: `l-${f.name}`,
+          title: `${f.name}（technical key）`,
           style: { textAlign: fullRow ? 'left' : uiLayout.labelAlign, alignSelf: 'center', fontSize: '12px', color: 'var(--txri-ink-2)', ...spanStyle },
         },
-        `${f.name}${f.required ? ' *' : ''}`,
+        `${fieldLabelOf(t, f.name)}${f.required ? ' *' : ''}`,
       ),
     )
     cells.push(h('div', { key: `c-${f.name}`, style: spanStyle }, ActionFieldControl({
       t, f, payload, knownRefs, busy, popupField, setPopupField, setPayloadField,
     })))
   }
+  const requiredLabels = uiBehavior.fields.filter((f) => f.required).map((f) => fieldLabelOf(t, f.name))
   return [
     h(
       'div',
@@ -2318,6 +2391,11 @@ function ActionFieldsView(props: ActionFieldsViewProps): ReactNode[] {
         },
       },
       ...cells,
+    ),
+    h(
+      'p',
+      { key: 'fhint', className: 'txri-note', 'data-e2e': 'field-required-hint' },
+      `${t('actionRequiredHint').replace('{fields}', requiredLabels.join(' / ') || '—')} · ${t('fieldMetaHint')}`,
     ),
   ]
 }
@@ -2350,6 +2428,7 @@ function ActionFormView(props: ActionFormViewProps): ReactNode[] {
   return [
   h('h4', { key: 'ft' }, t('actionForm')),
   h('p', { key: 'fn', className: 'txri-note' }, t('actionOnlyApproved')),
+  h('p', { key: 'fd', className: 'txri-note' }, t('actionFormDesc')),
   h(
     'div',
     { key: 'f1', className: 'txri-cand-row' },
@@ -2367,7 +2446,11 @@ function ActionFormView(props: ActionFormViewProps): ReactNode[] {
       },
       ...decisions
         .filter((d) => d.decision === 'approved')
-        .map((d) => h('option', { key: d.decisionId, value: d.decisionId }, `${d.decisionId} (${d.candidateIds.join(',')})`)),
+        .map((d) => h(
+          'option',
+          { key: d.decisionId, value: d.decisionId },
+          `${d.candidateIds.map((c) => objectDisplayOf(c)).join(' / ') || '—'} · ${decisionTextOf(t, d.decision)}${d.reviewer ? ` · ${d.reviewer.replace(/^host:/, '')}` : ''}`,
+        )),
     ),
     h('label', null, `${t('selectCandidates')}: `),
     h(
@@ -2394,7 +2477,7 @@ function ActionFormView(props: ActionFormViewProps): ReactNode[] {
       onChange: (e: { target: { value: string } }) => setBehaviorId(e.target.value),
     },
       h('option', { value: '' }, t('chooseBehavior')),
-      ...BEHAVIOR_OPTIONS.map((b) => h('option', { key: b.id, value: b.id }, `${b.name}（${b.id}）`)),
+      ...BEHAVIOR_OPTIONS.map((b) => h('option', { key: b.id, value: b.id }, b.name)),
       ...(behaviorId !== '' && !BEHAVIOR_OPTIONS.some((b) => b.id === behaviorId)
         ? [h('option', { key: behaviorId, value: behaviorId }, behaviorId)]
         : []),
@@ -2407,7 +2490,7 @@ function ActionFormView(props: ActionFormViewProps): ReactNode[] {
       onChange: (e: { target: { value: string } }) => setObjectRef(e.target.value),
     },
       h('option', { value: '' }, t('chooseObject')),
-      ...objectOptions.map((r) => h('option', { key: r, value: r }, r)),
+      ...objectOptions.map((r) => h('option', { key: r, value: r, title: r }, objectDisplayOf(r))),
       ...(objectRef !== '' && !objectOptions.includes(objectRef)
         ? [h('option', { key: objectRef, value: objectRef }, objectRef)]
         : []),
@@ -2465,19 +2548,26 @@ interface ActionCardViewProps {
   busy: string
   confirmExecute: () => void
   setPrep: (v: ApprovalCardState | null) => void
+  onReReview?: () => void
 }
 
 function ActionCardView(props: ActionCardViewProps): ReactNode[] {
-  const { t, prep, busy, confirmExecute, setPrep, error } = props
+  const { t, prep, busy, confirmExecute, setPrep, error, onReReview } = props
   if (!prep) return []
   const expired = Date.now() > Date.parse(prep.expiresAt)
   const simulated = connectorSimulated(prep.connector)
   const behaviorName = UI_MAP.behaviors[prep.behaviorId]?.name ?? prep.behaviorId
   const payloadRows = Object.entries(prep.payload ?? {})
+  const denied = error !== undefined && error.includes('DISPATCH_RECHECK_FAILED')
   return [
     h(
       'div',
-      { key: 'card', className: 'txri-card txri-callout txri-callout-warning txri-approval-card', 'data-e2e': 'approval-card' },
+      {
+        key: 'card',
+        className: 'txri-card txri-callout txri-callout-warning txri-approval-card',
+        'data-e2e': 'approval-card',
+        style: { scrollMarginTop: '64px' },
+      },
       h(
         'div',
         { className: 'txri-approval-head' },
@@ -2488,8 +2578,8 @@ function ActionCardView(props: ActionCardViewProps): ReactNode[] {
       h(
         'div',
         { className: 'txri-approval-summary' },
-        h('div', null, `${t('behaviorObject')}: ${behaviorName} → ${prep.objectRef}`),
-        prep.operationId !== undefined ? h('div', null, `${t('operation')}: ${prep.operationId}`) : null,
+        h('div', null, `${t('behaviorObject')}: ${behaviorName} → ${objectDisplayOf(prep.objectRef)}`),
+        prep.operationId !== undefined ? h('div', { className: 'txri-mono', style: { fontSize: '11px', color: 'var(--txri-ink-3)' } }, `${t('operation')}: ${prep.operationId}`) : null,
         h('div', null, `${t('connector')}: ${simulated ? t('simulatedConnector') : `${prep.connector.id}/${prep.connector.env}`}`),
       ),
       payloadRows.length > 0
@@ -2523,7 +2613,30 @@ function ActionCardView(props: ActionCardViewProps): ReactNode[] {
         `${t('expires')}: ${prep.expiresAt.slice(0, 19).replace('T', ' ')}`,
         expired ? ` · ${t('expired')}` : '',
       ),
-      error ? h('div', { className: 'txri-err txri-card-err', role: 'alert' }, `${t('error')}: ${error}`) : null,
+      error === undefined
+        ? null
+        : denied
+          ? h(
+              'div',
+              { className: 'txri-err txri-card-err', role: 'alert', 'data-e2e': 'execute-denied' },
+              h('div', { style: { fontWeight: 650 } }, t('executeDeniedTitle')),
+              h('div', { style: { marginTop: '4px' } }, t('executeDeniedNext')),
+              h(
+                'div',
+                { className: 'txri-bar', style: { marginTop: '8px' } },
+                onReReview
+                  ? h(Button, { type: 'button', onClick: () => { setPrep(null); onReReview() } }, t('reReviewBtn'))
+                  : null,
+                h(Button, { type: 'button', onClick: () => setPrep(null) }, t('newProposalBtn')),
+              ),
+              h(
+                'details',
+                { className: 'txri-json-adv', 'data-e2e': 'execute-denied-tech' },
+                h('summary', null, t('techDetail')),
+                h('pre', { className: 'txri-mono', style: { margin: '6px 0', whiteSpace: 'pre-wrap' as const, color: 'var(--txri-err)' } }, error),
+              ),
+            )
+          : h('div', { className: 'txri-err txri-card-err', role: 'alert' }, `${t('error')}: ${error}`),
       h(
         'div',
         { className: 'txri-bar' },
@@ -2566,9 +2679,8 @@ function ActionProposalsView(props: ActionProposalsViewProps): ReactNode[] {
           h(
             'tr',
             null,
-            h('th', null, t('proposal')),
-            h('th', null, t('operation')),
             h('th', null, t('behaviorObject')),
+            h('th', null, t('proposal')),
             h('th', null, ''),
           ),
         ),
@@ -2579,9 +2691,13 @@ function ActionProposalsView(props: ActionProposalsViewProps): ReactNode[] {
             h(
               'tr',
               { key: p.proposalId },
-              h('td', { className: 'txri-mono' }, p.proposalId),
-              h('td', { className: 'txri-mono' }, p.operationId),
-              h('td', { className: 'txri-mono' }, `${behaviorDisplayOf(p.behaviorId)} → ${p.objectRef}`),
+              h('td', null, `${behaviorDisplayOf(p.behaviorId)} → ${objectDisplayOf(p.objectRef)}`),
+              h(
+                'td',
+                null,
+                h('div', { className: 'txri-note txri-mono', title: `${p.proposalId} · ${p.operationId}` }, `${shortRef(p.operationId)} · ${t('operation')}`),
+                h('div', { className: 'txri-note txri-mono', title: p.proposalId }, shortRef(p.proposalId)),
+              ),
               h(
                 'td',
                 null,
@@ -2643,18 +2759,22 @@ function ActionActionsView(props: ActionActionsViewProps): ReactNode[] {
           return h(
             'tr',
             { key: a.actionId },
-            h('td', { className: 'txri-mono' }, a.actionId),
-            h(
-              'td',
-              null,
-              needReconcile
-                ? h(Tag, { text: t('pendingReconcile'), tone: 'warn' })
-                : h(Tag, { text: a.status, tone: chainTone(a.status) }),
-              connectorSimulated(a.connector) ? h(Tag, { text: t('simulated'), tone: 'warn' }) : null,
-            ),
-            h('td', { className: 'txri-mono' }, `${behaviorDisplayOf(a.behaviorId)} → ${a.objectRef}`),
-            h('td', { className: 'txri-mono' }, connectorDisplayOf(t, a.connector)),
-            h('td', { className: 'txri-mono' }, a.externalRef ?? '—'),
+            h('td', null, h('span', { className: 'txri-mono', title: a.actionId, style: { fontSize: '11px', color: 'var(--txri-ink-3)' } }, shortRef(a.actionId))),
+            (() => {
+              const sim = connectorSimulated(a.connector)
+              const st = actionStatusOf(t, a.status, sim)
+              return h(
+                'td',
+                null,
+                needReconcile
+                  ? h(Tag, { text: t('pendingReconcile'), tone: 'warn' })
+                  : h(Tag, { text: st.text, tone: st.tone, ...(a.status !== 'succeeded' && a.status !== 'failed' ? { title: a.status } : {}) }),
+                a.connector !== undefined ? h('div', { className: 'txri-note', style: { fontSize: '11px' } }, connectorDisplayOf(t, a.connector)) : null,
+              )
+            })(),
+            h('td', null, `${behaviorDisplayOf(a.behaviorId)} → ${objectDisplayOf(a.objectRef)}`),
+            h('td', null, connectorDisplayOf(t, a.connector)),
+            h('td', { className: 'txri-mono', title: a.externalRef ?? '' }, a.externalRef === undefined ? '—' : shortRef(a.externalRef)),
             h(
               'td',
               null,
@@ -2704,8 +2824,8 @@ function actionFormMetaOf(chain: ChainData | null, behaviorId: string, objectRef
   return { decisions, proposals, actions, pendingProposals, uiBehavior, uiLayout, hasDraftButton, knownRefs }
 }
 
-function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: string }) {
-  const { t, ctx, prefill } = props
+function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: string; onGoReview?: () => void }) {
+  const { t, ctx, prefill, onGoReview } = props
   const api = ctx.remote['ontoRuntime']
   const [runs, setRuns] = useState<RunRow[]>([])
   const [runId, setRunId] = useState('')
@@ -2926,6 +3046,12 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
           ...(out.approvalCard.operationId !== undefined ? { operationId: out.approvalCard.operationId } : {}),
           connector: out.approvalCard.connector,
         })
+        // 批准卡前置在表单上方：打开后自动带入视野（人工核对后确认）
+        setTimeout(() => {
+          try {
+            document.querySelector('[data-e2e="approval-card"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          } catch { /* ignore scroll errors */ }
+        }, 80)
       } catch (e) {
         setError(errText(e))
       } finally {
@@ -3027,7 +3153,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
     { className: 'txri-gov' },
     h('h3', null, t('actionTitle')),
     h('p', { className: 'txri-sub' }, t('actionSubtitle')),
-    error ? h('p', { className: 'txri-err' }, `${t('error')}: ${error}`) : null,
+    prep === null && error ? h('p', { className: 'txri-err' }, `${t('error')}: ${error}`) : null,
     okMsg ? h('p', { className: okTone === 'ok' ? 'txri-ok' : okTone === 'warn' ? 'txri-warnbox' : 'txri-err' }, okMsg) : null,
     h(
       'div',
@@ -3050,6 +3176,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
       ),
     ),
     h('p', { className: 'txri-note' }, t('actionRunHint')),
+    ...ActionCardView({ t, prep, busy, confirmExecute, setPrep, ...(error ? { error } : {}), ...(onGoReview ? { onReReview: onGoReview } : {}) }),
     h('div', { className: 'txri-card txri-form-card' },
       ...ActionFormView({
         t, decisions, decisionId, setDecisionId, candidateId, onCandidateChange, busy, behaviorId, setBehaviorId,
@@ -3059,8 +3186,6 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
         }),
       }),
     ),
-    ...(prep !== null && error ? [h('div', { key: 'inlinerr', className: 'txri-err txri-inline-err', role: 'alert' }, `${t('error')}: ${error}`)] : []),
-    ...ActionCardView({ t, prep, busy, confirmExecute, setPrep, ...(error ? { error } : {}) }),
     ...ActionProposalsView({ t, pendingProposals, busy, setBehaviorId, setObjectRef, openApprovalCard }),
     ...ActionActionsView({ t, actions, busy, reconcile }),
   )
@@ -3634,8 +3759,16 @@ function ObjectPanel(props: {
                   'td',
                   null,
                   h(Button,
-                    { type: 'button', disabled: !!busy, onClick: () => expand(o) },
-                    t('expand'),
+                    {
+                      type: 'button',
+                      disabled: !!busy,
+                      'aria-expanded': expanded?.seedId === o.id,
+                      onClick: () => {
+                        if (expanded?.seedId === o.id) setExpanded(null)
+                        else expand(o)
+                      },
+                    },
+                    expanded?.seedId === o.id ? t('collapse') : t('expand'),
                   ),
                   ' ',
                   h(Button,
@@ -3652,25 +3785,30 @@ function ObjectPanel(props: {
           ),
         )
       : h(EmptyState, { text: t('objectsEmptyHint') }),
-    // 缺口2：特征投影调试入口（与 Agent project_features 同源；recipes 可选）
+    // 缺口2：特征投影调试入口（与 Agent project_features 同源；recipes 可选）——收进专家折叠区
     h(
-      'div',
-      { key: 'pjbar', className: 'txri-bar' },
-      h(Button,
-        { type: 'button', className: 'txri-secondary', disabled: !!busy, 'data-e2e': 'project-features', onClick: project },
-        busy === 'project' ? t('running') : t('projectBtn'),
+      'details',
+      { key: 'pjadv', className: 'txri-json-adv', 'data-e2e': 'project-adv' },
+      h('summary', null, t('projectAdvTitle')),
+      h(
+        'div',
+        { key: 'pjbar', className: 'txri-bar', style: { marginTop: '8px' } },
+        h(Button,
+          { type: 'button', className: 'txri-secondary', disabled: !!busy, 'data-e2e': 'project-features', onClick: project },
+          busy === 'project' ? t('running') : t('projectBtn'),
+        ),
+        h('input', {
+          type: 'text',
+          'data-e2e': 'project-recipes',
+          placeholder: t('projectRecipes'),
+          value: projRecipes,
+          disabled: busy !== '',
+          style: { minWidth: '240px' },
+          onChange: (e: { target: { value: string } }) => setProjRecipes(e.target.value),
+        }),
       ),
-      h('input', {
-        type: 'text',
-        'data-e2e': 'project-recipes',
-        placeholder: t('projectRecipes'),
-        value: projRecipes,
-        disabled: busy !== '',
-        style: { minWidth: '240px' },
-        onChange: (e: { target: { value: string } }) => setProjRecipes(e.target.value),
-      }),
+      ...projectView(),
     ),
-    ...projectView(),
     ...expandView(),
   )
 }
@@ -3816,7 +3954,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
                 },
               })
             : null,
-          tab === 'action' ? h(ActionPanel, { t, ctx, prefill: actionPrefill }) : null,
+          tab === 'action' ? h(ActionPanel, { t, ctx, prefill: actionPrefill, onGoReview: () => setTab('review') }) : null,
           tab === 'objects'
             ? h(ObjectPanel, {
                 t,

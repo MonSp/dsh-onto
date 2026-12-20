@@ -38,6 +38,12 @@ export default {
     await c.step('用户用「特征投影」调试候选特征投影（issue #33 缺口2 双入口对称）', async () => {
       const r = await c.program(`
         ${PANEL_JS}
+        const adv = panel.locator('details[data-e2e="project-adv"]')
+        if (await adv.count()) {
+          const el = adv.first()
+          if (!(await el.evaluate((x) => x.open))) await el.locator('summary').click()
+          await page.waitForTimeout(150)
+        }
         const btn = panel.locator('button[data-e2e="project-features"]')
         await btn.waitFor({ timeout: 10000 })
         await btn.click()

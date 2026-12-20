@@ -24,7 +24,7 @@ import {
   type ReportWhen,
   type RunReport,
 } from '@dsh-onto/core/report'
-import { diffViewOf, type RunDiffView } from '@dsh-onto/core/diffview'
+import { diffCandidatePresence, diffHeadlineOf, diffViewOf, type RunDiffView } from '@dsh-onto/core/diffview'
 
 type T = (key: string) => string
 
@@ -1118,24 +1118,38 @@ function TabsBox(props: { node: SurfaceNode; ctx: RenderCtx; key?: string | numb
   )
 }
 
-/** 对比面（report-export-compare S2.3）：摘要 → 评测槽 → delta 表（增删 chips + 证据态）→ 排除增删清单。 */
+function Tag(props: { text: string; tone?: 'ok' | 'warn' | 'err' }): ReactNode {
+  return h('span', { className: `tag ${props.tone ?? ''}` }, props.text)
+}
+
+/** 对比面（report-export-compare S2.3）：结论句 + 评测指标 → 候选变化表 → 排除项变化。 */
 function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
   const { diff, t } = props
-  const chips = (d: RunDiffView['deltas'][number]) => {
-    const added = d.hitRuleIdsAdded.map((r) => `+${r}`)
-    const removed = d.hitRuleIdsRemoved.map((r) => `-${r}`)
-    return [...added, ...removed].join(' ')
-  }
+  const hl = diffHeadlineOf(diff)
+  const signed = (v: number): string => `${v > 0 ? '+' : ''}${fmtValue(v)}`
   // 评测槽（数字链路透出）：steps/token/accuracy 两侧对照，缺如「—」不补 0
   // 准确率两义分列：无判定（accuracy=null）→「—」；已判定但全缺数（rate=null）→「全部缺数(N)」
-  const evalLine = (f: RunDiffView['head']['evalA']): string => {
+  const evalPart = (f: RunDiffView['head']['evalA']): string => {
     const acc = f.accuracy === null
       ? '—'
       : f.accuracy.rate === null
         ? `${t('accAllMissing')}(${f.accuracy.cannotAnswer})`
         : `${(f.accuracy.rate * 100).toFixed(1)}% (${f.accuracy.satisfied}/${f.accuracy.answered})`
-    return `steps ${f.steps ?? '—'} · tokens ${f.tokens ?? '—'} · acc ${acc}`
+    return t('cmpEvalLine')
+      .replace('{steps}', String(f.steps ?? '—'))
+      .replace('{tokens}', String(f.tokens ?? '—'))
+      .replace('{acc}', acc)
   }
+  const evalEmpty =
+    diff.head.evalA.steps === null && diff.head.evalA.tokens === null && diff.head.evalA.accuracy === null
+    && diff.head.evalB.steps === null && diff.head.evalB.tokens === null && diff.head.evalB.accuracy === null
+  const presenceText = (p: ReturnType<typeof diffCandidatePresence>): string =>
+    p === 'both' ? t('cmpBoth') : p === 'onlyA' ? t('cmpOnlyA') : t('cmpOnlyB')
+  const auditTag = (passed: boolean, side: 'A' | 'B'): ReactNode =>
+    h(Tag, {
+      text: side === 'A' ? (passed ? t('cmpAuditA') : t('cmpAuditAFail')) : (passed ? t('cmpAuditB') : t('cmpAuditBFail')),
+      tone: passed ? 'ok' : 'err',
+    })
   return h(
     'div',
     { className: 'txri-gov' },
@@ -1144,24 +1158,34 @@ function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
       { className: 'txri-bar' },
       h(
         'span',
-        { className: 'txri-note txri-mono' },
-        `${diff.head.runIdA} (${diff.head.packageA.name}@${diff.head.packageA.version})`
-          + ` → ${diff.head.runIdB} (${diff.head.packageB.name}@${diff.head.packageB.version})`,
+        { className: 'txri-note' },
+        `${t('cmpCompareLabel')}: A ${diff.head.runIdA}（${diff.head.packageA.name}@${diff.head.packageA.version}） → B ${diff.head.runIdB}（${diff.head.packageB.name}@${diff.head.packageB.version}）`,
       ),
-      h('span', { className: `tag ${diff.head.auditPassedA ? 'ok' : 'err'}` }, `A·${t('audit')}`),
-      h('span', { className: `tag ${diff.head.auditPassedB ? 'ok' : 'err'}` }, `B·${t('audit')}`),
-      diff.head.sameDataset ? null : h('span', { className: 'tag warn' }, t('diffDataset')),
-      h('span', { className: 'tag ok' }, t('humanReview')),
+      auditTag(diff.head.auditPassedA, 'A'),
+      auditTag(diff.head.auditPassedB, 'B'),
+      h(Tag, {
+        text: diff.head.sameDataset ? t('cmpSameDataset') : t('cmpDifferentDataset'),
+        tone: diff.head.sameDataset ? 'ok' : 'warn',
+      }),
+      h(Tag, { text: t('humanReview'), tone: 'warn' }),
     ),
     h(
-      'p',
-      { className: 'txri-note' },
-      `Δ ${diff.summary.deltaCount} · +${diff.summary.addedCount} / -${diff.summary.removedCount}`
-        + ` · max|Δ| ${diff.summary.maxAbsDelta === null ? '—' : fmtValue(diff.summary.maxAbsDelta)}`,
+      'div',
+      { className: 'txri-cmp-summary', 'data-e2e': 'compare-summary' },
+      h('p', { className: 'txri-cmp-lead', 'data-e2e': 'compare-conclusion' }, t('cmpCandidates')
+        .replace('{a}', String(hl.candidatesA))
+        .replace('{b}', String(hl.candidatesB))
+        .replace('{both}', String(hl.both))
+        .replace('{onlyA}', String(hl.onlyA))
+        .replace('{onlyB}', String(hl.onlyB))),
+      h('p', { className: 'txri-note' }, `${t('cmpRules').replace('{added}', String(hl.addedRules)).replace('{removed}', String(hl.removedRules))}`
+        + ' · '
+        + (hl.maxDelta === null
+          ? t('cmpNoMaxDelta')
+          : t('cmpMaxDelta').replace('{id}', hl.maxDelta.candidateId).replace('{delta}', signed(hl.maxDelta.delta)))),
     ),
-    // 评测槽（断链④）：accuracy/steps/token 随对比面上墙
-    h('p', { className: 'txri-note txri-mono', 'data-e2e': 'diff-eval' },
-      `A [${evalLine(diff.head.evalA)}] → B [${evalLine(diff.head.evalB)}]`),
+    h('p', { className: 'txri-note', 'data-e2e': 'diff-eval' },
+      evalEmpty ? t('cmpEvalEmpty') : `A [${evalPart(diff.head.evalA)}] → B [${evalPart(diff.head.evalB)}]`),
     diff.deltas.length === 0
       ? h('p', { className: 'txri-note' }, t('noCandidates'))
       : h(
@@ -1173,31 +1197,38 @@ function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
             h(
               'tr',
               null,
-              h('th', null, 'candidateId'),
-              h('th', null, 'A'),
-              h('th', null, 'B'),
-              h('th', null, 'Δ'),
-              h('th', null, t('hitRules')),
-              h('th', null, 'evidenceStates'),
+              h('th', null, t('cmpCandidateCol')),
+              h('th', null, t('cmpAScoreCol')),
+              h('th', null, t('cmpBScoreCol')),
+              h('th', null, t('cmpDeltaCol')),
+              h('th', null, t('cmpStatusCol')),
+              h('th', null, t('cmpRulesCol')),
+              h('th', null, t('cmpEvidenceCol')),
             ),
           ),
           h(
             'tbody',
             null,
-            ...diff.deltas.map((d) =>
-              h(
+            ...diff.deltas.map((d) => {
+              const presence = diffCandidatePresence(d)
+              const ruleChanges = [
+                ...d.hitRuleIdsAdded.map((r) => h('div', { key: `a-${r}`, className: 'txri-rule-added' }, t('cmpRuleAddedChip').replace('{rule}', r))),
+                ...d.hitRuleIdsRemoved.map((r) => h('div', { key: `r-${r}`, className: 'txri-rule-removed' }, t('cmpRuleRemovedChip').replace('{rule}', r))),
+              ]
+              return h(
                 'tr',
                 { key: d.candidateId },
                 h('td', { className: 'txri-mono' }, d.candidateId),
-                h('td', { className: 'txri-num' }, fmtValue(d.riskScoreA)),
-                h('td', { className: 'txri-num' }, fmtValue(d.riskScoreB)),
-                h('td', { className: 'txri-num' }, renderCell(d.riskScoreDelta, 'delta')),
-                h('td', { className: 'txri-mono' }, chips(d) || '—'),
+                h('td', { className: 'txri-num' }, d.riskScoreA === null ? t('cmpScoreMissing') : fmtValue(d.riskScoreA)),
+                h('td', { className: 'txri-num' }, d.riskScoreB === null ? t('cmpScoreMissing') : fmtValue(d.riskScoreB)),
+                h('td', { className: 'txri-num' }, d.riskScoreDelta === null ? '—' : signed(d.riskScoreDelta)),
+                h('td', null, h(Tag, { text: presenceText(presence), tone: presence === 'both' ? 'ok' : 'warn' })),
+                h('td', null, ruleChanges.length > 0 ? ruleChanges : h('span', { className: 'txri-note' }, t('cmpRuleNone'))),
                 // 六证据态（断链④）：两侧证据链证据态对照（本地化；缺席侧 —，未标注显式）
-                h('td', { className: 'txri-mono' },
-                  `${evidenceStatesCell(t, d.evidenceStatesA)} → ${evidenceStatesCell(t, d.evidenceStatesB)}`),
-              ),
-            ),
+                h('td', { className: 'txri-note' },
+                  `A: ${evidenceStatesCell(t, d.evidenceStatesA)} → B: ${evidenceStatesCell(t, d.evidenceStatesB)}`),
+              )
+            }),
           ),
         ),
     diff.excludedAdded.length === 0 && diff.excludedRemoved.length === 0
@@ -1206,12 +1237,13 @@ function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
           'div',
           { className: 'txri-note' },
           diff.excludedAdded.length > 0
-            ? h('div', null, `+excluded: ${diff.excludedAdded.map((x) => `${x.candidateId}(${x.ruleId})`).join(', ')}`)
+            ? h('div', null, t('cmpExcludedAdded').replace('{items}', diff.excludedAdded.map((x) => `${x.candidateId}（${x.ruleId}）`).join('、')))
             : null,
           diff.excludedRemoved.length > 0
-            ? h('div', null, `-excluded: ${diff.excludedRemoved.map((x) => `${x.candidateId}(${x.ruleId})`).join(', ')}`)
+            ? h('div', null, t('cmpExcludedRemoved').replace('{items}', diff.excludedRemoved.map((x) => `${x.candidateId}（${x.ruleId}）`).join('、')))
             : null,
         ),
+    h('p', { className: 'txri-note', 'data-e2e': 'compare-legend' }, t('cmpLegend')),
   )
 }
 

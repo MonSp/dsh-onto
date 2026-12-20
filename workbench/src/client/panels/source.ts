@@ -637,7 +637,7 @@ export function SourcePanel(props: {
           ...versions.map((v) => h('option', { key: `${v.name}@${v.version}`, value: `${v.name}@${v.version}` }, `${v.name}@${v.version}（${v.status}）`)))),
       h(Field, { label: t('srcSource') },
         h(Select, { 'aria-label': t('srcSource'), value: sourceId, onChange: (e: { target: { value: string } }) => setSourceId(e.target.value), style: sel },
-          ...apiSources.map((s) => h('option', { key: s.id, value: s.id }, s.hasShape ? s.name : `${s.name}（no shape）`)))),
+          ...apiSources.map((s) => h('option', { key: s.id, value: s.id }, s.hasShape ? s.name : `${s.name}（${t('sourceNoShape')}）`)))),
       h(Field, { label: t('srcScenario') },
         h(Select, { 'aria-label': t('srcScenario'), value: scenarioId, onChange: (e: { target: { value: string } }) => setScenarioId(e.target.value), style: sel },
           ...scenarios.map((s) => h('option', { key: s.id, value: s.id }, s.name)))),

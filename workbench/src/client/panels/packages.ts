@@ -2,7 +2,7 @@ import { h, useState, useEffect, useCallback, useMemo, useRef, Fragment } from '
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
 import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, Button, Input, Textarea, Table } from '../ui'
-import { unwrap, errText, fmt } from '../helpers'
+import { unwrap, errText, fmt, pkgStatusLabel } from '../helpers'
 
 export interface VersionRow {
   name: string
@@ -204,7 +204,7 @@ export function PackagesPanel(props: {
             'td',
             null,
             h(Tag, {
-              text: v.status,
+              text: pkgStatusLabel(t, v.status),
               tone: v.status === 'ISSUED' ? 'ok' : v.status === 'IN_REVIEW' ? 'warn' : undefined,
             }),
             props.selected && props.selected.name === v.name && props.selected.version === v.version
@@ -453,7 +453,7 @@ export function PackagesPanel(props: {
           key: s,
           kind: statusFilter === s ? 'primary' : 'ghost', 'aria-pressed': statusFilter === s,
           onClick: () => setStatusFilter(s),
-        }, s === 'ALL' ? t('filterAll') : s),
+        }, s === 'ALL' ? t('filterAll') : pkgStatusLabel(t, s)),
       ),
       h(Input, {
         placeholder: t('pkgSearchPh'), 'aria-label': t('pkgSearchPh'),

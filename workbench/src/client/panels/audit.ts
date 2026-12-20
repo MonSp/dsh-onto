@@ -424,6 +424,8 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
     'div',
     { className: 'ow-card' },
     h('h3', { className: 'ow-h2' }, t('tabAudit')),
+    h('p', { className: 'ow-note' }, t('auditIntro')),
+    h('p', { className: 'ow-steps-row' }, t('auditSteps')),
     h('div', { className: 'ow-row' }, h(Loading, { text: busy ? `${t('busy')} (${busy})` : '' })),
     h(ErrorBanner, { text: error }),
     h(OkBanner, { text: info }),
@@ -476,8 +478,12 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
             )
           : null,
       ),
-      // W8 上传卡 ②：信任根（带外单文件）——加载态/未提供态 Tag 保留
+      // W8 上传卡 ②：信任根（带外单文件）——折叠为高级选项
       h(
+        'details',
+        { className: 'ow-adv', 'data-e2e': 'audit-adv-trust' },
+        h('summary', null, t('auditAdvTrust')),
+              h(
         'div',
         {
           className: 'ow-form',
@@ -516,7 +522,15 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
             : null,
         ),
       ),
+      ),
     ),
+    view === null
+      ? h(
+          Card,
+          { title: t('auditHistoryTitle') },
+          h('p', { className: 'ow-note' }, t('auditHistoryEmpty')),
+        )
+      : null,
     view
       ? h(
           'div',

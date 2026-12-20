@@ -579,6 +579,8 @@ export class OntoRuntime extends RuntimeRemoteService {
       datasetDigest: string
       datasetSummary: RunRecord['datasetSummary']
       auditPassed: boolean
+      dataStatus?: RunRecord['result']['dataStatus']
+      contractStatus?: RunRecord['result']['contractStatus']
       startedAt: string
       savedAt: string
       reviewStatus: 'pending' | 'approved' | 'rejected' | 'returned'
@@ -617,6 +619,8 @@ export class OntoRuntime extends RuntimeRemoteService {
           datasetDigest: r.datasetDigest.slice(0, 12),
           datasetSummary: r.datasetSummary,
           auditPassed: r.result.audit.passed === true,
+          ...(r.result.dataStatus !== undefined ? { dataStatus: r.result.dataStatus } : {}),
+          ...(r.result.contractStatus !== undefined ? { contractStatus: r.result.contractStatus } : {}),
           startedAt: r.startedAt,
           savedAt: r.savedAt,
           reviewStatus: (latest?.decision ?? 'pending') as 'pending' | 'approved' | 'rejected' | 'returned',

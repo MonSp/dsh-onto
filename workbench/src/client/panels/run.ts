@@ -1069,6 +1069,30 @@ export function RunPanel(props: {
       excludedAdded: Array<{ candidateId: string; ruleId: string }>
       excludedRemoved: Array<{ candidateId: string; ruleId: string }>
     }
+    // 对比结论摘要（与业务页同一口径）：候选共有/仅 A/仅 B、规则增删、最大分数变化
+    let candidatesA = 0
+    let candidatesB = 0
+    let both = 0
+    let onlyA = 0
+    let onlyB = 0
+    let addedRules = 0
+    let removedRules = 0
+    let maxDelta: { id: string; delta: number } | null = null
+    for (const c of d.candidates) {
+      if (c.riskScoreA !== null) candidatesA++
+      if (c.riskScoreB !== null) candidatesB++
+      if (c.riskScoreA !== null && c.riskScoreB !== null) both++
+      else if (c.riskScoreA !== null) onlyA++
+      else onlyB++
+      addedRules += c.hitRuleIdsAdded.length
+      removedRules += c.hitRuleIdsRemoved.length
+      if (c.riskScoreDelta !== null && (maxDelta === null || Math.abs(c.riskScoreDelta) > Math.abs(maxDelta.delta))) {
+        maxDelta = { id: c.candidateId, delta: c.riskScoreDelta }
+      }
+    }
+    const signed = (v: number): string => `${v > 0 ? '+' : ''}${fmt(v)}`
+    const presenceOf = (c: { riskScoreA: number | null; riskScoreB: number | null }): 'both' | 'onlyA' | 'onlyB' =>
+      c.riskScoreA !== null && c.riskScoreB !== null ? 'both' : c.riskScoreA !== null ? 'onlyA' : 'onlyB'
     // 评测槽行（数字链路真数）：steps/tokens/accuracy 两侧对照，缺如「—」。
     // 数字出处随行（防虚报对账）：measured=实测/self-reported=自报/mixed=混合，无数字不落。
     // 准确率两义分列：无判定（accuracy=null）→「—」；已判定但全缺数（rate=null）→「全部缺数(N)」
@@ -1078,9 +1102,15 @@ export function RunPanel(props: {
         : a.rate === null
           ? `${t('accAllMissing')}(${a.cannotAnswer})`
           : `${(a.rate * 100).toFixed(1)}% (${a.satisfied}/${a.answered})`
-    const evalLine = (f: { steps: number | null; tokens: number | null; accuracy: { satisfied: number; answered: number; cannotAnswer: number; rate: number | null } | null; source?: string | null }): string =>
-      `steps ${f.steps ?? '—'} · tokens ${f.tokens ?? '—'} · acc ${accPart(f.accuracy)}`
+    const evalPart = (f: { steps: number | null; tokens: number | null; accuracy: { satisfied: number; answered: number; cannotAnswer: number; rate: number | null } | null; source?: string | null }): string =>
+      t('cmpEvalLine')
+        .replace('{steps}', String(f.steps ?? '—'))
+        .replace('{tokens}', String(f.tokens ?? '—'))
+        .replace('{acc}', accPart(f.accuracy))
       + (f.source == null ? '' : ` · ${t('evalSrc')}${f.source === 'measured' ? t('srcMeasured') : f.source === 'mixed' ? t('srcMixed') : t('srcSelf')}`)
+    const evalEmpty =
+      d.evalA.steps === null && d.evalA.tokens === null && d.evalA.accuracy === null
+      && d.evalB.steps === null && d.evalB.tokens === null && d.evalB.accuracy === null
     return h(
       Card,
       { title: t('runCompareTitle') },
@@ -1094,54 +1124,96 @@ export function RunPanel(props: {
       h(
         'div',
         { className: 'ow-row' },
-        h(Tag, { text: `${d.runIdA} → ${d.runIdB}` }),
-        h(Tag, {
-          text: `${t('sameDataset')}: ${d.sameDataset ? t('passed') : t('failed')}`,
-          tone: d.sameDataset ? 'ok' : 'err',
-        }),
-        h(Tag, { text: `A ${d.auditPassedA ? t('passed') : t('failed')}`, tone: d.auditPassedA ? 'ok' : 'err' }),
-        h(Tag, { text: `B ${d.auditPassedB ? t('passed') : t('failed')}`, tone: d.auditPassedB ? 'ok' : 'err' }),
+        h(Tag, { text: `${t('cmpCompareLabel')}: ${d.runIdA} → ${d.runIdB}` }),
+        h(Tag, { text: d.sameDataset ? t('cmpSameDataset') : t('cmpDifferentDataset'), tone: d.sameDataset ? 'ok' : 'warn' }),
+        h(Tag, { text: d.auditPassedA ? t('cmpAuditA') : t('cmpAuditAFail'), tone: d.auditPassedA ? 'ok' : 'err' }),
+        h(Tag, { text: d.auditPassedB ? t('cmpAuditB') : t('cmpAuditBFail'), tone: d.auditPassedB ? 'ok' : 'err' }),
         h(Tag, { text: t('humanReview'), tone: 'warn' }),
       ),
+      h(
+        'div',
+        { className: 'ow-cmp-summary', 'data-e2e': 'compare-summary' },
+        h(
+          'p',
+          { className: 'ow-cmp-lead', 'data-e2e': 'compare-conclusion' },
+          t('cmpCandidates')
+            .replace('{a}', String(candidatesA))
+            .replace('{b}', String(candidatesB))
+            .replace('{both}', String(both))
+            .replace('{onlyA}', String(onlyA))
+            .replace('{onlyB}', String(onlyB)),
+        ),
+        h(
+          'p',
+          { className: 'ow-note' },
+          `${t('cmpRules').replace('{added}', String(addedRules)).replace('{removed}', String(removedRules))}`
+            + ' · '
+            + (maxDelta === null
+              ? t('cmpNoMaxDelta')
+              : t('cmpMaxDelta').replace('{id}', maxDelta.id).replace('{delta}', signed(maxDelta.delta))),
+        ),
+      ),
       // 评测槽（断链④）：accuracy/steps/token 随对比面上墙
-      h('p', { className: 'ow-note ow-mono', 'data-e2e': 'diff-eval' },
-        `A [${evalLine(d.evalA)}] → B [${evalLine(d.evalB)}]`),
+      h('p', { className: 'ow-note', 'data-e2e': 'diff-eval' },
+        evalEmpty ? t('cmpEvalEmpty') : `A [${evalPart(d.evalA)}] → B [${evalPart(d.evalB)}]`),
       h(Table, {
         columns: [
-          { key: 'candidateId', label: t('chainCandidateId'), renderer: (_, i) => d.candidates[i].candidateId },
+          { key: 'candidateId', label: t('cmpCandidateCol'), renderer: (_, i) => h('span', { className: 'ow-mono' }, d.candidates[i].candidateId) },
           {
-            key: 'scoreAB',
-            label: t('scoreAB'),
-            className: 'ow-mono',
+            key: 'scoreA',
+            label: t('cmpAScoreCol'),
+            className: 'ow-num',
             renderer: (_, i) => {
               const c = d.candidates[i]
-              return `${c.riskScoreA === null ? '—' : fmt(c.riskScoreA)} → ${c.riskScoreB === null ? '—' : fmt(c.riskScoreB)}${c.riskScoreDelta === null ? '' : ` (Δ=${fmt(c.riskScoreDelta)})`}`
+              return c.riskScoreA === null ? t('cmpScoreMissing') : fmt(c.riskScoreA)
+            },
+          },
+          {
+            key: 'scoreB',
+            label: t('cmpBScoreCol'),
+            className: 'ow-num',
+            renderer: (_, i) => {
+              const c = d.candidates[i]
+              return c.riskScoreB === null ? t('cmpScoreMissing') : fmt(c.riskScoreB)
+            },
+          },
+          {
+            key: 'delta',
+            label: t('cmpDeltaCol'),
+            className: 'ow-num',
+            renderer: (_, i) => {
+              const c = d.candidates[i]
+              return c.riskScoreDelta === null ? '—' : signed(c.riskScoreDelta)
+            },
+          },
+          {
+            key: 'status',
+            label: t('cmpStatusCol'),
+            renderer: (_, i) => {
+              const p = presenceOf(d.candidates[i])
+              return h(Tag, {
+                text: p === 'both' ? t('cmpBoth') : p === 'onlyA' ? t('cmpOnlyA') : t('cmpOnlyB'),
+                tone: p === 'both' ? 'ok' : 'warn',
+              })
             },
           },
           {
             key: 'hits',
-            label: t('hits'),
-            className: 'ow-mono',
+            label: t('cmpRulesCol'),
             renderer: (_, i) => {
               const c = d.candidates[i]
-              return [...c.hitRuleIdsAdded.map((x) => `+${x}`), ...c.hitRuleIdsRemoved.map((x) => `-${x}`)].join('\n') || '—'
-            },
-          },
-          {
-            key: 'pending',
-            label: t('pending'),
-            className: 'ow-mono',
-            renderer: (_, i) => {
-              const c = d.candidates[i]
-              return [...c.pendingChecksAdded.map((x) => `+${x}`), ...c.pendingChecksRemoved.map((x) => `-${x}`)].join('\n') || '—'
+              const lines = [
+                ...c.hitRuleIdsAdded.map((x) => h('div', { key: `a-${x}`, className: 'ow-rule-added' }, t('cmpRuleAddedChip').replace('{rule}', x))),
+                ...c.hitRuleIdsRemoved.map((x) => h('div', { key: `r-${x}`, className: 'ow-rule-removed' }, t('cmpRuleRemovedChip').replace('{rule}', x))),
+              ]
+              return lines.length > 0 ? lines : h('span', { className: 'ow-note' }, t('cmpRuleNone'))
             },
           },
           {
             key: 'evidenceStates',
-            label: t('evidenceStates'),
-            className: 'ow-mono',
-            // 六证据态（断链④）：两侧证据链证据态对照（本地化；缺席侧 —，未标注显式）
-            renderer: (_, i) => `${evStatesCell(t, d.candidates[i].evidenceStatesA)} → ${evStatesCell(t, d.candidates[i].evidenceStatesB)}`,
+            label: t('cmpEvidenceCol'),
+            renderer: (_, i) => h('span', { className: 'ow-note' },
+              `A: ${evStatesCell(t, d.candidates[i].evidenceStatesA)} → B: ${evStatesCell(t, d.candidates[i].evidenceStatesB)}`),
           },
         ],
         rows: d.candidates.map((c) => ({ ...c })),
@@ -1149,12 +1221,16 @@ export function RunPanel(props: {
         emptyRow: false,
       }),
       d.excludedAdded.length + d.excludedRemoved.length > 0
-        ? h('p', { className: 'ow-note' },
-            `${t('excluded')}: ${[
-              ...d.excludedAdded.map((x) => `+${x.candidateId}←${x.ruleId}`),
-              ...d.excludedRemoved.map((x) => `-${x.candidateId}←${x.ruleId}`),
-            ].join(', ')}`)
+        ? h('div', { className: 'ow-note' },
+            d.excludedAdded.length > 0
+              ? h('div', null, t('cmpExcludedAdded').replace('{items}', d.excludedAdded.map((x) => `${x.candidateId}（${x.ruleId}）`).join('、')))
+              : null,
+            d.excludedRemoved.length > 0
+              ? h('div', null, t('cmpExcludedRemoved').replace('{items}', d.excludedRemoved.map((x) => `${x.candidateId}（${x.ruleId}）`).join('、')))
+              : null,
+          )
         : null,
+      h('p', { className: 'ow-note', 'data-e2e': 'compare-legend' }, t('cmpLegend')),
     )
   }
 

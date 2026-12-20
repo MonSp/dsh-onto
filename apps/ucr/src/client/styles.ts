@@ -315,6 +315,17 @@ export const CSS = `
 .txri-gov .txri-attr { display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 8px; border-radius: 6px; background: #f6f8fc; border: 1px solid #e9edf5; font-size: 11.5px; }
 .txri-gov .txri-attr em { font-style: normal; color: var(--txri-ink-2); font-weight: 600; }
 .txri-gov .txri-attr b { color: var(--txri-ink); font-weight: 650; }
+/* ── Round4: full-width sticky tabs, sticky review form, approval card, compare ── */
+.txri-tabbar { width: 100%; box-sizing: border-box; background: rgba(238,241,247,.97); backdrop-filter: blur(8px); border-color: #dfe4ee; }
+.txri-approval-card { border: 1.5px solid #f0c36d; box-shadow: 0 10px 28px -18px rgba(180, 110, 0, .38); margin: 10px 0 14px; }
+.txri-review-form { position: sticky; bottom: 10px; z-index: 20; background: #fff; border: 1px solid var(--txri-line); border-radius: 12px; padding: 10px 12px 12px; margin-top: 14px; box-shadow: 0 -10px 26px -18px rgba(16,24,40,.34); }
+.txri-review-form h4 { margin-top: 0; }
+.txri-cmp-summary { margin: 8px 0; padding: 10px 12px; border: 1px solid #dfe6ff; border-left: 4px solid var(--txri-brand); border-radius: 10px; background: #f8faff; }
+.txri-cmp-lead { margin: 0 0 2px; font-size: 13px; font-weight: 700; color: var(--txri-ink); }
+.txri-cmp-summary .txri-note { margin: 2px 0; }
+.txri-rule-added { color: var(--txri-ok); font-weight: 600; font-size: 12px; }
+.txri-rule-removed { color: var(--txri-err); font-weight: 600; font-size: 12px; }
+
 @media (max-width: 980px) {
   .txri-shell { padding: 16px 16px 40px; }
   .txri-gov .txri-layout { grid-template-columns: 1fr; }
