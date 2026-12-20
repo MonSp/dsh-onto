@@ -393,28 +393,25 @@ export default {
           const reason = panel.locator('input[data-e2e="review-reason"]')
           if (await reason.count()) await reason.fill('browser-e2e：缺依据运行不应可批准')
           const approveBtn = panel.getByRole('button', { name: '批准', exact: true })
-          if (await approveBtn.count()) { await approveBtn.first().click(); await page.waitForTimeout(200) }
+          const approveDisabled = (await approveBtn.count()) > 0 && await approveBtn.first().isDisabled()
           const submit = panel.locator('button[data-e2e="submit-review"]')
-          const disabledOnApprove = await submit.isDisabled()
-          const tApprove = await panel.innerText().catch(() => '')
-          const noteShown = tApprove.includes('数据依据不足：该运行不可批准处置')
+          const returnBtn = panel.getByRole('button', { name: '退回', exact: true })
+          if (await returnBtn.count()) { await returnBtn.first().click(); await page.waitForTimeout(200) }
+          const enabledOnReturn = !(await submit.isDisabled())
+          const tBlocked = await panel.innerText().catch(() => '')
+          const noteShown = tBlocked.includes('数据依据不足：该运行不可批准处置')
           const rejectBtn = panel.getByRole('button', { name: '驳回', exact: true })
           if (await rejectBtn.count()) { await rejectBtn.first().click(); await page.waitForTimeout(200) }
           const enabledOnReject = !(await submit.isDisabled())
-          const tReject = await panel.innerText()
-          const noteHidden = !tReject.includes('数据依据不足：该运行不可批准处置')
-          // 切回批准（不提交，零写入）
-          if (await approveBtn.count()) { await approveBtn.first().click(); await page.waitForTimeout(200) }
-          const stillDisabled = await submit.isDisabled()
-          return { disabledOnApprove, noteShown, enabledOnReject, noteHidden, stillDisabled, submitted: /已提交/.test(tApprove) }
+          return { approveDisabled, enabledOnReturn, enabledOnReject, noteShown, submitted: /已提交/.test(tBlocked) }
         `, { fatal: true, timeoutMs: 45000 })
         await c.shot('insufficient-approve-blocked')
         return r
       })
-      c.expect('insufficient 运行：勾选候选+填理由后「批准」提交按钮仍禁用', ins?.disabledOnApprove === true, JSON.stringify(ins ?? {}))
+      c.expect('insufficient 运行：阻断态「批准」按钮真正禁用（不可选为主决定）', ins?.approveDisabled === true, JSON.stringify(ins ?? {}))
       c.expect('insufficient 运行：禁用原因如实上墙（数据依据不足：该运行不可批准处置）', ins?.noteShown === true, JSON.stringify(ins ?? {}))
-      c.expect('insufficient 运行：切「驳回」提交恢复可用、原因提示撤下（驳回/退回不受限）',
-        ins?.enabledOnReject === true && ins?.noteHidden === true, JSON.stringify(ins ?? {}))
+      c.expect('insufficient 运行：退回/驳回仍可用（不受限）',
+        ins?.enabledOnReturn === true && ins?.enabledOnReject === true, JSON.stringify(ins ?? {}))
       c.expect('insufficient 运行：未落任何批准（面板无已提交回执）', ins?.submitted === false, JSON.stringify(ins ?? {}))
     } finally {
       if (seededInsuff) rmSync(insuffFile, { force: true })

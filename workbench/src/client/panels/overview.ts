@@ -204,6 +204,8 @@ export function OverviewPanel(props: {
           'div',
           { className: 'ow-row', style: { marginTop: 8 } },
           h(Button, { kind: 'ghost', onClick: () => onJump('packages') }, t('ovOpenPackages')),
+          h('span', { className: 'ow-note' },
+            t('ovVersionCountHint').replace('{shown}', String(Math.min(6, versions.length))).replace('{total}', String(versions.length))),
         ),
       ),
     )

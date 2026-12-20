@@ -129,7 +129,7 @@ export function ValidatePanel(props: {
           tone: r === null ? undefined : r.passed ? 'ok' : 'err',
         }),
       h(Stat, {}, `${t('errors')} ${errN === null ? '—' : errN}`),
-        h(Stat, {}, `${t('warnings')} ${r ? (r.warnings?.length ?? 0) : '—'}`),
+        h(Stat, { tone: r && (r.warnings?.length ?? 0) > 0 ? 'warn' : undefined }, `${t('warnings')} ${r ? (r.warnings?.length ?? 0) : '—'}`),
         gateTag,
       )
     })(),
@@ -302,15 +302,17 @@ export function ValidatePanel(props: {
                 Number(lowPriority(a[0])) - Number(lowPriority(b[0]))
                 || a[1].length - b[1].length
                 || (a[0] < b[0] ? -1 : 1))
+              const codeLabel = (code: string): string =>
+                code === 'ID_UNREFERENCED' ? t('warnIdUnref') : code === 'EXCL_REFS_MISSING' ? t('warnExclRefs') : code
               return h(
                 'div',
                 { key: level, className: 'ow-warn-groups' },
-                h('div', { className: 'ow-label' }, `${t(level)} ${list.length}（${sorted.map(([code, rows]) => `${code}×${rows.length}`).join(' / ')}）`),
+                h('div', { className: 'ow-label' }, `${t(level)} ${list.length}（${sorted.map(([code, rows]) => `${codeLabel(code)}×${rows.length}`).join(' / ')}）`),
                 ...sorted.map(([code, rows], gi) =>
                   h(
                     'details',
                     { key: code, className: 'ow-warn-group', open: gi === 0 && !(lowPriority(code) && sorted.length > 1) },
-                    h('summary', null, h(Tag, { text: code, tone: 'warn' }), h('span', { className: 'ow-note' }, ` × ${rows.length}`)),
+                    h('summary', null, h('span', { title: code }, h(Tag, { text: codeLabel(code), tone: 'warn' })), h('span', { className: 'ow-note' }, ` × ${rows.length}`)),
                     h(
                       'table',
                       { className: 'ow-table' },

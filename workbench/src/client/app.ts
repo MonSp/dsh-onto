@@ -360,7 +360,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
                       'div',
                       { className: 'ow-head' },
                       h('h2', { className: 'ow-h1' }, pageTitle),
-                      h('span', { className: 'ow-sub' }, `${t('title')} · ${t('subtitle')}`),
+                      tab === 'overview' ? h('span', { className: 'ow-sub' }, `${t('title')} · ${t('subtitle')}`) : null,
                     ),
                   ),
                   h(

@@ -1506,7 +1506,9 @@ function ReviewFormView(props: ReviewFormProps): ReactNode[] {
               type: 'button',
               // 三路径（OMF §6.5）：通过/驳回/退回——退回=打回修改（非终局否决），必带修改意见
               className: decision === p.value && !soften ? p.cls : '',
+              disabled: soften,
               title: soften ? t('approveBlockedHint') : undefined,
+              'aria-disabled': soften,
               onClick: () => setDecision(p.value),
             },
             t(p.key),
@@ -1547,8 +1549,8 @@ function ReviewFormView(props: ReviewFormProps): ReactNode[] {
         !reasonOk && selectedIds.length > 0
           ? h('span', { className: 'txri-note' }, t('reasonRequired'))
           : null,
-        approvedBlocked
-          ? h('span', { className: 'txri-note' },
+        disposeBlock !== null
+          ? h('span', { className: 'txri-note', 'data-e2e': 'review-block-note' },
             disposeBlock === 'insufficient' ? t('reviewNoteInsufficient') : t('reviewNoteContract'))
           : null,
         okMsg ? h('span', { className: 'txri-ok' }, okMsg) : null,
