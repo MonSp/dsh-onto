@@ -98,7 +98,7 @@ export default {
           if (switched) break
         }
         const t = await panel.innerText()
-        const prefilled = await panel.locator('input[type="text"]').nth(1).inputValue().catch(() => '')
+        const prefilled = await panel.locator('select[data-e2e="action-object"]').inputValue().catch(() => '')
         return { switched, prefilled, tabTitle: t.slice(0, 100) }
       `, { fatal: false, timeoutMs: 60000 })
       await c.shot('act-from-object')

@@ -83,14 +83,16 @@ export default {
         const candOpts = await candSel.locator('option').count()
         if (candOpts === 0) return { fatal: '候选下拉为空', decOpts, candOpts }
         await candSel.selectOption({ index: 0 })
-        // 行为 / 对象（面板内文本框，勿打到外壳搜索框）——行为填上即派生出控件表单
-        const inputs = panel.locator('input[type="text"]')
-        await inputs.nth(0).fill('BHV-WST-MIX')
-        await inputs.nth(1).fill('OBJ-WST-BIN:BIN-01')
+        // 行为 / 对象：中文名下拉（值仍为稳定 ID）——选择行为即派生出控件表单
+        await panel.locator('select[data-e2e="action-behavior"]').selectOption('BHV-WST-MIX')
+        await panel.locator('select[data-e2e="action-object"]').selectOption('OBJ-WST-BIN:BIN-01')
         // ⑤⑥ OMF §8.3 控件映射（断链⑪）：五控件全谱在场（ref→POPUP_SELECT、date→DATEPICKER、
         // float→NUMBER、bool→CHECKBOX、widget:textarea→TEXTAREA）
         const form = panel.locator('[data-e2e="uimap-form"]')
         await form.waitFor({ timeout: 5000 })
+        // 原始载荷收进高级折叠区：先展开再写入
+        const adv = panel.locator('details.txri-json-adv')
+        if (await adv.count()) { if (!(await adv.first().evaluate((el) => el.open))) await adv.locator('summary').first().click() }
         const controls = {
           popup: await form.locator('input[list]').count(),
           date: await form.locator('input[type="date"]').count(),
@@ -322,16 +324,18 @@ export default {
             candidates: [{
               candidateId: 'CAND-001',
               objectRef: 'OBJ-WST-BIN:BIN-01',
-              riskScore: 10,
+              riskScore: 0.3,
               hitRuleIds: [],
               evidenceChains: [],
               narrative: [],
-              pendingChecks: [],
-              pendingVerification: false,
+              pendingChecks: [
+                { missing: ['fillRatio', 'mixCount', 'hazardFlag'], note: '数据超时效且必需特征缺依据（fillRatio、mixCount、hazardFlag）——待补数后重跑' },
+              ],
+              pendingVerification: true,
             }],
             excluded: [],
             humanReviewRequired: true,
-            reviewGate: { threshold: 60, required: true, requireReviewFor: [] },
+            reviewGate: { threshold: 0.45, required: true, requireReviewFor: [] },
             ruleHitLog: [],
             audit: { checks: [], forbiddenPhraseHits: [], passed: true },
             dataStatus: 'insufficient',
@@ -423,12 +427,13 @@ export default {
         const candOpts = await selects.nth(2).locator('option').count()
         if (candOpts === 0) return { fatal: '候选下拉为空', candOpts }
         await selects.nth(2).selectOption({ index: 0 })
-        const inputs = panel.locator('input[type="text"]')
-        await inputs.nth(0).fill('BHV-WST-MIX')
-        await inputs.nth(1).fill('OBJ-WST-BIN:BIN-01')
+        await panel.locator('select[data-e2e="action-behavior"]').selectOption('BHV-WST-MIX')
+        await panel.locator('select[data-e2e="action-object"]').selectOption('OBJ-WST-BIN:BIN-01')
         const form = panel.locator('[data-e2e="uimap-form"]')
         await form.waitFor({ timeout: 5000 })
-        // 载荷事实源合一（同 S3）：默认载荷含非契约键 amount → 先清空再经控件写字段
+        const adv = panel.locator('details.txri-json-adv')
+        if (await adv.count()) { if (!(await adv.first().evaluate((el) => el.open))) await adv.locator('summary').first().click() }
+        // 载荷事实源合一（同 S3）：先清空再经控件写字段
         await panel.locator('textarea.txri-mono').first().fill('{}')
         await form.locator('input[list]').first().fill('OBJ-WST-BIN:BIN-01')
         await form.locator('input[type="date"]').first().fill('2026-12-31')

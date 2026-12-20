@@ -133,7 +133,16 @@ export function MetricsPanel(props: {
 
   const na = t('metricsNa')
   const show = (v: unknown): string => (v === null || v === undefined ? na : String(v))
-  const showRate = (v: number | null): string => (v === null ? na : String(v))
+  const pct = (v: number | null): string => (v === null ? na : `${Math.round(v * 1000) / 10}%`)
+  const fmtLocal = (iso: string | null): string => {
+    if (iso === null || iso === '') return na
+    const d = new Date(iso)
+    if (!Number.isFinite(d.getTime())) return iso
+    const p = (n: number): string => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+  }
+  const qualityStatusLabel = (status: string): string =>
+    status === 'ok' ? t('metricsStatusOk') : status === 'missing' ? t('metricsStatusMissing') : status === 'unreadable' ? t('metricsStatusUnreadable') : status
 
   // 形状版本闸：不兼容 → 只显示错误，绝不渲染任何指标
   if (data !== null && data.shapeVersion !== 1) {
@@ -156,7 +165,7 @@ export function MetricsPanel(props: {
     h('h3', { className: 'ow-h2' }, t('tabMetrics')),
     h(Tag, { text: `${t('metricsShape')} 1` }),
     data !== null && data.generatedAt !== null
-      ? h('span', { className: 'ow-note' }, `${t('metricsGeneratedAt')}: ${data.generatedAt}`)
+      ? h('span', { className: 'ow-note', 'data-e2e': 'metrics-generated', title: data.generatedAt }, `${t('metricsGeneratedAt')}: ${fmtLocal(data.generatedAt)}`)
       : null,
     h(Button,
       { kind: 'ghost', disabled: busy, onClick: () => void load() },
@@ -178,12 +187,14 @@ export function MetricsPanel(props: {
   const certStatusLabel = (status: string): string =>
     status === 'certified' ? t('metricsCertified') : status === 'partial' ? t('certPartial') : status === 'pending' ? t('certPending') : status
   const versionRows = data.versions.map((v) => {
-    const issue = v.issue === null ? na : `${v.issue.entries} (${t('metricsColIssue')} ${v.issue.issuers.join('/') || na})`
+    const issue = v.issue === null || v.issue.entries === 0
+      ? `0 ${t('metricsEntriesUnit')}`
+      : `${v.issue.entries} ${t('metricsEntriesUnit')}（${t('metricsIssuersLabel')} ${v.issue.issuers.join('/') || na}）`
     const cert = v.certification === null
       ? na
-      : `${certStatusLabel(v.certification.status)} · ${t('metricsCertified')} ${v.certification.certified} / ${t('metricsStale')} ${v.certification.stale} / ${t('metricsNone')} ${v.certification.none} / ${t('metricsTotal')} ${v.certification.total}`
+      : `${certStatusLabel(v.certification.status)} · ${t('metricsCertified')} ${v.certification.certified}${v.certification.stale > 0 ? ` / ${t('metricsStale')} ${v.certification.stale}` : ''} / ${t('metricsNone')} ${v.certification.none}（${t('metricsTotal')} ${v.certification.total}）`
     // passed === null 显示 —（不得显示 false）；缺数如实表缺
-    const quality = `${v.quality.status} · ${t('metricsScoreLbl')}=${show(v.quality.score)} · ${t('metricsPassedLbl')}=${v.quality.passed === null ? na : String(v.quality.passed)}`
+    const quality = `${qualityStatusLabel(v.quality.status)} · ${t('metricsScoreLbl')} ${show(v.quality.score)} · ${v.quality.passed === null ? na : v.quality.passed ? t('metricsPassedLbl') : t('metricsFailedLbl')}`
     return {
       name: v.name,
       version: v.version,
@@ -202,8 +213,8 @@ export function MetricsPanel(props: {
     merged: String(d.merged),
     rejected: String(d.rejected),
     decided: String(d.decided),
-    approvalRate: showRate(d.approvalRate),
-    rejectionRate: showRate(d.rejectionRate),
+    approvalRate: pct(d.approvalRate),
+    rejectionRate: pct(d.rejectionRate),
     reviewedWithTrace: String(d.reviewedWithTrace),
     withApprovalDigest: String(d.withApprovalDigest),
   }))
@@ -230,11 +241,13 @@ export function MetricsPanel(props: {
       'div',
       { className: 'ow-kpi-grid' },
       h('div', { className: 'ow-kpi' },
-        `${t('metricsTotalCert')}：${t('metricsCertified')} ${tot.certification.certified} · ${t('metricsStale')} ${tot.certification.stale} · ${t('metricsNone')} ${tot.certification.none} · ${t('metricsTotal')} ${tot.certification.total}`),
+        `${t('metricsTotalCert')}：${t('metricsCertified')} ${tot.certification.certified} · ${t('metricsStale')} ${tot.certification.stale} · ${t('metricsNone')} ${tot.certification.none} · ${t('metricsTotal')} ${tot.certification.total}${
+          tot.certification.total > 0 && tot.certification.certified === 0 && tot.certification.stale === 0
+            ? `\n${t('metricsCertNote')}` : ''}`),
       h('div', { className: 'ow-kpi' },
-        `${t('metricsTotalDrafts')}：total=${tot.drafts.total} · ${t('metricsColDraftPending')} ${tot.drafts.pending} · ${t('metricsColDraftApproved')} ${tot.drafts.approved} · ${t('metricsColDraftMerged')} ${tot.drafts.merged} · ${t('metricsColDraftRejected')} ${tot.drafts.rejected} · ${t('metricsColDraftDecided')} ${tot.drafts.decided}`),
+        `${t('metricsTotalDrafts')}：${t('metricsTotalOf')} ${tot.drafts.total} · ${t('metricsColDraftPending')} ${tot.drafts.pending} · ${t('metricsColDraftApproved')} ${tot.drafts.approved} · ${t('metricsColDraftMerged')} ${tot.drafts.merged} · ${t('metricsColDraftRejected')} ${tot.drafts.rejected} · ${t('metricsColDraftDecided')} ${tot.drafts.decided}`),
       h('div', { className: 'ow-kpi' },
-        `${t('metricsTotalRates')}: ${showRate(tot.drafts.approvalRate)} / ${showRate(tot.drafts.rejectionRate)}`),
+        `${t('metricsTotalRates')}: ${pct(tot.drafts.approvalRate)} / ${pct(tot.drafts.rejectionRate)}`),
       h('div', { className: 'ow-kpi' },
         `${t('metricsTotalQuality')}：${t('metricsReportsLbl')} ${tot.quality.reports} · ${t('metricsMissingLbl')} ${tot.quality.missing} · ${t('metricsUnreadableLbl')} ${tot.quality.unreadable} · ${t('metricsMinLbl')} ${show(tot.quality.min)} · ${t('metricsAvgLbl')} ${show(tot.quality.avg)} · ${t('metricsMaxLbl')} ${show(tot.quality.max)} · ${t('metricsPassedLbl')} ${tot.quality.passed} · ${t('metricsFailedLbl')} ${tot.quality.failed}`),
     ),

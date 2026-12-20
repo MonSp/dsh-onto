@@ -412,10 +412,11 @@ function buildSummary(t: ReviewMetricsTotals): string[] {
     `元素认证：已认证 ${c.certified} / 失效 ${c.stale} / 未认证 ${c.none}（共 ${c.total}）`,
   )
   const d = t.drafts
+  const fmtRate = (v: number | null): string => (v === null ? '暂无（无决定）' : `${Math.round(v * 1000) / 10}%`)
   lines.push(
     `草案人审 ${d.total} 条：通过 ${d.approved} / 合并 ${d.merged} / 驳回 ${d.rejected} / `
-    + `待审 ${d.pending}；通过率 ${d.approvalRate === null ? '暂无（无决定）' : d.approvalRate}`
-    + `，驳回率 ${d.rejectionRate === null ? '暂无（无决定）' : d.rejectionRate}`,
+    + `待审 ${d.pending}；通过率 ${fmtRate(d.approvalRate)}`
+    + `，驳回率 ${fmtRate(d.rejectionRate)}`,
   )
   const q = t.quality
   lines.push(

@@ -27,6 +27,24 @@ const SOURCE_ID: string = '__SOURCE_ID__'
 const DATA_MODE: string = '__DATA_MODE__'
 const FIRST_BEHAVIOR_ID = Object.keys(UI_MAP.behaviors)[0] ?? ''
 const FIRST_OBJECT_TYPE = Object.keys(UI_MAP.objects)[0] ?? ''
+const BEHAVIOR_OPTIONS = Object.entries(UI_MAP.behaviors).map(([id, b]) => ({ id, name: b.name ?? id }))
+const FIELD_LABEL_KEY: Record<string, string> = {
+  binRef: 'fieldBinRef',
+  dueDate: 'fieldDueDate',
+  budgetAmount: 'fieldBudgetAmount',
+  urgent: 'fieldUrgent',
+  note: 'fieldNote',
+}
+function fieldLabelOf(t: (k: string) => string, name: string): string {
+  const key = FIELD_LABEL_KEY[name]
+  return key === undefined ? name : t(key)
+}
+function fmtPayloadValue(t: (k: string) => string, v: unknown): string {
+  if (typeof v === 'boolean') return v ? t('boolYes') : t('boolNo')
+  if (v === null || v === undefined) return '—'
+  if (typeof v === 'object') return JSON.stringify(v)
+  return String(v)
+}
 
 function unwrap<T>(result: unknown): T {
   if (result && typeof result === 'object' && 'ok' in (result as Record<string, unknown>)) {
@@ -421,7 +439,7 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
           ? h('span', { className: `tag ${statusTone(report.summary.contractStatus) ?? ''}` }, `${t('contractStatus')}: ${contractStatusText(t, report.summary.contractStatus)}`)
           : null,
         h('span', { className: `tag ${report.summary.auditPassed ? 'ok' : 'err'}` }, `${t('audit')}: ${report.summary.auditPassed ? t('auditPass') : t('auditFail')}`),
-        h('span', { className: 'tag ok' }, t('humanReview')),
+        h('span', { className: 'tag human' }, t('humanReview')),
       ),
       ...(report.summary.dataStatus === 'insufficient'
         ? [h('div', { key: 'statusnote', className: 'txri-warnbox', 'data-e2e': 'result-status-note' }, t('insufficientBox'))]
@@ -2296,12 +2314,13 @@ interface ActionFormViewProps {
   decisionId: string
   setDecisionId: (v: string) => void
   candidateId: string
-  setCandidateId: (v: string) => void
+  onCandidateChange: (id: string) => void
   busy: string
   behaviorId: string
   setBehaviorId: (v: string) => void
   objectRef: string
   setObjectRef: (v: string) => void
+  objectOptions: string[]
   payloadText: string
   setPayloadText: (v: string) => void
   hasDraftButton: boolean
@@ -2311,8 +2330,8 @@ interface ActionFormViewProps {
 }
 
 function ActionFormView(props: ActionFormViewProps): ReactNode[] {
-  const { t, decisions, decisionId, setDecisionId, candidateId, setCandidateId, busy,
-    behaviorId, setBehaviorId, objectRef, setObjectRef, payloadText, setPayloadText,
+  const { t, decisions, decisionId, setDecisionId, candidateId, onCandidateChange, busy,
+    behaviorId, setBehaviorId, objectRef, setObjectRef, objectOptions, payloadText, setPayloadText,
     hasDraftButton, saveDraft, createProposal, fields } = props
   return [
   h('h4', { key: 'ft' }, t('actionForm')),
@@ -2329,7 +2348,7 @@ function ActionFormView(props: ActionFormViewProps): ReactNode[] {
         onChange: (e: { target: { value: string } }) => {
           setDecisionId(e.target.value)
           const d = decisions.find((x) => x.decisionId === e.target.value)
-          setCandidateId(d?.candidateIds[0] ?? '')
+          onCandidateChange(d?.candidateIds[0] ?? '')
         },
       },
       ...decisions
@@ -2342,7 +2361,7 @@ function ActionFormView(props: ActionFormViewProps): ReactNode[] {
       {
         value: candidateId,
         disabled: busy !== '',
-        onChange: (e: { target: { value: string } }) => setCandidateId(e.target.value),
+        onChange: (e: { target: { value: string } }) => onCandidateChange(e.target.value),
       },
       ...(decisions.find((d) => d.decisionId === decisionId)?.candidateIds ?? []).map((c) =>
         h('option', { key: c, value: c }, c),
@@ -2353,31 +2372,45 @@ function ActionFormView(props: ActionFormViewProps): ReactNode[] {
     'div',
     { key: 'f2', className: 'txri-cand-row' },
     h('label', null, `${t('behaviorObject')}: `),
-    h('input', {
-      type: 'text',
+    h('select', {
+      'data-e2e': 'action-behavior',
+      'aria-label': t('behaviorObject'),
       value: behaviorId,
-      placeholder: t('actionBehaviorPh').replace('{example}', FIRST_BEHAVIOR_ID || 'ID'),
-      style: { width: '180px' },
-      onInput: (e: { target: { value: string } }) => setBehaviorId(e.target.value),
-    }),
-    h('input', {
-      type: 'text',
+      disabled: busy !== '',
+      onChange: (e: { target: { value: string } }) => setBehaviorId(e.target.value),
+    },
+      h('option', { value: '' }, t('chooseBehavior')),
+      ...BEHAVIOR_OPTIONS.map((b) => h('option', { key: b.id, value: b.id }, `${b.name}（${b.id}）`)),
+      ...(behaviorId !== '' && !BEHAVIOR_OPTIONS.some((b) => b.id === behaviorId)
+        ? [h('option', { key: behaviorId, value: behaviorId }, behaviorId)]
+        : []),
+    ),
+    h('select', {
+      'data-e2e': 'action-object',
+      'aria-label': t('objectRef'),
       value: objectRef,
-      placeholder: t('actionObjectPh').replace('{example}', FIRST_OBJECT_TYPE === '' ? 'TYPE:ID' : `${FIRST_OBJECT_TYPE}:ID`),
-      style: { width: '220px' },
-      onInput: (e: { target: { value: string } }) => setObjectRef(e.target.value),
-    }),
+      disabled: busy !== '',
+      onChange: (e: { target: { value: string } }) => setObjectRef(e.target.value),
+    },
+      h('option', { value: '' }, t('chooseObject')),
+      ...objectOptions.map((r) => h('option', { key: r, value: r }, r)),
+      ...(objectRef !== '' && !objectOptions.includes(objectRef)
+        ? [h('option', { key: objectRef, value: objectRef }, objectRef)]
+        : []),
+    ),
   ),
   ...fields,
-  h('textarea', {
-    key: 'f3',
-    className: 'txri-mono',
-    rows: 4,
-    style: { width: '100%', boxSizing: 'border-box' as const },
-    value: payloadText,
-    disabled: busy !== '',
-    onChange: (e: { target: { value: string } }) => setPayloadText(e.target.value),
-  }),
+  h('details', { key: 'f3', className: 'txri-json-adv' },
+    h('summary', null, t('rawPayload')),
+    h('textarea', {
+      className: 'txri-mono',
+      rows: 4,
+      style: { width: '100%', boxSizing: 'border-box' as const },
+      value: payloadText,
+      disabled: busy !== '',
+      onChange: (e: { target: { value: string } }) => setPayloadText(e.target.value),
+    }),
+  ),
   ...(hasDraftButton
     ? [h('p', { key: 'f3n', className: 'txri-note' }, t('draftNote'))]
     : []),
@@ -2424,24 +2457,49 @@ function ActionCardView(props: ActionCardViewProps): ReactNode[] {
   const { t, prep, busy, confirmExecute, setPrep, error } = props
   if (!prep) return []
   const expired = Date.now() > Date.parse(prep.expiresAt)
+  const simulated = connectorSimulated(prep.connector)
+  const behaviorName = UI_MAP.behaviors[prep.behaviorId]?.name ?? prep.behaviorId
+  const payloadRows = Object.entries(prep.payload ?? {})
   return [
     h(
       'div',
-      { key: 'card', className: 'txri-card txri-callout txri-callout-warning' },
-      h('h4', null, t('approvalCard')),
+      { key: 'card', className: 'txri-card txri-callout txri-callout-warning txri-approval-card', 'data-e2e': 'approval-card' },
+      h(
+        'div',
+        { className: 'txri-approval-head' },
+        h('h4', null, t('approvalCard')),
+        simulated ? h('span', { className: 'tag warn', 'data-e2e': 'approval-simulated-badge' }, t('simulated')) : null,
+      ),
       h('p', { className: 'txri-note' }, t('approvalCardNote')),
       h(
         'div',
-        { className: 'txri-note txri-mono' },
-        `${prep.behaviorId} → ${prep.objectRef}`,
-        prep.operationId !== undefined ? ` · ${t('operation')}: ${prep.operationId}` : '',
-        ` · ${t('connector')}: ${prep.connector.id}/${prep.connector.env}${prep.connector.kind ? `/${prep.connector.kind}` : ''}`,
+        { className: 'txri-approval-summary' },
+        h('div', null, `${t('behaviorObject')}: ${behaviorName} → ${prep.objectRef}`),
+        prep.operationId !== undefined ? h('div', null, `${t('operation')}: ${prep.operationId}`) : null,
+        h('div', null, `${t('connector')}: ${simulated ? t('simulatedConnector') : `${prep.connector.id}/${prep.connector.env}`}`),
       ),
-      h('pre', { className: 'txri-mono', style: { margin: '6px 0', whiteSpace: 'pre-wrap' as const } }, JSON.stringify(prep.payload, null, 2)),
+      payloadRows.length > 0
+        ? h(
+            'table',
+            { className: 'txri-kv txri-approval-fields' },
+            h('tbody', null, ...payloadRows.map(([k, v]) => h(
+              'tr',
+              { key: k },
+              h('td', null, fieldLabelOf(t, k)),
+              h('td', null, fmtPayloadValue(t, v)),
+            ))),
+          )
+        : null,
+      h(
+        'details',
+        { className: 'txri-json-adv' },
+        h('summary', null, t('rawPayload')),
+        h('pre', { className: 'txri-mono', style: { margin: '6px 0', whiteSpace: 'pre-wrap' as const } }, JSON.stringify(prep.payload, null, 2)),
+      ),
       // 挑战摘要回显：操作者据此核对绑定面（challengeId + contextDigest 与回带值一致才生效）
       h(
         'div',
-        { className: 'txri-note txri-mono', style: { wordBreak: 'break-all' as const } },
+        { className: 'txri-approval-proof txri-note txri-mono' },
         `${t('challenge')}: ${prep.challengeId} · ${t('contextDigest')}: `,
         h('code', { title: prep.contextDigest }, prep.contextDigest),
       ),
@@ -2651,6 +2709,16 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
   const [candidateId, setCandidateId] = useState('')
   const [behaviorId, setBehaviorId] = useState('')
   const [objectRef, setObjectRef] = useState('')
+  const [runCands, setRunCands] = useState<Array<{ candidateId: string; objectRef: string }>>([])
+  const firstRefType = (() => {
+    for (const b of Object.values(UI_MAP.behaviors)) {
+      for (const f of b.fields ?? []) {
+        if (Array.isArray(f.refTypes) && f.refTypes.length > 0) return f.refTypes[0]
+      }
+    }
+    return Object.keys(UI_MAP.objects)[0] ?? ''
+  })()
+  const refOf = (raw: string): string => (raw === '' || raw.includes(':') || firstRefType === '' ? raw : `${firstRefType}:${raw}`)
   const [payloadText, setPayloadText] = useState('{}')
   const [prep, setPrep] = useState<ApprovalCardState | null>(null)
   const [busy, setBusy] = useState('')
@@ -2707,12 +2775,25 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
     void (async () => {
       setError('')
       try {
-        const out = unwrap<ChainData>(await api.reviewChain({ runId: id }))
+        const [out, runOut] = await Promise.all([
+          Promise.resolve(api.reviewChain({ runId: id })).then((v) => unwrap<ChainData>(v)),
+          Promise.resolve(api.showRun({ runId: id }))
+            .then((v) => unwrap<{ record?: { result?: { candidates?: Array<{ candidateId: string; objectRef: string }> } } }>(v))
+            .catch(() => null),
+        ])
         if (seq !== reqGuard.n) return
+        const cands = (runOut?.record?.result?.candidates ?? []).map((c) => ({ candidateId: c.candidateId, objectRef: c.objectRef }))
+        setRunCands(cands)
         setChain(out)
         const approvedDec = [...out.decisions].reverse().find((d) => d.decision === 'approved')
+        const firstId = approvedDec?.candidateIds[0] ?? ''
         setDecisionId(approvedDec?.decisionId ?? '')
-        setCandidateId(approvedDec?.candidateIds[0] ?? '')
+        setCandidateId(firstId)
+        const c0 = cands.find((c) => c.candidateId === firstId) ?? (cands.length === 1 ? cands[0] : undefined)
+        if (c0 !== undefined) {
+          const ref = refOf(c0.objectRef)
+          setObjectRef((prev) => (prev !== '' ? prev : ref))
+        }
       } catch (e) {
         if (seq !== reqGuard.n) return
         setError(errText(e))
@@ -2924,6 +3005,14 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
     `${r.runId} · ${r.scenarioId} · ${r.savedAt.slice(0, 16).replace('T', ' ')} · ${r.package?.name ?? ''}@${r.package?.version ?? ''}`
   const { decisions, actions, pendingProposals, uiBehavior, uiLayout, hasDraftButton, knownRefs } =
     actionFormMetaOf(chain, behaviorId, objectRef)
+  const objectOptions = [...new Set(
+    [objectRef, ...knownRefs, ...runCands.map((c) => refOf(c.objectRef))].filter((s) => s !== ''),
+  )]
+  const onCandidateChange = (id: string): void => {
+    setCandidateId(id)
+    const c = runCands.find((x) => x.candidateId === id)
+    if (c !== undefined) setObjectRef(refOf(c.objectRef))
+  }
 
   return h(
     'div',
@@ -2955,10 +3044,10 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
     h('p', { className: 'txri-note' }, t('actionRunHint')),
     h('div', { className: 'txri-card txri-form-card' },
       ...ActionFormView({
-        t, decisions, decisionId, setDecisionId, candidateId, setCandidateId, busy, behaviorId, setBehaviorId,
-        objectRef, setObjectRef, payloadText, setPayloadText, hasDraftButton, saveDraft, createProposal,
+        t, decisions, decisionId, setDecisionId, candidateId, onCandidateChange, busy, behaviorId, setBehaviorId,
+        objectRef, setObjectRef, objectOptions, payloadText, setPayloadText, hasDraftButton, saveDraft, createProposal,
         fields: ActionFieldsView({
-          t, uiBehavior, uiLayout, payloadText, knownRefs, busy, popupField, setPopupField, setPayloadField,
+          t, uiBehavior, uiLayout, payloadText, knownRefs: objectOptions, busy, popupField, setPopupField, setPayloadField,
         }),
       }),
     ),

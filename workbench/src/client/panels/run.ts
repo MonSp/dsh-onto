@@ -790,6 +790,8 @@ export function RunPanel(props: {
       h(Button, { kind: 'ghost', disabled: runSafePage <= 1, onClick: () => setRunPage(runSafePage - 1) }, t('runPrevPage')),
       h(Button, { kind: 'ghost', disabled: runSafePage >= runTotalPages, onClick: () => setRunPage(runSafePage + 1) }, t('runNextPage')),
     ),
+    // 对比结果前置（选 A/B 并点击对比后首屏可见）
+    diffView(),
     runs.length === 0
       ? h(EmptyState, { text: t('empty') })
       : scopedRuns.length === 0
@@ -829,8 +831,6 @@ export function RunPanel(props: {
             rows: pagedRuns.map((r) => ({ ...r })),
             rowKey: (_, i) => pagedRuns[i].runId,
           }),
-    // 独立对比视图（W7b）：带标题 Card「对比视图」+ 关闭；diff-eval / 证据态 列与原格式保留
-    diffView(),
     // 详情抽屉（W7b）：绑定 A 列 run——摘要 + 导出审计 + 治理链 + 金标判定（锚原样迁入）
     h(Drawer, {
       open: detailOpen && selARun !== null,

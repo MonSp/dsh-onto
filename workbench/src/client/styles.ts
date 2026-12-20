@@ -353,4 +353,6 @@ import { C, TOKEN_VARS_CSS, TYPE_VARS_CSS } from '../ui-kit/tokens'
       '.ogc-node .nlabel,.ogc-lbl{paint-order:stroke fill;stroke:rgba(255,255,255,.92);stroke-width:3px;stroke-linejoin:round;}',
       '.ogc-floats{width:252px;}',
       '.ow-table td .ow-tag{white-space:nowrap;}',
+      '.ow-kpi-grid{grid-template-columns:repeat(auto-fit,minmax(320px,1fr));}',
+      '.ow-kpi{white-space:pre-line;word-break:normal;overflow-wrap:break-word;}',
     ].join('\n')

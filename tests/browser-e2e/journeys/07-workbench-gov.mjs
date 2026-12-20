@@ -404,14 +404,18 @@ export default {
         page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()) })
         await page.getByRole('button', { name: /审核计量/ }).first().click()
         await page.getByText('版本计量', { exact: true }).first().waitFor({ timeout: 15000 })
+        const genOf = async () => page.evaluate(() => {
+          const el = document.querySelector('[data-e2e="metrics-generated"]')
+          return el ? String(el.getAttribute('title') || '') : ''
+        })
         let t1 = ''
         let gen1 = null
-        // 首屏生成时间轮询（≤10s，替代固定预等）
+        // 首屏生成时间轮询（≤10s）：展示为本地时间，title 保留 ISO 原值
         for (let i = 0; i < 34 && gen1 === null; i++) {
           await page.waitForTimeout(300)
           t1 = await page.locator('body').innerText()
-          const m = t1.match(/生成时间: ([0-9T:.Z-]+)/)
-          gen1 = m ? m[1] : null
+          const g = await genOf()
+          gen1 = g !== '' ? g : null
         }
         await page.getByRole('button', { name: '刷新', exact: true }).first().click()
         let t2 = ''
@@ -420,8 +424,8 @@ export default {
         for (let i = 0; i < 34; i++) {
           await page.waitForTimeout(300)
           t2 = await page.locator('body').innerText()
-          const m = t2.match(/生成时间: ([0-9T:.Z-]+)/)
-          gen2 = m ? m[1] : null
+          const g = await genOf()
+          gen2 = g !== '' ? g : null
           if (gen2 !== null && (gen1 === null || gen2 !== gen1)) break
         }
         return { gen1, gen2, errs, text: t2 || t1 }
@@ -449,7 +453,7 @@ export default {
           && mt.includes('包数: ' + cliTotals.packages)
           && mt.includes('版本数: ' + cliTotals.versions)
           && mt.includes('签发条目: ' + cliTotals.issueEntries)
-          && mt.includes('total=' + cliTotals.drafts?.total),
+          && mt.includes('草案合计：总计 ' + cliTotals.drafts?.total),
         cliTotals === null
           ? (cliMetricsError || 'cliMetrics=null')
           : `pkgs=${cliTotals.packages} vers=${cliTotals.versions} issueEntries=${cliTotals.issueEntries} drafts=${cliTotals.drafts?.total}`,

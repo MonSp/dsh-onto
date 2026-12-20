@@ -297,6 +297,17 @@ export const CSS = `
 .txri-gov .txri-panel > table td.txri-mono { white-space: nowrap; word-break: normal; }
 .txri-gov .txri-layout > .txri-panel:first-child td .txri-note { max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .txri-gov .txri-layout > .txri-panel:first-child td:last-child { white-space: nowrap; }
+.txri-gov .tag.human { border-color: #c7d2fe; color: #3245c4; background: #eef2ff; }
+.txri-approval-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.txri-approval-summary { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid #e7ecff; border-radius: 10px; background: #f8faff; font-size: 12.5px; color: var(--txri-ink); }
+.txri-approval-fields { width: 100%; margin: 8px 0; }
+.txri-approval-fields td { padding: 5px 8px; border-bottom: 1px solid #eef0f6; }
+.txri-approval-fields td:first-child { width: 130px; color: var(--txri-ink-2); font-weight: 600; }
+.txri-approval-proof { word-break: break-all; }
+.txri-json-adv { margin: 8px 0; }
+.txri-json-adv summary { cursor: pointer; font-size: 12px; color: var(--txri-ink-2); font-weight: 600; user-select: none; }
+.txri-json-adv summary:hover { color: var(--txri-brand-strong); }
+.txri-json-adv textarea, .txri-json-adv pre { margin-top: 6px; }
 @media (max-width: 980px) {
   .txri-shell { padding: 16px 16px 40px; }
   .txri-gov .txri-layout { grid-template-columns: 1fr; }
