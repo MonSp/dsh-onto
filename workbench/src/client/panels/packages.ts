@@ -430,12 +430,15 @@ export function PackagesPanel(props: {
     h(
       Row,
       { label: t('create') },
-      h(Input, {  placeholder: t('name'), 'aria-label': t('name'), value: name, onChange: (e: { target: { value: string } }) => setName(e.target.value) }),
-      h(Input, {  placeholder: t('version'), 'aria-label': t('version'), value: version, onChange: (e: { target: { value: string } }) => setVersion(e.target.value) }),
-      h(Input, {  placeholder: t('domain'), 'aria-label': t('domain'), value: domain, onChange: (e: { target: { value: string } }) => setDomain(e.target.value) }),
+      h('span', { className: 'ow-label' }, t('name')),
+      h(Input, { 'aria-label': t('name'), value: name, onChange: (e: { target: { value: string } }) => setName(e.target.value) }),
+      h('span', { className: 'ow-label' }, t('version')),
+      h(Input, { 'aria-label': t('version'), value: version, onChange: (e: { target: { value: string } }) => setVersion(e.target.value) }),
+      h('span', { className: 'ow-label' }, t('domain')),
+      h(Input, { 'aria-label': t('domain'), value: domain, onChange: (e: { target: { value: string } }) => setDomain(e.target.value) }),
       h(Button,
         {
-          kind: 'default',
+          kind: 'primary',
           disabled: !name || !domain || !!busy,
           onClick: () =>
             void call('create', async () => {

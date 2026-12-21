@@ -210,7 +210,7 @@ export function MetricsPanel(props: {
       loadError: v.loadError === null ? na : v.loadError,
       issue,
       cert,
-      quality,
+      qualityRaw: v.quality,
     }
   })
   const draftRows = data.drafts.map((d) => ({
@@ -227,6 +227,9 @@ export function MetricsPanel(props: {
     withApprovalDigest: String(d.withApprovalDigest),
   }))
   const tot = data.totals
+  const disposePct = tot.drafts.total > 0
+    ? (((tot.drafts.total - tot.drafts.pending) / tot.drafts.total) * 100).toFixed(1)
+    : null
 
   return h(
     'div',
@@ -248,7 +251,8 @@ export function MetricsPanel(props: {
       { className: 'ow-adv', 'data-e2e': 'metrics-summary' },
       h('summary', null, t('metricsSummaryToggle')),
       h('div', { className: 'ow-summary-list' },
-        ...data.summary.map((line, i) => h('div', { key: `s-${i}`, className: 'ow-note' }, line))),
+        ...data.summary.map((line, i) => h('div', { key: `s-${i}`, className: 'ow-note' }, line)),
+        ...(disposePct !== null ? [h('div', { key: 'dispose', className: 'ow-note' }, t('metricsDisposeNote').replace('{v}', disposePct))] : [])),
     ),
     h('h4', { className: 'ow-h2' }, t('metricsVersions')),
     h(
@@ -271,7 +275,21 @@ export function MetricsPanel(props: {
         ...(versionRows.some((r) => r.loadError !== na) ? [{ key: 'loadError', label: t('metricsColLoadError') }] : []),
         { key: 'issue', label: t('metricsColIssue') },
         { key: 'cert', label: t('metricsColCertification') },
-        { key: 'quality', label: t('metricsColQuality') },
+        {
+          key: 'quality',
+          label: t('metricsColQuality'),
+          renderer: (r) => {
+            const q = r['qualityRaw'] as { status: string; score: number | null; passed: boolean | null }
+            if (q.status === 'missing') return h('span', { className: 'ow-note', style: { fontStyle: 'italic' } }, t('metricsQualityMissing'))
+            if (q.status === 'unreadable') return h('span', { className: 'ow-note', style: { fontStyle: 'italic' } }, t('metricsQualityUnreadable'))
+            const head = `${qualityStatusLabel(q.status)} · ${t('metricsScoreLbl')} ${show(q.score)}`
+            if (q.passed === null) return `${head} · ${na}`
+            return [
+              h('span', { key: 'qh' }, `${head} · `),
+              h(Tag, { key: 'qt', text: q.passed ? t('metricsPassedLbl') : t('metricsFailedLbl'), tone: q.passed ? 'ok' : 'err' }),
+            ]
+          },
+        },
       ],
       rows: versionRows.filter((r) => statusFilter === 'ALL' || r.status === statusFilter),
       rowKey: (r) => `${String(r['name'])}@${String(r['version'])}`,

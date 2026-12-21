@@ -341,8 +341,8 @@ export default {
     if (s4b?.skipped) {
       c.expect(`（删除确认面诚实跳过：${s4b.skipped}）`, true, '')
     } else {
-      c.expect('删除确认框含元素标识与影响提示（确认删除 + 影响 + 元素 ID）',
-        typeof s4b?.msg === 'string' && s4b.msg.includes('确认删除该元素') && s4b.msg.includes('影响：') && /「.+」/.test(s4b.msg),
+      c.expect('删除确认框含元素标识与影响提示（标题「确认删除 ID？」+ 影响 + 「名」）',
+        typeof s4b?.msg === 'string' && /确认删除\s+\S+？/.test(s4b.msg) && s4b.msg.includes('影响：') && /「.+」/.test(s4b.msg),
         String(s4b?.msg ?? '').slice(0, 300))
       c.expect('取消删除不落库（确认框收起）', s4b?.gone === true, JSON.stringify(s4b ?? {}))
     }

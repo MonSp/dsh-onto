@@ -1388,7 +1388,10 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
           ` · ${t('hitRules')}: ${t('ruleCount').replace('{n}', String(current.hitRuleIds.length))}`,
         ),
       )
-      if (warn) summary.push(h('div', { key: 'warn', className: 'txri-warnbox' }, t('pendingChecks')))
+      if (warn) summary.push(h('div', { key: 'warn', className: 'txri-warnbox' },
+        (current.pendingChecks?.length ?? 0) === 0 && current.pendingVerification
+          ? `${t('pendingChecks')} · ${t('pendingChecksEmpty')}`
+          : t('pendingChecks')))
       if (current.narrative?.length) {
         summary.push(h('h4', { key: 'nch' }, t('narrative')))
         summary.push(
@@ -1510,7 +1513,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
                 h(
                   'tr',
                   { key: i },
-                  h('td', { className: 'txri-mono', title: hrow.ruleId }, shortRef(hrow.ruleId)),
+                  h('td', { className: 'txri-mono', title: hrow.ruleId, style: { wordBreak: 'break-all' } }, hrow.ruleId),
                   h('td', { className: 'txri-mono', title: hrow.candidateId }, hrow.candidateId),
                   h('td', null, fmtNum(hrow.score)),
                   h('td', { className: 'txri-mono' }, hrow.ts.slice(0, 19).replace('T', ' ')),
@@ -2964,7 +2967,6 @@ function ActionActionsView(props: ActionActionsViewProps): ReactNode[] {
                 needReconcile
                   ? h(Tag, { text: t('pendingReconcile'), tone: 'warn' })
                   : h(Tag, { text: st.text, tone: st.tone, ...(a.status !== 'succeeded' && a.status !== 'failed' ? { title: a.status } : {}) }),
-                a.connector !== undefined ? h('div', { className: 'txri-note', style: { fontSize: '11px' } }, connectorDisplayOf(t, a.connector)) : null,
               )
             })(),
             h('td', null, `${behaviorDisplayOf(a.behaviorId)} → ${objectDisplayOf(a.objectRef)}`),
@@ -2984,7 +2986,7 @@ function ActionActionsView(props: ActionActionsViewProps): ReactNode[] {
         }),
       ),
     ),
-    h('p', { key: 'hr', className: 'txri-note' }, t('humanReview')),
+    h('p', { key: 'hr', className: 'txri-note' }, t('humanReviewFoot')),
   ]
 }
 

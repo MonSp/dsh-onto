@@ -1166,9 +1166,22 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
                 const baseY = height - 22 - bh
                 const cross = thYc !== null && thYc < baseY + 2 && thYc > baseY - 11
                 const label = `${fmtValue(pt.value)} ${gradeOf(pt.value)}`
-                if (cross && bh >= 14) return h('text', { x: cx, y: height - 8 - bh, 'font-size': 9, fill: '#ffffff', 'text-anchor': 'middle' }, label)
-                if (cross && thYc !== null) return h('text', { x: cx, y: thYc - 11, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle' }, label)
-                return h('text', { x: cx, y: baseY, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle' }, label)
+                if (cross && bh >= 14) {
+                  return h('text', {
+                    x: cx, y: height - 8 - bh, 'font-size': 9, fill: '#ffffff', 'text-anchor': 'middle',
+                    style: { paintOrder: 'stroke', stroke: '#2a2f3a', strokeWidth: 2.5, strokeLinejoin: 'round' },
+                  }, label)
+                }
+                if (cross && thYc !== null) {
+                  return h('text', {
+                    x: cx, y: thYc - 11, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle',
+                    style: { paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 2.5, strokeLinejoin: 'round' },
+                  }, label)
+                }
+                return h('text', {
+                  x: cx, y: baseY, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle',
+                  style: { paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 2.5, strokeLinejoin: 'round' },
+                }, label)
               })(),
               h('text', { x: cx, y: height - 5, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle', opacity: 0.7 }, chartLabel(pt.label)),
             )

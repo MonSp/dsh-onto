@@ -222,7 +222,9 @@ export function ModelPanel(props: {
     if (!el) return
     // P1 ②：window.confirm → ConfirmDialog（异步语义保留）；W3 补影响提示（元素 id/name + 校验器把关口径）
     if (!(await confirmDialog({
-      message: `${t('confirmDelete')}\n${String(el['id'])}「${String(el['name'])}」\n${t('deleteImpact')}`,
+      title: t('confirmDeleteTitle').replace('{id}', String(el['id'])),
+      message: `「${String(el['name'])}」\n${t('deleteImpact')}`,
+      confirmText: t('delete'),
       danger: true,
     }))) return
     void savePkg((p) => {
@@ -368,12 +370,13 @@ export function ModelPanel(props: {
                   // ③ 元素级认证（P0-3）：人工盖「专家已审」章（配对四面齐：对象/打分/排除/模板）
                   // elementId 打开即锁定（防表单期间 reload 移位错盖章）
                   (kind === 'objects' || kind === 'scoreRules' || kind === 'exclusionRules' || kind === 'skillTemplates')
-                    ? h(Button, {
-                        kind: 'ghost',
-                        disabled: !!busy || readOnly,
-                        'data-e2e': 'certify',
-                        onClick: () => setCertifyFor({ kind, idx: i, elementId: String(arr[i]?.['id'] ?? ''), by: '', note: '' }),
-                      }, t('certifyBtn'))
+                    ? h('span', { title: readOnly ? t('certifyReadOnlyHint') : undefined },
+                        h(Button, {
+                          kind: 'ghost',
+                          disabled: !!busy || readOnly,
+                          'data-e2e': 'certify',
+                          onClick: () => setCertifyFor({ kind, idx: i, elementId: String(arr[i]?.['id'] ?? ''), by: '', note: '' }),
+                        }, t('certifyBtn')))
                     : null,
                 ),
               },

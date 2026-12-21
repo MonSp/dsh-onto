@@ -760,6 +760,7 @@ export function KnowledgePanel(props: {
               const sid = sources[i].id
               const useApi = parseUseApi[sid] === true
               return h('span', { className: 'ow-actions' },
+                h('span', { className: 'ow-label' }, t('parseStrategy')),
                 h(Select, {
                   className: 'ow-ctx-sel',
                   'aria-label': t('parseStrategy'),

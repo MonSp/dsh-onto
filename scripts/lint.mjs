@@ -8,7 +8,7 @@
  *     （去注释/字符串后，排除成员访问与方法简写定义 `confirm() {` 误报）
  *  3. 禁语归零：包定义（packages/<name>/<version>/o3-scenarios 下 yaml 的 forbiddenPhrases）不得出现于
  *     UI locale 词典（含 core/templates/plugin/src/client/locale.ts）与客户端源码
- *     （仅豁免 workbench/src/client/panels/model.ts:727 的表单 placeholder 样例，锚点漂移即失败）
+ *     （仅豁免 workbench/src/client/panels/model.ts:730 的表单 placeholder 样例，锚点漂移即失败）
  *  4. locale 成对：workbench、各 apps 与模板的 zh/en 词典键集合一致、无重复键
  *  5. 硬编码中文棘轮：客户端源码（含 workbench/src/ui-kit；去注释/去 locale.ts）中文字面量
  *     条数总数 <= scripts/lint-baseline.json 基线（按条数计、只减不增）
@@ -49,7 +49,7 @@ const LOCALE_FILES = [
 ]
 const FORM_PLACEHOLDER = "'认定洗钱\\n确定为地下钱庄'"
 const FORM_PLACEHOLDER_FILE = join(ROOT, 'workbench', 'src', 'client', 'panels', 'model.ts')
-const FORM_PLACEHOLDER_LINE = 727
+const FORM_PLACEHOLDER_LINE = 730
 const LINT_BASELINE = JSON.parse(readFileSync(join(ROOT, 'scripts', 'lint-baseline.json'), 'utf8'))
 
 const failures = []

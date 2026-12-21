@@ -288,11 +288,11 @@ export function SourcePanel(props: {
       columns: [
         {
           key: 'code',
-          label: 'code',
+          label: t('srcDiagCode'),
           renderer: (r) => h(Tag, { text: String(r['code'] ?? ''), tone: r['level'] === 'error' ? 'err' : r['level'] === 'warn' ? 'warn' : undefined }),
         },
-        { key: 'where', label: 'where', className: 'ow-mono' },
-        { key: 'message', label: 'message' },
+        { key: 'where', label: t('srcDiagWhere'), className: 'ow-mono' },
+        { key: 'message', label: t('srcDiagMsg') },
       ],
       rows: issues.map((i) => ({ code: i.code ?? '', level: i.level, where: i.where ?? '', message: i.message ?? '' })),
       emptyRow: false,
@@ -572,7 +572,7 @@ export function SourcePanel(props: {
               'aria-label': t('srcJson'),
               style: { minHeight: 72, whiteSpace: 'pre-wrap', wordBreak: 'break-all' },
               value: jsonText,
-              placeholder: '{ "…": [ … ] }',
+              placeholder: '{ "orders": [ { "id": "1" } ] }',
               onChange: (e: { target: { value: string } }) => {
                 const raw = e.target.value
                 try {
