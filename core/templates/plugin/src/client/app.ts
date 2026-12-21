@@ -219,7 +219,7 @@ function sampleDatasetText(): string {
   }, null, 2)
 }
 
-function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPrefill | null }) {
+function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPrefill | null; onRan?: () => void }) {
   const { t, ctx } = props
   const api = ctx.remote['ontoRuntime']
   const [scenarios, setScenarios] = useState<ScenarioRow[]>([])
@@ -369,6 +369,7 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
             ...(refillsRunId.trim() !== '' ? { refillsRunId: refillsRunId.trim() } : {}),
           }),
         )
+        props.onRan?.()
         setDataTrust(out.result.dataTrust ?? null)
         // 固定页与对话报表共用 getRunReport 同一投影（chat-run-report S2.5）
         const rep = unwrap<{
@@ -2058,6 +2059,8 @@ function ReviewPanel(props: {
   onRefill?: (p: { scenarioId?: string; seedIds?: string; refillsRunId?: string; missingHint?: string }) => void
   /** 缺口1：pendingChecks 回查询 → 对象 tab 预填（类型过滤）。 */
   onQuery?: (p: { typeFilter?: string; missingHint?: string }) => void
+  /** 复核决定已提交：上层页签进度 ✓ 复核。 */
+  onDecided?: () => void
 }) {
   const { t, ctx } = props
   const api = ctx.remote['ontoRuntime']
@@ -2210,6 +2213,7 @@ function ReviewPanel(props: {
             ...(reason.trim() !== '' ? { reason: reason.trim() } : {}),
           }),
         )
+        props.onDecided?.()
         const reasonEcho = reason.trim()
         setOkMsg(
           `${t('reviewSubmitted')}: ${out.decisionId}（${decisionTextOf(t, out.decision)}）`
@@ -4134,6 +4138,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
 
       function Panel() {
         const [tab, setTab] = useState<'run' | 'review' | 'action' | 'objects' | 'pages'>('run')
+        const [flowDone, setFlowDone] = useState<{ run: boolean; review: boolean }>({ run: false, review: false })
         const [actionPrefill, setActionPrefill] = useState('')
         // 缺口1：pendingChecks 补数回路——复核面一键带出到运行/对象 tab（nonce 防同载荷失效）
         const [runPrefill, setRunPrefill] = useState<RunPrefill | null>(null)
@@ -4191,7 +4196,9 @@ export function createPlugin(React: typeof import('react')): PluginModule {
             { className: 'txri-bar txri-tabbar' },
             ...tabs.map(([key, label]) => {
               const ki = flowOrder.indexOf(key as 'run' | 'review' | 'action')
-              const done = ki >= 0 && flowIndex >= 0 && ki < flowIndex
+              const done = (key === 'run' && flowDone.run)
+                || (key === 'review' && flowDone.review)
+                || (ki >= 0 && flowIndex >= 0 && ki < flowIndex)
               return h(Button,
                 {
                   key,
@@ -4205,7 +4212,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
               )
             }),
           ),
-          tab === 'run' ? h(RunPanel, { t, ctx, prefill: runPrefill }) : null,
+          tab === 'run' ? h(RunPanel, { t, ctx, prefill: runPrefill, onRan: () => setFlowDone((d) => (d.run ? d : { ...d, run: true })) }) : null,
           tab === 'review'
             ? h(ReviewPanel, {
                 t,
@@ -4218,6 +4225,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
                   setObjectPrefill({ ...p, nonce: Date.now() })
                   setTab('objects')
                 },
+                onDecided: () => setFlowDone((d) => (d.review ? d : { ...d, review: true })),
               })
             : null,
           tab === 'action' ? h(ActionPanel, { t, ctx, prefill: actionPrefill, onGoReview: () => setTab('review') }) : null,

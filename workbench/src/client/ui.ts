@@ -34,7 +34,13 @@ export function TimeCell(props: { value?: string | null; className?: string }) {
   const raw = props.value
   const cls = withBase('ow-time', props.className)
   if (!raw) return h('span', { className: cls }, '—')
-  return h('span', { className: cls, title: raw }, fmtTime(raw))
+  const abs = (() => {
+    const d = new Date(raw)
+    if (Number.isNaN(d.getTime())) return raw
+    const p = (n: number): string => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+  })()
+  return h('span', { className: cls, title: `${raw} · ${fmtTime(raw)}` }, abs)
 }
 
 /**
