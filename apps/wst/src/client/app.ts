@@ -1308,6 +1308,8 @@ interface ReviewEvidenceProps {
   detail: RunDetail | null
   selectedCandidate: string
   setSelectedCandidate: (v: string) => void
+  /** 点选候选页签时联动：查看该候选并纳入复核提交范围（由 ReviewPanel 注入）。 */
+  onPickCandidate?: (id: string) => void
   candidateStatuses?: Record<string, string>
   section?: 'summary' | 'detail' | 'all'
   onRefill?: (p: { scenarioId?: string; seedIds?: string; refillsRunId?: string; missingHint?: string }) => void
@@ -1315,7 +1317,7 @@ interface ReviewEvidenceProps {
 }
 
 function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
-  const { t, detail, selectedCandidate, setSelectedCandidate } = props
+  const { t, detail, selectedCandidate, setSelectedCandidate, onPickCandidate } = props
   const section = props.section ?? 'all'
   if (!detail) {
     return section === 'detail' ? [] : [h('p', { key: 'ne', className: 'txri-note' }, t('noDetail'))]
@@ -1383,7 +1385,10 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
               type: 'button',
               className: current && c.candidateId === current.candidateId ? 'txri-primary' : '',
               title: t('candTabHint'),
-              onClick: () => setSelectedCandidate(c.candidateId),
+              onClick: () => {
+                setSelectedCandidate(c.candidateId)
+                onPickCandidate?.(c.candidateId)
+              },
             },
             `${c.candidateId}${props.candidateStatuses?.[c.candidateId] ? ` · ${props.candidateStatuses[c.candidateId]}` : ''}`,
           ),
@@ -2153,8 +2158,8 @@ function ReviewPanel(props: {
         // 反例勾选回显当前值（回填按差异发送，可清除机械置位的反例——认定在人工）
         setExpCounter(expOut?.counterexample === true)
         const cands = detailOut.record?.result?.candidates ?? []
-        // 不默认全选：批准须显式勾选候选，防一键批量误批
-        setSelectedIds([])
+        // 当前查看的候选默认勾选（与候选页签高亮联动）；其余候选保持未勾选，防一键批量误批
+        setSelectedIds(cands[0] !== undefined ? [cands[0].candidateId] : [])
         setSelectedCandidate(cands[0]?.candidateId ?? '')
       } catch (e) {
         if (seq !== reqGuard.n) return
@@ -2315,14 +2320,14 @@ function ReviewPanel(props: {
         'div',
         { className: 'txri-panel' },
         ...ReviewEvidenceView({
-          t, detail, selectedCandidate, setSelectedCandidate, candidateStatuses: candStatuses, section: 'summary', onRefill: props.onRefill, onQuery: props.onQuery,
+          t, detail, selectedCandidate, setSelectedCandidate, onPickCandidate: (id: string) => { setSelectedCandidate(id); setSelectedIds((prev) => (prev.includes(id) ? prev : [...prev, id])) }, candidateStatuses: candStatuses, section: 'summary', onRefill: props.onRefill, onQuery: props.onQuery,
         }),
         ...ReviewFormView({
           t, detail, selectedIds, setSelectedIds, candidateStatuses: candStatuses, decision, setDecision, reason, setReason, reasonRequired,
           canSubmit, submitReview, exportAudit, busy, reasonOk, approvedBlocked, disposeBlock, okMsg,
         }),
         ...ReviewEvidenceView({
-          t, detail, selectedCandidate, setSelectedCandidate, candidateStatuses: candStatuses, section: 'detail', onRefill: props.onRefill, onQuery: props.onQuery,
+          t, detail, selectedCandidate, setSelectedCandidate, onPickCandidate: (id: string) => { setSelectedCandidate(id); setSelectedIds((prev) => (prev.includes(id) ? prev : [...prev, id])) }, candidateStatuses: candStatuses, section: 'detail', onRefill: props.onRefill, onQuery: props.onQuery,
         }),
         ...ReviewExperienceView({
           t, detail, expNote, expOutcome, setExpOutcome, expReason, setExpReason, expCounter, setExpCounter,

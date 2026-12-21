@@ -1373,6 +1373,9 @@ function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
             ? h('div', null, t('cmpExcludedRemoved').replace('{items}', diff.excludedRemoved.map((x) => `${x.candidateId}（${ruleNameOf(x.ruleId)}）`).join('、')))
             : null,
         ),
+    !diff.head.auditPassedA || !diff.head.auditPassedB
+      ? h('p', { className: 'txri-note', 'data-e2e': 'compare-audit-warn' }, t('cmpAuditWarnNote'))
+      : null,
     h('p', { className: 'txri-note', 'data-e2e': 'compare-legend' }, t('cmpLegend')),
   )
 }

@@ -811,10 +811,12 @@ export function ModelPanel(props: {
       { className: 'ogc-toolbar', style: { marginTop: 10 } },
       h(Button, {
         kind: 'ghost',
+        'aria-pressed': false,
         onClick: () => setView('canvas'),
       }, t('canvasView')),
       h(Button, {
-        kind: 'default',
+        kind: 'primary',
+        'aria-pressed': true,
         onClick: () => setView('list'),
       }, t('listView')),
     ),

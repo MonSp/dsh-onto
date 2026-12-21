@@ -1238,6 +1238,9 @@ export function RunPanel(props: {
           )
         : null,
       ),
+      !d.auditPassedA || !d.auditPassedB
+        ? h('p', { className: 'ow-note', 'data-e2e': 'compare-audit-warn' }, t('cmpAuditWarnNote'))
+        : null,
       h('p', { className: 'ow-note' }, t('cmpScoreScopeNote')),
       h('p', { className: 'ow-note', 'data-e2e': 'compare-legend' }, t('cmpLegend')),
     )
