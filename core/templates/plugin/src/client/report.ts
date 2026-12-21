@@ -314,7 +314,7 @@ function ReportTable(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
   const { node, ctx } = props
   const t = ctx.t
   const p = (node.props ?? {}) as Record<string, unknown>
-  const columns = Array.isArray(p.columns)
+  let columns = Array.isArray(p.columns)
     ? (p.columns as Array<Record<string, unknown>>).filter(
         (c) => c !== null && typeof c === 'object' && typeof c.field === 'string',
       )
@@ -364,6 +364,15 @@ function ReportTable(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
   const extQ = filterBy !== '' ? readUi(ctx.uiState, filterBy).trim().toLowerCase() : ''
   if (extQ !== '') {
     rows = rows.filter((r) => JSON.stringify(r).toLowerCase().includes(extQ))
+  }
+  // 候选表虚拟补列：存量 surface 未声明 riskLevel 时按行数据补一列（与图同源，可排序）
+  if (
+    columns.length > 0
+    && rows.length > 0
+    && Object.prototype.hasOwnProperty.call(rows[0], 'riskScore')
+    && !columns.some((c) => String(c.field) === 'riskLevel')
+  ) {
+    columns = [...columns.slice(0, 3), { field: 'riskLevel', header: t('riskLevel') }, ...columns.slice(3)]
   }
   if (sort !== null) {
     const dir = sort.dir === 'desc' ? -1 : 1
@@ -497,9 +506,17 @@ function ReportTable(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
                           ? 'txri-note'
                           : `txri-mono${c.type === 'num' || c.type === 'bar' ? ' txri-num' : ''}`,
                     },
-                    renderCell(String(c.field) === 'objectRef' && typeof r[String(c.field)] === 'string'
-                      ? friendlyObjectRef(String(r[String(c.field)]))
-                      : r[String(c.field)], c.type),
+                    String(c.field) === 'riskLevel' && typeof r['riskLevel'] === 'string' && r['riskLevel'] !== ''
+                      ? h('span', {
+                          className: `tag ${r['riskLevel'] === t('gradeValHigh') || r['riskLevel'] === 'high'
+                            ? 'err'
+                            : r['riskLevel'] === t('gradeValMid') || r['riskLevel'] === 'medium'
+                              ? 'warn'
+                              : 'ok'}`,
+                        }, String(r['riskLevel']))
+                      : renderCell(String(c.field) === 'objectRef' && typeof r[String(c.field)] === 'string'
+                        ? friendlyObjectRef(String(r[String(c.field)]))
+                        : r[String(c.field)], c.type),
                   ),
                 ),
               ),
@@ -1047,6 +1064,13 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
       hasTh
         ? (v >= (th as number) ? t('chartGradeHigh') : v >= (th as number) * 0.6 ? t('chartGradeMid') : t('chartGradeLow'))
         : ''
+    const colorOf = (v: number, i: number): string =>
+      palette.length > 0
+        ? strokeOf(i)
+        : gradeOf(v) === t('chartGradeHigh') ? '#c92a2a'
+          : gradeOf(v) === t('chartGradeMid') ? '#b25e09'
+            : gradeOf(v) === t('chartGradeLow') ? '#0f8a55'
+              : strokeOf(i)
     return h(
       'div',
       { className: 'txri-chart' },
@@ -1059,7 +1083,10 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
               'g',
               null,
               h('line', { x1: thX, y1: 0, x2: thX, y2: h2, stroke: '#b25e09', strokeWidth: 1, strokeDasharray: '4 3' }),
-              h('text', { x: thX + 3, y: 9, 'font-size': 8.5, fill: '#b25e09' }, t('chartThreshold').replace('{v}', fmtValue(th))),
+              h('text', {
+                x: thX + 3, y: h2 - 3, 'font-size': 8.5, fill: '#b25e09',
+                style: { paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 2, strokeLinejoin: 'round' },
+              }, t('chartThreshold').replace('{v}', fmtValue(th))),
             )
           : null,
         ...points.map((pt, i) =>
@@ -1074,8 +1101,8 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
               width: Math.max(2, ((pt.value - min) / span) * (w - labelArea - 48)),
               height: 12,
               rx: 2,
-              fill: strokeOf(i),
-              fillOpacity: opacityOf(i),
+              fill: colorOf(pt.value, i),
+              fillOpacity: palette.length > 0 ? opacityOf(i) : 0.9,
             }),
             h('text', { x: w - 2, y: i * rowH + 13, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'end' },
               `${fmtValue(pt.value)}${gradeOf(pt.value) !== '' ? ` ${gradeOf(pt.value)}` : ''}`),
@@ -1104,13 +1131,23 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
                 'g',
                 null,
                 h('line', { x1: 0, y1: thY, x2: w, y2: thY, stroke: '#b25e09', strokeWidth: 1, strokeDasharray: '4 3' }),
-                h('text', { x: w - 2, y: thY - 3, 'font-size': 8.5, fill: '#b25e09', 'text-anchor': 'end' }, t('chartThreshold').replace('{v}', fmtValue(threshold))),
+                h('text', {
+                  x: w - 2, y: thY - 3, 'font-size': 8.5, fill: '#b25e09', 'text-anchor': 'end',
+                  style: { paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 2, strokeLinejoin: 'round' },
+                }, t('chartThreshold').replace('{v}', fmtValue(threshold))),
               )
             })()
         const gradeOf = (v: number): string =>
           threshold !== undefined && threshold !== null && Number.isFinite(threshold)
             ? (v >= threshold ? t('chartGradeHigh') : v >= threshold * 0.6 ? t('chartGradeMid') : t('chartGradeLow'))
             : ''
+        const colorOf = (v: number, i: number): string =>
+          palette.length > 0
+            ? strokeOf(i)
+            : gradeOf(v) === t('chartGradeHigh') ? '#c92a2a'
+              : gradeOf(v) === t('chartGradeMid') ? '#b25e09'
+                : gradeOf(v) === t('chartGradeLow') ? '#0f8a55'
+                  : strokeOf(i)
         return [
           thNode,
           ...points.map((pt, i) => {
@@ -1120,7 +1157,7 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
               'g',
               { key: i },
               h('title', null, `${pt.label} · ${fmtValue(pt.value)} · ${gradeOf(pt.value)}`),
-              h('rect', { x: cx - barW / 2, y: height - 18 - bh, width: barW, height: bh, rx: 2, fill: strokeOf(i), fillOpacity: palette.length > 0 ? 1 : 0.75 }),
+              h('rect', { x: cx - barW / 2, y: height - 18 - bh, width: barW, height: bh, rx: 2, fill: colorOf(pt.value, i), fillOpacity: palette.length > 0 ? 1 : 0.9 }),
               h('text', { x: cx, y: height - 22 - bh, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle' }, `${fmtValue(pt.value)} ${gradeOf(pt.value)}`),
               h('text', { x: cx, y: height - 5, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle', opacity: 0.7 }, chartLabel(pt.label)),
             )

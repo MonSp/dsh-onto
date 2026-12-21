@@ -435,7 +435,9 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
       Card,
       { title: t('auditHistoryTitle') },
       history.length === 0
-        ? h('p', { className: 'ow-note' }, t('auditHistoryEmpty'))
+        ? h('div', null,
+            h('p', { className: 'ow-note' }, t('auditHistoryEmpty')),
+            h('p', { className: 'ow-note', style: { opacity: 0.75 } }, t('auditHistorySample')))
         : h(Table, {
             columns: [
               { key: 'run', label: t('runId'), renderer: (_, i) => h(IdCell, { value: history[i].runId }) },

@@ -364,6 +364,9 @@ export const CSS = `
 .txri-step { cursor: default; font-size: 11px; padding: 3px 10px 3px 7px; background: transparent; border-color: transparent; color: var(--txri-ink-3); box-shadow: none; }
 .txri-step.done { background: transparent; border-color: transparent; color: var(--txri-ok); }
 .txri-step-sep { opacity: 0.4; }
+.txri-approval-card { color: var(--txri-ink); }
+.txri-approval-card .txri-approval-fields td:last-child { color: var(--txri-ink); font-weight: 550; }
+.txri-gov input[type='file'] { font-size: 12px; color: var(--txri-ink-2); border: 1px dashed var(--txri-line-strong); border-radius: 8px; padding: 5px 8px; background: #fbfcff; max-width: 280px; }
 @media (max-width: 980px) {
   .txri-shell { padding: 16px 16px 40px; }
   .txri-gov .txri-layout { grid-template-columns: 1fr; }

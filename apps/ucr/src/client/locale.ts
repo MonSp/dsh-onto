@@ -386,6 +386,10 @@ export const zh = {
   expiresBadge: '{t} 到期 · 剩 {n} 分',
   datasetUpload: '上传 JSON 文件',
   chartGradeLegend: '高/中/低按复核阈值分档：≥阈值为高，≥60% 阈值为中，其余为低（悬停柱体可看阈值与分值）。',
+  tabDone: '已完成',
+  gradeValHigh: '高',
+  gradeValMid: '中',
+  gradeValLow: '低',
 }
 
 export const en: Record<string, string> = {
@@ -774,4 +778,8 @@ export const en: Record<string, string> = {
   expiresBadge: '{t} expires · {n} min left',
   datasetUpload: 'Upload JSON file',
   chartGradeLegend: 'High/Mid/Low follow the review threshold: ≥ threshold = High, ≥ 60% of threshold = Mid, else Low (hover a bar for threshold and value).',
+  tabDone: 'Completed',
+  gradeValHigh: '高',
+  gradeValMid: '中',
+  gradeValLow: '低',
 }

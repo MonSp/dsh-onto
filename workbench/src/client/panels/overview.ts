@@ -177,12 +177,27 @@ export function OverviewPanel(props: {
         Card,
         { title: t('ovFlowTitle') },
         h(
-          'ol',
-          { className: 'ow-flow' },
-          h('li', null, t('ovFlow1')),
-          h('li', null, t('ovFlow2')),
-          h('li', null, t('ovFlow3')),
-          h('li', null, t('ovFlow4')),
+          'div',
+          { className: 'ow-flow-cards', 'data-e2e': 'ov-flow' },
+          ...([
+            [t('ovFlow1'), 'model'],
+            [t('ovFlow2'), 'validate'],
+            [t('ovFlow3'), 'run'],
+            [t('ovFlow4'), 'knowledge'],
+          ] as Array<[string, OverviewJump]>).map(([label, target], i) =>
+            h(
+              Button,
+              {
+                key: target,
+                kind: 'ghost',
+                className: 'ow-flow-card',
+                onClick: () => onJump(target),
+              },
+              h('b', null, String(i + 1)),
+              h('span', null, label),
+              h('span', { className: 'tag' }, t('flowNoPkg')),
+            ),
+          ),
         ),
         h('p', { className: 'ow-note' }, t('ovFlowNote')),
       ),
