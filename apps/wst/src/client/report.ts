@@ -310,6 +310,12 @@ function renderListBlock(items: unknown[], t: T): ReactNode {
   )
 }
 
+function ruleNameOf(id: string): string {
+  const names = (UI_MAP as { ruleNames?: Record<string, string> }).ruleNames
+  const n = names?.[id]
+  return n === undefined || n === '' ? id : n
+}
+
 function ReportTable(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
   const { node, ctx } = props
   const t = ctx.t
@@ -506,7 +512,11 @@ function ReportTable(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
                           ? 'txri-note'
                           : `txri-mono${c.type === 'num' || c.type === 'bar' ? ' txri-num' : ''}`,
                     },
-                    String(c.field) === 'riskLevel' && typeof r['riskLevel'] === 'string' && r['riskLevel'] !== ''
+                    String(c.field) === 'hitRuleIds' && Array.isArray(r['hitRuleIds'])
+                      ? h('span', {
+                          title: (r['hitRuleIds'] as string[]).join(' / '),
+                        }, (r['hitRuleIds'] as string[]).map(ruleNameOf).join('、'))
+                      : String(c.field) === 'riskLevel' && typeof r['riskLevel'] === 'string' && r['riskLevel'] !== ''
                       ? h('span', {
                           className: `tag ${r['riskLevel'] === t('gradeValHigh') || r['riskLevel'] === 'high'
                             ? 'err'
@@ -1160,27 +1170,12 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
               h('title', null, `${pt.label} · ${fmtValue(pt.value)} · ${gradeOf(pt.value)}`),
               h('rect', { x: cx - barW / 2, y: height - 18 - bh, width: barW, height: bh, rx: 2, fill: colorOf(pt.value, i), fillOpacity: palette.length > 0 ? 1 : 0.9 }),
               (() => {
-                const thYc = threshold !== undefined && threshold !== null && Number.isFinite(threshold)
-                  ? height - 18 - ((threshold - min) / span) * (height - 34)
-                  : null
                 const baseY = height - 22 - bh
-                const cross = thYc !== null && thYc < baseY + 2 && thYc > baseY - 11
                 const label = `${fmtValue(pt.value)} ${gradeOf(pt.value)}`
-                if (cross && bh >= 14) {
-                  return h('text', {
-                    x: cx, y: height - 8 - bh, 'font-size': 9, fill: '#ffffff', 'text-anchor': 'middle',
-                    style: { paintOrder: 'stroke', stroke: '#2a2f3a', strokeWidth: 2.5, strokeLinejoin: 'round' },
-                  }, label)
-                }
-                if (cross && thYc !== null) {
-                  return h('text', {
-                    x: cx, y: thYc - 11, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle',
-                    style: { paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 2.5, strokeLinejoin: 'round' },
-                  }, label)
-                }
+                // 统一柱顶上方 4px 深字 + 白描边 halo：跨阈值线时 halo 遮断线体，保证清晰可读
                 return h('text', {
                   x: cx, y: baseY, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle',
-                  style: { paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 2.5, strokeLinejoin: 'round' },
+                  style: { paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 3, strokeLinejoin: 'round' },
                 }, label)
               })(),
               h('text', { x: cx, y: height - 5, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle', opacity: 0.7 }, chartLabel(pt.label)),

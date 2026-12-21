@@ -164,6 +164,8 @@ export interface UiMap {
   behaviors: Record<string, UiMapBehavior>
   /** 字典（COMBO 选项源）：values=在册项、disabled=退役项（停用不删除）、labels=code→显示名。 */
   dicts: Record<string, { values: string[]; disabled: string[]; labels: Record<string, string> }>
+  /** 规则 ID → 中文名（打分规则 + 排除规则）：UI 主表显示中文名，ID 进悬停。旧生成物可缺省。 */
+  ruleNames?: Record<string, string>
 }
 
 function attrMap(a: OntoAttribute): UiMapAttr {
@@ -208,5 +210,8 @@ export function buildUiMap(pkg: OntologyPackage, scenarioId: string): UiMap {
       labels: { ...(d.labels ?? {}) },
     }
   }
-  return { scenarioId, layouts, objects, behaviors, dicts }
+  const ruleNames: Record<string, string> = {}
+  for (const r of pkg.scoreRules ?? []) ruleNames[r.id] = r.name
+  for (const r of pkg.exclusionRules ?? []) ruleNames[r.id] = r.name
+  return { scenarioId, layouts, objects, behaviors, dicts, ruleNames }
 }

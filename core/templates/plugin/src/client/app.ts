@@ -653,7 +653,7 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
           ...(report === null
             ? [
                 ...(answerability.requiredInputs.length > 0
-                  ? [h('p', { key: 'req', className: 'txri-note' }, `${t('requiredInputs')}: ${answerability.requiredInputs.join('、')}`)]
+                  ? [h('p', { key: 'req', className: 'txri-note' }, `${t('requiredInputs')}: ${answerability.requiredInputs.map((f) => featureNameOf(t, f)).join('、')}`)]
                   : []),
                 ...answerability.gaps.map((g, i) => {
                   const action = g.suggestedAction === 'clarify' ? t('actionClarify')
@@ -975,6 +975,7 @@ function featureNameOf(t: (k: string) => string, name: string): string {
   if (name === 'fillRatio') return t('featureFillRatio')
   if (name === 'mixCount') return t('featureMixCount')
   if (name === 'hazardFlag') return t('featureHazardFlag')
+  if (name === 'binId') return t('featureBinId')
   return name
 }
 
@@ -1389,9 +1390,9 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
         ),
       )
       if (warn) summary.push(h('div', { key: 'warn', className: 'txri-warnbox' },
-        (current.pendingChecks?.length ?? 0) === 0 && current.pendingVerification
-          ? `${t('pendingChecks')} · ${t('pendingChecksEmpty')}`
-          : t('pendingChecks')))
+        (current.pendingChecks?.length ?? 0) > 0
+          ? `${t('pendingChecks')}（${current.pendingChecks?.length}）`
+          : `${t('pendingChecks')} · ${t('pendingChecksEmpty')}`))
       if (current.narrative?.length) {
         summary.push(h('h4', { key: 'nch' }, t('narrative')))
         summary.push(
@@ -2260,8 +2261,10 @@ function ReviewPanel(props: {
     { className: 'txri-gov' },
     h('span', { className: 'txri-sr' }, 'humanReviewRequired=true'),
     h('h3', null, t('reviewTitle')),
-    h('p', { className: 'txri-sub' }, t('reviewSubtitle')),
-    h('p', { className: 'txri-note', 'data-e2e': 'review-human-review' }, t('humanReview')),
+    h('div', { className: 'txri-bar', style: { alignItems: 'center' } },
+      h('p', { className: 'txri-sub', style: { margin: 0 } }, t('reviewSubtitle')),
+      h('span', { className: 'tag human', 'data-e2e': 'review-human-review' }, t('humanReview')),
+    ),
     error ? h('p', { className: 'txri-err' }, `${t('error')}: ${error}`) : null,
     h(
       'div',
@@ -3802,8 +3805,8 @@ function ObjectPanel(props: {
         h(
           'p',
           { className: 'txri-note' },
-          `${t('projectStats')}: candidates=${projOut.stats.candidates} · projectedWrites=${projOut.stats.projectedWrites}`
-            + ` · derived=${projOut.stats.derivedRecipes} · overrides=${projOut.stats.overriddenFeatures}`,
+          `${t('projectStats')}：${t('projCandidates')} ${projOut.stats.candidates} · ${t('projWrites')} ${projOut.stats.projectedWrites}`
+            + ` · ${t('projDerived')} ${projOut.stats.derivedRecipes} · ${t('projOverrides')} ${projOut.stats.overriddenFeatures}`,
         ),
         h('h5', null, t('projectedKeys')),
         projOut.projected.length
@@ -3911,7 +3914,7 @@ function ObjectPanel(props: {
         typeFilter !== '' && !types.some((x) => x.type === typeFilter)
           ? h('option', { key: typeFilter, value: typeFilter }, typeFilter)
           : null,
-        ...types.map((x) => h('option', { key: x.type, value: x.type }, `${x.type} (${x.count})`)),
+        ...types.map((x) => h('option', { key: x.type, value: x.type }, `${UI_MAP.objects[x.type]?.name ?? x.type}（${x.type}）· ${x.count}`)),
       ),
       h('label', null, `${t('hops')}: `),
       h(
@@ -3978,7 +3981,6 @@ function ObjectPanel(props: {
                   'td',
                   null,
                   h('div', UI_MAP.objects[o.type]?.name ?? o.type),
-                  h('div', { className: 'txri-note txri-mono' }, o.type),
                   attrCells(t, o),
                 ),
                 h(

@@ -1032,9 +1032,9 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
     )
     if (warn) {
       nodes.push(h('div', { key: 'warn', className: 'txri-warnbox' },
-        (current.pendingChecks?.length ?? 0) === 0 && current.pendingVerification
-          ? `${t('pendingChecks')} · ${t('pendingChecksEmpty')}`
-          : t('pendingChecks')))
+        (current.pendingChecks?.length ?? 0) > 0
+          ? `${t('pendingChecks')}（${current.pendingChecks?.length}）`
+          : `${t('pendingChecks')} · ${t('pendingChecksEmpty')}`))
     }
     nodes.push(h('h4', { key: 'ech' }, t('evidenceChain')))
     nodes.push(

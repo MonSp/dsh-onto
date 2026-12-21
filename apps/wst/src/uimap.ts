@@ -234,5 +234,12 @@ export const UI_MAP: UiMap = {
         "sport": "运动区"
       }
     }
+  },
+  "ruleNames": {
+    "RULE-WST-SCORE-FILL": "满溢风险",
+    "RULE-WST-SCORE-MIX": "危险混投",
+    "RULE-WST-SCORE-HAZARD": "危废标记",
+    "RULE-WST-EXCL-CLEARED": "已核销白名单排除",
+    "RULE-WST-EXCL-RECENT-EMPTY": "近期已清运降权"
   }
 }
