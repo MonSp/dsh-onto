@@ -285,11 +285,9 @@ export function MetricsPanel(props: {
             const head = `${qualityStatusLabel(q.status)} · ${t('metricsScoreLbl')} ${show(q.score)}`
             if (q.passed === null) return `${head} · ${na}`
             const low = q.score !== null && q.score < 60
-            return [
-              h('span', { key: 'qh' }, `${head} · `),
-              h(Tag, { key: 'qt', text: q.passed ? t('metricsPassedLbl') : t('metricsFailedLbl'), tone: q.passed ? 'ok' : 'err' }),
-              ...(low ? [' ', h(Tag, { key: 'ql', text: t('metricsLowScoreTag'), tone: 'warn' })] : []),
-            ]
+            return low
+              ? [h('span', { key: 'qh' }, `${head} · `), h(Tag, { key: 'ql', text: t('metricsLowScoreTag'), tone: 'warn' })]
+              : [h('span', { key: 'qh' }, `${head} · `), h(Tag, { key: 'qt', text: q.passed ? t('metricsPassedLbl') : t('metricsFailedLbl'), tone: q.passed ? 'ok' : 'err' })]
           },
         },
       ],

@@ -798,6 +798,8 @@ function ReportPages(props: { t: (k: string) => string; ctx: Ctx; onGoRun?: () =
       r.runId === page.createdFrom.runId ||
       (r.package?.name ?? '') === page.createdFrom.package.name,
   )
+  const latestSaved = [...runs].sort((a, b) => String(b.savedAt ?? '').localeCompare(String(a.savedAt ?? '')))[0]
+  const staleSnapshot = latestSaved !== undefined && runId !== '' && runId !== latestSaved.runId
   return h(
     'div',
     { className: 'txri-gov' },
@@ -815,6 +817,7 @@ function ReportPages(props: { t: (k: string) => string; ctx: Ctx; onGoRun?: () =
               .replace('{r}', fmtNum(report.summary.maxRiskScore))
               .replace('{s}', dataStatusText(t, report.summary.dataStatus ?? ''))
             + (report.summary.humanReviewRequired ? ` · ${t('humanReview')}` : '')),
+          staleSnapshot ? h('p', { className: 'txri-note' }, t('pagesStaleBadge')) : null,
           h(Button, { type: 'button', className: 'txri-secondary', onClick: () => onGoRun?.() }, t('pagesGoRun')),
         )
       : null,
@@ -2859,7 +2862,7 @@ function ActionCardView(props: ActionCardViewProps): ReactNode[] {
               h(
                 'details',
                 { className: 'txri-json-adv', 'data-e2e': 'execute-denied-tech' },
-                h('summary', null, t('techDetail')),
+                h('summary', null, t('deniedTechDetail')),
                 h('pre', { className: 'txri-mono', style: { margin: '6px 0', whiteSpace: 'pre-wrap' as const, color: 'var(--txri-err)' } }, error),
               ),
             )

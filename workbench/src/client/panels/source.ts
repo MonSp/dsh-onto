@@ -698,6 +698,7 @@ export function SourcePanel(props: {
         h(Select, { 'aria-label': t('srcScenario'), value: scenarioId, onChange: (e: { target: { value: string } }) => setScenarioId(e.target.value), style: sel },
           ...scenarios.map((s) => h('option', { key: s.id, value: s.id }, s.name)))),
     ),
+    h('p', { className: 'ow-note' }, t('srcTargetNote')),
     // 四步 Stepper 回显（形态同 W6 Steps）；导航走底部主 CTA
     h(Steps, { steps: stepKeys.map((key, i) => ({ key, label: stepLabels[i] })), current: step }),
     stepBody,

@@ -1342,8 +1342,8 @@ function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
             ...diff.deltas.map((d) => {
               const presence = diffCandidatePresence(d)
               const ruleChanges = [
-                ...d.hitRuleIdsAdded.map((r) => h('div', { key: `a-${r}`, className: 'txri-rule-added' }, t('cmpRuleAddedChip').replace('{rule}', r))),
-                ...d.hitRuleIdsRemoved.map((r) => h('div', { key: `r-${r}`, className: 'txri-rule-removed' }, t('cmpRuleRemovedChip').replace('{rule}', r))),
+                ...d.hitRuleIdsAdded.map((r) => h('div', { key: `a-${r}`, className: 'txri-rule-added', title: r }, t('cmpRuleAddedChip').replace('{rule}', ruleNameOf(r)))),
+                ...d.hitRuleIdsRemoved.map((r) => h('div', { key: `r-${r}`, className: 'txri-rule-removed', title: r }, t('cmpRuleRemovedChip').replace('{rule}', ruleNameOf(r)))),
               ]
               return h(
                 'tr',
@@ -1367,10 +1367,10 @@ function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
           'div',
           { className: 'txri-note' },
           diff.excludedAdded.length > 0
-            ? h('div', null, t('cmpExcludedAdded').replace('{items}', diff.excludedAdded.map((x) => `${x.candidateId}（${x.ruleId}）`).join('、')))
+            ? h('div', null, t('cmpExcludedAdded').replace('{items}', diff.excludedAdded.map((x) => `${x.candidateId}（${ruleNameOf(x.ruleId)}）`).join('、')))
             : null,
           diff.excludedRemoved.length > 0
-            ? h('div', null, t('cmpExcludedRemoved').replace('{items}', diff.excludedRemoved.map((x) => `${x.candidateId}（${x.ruleId}）`).join('、')))
+            ? h('div', null, t('cmpExcludedRemoved').replace('{items}', diff.excludedRemoved.map((x) => `${x.candidateId}（${ruleNameOf(x.ruleId)}）`).join('、')))
             : null,
         ),
     h('p', { className: 'txri-note', 'data-e2e': 'compare-legend' }, t('cmpLegend')),
