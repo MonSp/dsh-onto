@@ -2,6 +2,7 @@ import { h, useState, useEffect } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
 import { Tag, ErrorBanner, OkBanner, Loading, Field, Button, Stat, Input, Select, Textarea, Table, Steps } from '../ui'
+import { pkgStatusLabel } from '../helpers'
 import { unwrap, errText } from '../helpers'
 import { C } from '../../ui-kit/tokens'
 
@@ -434,7 +435,7 @@ export function SourcePanel(props: {
         'div',
         { key: 'explore' },
         h('div', { className: 'ow-label' }, t('srcExploreTitle')),
-        h('p', { className: 'ow-note' }, `${t('srcOrigin')}: ${str(explore['origin'])}`),
+        h('p', { className: 'ow-note' }, `${t('srcOrigin')}: ${(str(explore['origin']) === 'dataInline' || str(explore['origin']) === 'data:inline') ? t('srcOriginInline') : str(explore['origin'])}`),
         h('div', { className: 'ow-label' }, t('srcExploreBtn')),
         exSuggestions.length === 0
           ? h('p', { className: 'ow-note' }, t('srcExploreNoMap'))
@@ -689,7 +690,7 @@ export function SourcePanel(props: {
       { className: 'ow-row' },
       h(Field, { label: t('srcPackage') },
         h(Select, { 'aria-label': t('srcPackage'), value: pick, onChange: (e: { target: { value: string } }) => setPick(e.target.value), style: sel },
-          ...versions.map((v) => h('option', { key: `${v.name}@${v.version}`, value: `${v.name}@${v.version}` }, `${v.name}@${v.version}（${v.status}）`)))),
+          ...versions.map((v) => h('option', { key: `${v.name}@${v.version}`, value: `${v.name}@${v.version}` }, `${v.name}@${v.version}（${pkgStatusLabel(t, v.status)}）`)))),
       h(Field, { label: t('srcSource') },
         h(Select, { 'aria-label': t('srcSource'), value: sourceId, onChange: (e: { target: { value: string } }) => setSourceId(e.target.value), style: sel },
           ...apiSources.map((s) => h('option', { key: s.id, value: s.id }, s.hasShape ? s.name : `${s.name}（${t('sourceNoShape')}）`)))),

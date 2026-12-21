@@ -222,7 +222,7 @@ export function ModelPanel(props: {
     if (!el) return
     // P1 ②：window.confirm → ConfirmDialog（异步语义保留）；W3 补影响提示（元素 id/name + 校验器把关口径）
     if (!(await confirmDialog({
-      title: t('confirmDeleteTitle').replace('{id}', String(el['id'])),
+      title: t('confirmDeleteTitle').replace('{name}', String(el['name'] ?? '')).replace('{id}', String(el['id'])),
       message: `「${String(el['name'])}」\n${t('deleteImpact')}`,
       confirmText: t('delete'),
       danger: true,

@@ -1170,12 +1170,24 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
               h('title', null, `${pt.label} · ${fmtValue(pt.value)} · ${gradeOf(pt.value)}`),
               h('rect', { x: cx - barW / 2, y: height - 18 - bh, width: barW, height: bh, rx: 2, fill: colorOf(pt.value, i), fillOpacity: palette.length > 0 ? 1 : 0.9 }),
               (() => {
-                const baseY = height - 22 - bh
+                const barTop = height - 18 - bh
+                const baseY = barTop - 4
                 const label = `${fmtValue(pt.value)} ${gradeOf(pt.value)}`
-                // 统一柱顶上方 4px 深字 + 白描边 halo：跨阈值线时 halo 遮断线体，保证清晰可读
+                const halo = { paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 3, strokeLinejoin: 'round' }
+                // 值标签贴近阈值线时移到柱右侧（同在柱顶高度、避开虚线穿字）；其余统一柱顶上方 4px
+                const thYv = threshold !== undefined && threshold !== null && Number.isFinite(threshold)
+                  ? height - 18 - ((threshold - min) / span) * (height - 34)
+                  : null
+                const near = thYv !== null && thYv > baseY - 12 && thYv < baseY + 2
+                if (near) {
+                  return h('text', {
+                    x: cx + barW / 2 + 4, y: barTop + 2, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'start',
+                    style: halo,
+                  }, label)
+                }
                 return h('text', {
                   x: cx, y: baseY, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle',
-                  style: { paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 3, strokeLinejoin: 'round' },
+                  style: halo,
                 }, label)
               })(),
               h('text', { x: cx, y: height - 5, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle', opacity: 0.7 }, chartLabel(pt.label)),

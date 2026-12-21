@@ -647,7 +647,7 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
             null,
             h('span', { className: `tag ${answerability.answerable ? 'ok' : 'warn'}` },
               answerability.answerable ? t('answerable') : t('notAnswerable')),
-            ` ${t('coverage')}: ${Math.round(answerability.coverage * 100)}%（${answerability.satisfied}/${answerability.checked}）`,
+            ` ${t('coverageReady').replace('{n}', String(answerability.satisfied)).replace('{m}', String(answerability.checked)).replace('{p}', String(Math.round(answerability.coverage * 100)))}`,
           ),
           h('div', { className: 'txri-pbar' }, h('div', { className: 'txri-pfill', style: { width: `${Math.round(answerability.coverage * 100)}%` } })),
           ...(report === null
@@ -1409,7 +1409,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
                     const miss = p.missing?.length
                       ? t('missingShort').replace('{features}', p.missing.map((f) => featureNameOf(t, f)).join(' / '))
                       : ''
-                    const text = [miss, note].filter((s) => s !== '').join(' · ') || '—'
+                    const text = note !== '' ? note : (miss !== '' ? miss : '—')
                     return h('li', { key: i },
                       p.ruleId ? h('span', { className: 'txri-ruleid', title: p.ruleId }, ruleNameOf(p.ruleId)) : null,
                       p.ruleId ? ' ' : null,
@@ -2787,13 +2787,15 @@ function ActionCardView(props: ActionCardViewProps): ReactNode[] {
         { className: 'txri-approval-head' },
         h('h4', null, t('approvalCard')),
         simulated ? h('span', { className: 'tag warn', 'data-e2e': 'approval-simulated-badge' }, t('simulated')) : null,
-        expired
-          ? h('span', { className: 'tag err', 'data-e2e': 'approval-expired' }, t('expired'))
-          : h('span',
-              { className: `tag ${minsLeft < 2 ? 'err' : 'warn'}`, 'data-e2e': 'approval-countdown', title: prep.expiresAt },
-              t('expiresBadge').replace('{t}', prep.expiresAt.slice(11, 16)).replace('{n}', String(minsLeft))),
+        denied
+          ? h('span', { className: 'tag err', 'data-e2e': 'approval-denied-badge' }, t('approvalDeniedBadge'))
+          : expired
+            ? h('span', { className: 'tag err', 'data-e2e': 'approval-expired' }, t('expired'))
+            : h('span',
+                { className: `tag ${minsLeft < 2 ? 'err' : 'warn'}`, 'data-e2e': 'approval-countdown', title: prep.expiresAt },
+                t('expiresBadge').replace('{t}', prep.expiresAt.slice(11, 16)).replace('{n}', String(minsLeft))),
       ),
-      h('p', { className: 'txri-note' }, t('approvalCardNote')),
+      h('p', { className: 'txri-note' }, denied ? t('approvalDeniedNote') : t('approvalCardNote')),
       h(
         'div',
         { className: 'txri-approval-summary' },

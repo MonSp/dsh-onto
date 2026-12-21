@@ -229,7 +229,7 @@ export function runAudit(input: AuditInput): AuditOutcome {
         blocking: false,
         detail: ok
           ? provenance === 'connector'
-            ? '可信取数接口供数'
+            ? '受控数据源供数'
             : '工作区数据文件（未经源系统对账）'
           : '内联数据未经可信取数核验——分数仅在该数据集内自洽，不得视为业务事实',
         ts: ts(),

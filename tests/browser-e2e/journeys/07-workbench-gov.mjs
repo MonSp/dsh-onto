@@ -264,7 +264,7 @@ export default {
         s3?.enabled === true && (s3?.byNote ?? 0) > 0, JSON.stringify(s3 ?? {}))
       c.expect('判定回执上墙（golden-judge-out：判定词 + sha256 金标指纹）',
         (s3?.outCount ?? 0) > 0 && String(s3?.outText ?? '').includes('sha256='), String(s3?.outText ?? '').slice(0, 300))
-      c.expect('判定回执明示人审口径（判定不作认定）', String(s3?.outText ?? '').includes('需人工复核'), '')
+      c.expect('判定回执明示人审口径（判定不作认定）', String(s3?.outText ?? '').includes('须人工复核'), '')
       c.expect('判定词在判定词表内（answered/cannot_answer 或幂等 already-judged）',
         /answered|cannot_answer|already-judged/.test(String(s3?.outText ?? '')), '')
       // 金标读取审计署名 = 宿主身份（host:* fail-closed，不收自称/冒名）：golden-access.jsonl 核验
@@ -342,7 +342,7 @@ export default {
       c.expect(`（删除确认面诚实跳过：${s4b.skipped}）`, true, '')
     } else {
       c.expect('删除确认框含元素标识与影响提示（标题「确认删除 ID？」+ 影响 + 「名」）',
-        typeof s4b?.msg === 'string' && /确认删除\s+\S+？/.test(s4b.msg) && s4b.msg.includes('影响：') && /「.+」/.test(s4b.msg),
+        typeof s4b?.msg === 'string' && /确认删除「.+」（\S+）？/.test(s4b.msg) && s4b.msg.includes('影响：'),
         String(s4b?.msg ?? '').slice(0, 300))
       c.expect('取消删除不落库（确认框收起）', s4b?.gone === true, JSON.stringify(s4b ?? {}))
     }
@@ -602,7 +602,7 @@ export default {
       const st = String(s7?.text ?? '')
       const picked = s7?.pick ?? '—'
       c.expect(`探查建议 / 属性覆盖区块渲染（选中 ${picked}：取数来源 data:inline + 覆盖表 OBJ-WST-BIN 8/8/0、OBJ-WST-ROUTE 4/4/0）`,
-        st.includes('探查建议 / 属性覆盖') && st.includes('取数来源: data:inline') && st.includes('OBJ-WST-BIN') && st.includes('OBJ-WST-ROUTE')
+        st.includes('探查建议 / 属性覆盖') && st.includes('取数来源: 内联样本数据') && st.includes('OBJ-WST-BIN') && st.includes('OBJ-WST-ROUTE')
         && st.includes('8 / 8 / 0') && st.includes('4 / 4 / 0'),
         st.slice(0, 300))
       c.expect(`探查口径提示上墙（选中 ${picked}：既有映射不重复建议 bins/routes + 未匹配 dumps + 空样本 alerts）`,
