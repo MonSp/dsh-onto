@@ -124,7 +124,7 @@ export const zh = {
   queueShowing: '显示前 {shown} 条 / 共 {total} 条',
   queueShowMore: '显示更多',
   actionRunFilterPh: '筛选：runId / 场景 / 包',
-  actionRunHint: '仅已批准运行可发起动作；下拉选项含 runId · 场景 · 时间 · 包',
+  actionRunHint: '仅已批准运行可发起动作；下拉含 runId · 场景 · 时间（筛选框可搜索）',
   objectsEmptyHint: '尚未加载对象：点工具栏「浏览」加载实体；或先到「运行」页签运行场景后再回来浏览。',
   approveBlockedHint: '依据不足/契约未通过时不可批准（可驳回/退回）',
   auditGlossary: '审计项代码说明：O1_CLOSED=对象/关系引用闭合；O2_CLOSED=规则/行为引用闭合；O3_CLOSED=场景引用闭合；DATA_TRUST=数据来源可信；FEATURE_RECOMPUTED=特征复算核对。',
@@ -381,6 +381,8 @@ export const zh = {
   chartGradeLow: '低',
   precheckDone: '已通过预检；下方为本次运行结果。',
   expiresIn: '剩余约 {n} 分钟',
+  pagesConclusion: '本页结论：候选 {c} 个 · 最高风险分 {r} · 数据状态 {s}',
+  pagesGoRun: '查看实时结果 →',
 }
 
 export const en: Record<string, string> = {
@@ -507,7 +509,7 @@ export const en: Record<string, string> = {
   queueShowing: 'Showing {shown} of {total}',
   queueShowMore: 'Show more',
   actionRunFilterPh: 'Filter: runId / scenario / package',
-  actionRunHint: 'Only approved runs can start actions; options show runId · scenario · time · package',
+  actionRunHint: 'Only approved runs can start actions; options show runId · scenario · time (use the filter box to search)',
   objectsEmptyHint: 'No objects loaded yet: click "Browse" to load entities, or run a scenario on the Run tab first.',
   approveBlockedHint: 'Approval is blocked when data is insufficient or contract is non-conformant (reject/return still allowed)',
   auditGlossary: 'Audit codes: O1_CLOSED = object/relation references closed; O2_CLOSED = rule/behavior references closed; O3_CLOSED = scenario references closed; DATA_TRUST = trusted data source; FEATURE_RECOMPUTED = feature recomputation check.',
@@ -764,4 +766,6 @@ export const en: Record<string, string> = {
   chartGradeLow: 'Low',
   precheckDone: 'Pre-check passed; run results are shown below.',
   expiresIn: 'about {n} min left',
+  pagesConclusion: 'Conclusion: {c} candidates · max risk {r} · data status {s}',
+  pagesGoRun: 'View live run result →',
 }

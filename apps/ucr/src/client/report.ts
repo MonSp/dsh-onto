@@ -1086,7 +1086,7 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
                 'g',
                 null,
                 h('line', { x1: 0, y1: thY, x2: w, y2: thY, stroke: '#b25e09', strokeWidth: 1, strokeDasharray: '4 3' }),
-                h('text', { x: 2, y: thY - 3, 'font-size': 8.5, fill: '#b25e09' }, t('chartThreshold').replace('{v}', fmtValue(threshold))),
+                h('text', { x: w - 2, y: thY - 3, 'font-size': 8.5, fill: '#b25e09', 'text-anchor': 'end' }, t('chartThreshold').replace('{v}', fmtValue(threshold))),
               )
             })()
         const gradeOf = (v: number): string =>

@@ -360,6 +360,7 @@ export const CSS = `
 .txri-form-summary { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 8px; padding: 7px 10px; border-radius: 9px; background: #f4f7ff; border: 1px solid #dfe6ff; font-size: 12px; color: var(--txri-ink-2); }
 .txri-form-summary b { color: var(--txri-ink); font-weight: 680; }
 .txri-form-summary button { padding: 3px 8px; font-size: 11px; }
+.txri-approval-summary { flex-direction: row; flex-wrap: wrap; gap: 4px 18px; align-items: center; }
 @media (max-width: 980px) {
   .txri-shell { padding: 16px 16px 40px; }
   .txri-gov .txri-layout { grid-template-columns: 1fr; }

@@ -312,6 +312,9 @@ export function createPlugin(React: typeof import('react')): PluginModule {
                     t(s.labelKey),
                   ),
                 )),
+            !expert
+              ? h('p', { className: 'ow-nav-hint' }, t('navExpertHint'))
+              : null,
             h(
               'div',
               { className: 'ow-nav-foot' },
@@ -329,6 +332,9 @@ export function createPlugin(React: typeof import('react')): PluginModule {
                       if (tab === 'overview') setTab('packages')
                       setExpert(true)
                     } else {
+                      // 退出专家视图保位：五段内子页保持；不在五段内的（包管理等）回落概览
+                      const segDef = SEGMENTS.find((s) => s.tabs.includes(tab))
+                      if (!segDef && tab !== 'overview') setTab('overview')
                       setExpert(false)
                     }
                   },

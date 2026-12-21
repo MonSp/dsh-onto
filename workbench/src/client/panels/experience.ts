@@ -447,8 +447,12 @@ export function ExperiencePanel(props: {
             {
               key: 'flags',
               label: t('expColFlags'),
-              renderer: (_, i) => h('span', { className: 'ow-note' },
-                `${t('expCounter')}: ${filteredRows[i].counterexample ? '✓' : '—'} · ${t('expMis')}: ${filteredRows[i].misTransferJudged ? '✓' : '—'}`),
+              renderer: (_, i) => {
+                const r = filteredRows[i]
+                if (!r.counterexample && !r.misTransferJudged) return '—'
+                return h('span', { className: 'ow-note' },
+                  `${t('expCounter')}: ${r.counterexample ? '✓' : '—'} · ${t('expMis')}: ${r.misTransferJudged ? '✓' : '—'}`)
+              },
             },
             { key: 'savedAt', label: t('savedAt'), renderer: (_, i) => h(TimeCell, { value: filteredRows[i].savedAt }) },
             {

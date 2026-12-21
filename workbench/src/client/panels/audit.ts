@@ -433,6 +433,26 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
     h(OkBanner, { text: info }),
     h(
       Card,
+      { title: t('auditHistoryTitle') },
+      history.length === 0
+        ? h('p', { className: 'ow-note' }, t('auditHistoryEmpty'))
+        : h(Table, {
+            columns: [
+              { key: 'run', label: t('runId'), renderer: (_, i) => h(IdCell, { value: history[i].runId }) },
+              {
+                key: 'ok',
+                label: t('auditReviewTag'),
+                renderer: (_, i) => h(Tag, { text: history[i].ok ? t('passed') : t('failed'), tone: history[i].ok ? 'ok' : 'err' }),
+              },
+              { key: 'at', label: t('savedAt'), renderer: (_, i) => history[i].at.slice(0, 19).replace('T', ' ') },
+            ],
+            rows: history.map((r) => ({ runId: r.runId })),
+            rowKey: (_, i) => `${history[i].runId}-${history[i].at}`,
+            emptyRow: false,
+          }),
+    ),
+    h(
+      Card,
       { title: t('auditImport') },
       h('p', { className: 'ow-note' }, t('auditPickHint')),
       // W8 上传卡 ①：审计包文件（多选）——选择/拖拽 → 文件名 chip + 数量 + 清空
@@ -525,26 +545,6 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
         ),
       ),
       ),
-    ),
-    h(
-      Card,
-      { title: t('auditHistoryTitle') },
-      history.length === 0
-        ? h('p', { className: 'ow-note' }, t('auditHistoryEmpty'))
-        : h(Table, {
-            columns: [
-              { key: 'run', label: t('runId'), renderer: (_, i) => h(IdCell, { value: history[i].runId }) },
-              {
-                key: 'ok',
-                label: t('auditReviewTag'),
-                renderer: (_, i) => h(Tag, { text: history[i].ok ? t('passed') : t('failed'), tone: history[i].ok ? 'ok' : 'err' }),
-              },
-              { key: 'at', label: t('savedAt'), renderer: (_, i) => history[i].at.slice(0, 19).replace('T', ' ') },
-            ],
-            rows: history.map((r) => ({ runId: r.runId })),
-            rowKey: (_, i) => `${history[i].runId}-${history[i].at}`,
-            emptyRow: false,
-          }),
     ),
     view
       ? h(

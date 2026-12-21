@@ -133,6 +133,9 @@ export function ValidatePanel(props: {
         gateTag,
       )
     })(),
+    r !== null
+      ? h('p', { className: 'ow-note', 'data-e2e': 'validate-scope-note' }, t('validateScopeNote'))
+      : null,
     // 主 CTA「一键预检」（primary）+ 次级 ghost 组（单独执行校验 / 派生 / 门禁）
     h(
       'div',

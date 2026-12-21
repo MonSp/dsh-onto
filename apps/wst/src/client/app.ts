@@ -669,8 +669,8 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
 }
 
 /** 报表页（chat-run-report S2.7）：沉淀的 surface 换 run 复用（绑定按稳定字段引用重解析）。 */
-function ReportPages(props: { t: (k: string) => string; ctx: Ctx }) {
-  const { t, ctx } = props
+function ReportPages(props: { t: (k: string) => string; ctx: Ctx; onGoRun?: () => void }) {
+  const { t, ctx, onGoRun } = props
   const api = ctx.remote['ontoRuntime']
   const [pages, setPages] = useState<ReportPage[]>([])
   const [pageId, setPageId] = useState('')
@@ -771,6 +771,19 @@ function ReportPages(props: { t: (k: string) => string; ctx: Ctx }) {
     h('h3', null, t('pages')),
     h('p', { className: 'txri-sub' }, t('pagesSubtitle')),
     error ? h('p', { className: 'txri-err' }, `${t('error')}: ${error}`) : null,
+    report !== null
+      ? h(
+          'div',
+          { className: 'txri-cmp-summary', 'data-e2e': 'pages-conclusion' },
+          h('p', { className: 'txri-cmp-lead' },
+            t('pagesConclusion')
+              .replace('{c}', String(report.summary.candidateCount))
+              .replace('{r}', fmtNum(report.summary.maxRiskScore))
+              .replace('{s}', dataStatusText(t, report.summary.dataStatus ?? ''))
+            + (report.summary.humanReviewRequired ? ` · ${t('humanReview')}` : '')),
+          h(Button, { type: 'button', className: 'txri-secondary', onClick: () => onGoRun?.() }, t('pagesGoRun')),
+        )
+      : null,
     pages.length === 0
       ? h('p', { className: 'txri-note' }, t('pagesEmpty'))
       : h(
@@ -2697,6 +2710,11 @@ function ActionCardView(props: ActionCardViewProps): ReactNode[] {
         { className: 'txri-approval-head' },
         h('h4', null, t('approvalCard')),
         simulated ? h('span', { className: 'tag warn', 'data-e2e': 'approval-simulated-badge' }, t('simulated')) : null,
+        expired
+          ? h('span', { className: 'tag err', 'data-e2e': 'approval-expired' }, t('expired'))
+          : h('span',
+              { className: `tag ${minsLeft < 2 ? 'err' : 'warn'}`, 'data-e2e': 'approval-countdown', title: prep.expiresAt },
+              t('expiresIn').replace('{n}', String(minsLeft))),
       ),
       h('p', { className: 'txri-note' }, t('approvalCardNote')),
       h(
@@ -2728,13 +2746,7 @@ function ActionCardView(props: ActionCardViewProps): ReactNode[] {
         h('summary', null, t('rawPayload')),
         h('pre', { className: 'txri-mono', style: { margin: '6px 0', whiteSpace: 'pre-wrap' as const } }, JSON.stringify(prep.payload, null, 2)),
       ),
-      h(
-        'p',
-        { className: 'txri-note' },
-        `${t('expires')}: ${prep.expiresAt.slice(0, 19).replace('T', ' ')} · ${t('expiresIn').replace('{n}', String(minsLeft))}`,
-        expired ? ` · ${t('expired')}` : '',
-      ),
-      // 挑战摘要与操作号收入技术详情：决策面只留业务摘要；核验时可展开
+      // 挑战摘要与操作号收入技术详情：决策面只留业务摘要；核验时可展开（完整有效期见倒计时徽章 title）
       h(
         'details',
         { className: 'txri-json-adv', 'data-e2e': 'approval-tech' },
@@ -3277,8 +3289,10 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
         r.runId.toLowerCase().includes(runQ)
         || r.scenarioId.toLowerCase().includes(runQ)
         || `${r.package?.name ?? ''}@${r.package?.version ?? ''}`.toLowerCase().includes(runQ))
-  const runOptionText = (r: RunRow): string =>
-    `${r.runId} · ${r.scenarioId} · ${r.savedAt.slice(0, 16).replace('T', ' ')} · ${r.package?.name ?? ''}@${r.package?.version ?? ''}`
+  const runOptionText = (r: RunRow): string => {
+    const scen = r.scenarioId.length > 16 ? `${r.scenarioId.slice(0, 15)}…` : r.scenarioId
+    return `${r.runId} · ${scen} · ${r.savedAt.slice(5, 16).replace('T', ' ')}`
+  }
   const { decisions, actions, pendingProposals, uiBehavior, uiLayout, hasDraftButton, knownRefs } =
     actionFormMetaOf(chain, behaviorId, objectRef)
   const objectOptions = [...new Set(
@@ -3315,7 +3329,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
       h(
         'select',
         { value: runId, disabled: busy !== '', onChange: (e: { target: { value: string } }) => setRunId(e.target.value) },
-        ...visibleRuns.map((r) => h('option', { key: r.runId, value: r.runId }, runOptionText(r))),
+        ...visibleRuns.map((r) => h('option', { key: r.runId, value: r.runId, title: r.runId }, runOptionText(r))),
       ),
     ),
     h('p', { className: 'txri-note' }, t('actionRunHint')),
@@ -4132,7 +4146,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
                 },
               })
             : null,
-          tab === 'pages' ? h(ReportPages, { t, ctx }) : null,
+          tab === 'pages' ? h(ReportPages, { t, ctx, onGoRun: () => setTab('run') }) : null,
         )
       }
 
