@@ -2826,6 +2826,13 @@ function ActionCardView(props: ActionCardViewProps): ReactNode[] {
               `${t('approvalSource')}: ${prep.decisionId !== undefined ? shortDecisionId(prep.decisionId) : ''}`,
               prep.candidateId !== undefined && prep.candidateId !== '' ? h('span', { className: 'txri-note' }, ` · ${prep.candidateId}`) : null)
           : null,
+        prep.proposalId !== undefined || prep.operationId !== undefined
+          ? h('div', { className: 'txri-note txri-mono', title: `${prep.proposalId ?? ''} · ${prep.operationId ?? ''}` },
+              [
+                prep.proposalId !== undefined ? `${t('pendingProposals')}: ${shortRef(prep.proposalId)}` : '',
+                prep.operationId !== undefined ? `${t('operation')}: ${shortRef(prep.operationId)}` : '',
+              ].filter((s) => s !== '').join(' · '))
+          : null,
         h('div', null, `${t('connector')}: ${simulated ? t('simulatedConnector') : `${prep.connector.id}/${prep.connector.env}`}`),
       ),
       payloadRows.length > 0
