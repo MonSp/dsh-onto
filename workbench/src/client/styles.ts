@@ -364,6 +364,8 @@ import { C, TOKEN_VARS_CSS, TYPE_VARS_CSS } from '../ui-kit/tokens'
       '.ow-warn-groups{display:flex;flex-direction:column;gap:6px;}',
       '.ow-warn-group{border:1px solid var(--ow-border);border-radius:10px;padding:4px 10px;background:#fbfcff;}',
       '.ow-warn-group summary{cursor:pointer;display:flex;align-items:center;gap:6px;padding:5px 0;font-weight:600;}',
+      '.ow-warn-group summary::before{content:"▸";color:var(--ow-ink3,#667085);font-size:11px;}',
+      '.ow-warn-group[open] summary::before{content:"▾";}',
       '.ow-warn-group table{margin:4px 0 8px;}',
       '.ogc-edge-legend button i{height:0;border-top-width:3px;filter:brightness(.78) saturate(1.25);}',
       '.ow-field-col{display:flex;flex-direction:column;gap:4px;}',

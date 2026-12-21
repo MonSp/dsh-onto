@@ -1380,6 +1380,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
               key: c.candidateId,
               type: 'button',
               className: current && c.candidateId === current.candidateId ? 'txri-primary' : '',
+              title: t('candTabHint'),
               onClick: () => setSelectedCandidate(c.candidateId),
             },
             `${c.candidateId}${props.candidateStatuses?.[c.candidateId] ? ` · ${props.candidateStatuses[c.candidateId]}` : ''}`,
@@ -1685,7 +1686,8 @@ function ReviewFormView(props: ReviewFormProps): ReactNode[] {
               key: p.token,
               type: 'button',
               // 三路径（OMF §6.5）：通过/驳回/退回——退回=打回修改（非终局否决），必带修改意见
-              className: decision === p.value && !soften ? p.cls : '',
+              className: decision === p.value && !soften ? `${p.cls} txri-decision-active` : '',
+              'aria-pressed': decision === p.value && !soften,
               disabled: soften,
               title: soften ? t('approveBlockedHint') : undefined,
               'aria-disabled': soften,
@@ -1729,6 +1731,11 @@ function ReviewFormView(props: ReviewFormProps): ReactNode[] {
         !reasonOk && selectedIds.length > 0
           ? h('span', { className: 'txri-note' }, t('reasonRequired'))
           : null,
+        !busy && selectedIds.length === 0
+          ? h('span', { className: 'txri-note', 'data-e2e': 'review-need-select' }, t('submitNeedSelect'))
+          : (!busy && decision === ''
+              ? h('span', { className: 'txri-note', 'data-e2e': 'review-need-decision' }, t('submitNeedDecision'))
+              : null),
         disposeBlock !== null
           ? h('span', { className: 'txri-note', 'data-e2e': 'review-block-note' },
             disposeBlock === 'insufficient' ? t('reviewNoteInsufficient') : t('reviewNoteContract'))

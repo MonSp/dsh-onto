@@ -236,6 +236,8 @@ export const CSS = `
 .txri-gov .txri-layout > .txri-panel:first-child table { font-size: 11.5px; }
 .txri-gov .txri-layout > .txri-panel:first-child th, .txri-gov .txri-layout > .txri-panel:first-child td { padding: 6px 6px; }
 .txri-gov .txri-cand-row { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.txri-gov button.txri-decision-active { font-weight: 700; box-shadow: 0 0 0 3px rgba(80, 110, 249, 0.35), inset 0 0 0 1px rgba(80, 110, 249, 0.6); }
+.txri-gov .txri-cand-row label { gap: 6px; padding: 3px 4px; cursor: pointer; }
 .txri-gov .txri-section { border-top: 1px solid var(--txri-line); margin-top: 14px; padding-top: 12px; }
 .txri-gov details.txri-section summary { cursor: pointer; font-weight: 650; color: var(--txri-ink-2); user-select: none; }
 .txri-gov details.txri-section summary:hover { color: var(--txri-brand-strong); }
