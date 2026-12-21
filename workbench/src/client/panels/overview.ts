@@ -198,6 +198,7 @@ export function OverviewPanel(props: {
               : null,
           )
         : h('p', { className: 'ow-note' }, t('ovTodoPick')),
+      h('p', { className: 'ow-note' }, t('ovCtxNote')),
       cert ? h('p', { className: 'ow-note', title: t('certHint') }, t('certHint')) : null,
       selected
         ? h(

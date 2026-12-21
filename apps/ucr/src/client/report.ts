@@ -25,6 +25,7 @@ import {
   type RunReport,
 } from '@dsh-onto/core/report'
 import { diffCandidatePresence, diffHeadlineOf, diffViewOf, type RunDiffView } from '@dsh-onto/core/diffview'
+import { UI_MAP } from '../uimap'
 
 type T = (key: string) => string
 
@@ -129,6 +130,14 @@ function parseMeta(meta: unknown): ReportMeta | null {
   const runId = (runRef as Record<string, unknown>).runId
   if (typeof runId !== 'string' || runId === '') return null
   return { runRef: { runId }, surface: m.surface, surfaceSource: String(m.surfaceSource ?? '') }
+}
+
+/** 对象引用 → 业务可读标签（对象名 · 实例号）；原始引用保留在 title/技术详情。 */
+function friendlyObjectRef(ref: string): string {
+  const at = ref.indexOf(':')
+  if (at <= 0) return ref
+  const name = UI_MAP.objects[ref.slice(0, at)]?.name
+  return name === undefined || name === '' ? ref : `${name} · ${ref.slice(at + 1)}`
 }
 
 function fmtValue(v: unknown): string {
@@ -380,7 +389,10 @@ function ReportTable(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
     const mdCell = (v: string) =>
       v.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r\n?|\n/g, ' ')
     const heads = columns.map((c) => String(c.header ?? c.field))
-    const body = rows.map((r) => columns.map((c) => fmtValue(r[String(c.field)])))
+    const body = rows.map((r) => columns.map((c) => {
+      const v = r[String(c.field)]
+      return fmtValue(String(c.field) === 'objectRef' && typeof v === 'string' ? friendlyObjectRef(v) : v)
+    }))
     const text =
       fmt === 'md'
         ? [
@@ -481,7 +493,9 @@ function ReportTable(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
                       key: String(c.field),
                       className: `txri-mono${c.type === 'num' || c.type === 'bar' ? ' txri-num' : ''}`,
                     },
-                    renderCell(r[String(c.field)], c.type),
+                    renderCell(String(c.field) === 'objectRef' && typeof r[String(c.field)] === 'string'
+                      ? friendlyObjectRef(String(r[String(c.field)]))
+                      : r[String(c.field)], c.type),
                   ),
                 ),
               ),
@@ -725,6 +739,7 @@ function renderNode(node: SurfaceNode, ctx: RenderCtx, key: string | number): Re
 
 function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
   const { node, ctx } = props
+  const t = ctx.t
   const p = (node.props ?? {}) as Record<string, unknown>
   const kind = String(p.kind ?? 'bars')
   const height = typeof p.height === 'number' ? p.height : 160
@@ -1057,18 +1072,39 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
     h(
       'svg',
       { viewBox: `0 0 ${w} ${height}`, width: '100%', height, role: 'img' },
-      ...points.map((pt, i) => {
-        const cx = (i + 0.5) * (w / points.length)
-        const bh = Math.max(2, ((pt.value - min) / span) * (height - 34))
-        return h(
-          'g',
-          { key: i },
-          h('title', null, `${pt.label} · ${fmtValue(pt.value)}`),
-          h('rect', { x: cx - barW / 2, y: height - 18 - bh, width: barW, height: bh, rx: 2, fill: strokeOf(i), fillOpacity: palette.length > 0 ? 1 : 0.75 }),
-          h('text', { x: cx, y: height - 22 - bh, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle' }, fmtValue(pt.value)),
-          h('text', { x: cx, y: height - 5, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle', opacity: 0.7 }, chartLabel(pt.label)),
-        )
-      }),
+      ...(() => {
+        const threshold = ctx.report.summary.reviewGate?.threshold
+        const thNode = threshold === undefined || threshold === null || !Number.isFinite(threshold)
+          ? null
+          : (() => {
+              const thY = height - 18 - ((threshold - min) / span) * (height - 34)
+              return h(
+                'g',
+                null,
+                h('line', { x1: 0, y1: thY, x2: w, y2: thY, stroke: '#b25e09', strokeWidth: 1, strokeDasharray: '4 3' }),
+                h('text', { x: 2, y: thY - 3, 'font-size': 8.5, fill: '#b25e09' }, t('chartThreshold').replace('{v}', fmtValue(threshold))),
+              )
+            })()
+        const gradeOf = (v: number): string =>
+          threshold !== undefined && threshold !== null && Number.isFinite(threshold)
+            ? (v >= threshold ? t('chartGradeHigh') : v >= threshold * 0.6 ? t('chartGradeMid') : t('chartGradeLow'))
+            : ''
+        return [
+          thNode,
+          ...points.map((pt, i) => {
+            const cx = (i + 0.5) * (w / points.length)
+            const bh = Math.max(2, ((pt.value - min) / span) * (height - 34))
+            return h(
+              'g',
+              { key: i },
+              h('title', null, `${pt.label} · ${fmtValue(pt.value)} · ${gradeOf(pt.value)}`),
+              h('rect', { x: cx - barW / 2, y: height - 18 - bh, width: barW, height: bh, rx: 2, fill: strokeOf(i), fillOpacity: palette.length > 0 ? 1 : 0.75 }),
+              h('text', { x: cx, y: height - 22 - bh, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle' }, `${fmtValue(pt.value)} ${gradeOf(pt.value)}`),
+              h('text', { x: cx, y: height - 5, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle', opacity: 0.7 }, chartLabel(pt.label)),
+            )
+          }),
+        ]
+      })(),
     ),
   )
 }

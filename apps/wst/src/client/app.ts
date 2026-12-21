@@ -674,7 +674,7 @@ function ReportPages(props: { t: (k: string) => string; ctx: Ctx }) {
   const api = ctx.remote['ontoRuntime']
   const [pages, setPages] = useState<ReportPage[]>([])
   const [pageId, setPageId] = useState('')
-  const [runs, setRuns] = useState<Array<{ runId: string; package?: { name?: string } }>>([])
+  const [runs, setRuns] = useState<Array<{ runId: string; scenarioId?: string; package?: { name?: string; version?: string }; savedAt?: string }>>([])
   const [runId, setRunId] = useState('')
   const [report, setReport] = useState<RunReport | null>(null)
   const [compareRunId, setCompareRunId] = useState('')
@@ -754,6 +754,10 @@ function ReportPages(props: { t: (k: string) => string; ctx: Ctx }) {
   const page = pages.find((p) => p.pageId === pageId)
   // 渲染前校验闸（S2.2 两处共用）：wire 面数据亦须过同一契约
   const checked = page ? validateReportSurface(page.surface) : null
+  const runOptionLabel = (r: { runId: string; scenarioId?: string; package?: { name?: string; version?: string }; savedAt?: string }): string =>
+    [r.savedAt?.slice(5, 16).replace('T', ' '), r.scenarioId,
+      r.package?.name !== undefined ? `${r.package.name}@${r.package.version ?? ''}` : '',
+      r.runId].filter((x) => x !== '' && x !== undefined).join(' · ')
   const runOptions = runs.filter(
     (r) =>
       page === undefined ||
@@ -785,7 +789,7 @@ function ReportPages(props: { t: (k: string) => string; ctx: Ctx }) {
             h(
               'select',
               { value: runId, onChange: (e: { target: { value: string } }) => setRunId(e.target.value) },
-              ...runOptions.map((r) => h('option', { key: r.runId, value: r.runId }, r.runId)),
+              ...runOptions.map((r) => h('option', { key: r.runId, value: r.runId, title: r.runId }, runOptionLabel(r))),
             ),
             h('label', null, `${t('compareWith')}: `),
             h(
@@ -797,7 +801,7 @@ function ReportPages(props: { t: (k: string) => string; ctx: Ctx }) {
               h('option', { value: '' }, t('compareNone')),
               ...runOptions
                 .filter((r) => r.runId !== runId)
-                .map((r) => h('option', { key: r.runId, value: r.runId }, r.runId)),
+                .map((r) => h('option', { key: r.runId, value: r.runId, title: r.runId }, runOptionLabel(r))),
             ),
             compareRunId === ''
               ? h('span', { className: 'txri-note' }, t('compareHint'))
