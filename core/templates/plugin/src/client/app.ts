@@ -1250,7 +1250,7 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
                 { key: r.runId },
                 h('td', { className: 'txri-mono', title: `${r.runId} · ${r.scenarioId}` },
                   h('div', null, r.runId),
-                  h('div', { className: 'txri-note', style: { fontFamily: 'inherit', fontSize: '11px' } }, `${r.scenarioId} · ${r.package?.name ?? '—'}@${r.package?.version ?? ''}`)),
+                  h('div', { className: 'txri-note', style: { fontFamily: 'inherit', fontSize: '12px', lineHeight: 1.45, overflowWrap: 'anywhere' } }, `${r.scenarioId} · ${r.package?.name ?? '—'}@${r.package?.version ?? ''}`)),
                 h(
                   'td',
                   null,
@@ -1722,7 +1722,7 @@ function ReviewFormView(props: ReviewFormProps): ReactNode[] {
       ),
       h(
         'div',
-        { className: 'txri-bar' },
+        { className: 'txri-bar txri-submit-bar' },
         h(Button,
           {
             type: 'button',

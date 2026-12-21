@@ -195,7 +195,6 @@ export function OverviewPanel(props: {
               },
               h('b', null, String(i + 1)),
               h('span', null, label),
-              h('span', { className: 'tag' }, t('flowNoPkg')),
             ),
           ),
         ),

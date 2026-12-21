@@ -338,8 +338,9 @@ export const CSS = `
 
 /* Round5: queue table fits 640px column (no horizontal clipping of actions) */
 .txri-gov .txri-layout > .txri-panel:first-child table.txri-queue-table { display: table; table-layout: fixed; width: 100%; max-width: 100%; overflow: visible; font-size: 11px; }
+.txri-gov .txri-submit-bar { position: sticky; bottom: 0; z-index: 3; padding: 8px 0; background: #ffffff; border-top: 1px solid #e6e9f2; box-shadow: 0 -4px 12px rgba(16, 24, 40, 0.06); }
 .txri-queue-table th, .txri-queue-table td { padding: 6px 4px; white-space: normal; word-break: break-word; overflow-wrap: anywhere; vertical-align: middle; }
-.txri-queue-table th:nth-child(1), .txri-queue-table td:nth-child(1) { width: 21%; }
+.txri-queue-table th:nth-child(1), .txri-queue-table td:nth-child(1) { width: 25%; }
 .txri-queue-table th:nth-child(2), .txri-queue-table td:nth-child(2) { width: 17%; }
 .txri-queue-table th:nth-child(3), .txri-queue-table td:nth-child(3) { width: 14%; }
 .txri-queue-table th:nth-child(4), .txri-queue-table td:nth-child(4) { width: 15%; }
