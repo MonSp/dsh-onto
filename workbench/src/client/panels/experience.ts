@@ -427,6 +427,19 @@ export function ExperiencePanel(props: {
     filteredRows.length > 0
       ? h('div', { 'data-e2e': 'exp-list' }, h(Table, {
           columns: [
+            ...((() => {
+              const anyFlags = filteredRows.some((r) => r.counterexample || r.misTransferJudged)
+              if (!anyFlags) return []
+              return [{
+                key: 'flags',
+                label: t('expColFlags'),
+                renderer: (_r: Record<string, unknown>, i: number) => {
+                  const r = filteredRows[i]
+                  return h('span', { className: 'ow-note' },
+                    `${t('expCounter')}: ${r.counterexample ? '✓' : '—'} · ${t('expMis')}: ${r.misTransferJudged ? '✓' : '—'}`)
+                },
+              }]
+            })()),
             { key: 'run', label: t('runId'), renderer: (_, i) => h('span', { className: 'ow-mono', title: filteredRows[i].runId }, shortRun(filteredRows[i].runId)) },
             { key: 'scenario', label: t('scenario'), renderer: (_, i) => filteredRows[i].scenarioId },
             {
@@ -443,16 +456,6 @@ export function ExperiencePanel(props: {
               renderer: (_, i) => filteredRows[i].reviewFocus.length > 0
                 ? h('span', { title: filteredRows[i].reviewFocus.join(', ') }, `${filteredRows[i].reviewFocus.length}`)
                 : '—',
-            },
-            {
-              key: 'flags',
-              label: t('expColFlags'),
-              renderer: (_, i) => {
-                const r = filteredRows[i]
-                if (!r.counterexample && !r.misTransferJudged) return '—'
-                return h('span', { className: 'ow-note' },
-                  `${t('expCounter')}: ${r.counterexample ? '✓' : '—'} · ${t('expMis')}: ${r.misTransferJudged ? '✓' : '—'}`)
-              },
             },
             { key: 'savedAt', label: t('savedAt'), renderer: (_, i) => h(TimeCell, { value: filteredRows[i].savedAt }) },
             {

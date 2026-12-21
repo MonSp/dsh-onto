@@ -823,7 +823,7 @@ export function RunPanel(props: {
               { key: 'runId', label: 'runId', className: 'ow-mono', renderer: (_, i) => h(IdCell, { value: pagedRuns[i].runId }) },
               { key: 'scenario', label: t('scenario'), renderer: (_, i) => pagedRuns[i].scenarioId },
               { key: 'name', label: t('pkgVersionCol'), renderer: (_, i) => `${pagedRuns[i].package.name}@${pagedRuns[i].package.version}` },
-              { key: 'digest', label: t('digest'), className: 'ow-mono', renderer: (_, i) => h(IdCell, { value: pagedRuns[i].datasetDigest }) },
+              { key: 'digest', label: t('digest'), className: 'ow-mono', renderer: (_, i) => h('span', { className: 'ow-mono', title: pagedRuns[i].datasetDigest }, pagedRuns[i].datasetDigest.slice(0, 8)) },
               {
                 key: 'audit',
                 label: t('audit'),

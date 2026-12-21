@@ -566,11 +566,42 @@ export function SourcePanel(props: {
           h(Field, { label: t('srcJson') },
             h(Textarea, {
               'aria-label': t('srcJson'),
-              style: { minHeight: 72 },
+              style: { minHeight: 72, whiteSpace: 'pre-wrap', wordBreak: 'break-all' },
               value: jsonText,
               placeholder: '{ "…": [ … ] }',
-              onChange: (e: { target: { value: string } }) => setJsonText(e.target.value),
+              onChange: (e: { target: { value: string } }) => {
+                const raw = e.target.value
+                try {
+                  const obj = JSON.parse(raw) as unknown
+                  setJsonText(obj !== null && typeof obj === 'object' ? JSON.stringify(obj, null, 2) : raw)
+                } catch {
+                  setJsonText(raw)
+                }
+              },
             })),
+          h(
+            'label',
+            { className: 'ow-note', style: { display: 'inline-flex', gap: 6, alignItems: 'center' } },
+            t('srcUploadJson'),
+            h('input', {
+              type: 'file',
+              accept: '.json,application/json',
+              'data-e2e': 'src-json-file',
+              disabled: busy !== '',
+              onChange: (e: { target: { files: FileList | null } }) => {
+                const f = e.target.files?.[0]
+                if (!f) return
+                void f.text().then((txt) => {
+                  try {
+                    setJsonText(JSON.stringify(JSON.parse(txt), null, 2))
+                  } catch {
+                    setJsonText(txt)
+                    setError(t('datasetInvalid'))
+                  }
+                })
+              },
+            }),
+          ),
           h('p', { className: 'ow-note' }, t('srcSampleHint')),
           h(
             'div',

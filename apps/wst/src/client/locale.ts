@@ -176,7 +176,7 @@ export const zh = {
   reasonRequired: '批准/退回须填理由',
   submitReview: '提交复核',
   reviewSubmitted: '已提交',
-  chain: '治理链',
+  chain: '执行与留痕',
   chainEmpty: '（本 run 尚无决定 / 提案 / 动作）',
   proposalNotApproval: '提案不等于批准：动作执行仍过系统批准卡',
   errProposalRequired: '执行被拒（PROPOSAL_REQUIRED）：动作执行必须引用服务端提案——请先对获准的复核决定立提案并批准后再执行',
@@ -209,7 +209,7 @@ export const zh = {
   actionTitle: '动作（提案 → 批准卡 → 执行）',
   actionSubtitle: '仅对已获准候选提案；执行须经系统批准卡；留痕与 Agent 面同源',
   actionForm: '立提案',
-  actionOnlyApproved: '提案前置：run 已批准 + 候选在获准集合内；提案 ≠ 执行批准',
+  actionOnlyApproved: '提案条件：运行已通过复核、候选在已批准集合内；提案本身不是执行批准',
   payloadInvalid: '载荷不是合法 JSON 对象',
   saveDraft: '保存草稿',
   draftSaved: '草稿已保存（仅本地）',
@@ -384,6 +384,8 @@ export const zh = {
   pagesConclusion: '本页结论：候选 {c} 个 · 最高风险分 {r} · 数据状态 {s}',
   pagesGoRun: '查看实时结果 →',
   expiresBadge: '{t} 到期 · 剩 {n} 分',
+  datasetUpload: '上传 JSON 文件',
+  chartGradeLegend: '高/中/低按复核阈值分档：≥阈值为高，≥60% 阈值为中，其余为低（悬停柱体可看阈值与分值）。',
 }
 
 export const en: Record<string, string> = {
@@ -562,7 +564,7 @@ export const en: Record<string, string> = {
   reasonRequired: 'Reason required for approval or return',
   submitReview: 'Submit review',
   reviewSubmitted: 'Submitted',
-  chain: 'Governance chain',
+  chain: 'Execution & records',
   chainEmpty: '(no decisions / proposals / actions for this run yet)',
   proposalNotApproval: 'Proposal is not approval: action execution still passes the system approval card',
   errProposalRequired: 'Execution rejected (PROPOSAL_REQUIRED): action execution must reference a server-side proposal — create a proposal from an approved review decision, approve it, then execute',
@@ -595,7 +597,7 @@ export const en: Record<string, string> = {
   actionTitle: 'Actions (propose -> approval card -> execute)',
   actionSubtitle: 'Proposals only for approved candidates; execution must pass the system approval card; same ledger as the Agent face',
   actionForm: 'New proposal',
-  actionOnlyApproved: 'Prerequisites: run approved + candidate inside the granted set; proposal is not execution approval',
+  actionOnlyApproved: 'Proposal requires an approved run and a granted candidate; a proposal is not an execution approval',
   payloadInvalid: 'Payload is not a valid JSON object',
   saveDraft: 'Save draft',
   draftSaved: 'Draft saved (local only)',
@@ -770,4 +772,6 @@ export const en: Record<string, string> = {
   pagesConclusion: 'Conclusion: {c} candidates · max risk {r} · data status {s}',
   pagesGoRun: 'View live run result →',
   expiresBadge: '{t} expires · {n} min left',
+  datasetUpload: 'Upload JSON file',
+  chartGradeLegend: 'High/Mid/Low follow the review threshold: ≥ threshold = High, ≥ 60% of threshold = Mid, else Low (hover a bar for threshold and value).',
 }

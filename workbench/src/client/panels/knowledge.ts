@@ -788,7 +788,7 @@ export function KnowledgePanel(props: {
         ],
         rows: sources.map((s) => ({ id: s.id })),
         rowKey: (_, i) => sources[i].id,
-        empty: t('empty'),
+        empty: t('kbQueueEmpty'),
       }),
     ),
     h(
@@ -806,7 +806,7 @@ export function KnowledgePanel(props: {
           { key: 'actions', label: t('actions') },
         ],
         children: shownQueue.length === 0
-          ? h('tr', null, h('td', { colSpan: 6 }, t('empty')))
+          ? h('tr', null, h('td', { colSpan: 6 }, t('kbQueueEmpty')))
           : shownQueue.map((c) => {
                 const id = String(c['id'])
                 const status = String(c['status'])

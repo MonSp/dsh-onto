@@ -747,7 +747,9 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
   const p = (node.props ?? {}) as Record<string, unknown>
   const kind = String(p.kind ?? 'bars')
   const height = typeof p.height === 'number' ? p.height : 160
-  const title = props.node.props?.title !== undefined ? h('strong', null, String(props.node.props.title)) : null
+  const titleText = props.node.props?.title !== undefined ? h('strong', null, String(props.node.props.title)) : null
+  const gradeNote = kind === 'bars' && p.mode !== 'grouped' ? h('p', { className: 'txri-note' }, t('chartGradeLegend')) : null
+  const title = titleText !== null || gradeNote !== null ? h('div', null, titleText, gradeNote) : null
   const palette = Array.isArray(p.palette) ? (p.palette as unknown[]).filter((c): c is string => typeof c === 'string') : []
   const strokeOf = (i: number) => (palette.length > 0 ? palette[i % palette.length] : 'currentColor')
   const opacityOf = (i: number) => (palette.length > 0 ? 1 : [1, 0.72, 0.5, 0.34, 0.22, 0.14][i % 6])

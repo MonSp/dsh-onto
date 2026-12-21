@@ -589,7 +589,15 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
             value: datasetText,
             disabled: busy !== '',
             placeholder: '{ "objects": [], "relations": [], "behaviors": [], "candidates": [] }',
-            onChange: (e: { target: { value: string } }) => setDatasetText(e.target.value),
+            onChange: (e: { target: { value: string } }) => {
+              const raw = e.target.value
+              try {
+                const obj = JSON.parse(raw) as unknown
+                setDatasetText(obj !== null && typeof obj === 'object' ? JSON.stringify(obj, null, 2) : raw)
+              } catch {
+                setDatasetText(raw)
+              }
+            },
           }),
           h(
             'div',
@@ -600,6 +608,29 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
               disabled: busy !== '',
               onClick: () => setDatasetText(sampleDatasetText()),
             }, t('datasetSampleBtn')),
+            h(
+              'label',
+              { className: 'txri-note', style: { display: 'inline-flex', gap: 6, alignItems: 'center' } },
+              t('datasetUpload'),
+              h('input', {
+                type: 'file',
+                accept: '.json,application/json',
+                'data-e2e': 'dataset-file',
+                disabled: busy !== '',
+                onChange: (e: { target: { files: FileList | null } }) => {
+                  const f = e.target.files?.[0]
+                  if (!f) return
+                  void f.text().then((txt) => {
+                    try {
+                      setDatasetText(JSON.stringify(JSON.parse(txt), null, 2))
+                    } catch {
+                      setDatasetText(txt)
+                      setError(t('datasetInvalid'))
+                    }
+                  })
+                },
+              }),
+            ),
             h('span', { className: 'txri-note' }, t('datasetFieldsHint')),
           ),
           h('p', { className: 'txri-note' }, t('datasetHint')),
@@ -615,7 +646,7 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
             null,
             h('span', { className: `tag ${answerability.answerable ? 'ok' : 'warn'}` },
               answerability.answerable ? t('answerable') : t('notAnswerable')),
-            ` ${t('coverage')}: ${fmtNum(answerability.coverage)}（${answerability.satisfied}/${answerability.checked}）`,
+            ` ${t('coverage')}: ${Math.round(answerability.coverage * 100)}%（${answerability.satisfied}/${answerability.checked}）`,
           ),
           h('div', { className: 'txri-pbar' }, h('div', { className: 'txri-pfill', style: { width: `${Math.round(answerability.coverage * 100)}%` } })),
           ...(report === null
@@ -4034,34 +4065,10 @@ export function createPlugin(React: typeof import('react')): PluginModule {
           ['objects', t('tabObjects')],
           ['pages', t('tabPages')],
         ]
-        // 流程引导（运行 → 复核 → 动作）：纯展示 span（非 button，避免与页签可访问名冲突）；
-        // 已过步骤 done / 当前步骤 current；对象/报表页不属主流程不高亮。
-        const flowSteps: Array<['run' | 'review' | 'action', string]> = [
-          ['run', t('tabRun')],
-          ['review', t('tabReview')],
-          ['action', t('tabAction')],
-        ]
-        const flowIndex = flowSteps.findIndex(([key]) => key === tab)
-        const flowNodes: ReactNode[] = []
-        flowSteps.forEach(([key, label], i) => {
-          if (i > 0) {
-            flowNodes.push(h('span', { key: `flow-sep-${i}`, className: 'txri-step-sep', 'aria-hidden': true }, '→'))
-          }
-          const cls = flowIndex < 0
-            ? 'txri-step'
-            : i === flowIndex
-              ? 'txri-step current'
-              : i < flowIndex
-                ? 'txri-step done'
-                : 'txri-step'
-          flowNodes.push(
-            h(
-              'span',
-              { key: `flow-${key}`, className: cls, 'aria-current': i === flowIndex ? 'step' : undefined },
-              label,
-            ),
-          )
-        })
+        // 导航收口（R15 P1-1）：页签为唯一流程导航；主流程已完成步骤以 ✓ 前缀呈现进度，
+        // aria-label 保持纯标签（可访问名与 E2E 精确匹配不因 ✓ 破坏）。
+        const flowOrder: Array<'run' | 'review' | 'action'> = ['run', 'review', 'action']
+        const flowIndex = flowOrder.indexOf(tab as 'run' | 'review' | 'action')
         return h(
           'div',
           { className: 'txri-shell' },
@@ -4099,27 +4106,23 @@ export function createPlugin(React: typeof import('react')): PluginModule {
               h('span', { className: 'txri-chip txri-chip-muted' }, `${PKG_NAME}@${PKG_VERSION}`),
             ),
           ),
-          flowIndex >= 0
-            ? h(
-                'div',
-                { className: 'txri-steps', role: 'group', 'aria-label': t('flowGuide') },
-                ...flowNodes,
-              )
-            : null,
           h(
             'div',
             { className: 'txri-bar txri-tabbar' },
-            ...tabs.map(([key, label]) =>
-              h(Button,
+            ...tabs.map(([key, label]) => {
+              const ki = flowOrder.indexOf(key as 'run' | 'review' | 'action')
+              const done = ki >= 0 && flowIndex >= 0 && ki < flowIndex
+              return h(Button,
                 {
                   key,
                   type: 'button',
+                  'aria-label': label,
                   className: tab === key ? 'txri-primary' : '',
                   onClick: () => setTab(key),
                 },
-                label,
-              ),
-            ),
+                done ? `✓ ${label}` : label,
+              )
+            }),
           ),
           tab === 'run' ? h(RunPanel, { t, ctx, prefill: runPrefill }) : null,
           tab === 'review'
