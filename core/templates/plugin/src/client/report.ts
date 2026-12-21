@@ -1038,6 +1038,13 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
     const w = Math.max(300, labelArea + 184)
     const rowH = 22
     const h2 = Math.max(points.length * rowH, 60, height)
+    const th = ctx.report.summary.reviewGate?.threshold
+    const hasTh = th !== undefined && th !== null && Number.isFinite(th)
+    const thX = hasTh ? labelArea + ((th - min) / span) * (w - labelArea - 48) : null
+    const gradeOf = (v: number): string =>
+      hasTh
+        ? (v >= (th as number) ? t('chartGradeHigh') : v >= (th as number) * 0.6 ? t('chartGradeMid') : t('chartGradeLow'))
+        : ''
     return h(
       'div',
       { className: 'txri-chart' },
@@ -1045,6 +1052,14 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
       h(
         'svg',
         { viewBox: `0 0 ${w} ${h2}`, width: '100%', height: h2, role: 'img' },
+        thX !== null
+          ? h(
+              'g',
+              null,
+              h('line', { x1: thX, y1: 0, x2: thX, y2: h2, stroke: '#b25e09', strokeWidth: 1, strokeDasharray: '4 3' }),
+              h('text', { x: thX + 3, y: 9, 'font-size': 8.5, fill: '#b25e09' }, t('chartThreshold').replace('{v}', fmtValue(th))),
+            )
+          : null,
         ...points.map((pt, i) =>
           h(
             'g',
@@ -1060,7 +1075,8 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
               fill: strokeOf(i),
               fillOpacity: opacityOf(i),
             }),
-            h('text', { x: w - 2, y: i * rowH + 13, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'end' }, fmtValue(pt.value)),
+            h('text', { x: w - 2, y: i * rowH + 13, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'end' },
+              `${fmtValue(pt.value)}${gradeOf(pt.value) !== '' ? ` ${gradeOf(pt.value)}` : ''}`),
           ),
         ),
       ),

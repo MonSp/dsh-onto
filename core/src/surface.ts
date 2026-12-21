@@ -837,6 +837,7 @@ export function buildDefaultReportSurface(opts: { title?: string; surfaceId?: st
           props: {
             kind: 'bars',
             title: '风险分布',
+            horizontal: true,
             rowsBind: '/candidates',
             labelField: 'candidateId',
             valueField: 'riskScore',

@@ -361,6 +361,9 @@ export const CSS = `
 .txri-form-summary b { color: var(--txri-ink); font-weight: 680; }
 .txri-form-summary button { padding: 3px 8px; font-size: 11px; }
 .txri-approval-summary { flex-direction: row; flex-wrap: wrap; gap: 4px 18px; align-items: center; }
+.txri-step { cursor: default; font-size: 11px; padding: 3px 10px 3px 7px; background: transparent; border-color: transparent; color: var(--txri-ink-3); box-shadow: none; }
+.txri-step.done { background: transparent; border-color: transparent; color: var(--txri-ok); }
+.txri-step-sep { opacity: 0.4; }
 @media (max-width: 980px) {
   .txri-shell { padding: 16px 16px 40px; }
   .txri-gov .txri-layout { grid-template-columns: 1fr; }

@@ -173,6 +173,19 @@ export function OverviewPanel(props: {
           h(Button, { kind: 'primary', 'data-e2e': 'ov-pick-cta', onClick: () => onJump('packages') }, t('ovPickCta')),
         ),
       ),
+      h(
+        Card,
+        { title: t('ovFlowTitle') },
+        h(
+          'ol',
+          { className: 'ow-flow' },
+          h('li', null, t('ovFlow1')),
+          h('li', null, t('ovFlow2')),
+          h('li', null, t('ovFlow3')),
+          h('li', null, t('ovFlow4')),
+        ),
+        h('p', { className: 'ow-note' }, t('ovFlowNote')),
+      ),
     )
   }
   return h(

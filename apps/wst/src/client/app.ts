@@ -755,9 +755,11 @@ function ReportPages(props: { t: (k: string) => string; ctx: Ctx; onGoRun?: () =
   // 渲染前校验闸（S2.2 两处共用）：wire 面数据亦须过同一契约
   const checked = page ? validateReportSurface(page.surface) : null
   const runOptionLabel = (r: { runId: string; scenarioId?: string; package?: { name?: string; version?: string }; savedAt?: string }): string =>
-    [r.savedAt?.slice(5, 16).replace('T', ' '), r.scenarioId,
+    `${r.runId} · ${r.savedAt?.slice(5, 16).replace('T', ' ') ?? ''}`
+  const runOptionTitle = (r: { runId: string; scenarioId?: string; package?: { name?: string; version?: string }; savedAt?: string }): string =>
+    [r.runId, r.scenarioId,
       r.package?.name !== undefined ? `${r.package.name}@${r.package.version ?? ''}` : '',
-      r.runId].filter((x) => x !== '' && x !== undefined).join(' · ')
+      r.savedAt?.slice(0, 19).replace('T', ' ')].filter((x) => x !== '' && x !== undefined).join(' · ')
   const runOptions = runs.filter(
     (r) =>
       page === undefined ||
@@ -802,7 +804,7 @@ function ReportPages(props: { t: (k: string) => string; ctx: Ctx; onGoRun?: () =
             h(
               'select',
               { value: runId, onChange: (e: { target: { value: string } }) => setRunId(e.target.value) },
-              ...runOptions.map((r) => h('option', { key: r.runId, value: r.runId, title: r.runId }, runOptionLabel(r))),
+              ...runOptions.map((r) => h('option', { key: r.runId, value: r.runId, title: runOptionTitle(r) }, runOptionLabel(r))),
             ),
             h('label', null, `${t('compareWith')}: `),
             h(
@@ -814,7 +816,7 @@ function ReportPages(props: { t: (k: string) => string; ctx: Ctx; onGoRun?: () =
               h('option', { value: '' }, t('compareNone')),
               ...runOptions
                 .filter((r) => r.runId !== runId)
-                .map((r) => h('option', { key: r.runId, value: r.runId, title: r.runId }, runOptionLabel(r))),
+                .map((r) => h('option', { key: r.runId, value: r.runId, title: runOptionTitle(r) }, runOptionLabel(r))),
             ),
             compareRunId === ''
               ? h('span', { className: 'txri-note' }, t('compareHint'))
@@ -2714,7 +2716,7 @@ function ActionCardView(props: ActionCardViewProps): ReactNode[] {
           ? h('span', { className: 'tag err', 'data-e2e': 'approval-expired' }, t('expired'))
           : h('span',
               { className: `tag ${minsLeft < 2 ? 'err' : 'warn'}`, 'data-e2e': 'approval-countdown', title: prep.expiresAt },
-              t('expiresIn').replace('{n}', String(minsLeft))),
+              t('expiresBadge').replace('{t}', prep.expiresAt.slice(11, 16)).replace('{n}', String(minsLeft))),
       ),
       h('p', { className: 'txri-note' }, t('approvalCardNote')),
       h(
