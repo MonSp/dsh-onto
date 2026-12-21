@@ -380,6 +380,7 @@ export const zh = {
   chartGradeMid: '中',
   chartGradeLow: '低',
   precheckDone: '已通过预检；下方为本次运行结果。',
+  expiresIn: '剩余约 {n} 分钟',
 }
 
 export const en: Record<string, string> = {
@@ -762,4 +763,5 @@ export const en: Record<string, string> = {
   chartGradeMid: 'Mid',
   chartGradeLow: 'Low',
   precheckDone: 'Pre-check passed; run results are shown below.',
+  expiresIn: 'about {n} min left',
 }

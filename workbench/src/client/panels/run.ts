@@ -582,7 +582,7 @@ export function RunPanel(props: {
             ? h(Table, {
                 columns: [
                   { key: 'kind', label: 'kind', renderer: (r) => String(r['kind'] ?? '') },
-                  { key: 'name', label: 'name', renderer: (r) => String(r['name'] ?? '') },
+                  { key: 'name', label: t('name'), renderer: (r) => String(r['name'] ?? '') },
                   { key: 'detail', label: t('gaps'), renderer: (r) => String(r['detail'] ?? '') },
                   { key: 'action', label: t('suggestedAction'), renderer: (r) => String(r['action'] ?? '') },
                 ],
@@ -822,7 +822,7 @@ export function RunPanel(props: {
               },
               { key: 'runId', label: 'runId', className: 'ow-mono', renderer: (_, i) => h(IdCell, { value: pagedRuns[i].runId }) },
               { key: 'scenario', label: t('scenario'), renderer: (_, i) => pagedRuns[i].scenarioId },
-              { key: 'name', label: t('name'), renderer: (_, i) => `${pagedRuns[i].package.name}@${pagedRuns[i].package.version}` },
+              { key: 'name', label: t('pkgVersionCol'), renderer: (_, i) => `${pagedRuns[i].package.name}@${pagedRuns[i].package.version}` },
               { key: 'digest', label: t('digest'), className: 'ow-mono', renderer: (_, i) => h(IdCell, { value: pagedRuns[i].datasetDigest }) },
               {
                 key: 'audit',

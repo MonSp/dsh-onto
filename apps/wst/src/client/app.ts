@@ -2678,6 +2678,7 @@ function ActionCardView(props: ActionCardViewProps): ReactNode[] {
   const { t, prep, busy, confirmExecute, setPrep, error, onReReview } = props
   if (!prep) return []
   const expired = Date.now() > Date.parse(prep.expiresAt)
+  const minsLeft = Math.max(0, Math.ceil((Date.parse(prep.expiresAt) - Date.now()) / 60000))
   const simulated = connectorSimulated(prep.connector)
   const behaviorName = UI_MAP.behaviors[prep.behaviorId]?.name ?? prep.behaviorId
   const payloadRows = Object.entries(prep.payload ?? {})
@@ -2730,7 +2731,7 @@ function ActionCardView(props: ActionCardViewProps): ReactNode[] {
       h(
         'p',
         { className: 'txri-note' },
-        `${t('expires')}: ${prep.expiresAt.slice(0, 19).replace('T', ' ')}`,
+        `${t('expires')}: ${prep.expiresAt.slice(0, 19).replace('T', ' ')} · ${t('expiresIn').replace('{n}', String(minsLeft))}`,
         expired ? ` · ${t('expired')}` : '',
       ),
       // 挑战摘要与操作号收入技术详情：决策面只留业务摘要；核验时可展开
