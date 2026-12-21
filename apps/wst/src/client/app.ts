@@ -1115,6 +1115,8 @@ interface ChainData {
     phase?: string
     approvalDigest: string
     externalRef?: string
+    /** 失败原因（DISPATCH_RECHECK_FAILED 等拒绝码）；由服务端按需带出。 */
+    error?: string
     connector?: { id: string; env: string; kind?: string }
   }>
 }
@@ -3001,7 +3003,9 @@ function ActionActionsView(props: ActionActionsViewProps): ReactNode[] {
             h('td', null, h('span', { className: 'txri-mono', title: a.actionId, style: { fontSize: '11px', color: 'var(--txri-ink-3)' } }, shortRef(a.actionId))),
             (() => {
               const sim = connectorSimulated(a.connector)
-              const st = actionStatusOf(t, a.status, sim)
+              const st = (a.error ?? '').includes('DISPATCH_RECHECK_FAILED')
+                ? { text: t('actionDeniedInvalid'), tone: 'err' as const }
+                : actionStatusOf(t, a.status, sim)
               return h(
                 'td',
                 null,
