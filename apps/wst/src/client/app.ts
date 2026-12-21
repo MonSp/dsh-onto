@@ -2505,6 +2505,9 @@ function ActionFieldControl(props: ActionFieldControlProps): ReactNode {
           { id: `refs-${f.name}` },
           ...pool.map((r) => h('option', { key: r, value: r })),
         ),
+        typeof v === 'string' && v.includes(':')
+          ? h('span', { className: 'txri-note', 'data-e2e': 'ref-friendly' }, objectDisplayOf(v))
+          : null,
         // 选项池空态显式化（断链显式化）：refTypes 过滤后无可选实例（类型暂无实例/外部类型）
         // 不得静默空池——出提示，手输兜底照旧
         f.refTypes !== undefined && pool.length === 0
@@ -3575,6 +3578,7 @@ function attrCells(t: (k: string) => string, o: BrowseRow): ReactNode {
       if (a?.enumValuesRef !== undefined && typeof raw === 'string') {
         display = UI_MAP.dicts[a.enumValuesRef]?.labels?.[raw] ?? raw
       }
+      if (typeof raw === 'boolean') display = raw ? t('boolYes') : t('boolNo')
       if (a?.type === 'date' && typeof raw === 'string' && raw.length >= 10) display = raw.slice(0, 10)
       return h(
         'span',

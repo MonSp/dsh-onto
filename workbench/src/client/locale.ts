@@ -114,7 +114,7 @@
       kbParseError: '解析失败',
       kbStatusPending: '待审',
       kbStatusApproved: '已批准',
-      kbStatusMerged: '已合并',
+      kbStatusMerged: '已并入',
       kbStatusRejected: '已驳回',
       // P2 批六（W10 经验面板：卡片 + 抽屉 / 三态误迁移 Radio / focus tags / 过滤）
       expDrawerTitle: '经验回填',
