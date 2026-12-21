@@ -1956,7 +1956,7 @@ function ReviewPanel(props: {
   const { t, ctx } = props
   const api = ctx.remote['ontoRuntime']
   const [runs, setRuns] = useState<RunRow[]>([])
-  const [filter, setFilter] = useState<'all' | ReviewStatus>('all')
+  const [filter, setFilter] = useState<'all' | ReviewStatus>('pending')
   const [queueQuery, setQueueQuery] = useState('')
   const [queueLimit, setQueueLimit] = useState(40)
   const [detail, setDetail] = useState<RunDetail | null>(null)
@@ -2703,7 +2703,9 @@ function ActionCardView(props: ActionCardViewProps): ReactNode[] {
         { className: 'txri-approval-summary' },
         h('div', null, `${t('behaviorObject')}: ${behaviorName} → ${objectDisplayOf(prep.objectRef)}`),
         prep.decisionId !== undefined || prep.candidateId !== undefined
-          ? h('div', { title: prep.decisionId }, `${t('approvalSource')}: ${[prep.decisionId !== undefined ? shortDecisionId(prep.decisionId) : undefined, prep.candidateId].filter((x) => x !== undefined && x !== '').join(' · ')}`)
+          ? h('div', { title: prep.decisionId },
+              `${t('approvalSource')}: ${prep.decisionId !== undefined ? shortDecisionId(prep.decisionId) : ''}`,
+              prep.candidateId !== undefined && prep.candidateId !== '' ? h('span', { className: 'txri-note' }, ` · ${prep.candidateId}`) : null)
           : null,
         h('div', null, `${t('connector')}: ${simulated ? t('simulatedConnector') : `${prep.connector.id}/${prep.connector.env}`}`),
       ),

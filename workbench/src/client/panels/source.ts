@@ -143,6 +143,17 @@ export function SourcePanel(props: {
   const [step, setStep] = useState(0)
   const [diagOpen, setDiagOpen] = useState<Record<string, boolean>>({})
 
+  // 切换接入包：清空上一包的样本与探测/预览/探查结果，防异域样例串显
+  useEffect(() => {
+    setJsonText('')
+    setCollectionsText('')
+    setProbe(null)
+    setPreview(null)
+    setExplore(null)
+    setGen(null)
+    setReplay(null)
+  }, [pick])
+
   // 包列表；共享选中同步进本面板（选包：列表行的 dir 即工作区版本目录）
   useEffect(() => {
     const api = apis.remote['ontoWorkspace']
@@ -560,6 +571,7 @@ export function SourcePanel(props: {
               placeholder: '{ "…": [ … ] }',
               onChange: (e: { target: { value: string } }) => setJsonText(e.target.value),
             })),
+          h('p', { className: 'ow-note' }, t('srcSampleHint')),
           h(
             'div',
             { className: 'ow-row' },
