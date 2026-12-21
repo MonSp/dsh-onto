@@ -86,6 +86,7 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
   // W8 上传卡：原生 file input 重挂计数（清空后防残留 FileList/文件名显示）
+  const [history, setHistory] = useState<Array<{ runId: string; ok: boolean; at: string }>>([])
   const [pkgInputKey, setPkgInputKey] = useState(0)
   const [trustInputKey, setTrustInputKey] = useState(0)
   const api = apis.remote['ontoRuntime']
@@ -96,6 +97,7 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
       ...(root === null ? {} : { trustRoot: root as never }),
     }))
     setView(out.view)
+    setHistory((prev) => [{ runId: out.view.runId, ok: out.view.reviewOk === true, at: new Date().toISOString() }, ...prev].slice(0, 8))
   }
 
   const loadTrust = async () => {
@@ -524,13 +526,26 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
       ),
       ),
     ),
-    view === null
-      ? h(
-          Card,
-          { title: t('auditHistoryTitle') },
-          h('p', { className: 'ow-note' }, t('auditHistoryEmpty')),
-        )
-      : null,
+    h(
+      Card,
+      { title: t('auditHistoryTitle') },
+      history.length === 0
+        ? h('p', { className: 'ow-note' }, t('auditHistoryEmpty'))
+        : h(Table, {
+            columns: [
+              { key: 'run', label: t('runId'), renderer: (_, i) => h(IdCell, { value: history[i].runId }) },
+              {
+                key: 'ok',
+                label: t('auditReviewTag'),
+                renderer: (_, i) => h(Tag, { text: history[i].ok ? t('passed') : t('failed'), tone: history[i].ok ? 'ok' : 'err' }),
+              },
+              { key: 'at', label: t('savedAt'), renderer: (_, i) => history[i].at.slice(0, 19).replace('T', ' ') },
+            ],
+            rows: history.map((r) => ({ runId: r.runId })),
+            rowKey: (_, i) => `${history[i].runId}-${history[i].at}`,
+            emptyRow: false,
+          }),
+    ),
     view
       ? h(
           'div',

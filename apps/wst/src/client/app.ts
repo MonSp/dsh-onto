@@ -1139,7 +1139,7 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
         style: { minWidth: '180px' },
         onChange: (e: { target: { value: string } }) => {
           setQuery(e.target.value)
-          setLimit(40)
+          setLimit(80)
         },
       }),
     ),
@@ -1153,7 +1153,7 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
             type: 'button',
             'data-e2e': 'review-queue-more',
             disabled: !!busy,
-            onClick: () => setLimit((n) => n + 40),
+            onClick: () => setLimit((n) => n + 80),
           }, `${t('queueShowMore')} (+${Math.min(40, sorted.length - shown.length)})`)
         : null,
     ),
@@ -1958,7 +1958,7 @@ function ReviewPanel(props: {
   const [runs, setRuns] = useState<RunRow[]>([])
   const [filter, setFilter] = useState<'all' | ReviewStatus>('pending')
   const [queueQuery, setQueueQuery] = useState('')
-  const [queueLimit, setQueueLimit] = useState(40)
+  const [queueLimit, setQueueLimit] = useState(80)
   const [detail, setDetail] = useState<RunDetail | null>(null)
   const [chain, setChain] = useState<ChainData | null>(null)
   // 请求序号守卫：detail/chain 取数竞态时只认最后一次请求（旧响应不落新选择）
