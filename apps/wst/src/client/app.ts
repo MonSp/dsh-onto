@@ -653,7 +653,7 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
           ...(report === null
             ? [
                 ...(answerability.requiredInputs.length > 0
-                  ? [h('p', { key: 'req', className: 'txri-note' }, `${t('requiredInputs')}: ${answerability.requiredInputs.map((f) => featureNameOf(t, f)).join('、')}`)]
+                  ? [h('p', { key: 'req', className: 'txri-note' }, `${t('requiredInputs')}: ${answerability.requiredInputs.map((f) => featureNameOf(t, f)).join('、')}${t('reqSeedHint')}`)]
                   : []),
                 ...answerability.gaps.map((g, i) => {
                   const action = g.suggestedAction === 'clarify' ? t('actionClarify')

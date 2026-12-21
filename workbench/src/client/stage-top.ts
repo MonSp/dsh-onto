@@ -81,7 +81,7 @@ export function StageTop(props: {
           if (e.key === 'Enter') props.onSearch()
         },
       }),
-      h(Button, { kind: 'ghost', 'aria-label': t('search'), title: t('search'), onClick: () => props.onSearch() }, '⌕'),
+      h(Button, { kind: 'ghost', 'aria-label': t('search'), title: t('search'), onClick: () => props.onSearch() }, t('search')),
       h(Button, { kind: 'ghost', onClick: () => props.onResetView() }, t('resetView')),
     ),
     h(

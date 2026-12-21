@@ -287,7 +287,12 @@ export function MetricsPanel(props: {
             if (q.passed === null) return `${head} · ${na}`
             const low = q.score !== null && q.score < 60
             return low
-              ? [h('span', { key: 'qh' }, `${head} · `), h(Tag, { key: 'ql', text: t('metricsLowScoreTag'), tone: 'warn' })]
+              ? [
+                  h('span', { key: 'qh' }, `${head} · `),
+                  h(Tag, { key: 'qt', text: q.passed ? t('metricsReportPassed') : t('metricsReportFailed'), tone: q.passed ? 'ok' : 'err' }),
+                  ' ',
+                  h(Tag, { key: 'ql', text: t('metricsLowScoreTag'), tone: 'warn' }),
+                ]
               : [h('span', { key: 'qh' }, `${head} · `), h(Tag, { key: 'qt', text: q.passed ? t('metricsPassedLbl') : t('metricsFailedLbl'), tone: q.passed ? 'ok' : 'err' })]
           },
         },
