@@ -37,7 +37,7 @@ export function StageTop(props: {
       title: t('primaryModelChip'),
       style: { maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
     }, t('primaryModelChip')),
-    h(Stat, { title: t('draftCount') }, `⚡${draftCount}`),
+    h(Stat, { title: t('draftCount') }, `${t('draftCount')} ${draftCount}`),
     !readOnly && draftCount > 0
       ? h(Button, {
           kind: 'default',

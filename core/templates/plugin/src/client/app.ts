@@ -1269,9 +1269,10 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
               h(
                 'tr',
                 { key: r.runId },
-                h('td', { className: 'txri-mono', title: `${r.runId} · ${r.scenarioId}` },
+                h('td', { className: 'txri-mono', title: `${r.runId} · ${r.scenarioId} · ${r.package?.name ?? ''}@${r.package?.version ?? ''}` },
                   h('div', null, r.runId),
-                  h('div', { className: 'txri-note', style: { fontFamily: 'inherit', fontSize: '12px', lineHeight: 1.45, overflowWrap: 'anywhere' } }, `${r.scenarioId} · ${r.package?.name ?? '—'}@${r.package?.version ?? ''}`)),
+                  h('div', { className: 'txri-note', style: { fontFamily: 'inherit', fontSize: '12px', lineHeight: 1.45, overflowWrap: 'anywhere' } }, r.scenarioId),
+                  h('div', { className: 'txri-note txri-mono', style: { fontSize: '11.5px', lineHeight: 1.35 } }, `${r.package?.name ?? '—'}@${r.package?.version ?? ''}`)),
                 h(
                   'td',
                   null,
@@ -3579,6 +3580,9 @@ function attrCells(t: (k: string) => string, o: BrowseRow): ReactNode {
         display = UI_MAP.dicts[a.enumValuesRef]?.labels?.[raw] ?? raw
       }
       if (typeof raw === 'boolean') display = raw ? t('boolYes') : t('boolNo')
+      if (a?.type === 'bool' && typeof raw !== 'boolean') {
+        display = raw === 1 || raw === '1' || raw === 'true' ? t('boolYes') : t('boolNo')
+      }
       if (a?.type === 'date' && typeof raw === 'string' && raw.length >= 10) display = raw.slice(0, 10)
       return h(
         'span',
