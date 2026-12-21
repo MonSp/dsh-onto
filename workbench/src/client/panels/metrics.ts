@@ -110,6 +110,7 @@ export function MetricsPanel(props: {
   const [data, setData] = useState<ReviewMetricsView | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'DRAFT' | 'IN_REVIEW' | 'ISSUED'>('ALL')
 
   const load = useCallback(async () => {
     setBusy(true)
@@ -244,6 +245,18 @@ export function MetricsPanel(props: {
         ...data.summary.map((line, i) => h('div', { key: `s-${i}`, className: 'ow-note' }, line))),
     ),
     h('h4', { className: 'ow-h2' }, t('metricsVersions')),
+    h(
+      'div',
+      { className: 'ow-row', 'data-e2e': 'metrics-status-filter' },
+      ...(['ALL', 'DRAFT', 'IN_REVIEW', 'ISSUED'] as const).map((s) =>
+        h(Button, {
+          key: s,
+          kind: statusFilter === s ? 'primary' : 'ghost',
+          'aria-pressed': statusFilter === s,
+          onClick: () => setStatusFilter(s),
+        }, s === 'ALL' ? t('filterAll') : pkgStatusLabel(t, s)),
+      ),
+    ),
     h(Table, {
       columns: [
         { key: 'name', label: t('metricsColName') },
@@ -254,7 +267,7 @@ export function MetricsPanel(props: {
         { key: 'cert', label: t('metricsColCertification') },
         { key: 'quality', label: t('metricsColQuality') },
       ],
-      rows: versionRows,
+      rows: versionRows.filter((r) => statusFilter === 'ALL' || r.status === statusFilter),
       rowKey: (r) => `${String(r['name'])}@${String(r['version'])}`,
       emptyRow: false,
     }),

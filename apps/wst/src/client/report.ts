@@ -491,7 +491,11 @@ function ReportTable(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
                     'td',
                     {
                       key: String(c.field),
-                      className: `txri-mono${c.type === 'num' || c.type === 'bar' ? ' txri-num' : ''}`,
+                      className: String(c.field) === 'objectRef'
+                        ? 'txri-strong'
+                        : String(c.field) === 'candidateId'
+                          ? 'txri-note'
+                          : `txri-mono${c.type === 'num' || c.type === 'bar' ? ' txri-num' : ''}`,
                     },
                     renderCell(String(c.field) === 'objectRef' && typeof r[String(c.field)] === 'string'
                       ? friendlyObjectRef(String(r[String(c.field)]))

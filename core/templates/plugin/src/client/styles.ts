@@ -169,6 +169,7 @@ export const CSS = `
 .txri-kv td { padding: 0; border: none; }
 .txri-kv td:first-child { font-weight: 600; color: var(--txri-ink-2); }
 .txri-kv td.txri-mono { color: var(--txri-ink); }
+.txri-strong { font-weight: 650; color: var(--txri-ink); }
 .txri-gov .txri-card > h4 { margin: 0 0 8px; font-size: 13.5px; font-weight: 700; color: var(--txri-ink); }
 .txri-gov .txri-card > strong { display: block; margin: 0 0 8px; font-size: 12.5px; font-weight: 650; color: var(--txri-ink-2); }
 .txri-gov .txri-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0; align-items: center; }
