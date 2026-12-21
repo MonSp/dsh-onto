@@ -2692,7 +2692,7 @@ function ActionFormView(props: ActionFormViewProps): ReactNode[] {
   h(
     'div',
     { key: 'f1', className: 'txri-cand-row' },
-    h('label', null, `${t('decision')}: `),
+    h('label', null, `${t('actionDecisionSource')}: `),
     h(
       'select',
       {
@@ -2712,7 +2712,7 @@ function ActionFormView(props: ActionFormViewProps): ReactNode[] {
           `${d.candidateIds.map((c) => objectDisplayOf(c)).join(' / ') || '—'} · ${decisionTextOf(t, d.decision)}${d.reviewer ? ` · ${demoActorOf(t, d.reviewer)}` : ''}`,
         )),
     ),
-    h('label', null, `${t('selectCandidates')}: `),
+    h('label', null, `${t('actionTarget')}: `),
     h(
       'select',
       {

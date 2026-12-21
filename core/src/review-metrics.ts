@@ -415,7 +415,7 @@ function buildSummary(t: ReviewMetricsTotals): string[] {
   const fmtRate = (v: number | null): string => (v === null ? '暂无（无决定）' : `${Math.round(v * 1000) / 10}%`)
   lines.push(
     `草案人审 ${d.total} 条：通过 ${d.approved} / 并入 ${d.merged} / 驳回 ${d.rejected} / `
-    + `待审 ${d.pending}；通过率 ${fmtRate(d.approvalRate)}`
+    + `待审 ${d.pending}；直接通过率 ${fmtRate(d.approvalRate)}`
     + `，驳回率 ${fmtRate(d.rejectionRate)}`,
   )
   const q = t.quality
