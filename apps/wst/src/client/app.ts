@@ -4164,6 +4164,26 @@ export function createPlugin(React: typeof import('react')): PluginModule {
       function Panel() {
         const [tab, setTab] = useState<'run' | 'review' | 'action' | 'objects' | 'pages'>('run')
         const [flowDone, setFlowDone] = useState<{ run: boolean; review: boolean }>({ run: false, review: false })
+        // 页签完成勾由持久数据推导（跨刷新/重进不丢失）：有运行 → ✓运行；有复核决定 → ✓复核
+        useEffect(() => {
+          const api = ctx.remote['ontoRuntime']
+          if (!api) return
+          void (async () => {
+            try {
+              const runsOut = unwrap<{ runs: Array<{ runId: string }> }>(await api.listRuns())
+              const hasRun = (runsOut.runs ?? []).length > 0
+              let hasDecision = false
+              if (hasRun) {
+                const q = unwrap<{ runs: RunRow[] }>(await api.listReviewQueue())
+                hasDecision = (q.runs ?? []).some((r) => r.latestDecision !== undefined)
+              }
+              setFlowDone((d) => {
+                const next = { run: d.run || hasRun, review: d.review || hasDecision }
+                return next.run === d.run && next.review === d.review ? d : next
+              })
+            } catch { /* 推导失败不阻断页签 */ }
+          })()
+        }, [])
         const [actionPrefill, setActionPrefill] = useState('')
         // 缺口1：pendingChecks 补数回路——复核面一键带出到运行/对象 tab（nonce 防同载荷失效）
         const [runPrefill, setRunPrefill] = useState<RunPrefill | null>(null)
