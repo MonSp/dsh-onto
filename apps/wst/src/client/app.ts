@@ -147,7 +147,8 @@ interface SourceRow {
 function statusTone(s: string | undefined): 'ok' | 'warn' | 'err' | undefined {
   if (s === 'verified' || s === 'conformant') return 'ok'
   if (s === 'conditional' || s === 'pending') return 'warn'
-  if (s === 'insufficient' || s === 'unverified' || s === 'non-conformant') return 'err'
+  if (s === 'insufficient' || s === 'non-conformant') return 'err'
+  if (s === 'unverified') return 'warn'
   return undefined
 }
 
@@ -937,6 +938,12 @@ function shortRef(ref: string): string {
 
 function shortDecisionId(id: string): string {
   return id.length > 12 ? `${id.slice(0, 12)}…` : id
+}
+
+/** 演示/测试身份白名单脱敏（截图与试点环境不暴露工程账号）。 */
+function demoActorOf(t: (k: string) => string, raw: string): string {
+  const s = raw.replace(/^host:/, '')
+  return /demo-|browser-e2e|human-reviewer@campus|验收测试/i.test(s) ? t('demoActor') : s
 }
 
 /** 动作状态业务文案（演练链路独立于真实成败：演练完成/演练失败/演练处理中）。 */
@@ -1893,7 +1900,7 @@ function ReviewChainView(props: { t: (k: string) => string; chain: ChainData | n
                 h('td', { className: 'txri-mono', title: d.decisionId }, shortDecisionId(d.decisionId)),
                 h('td', null, d.reason ?? '—'),
                 h('td', { className: 'txri-mono' }, d.candidateIds.join(', ')),
-                h('td', { className: 'txri-mono' }, d.reviewer.replace(/^host:/, '')),
+                h('td', { className: 'txri-mono' }, demoActorOf(t, d.reviewer)),
               ),
             ),
           ),
@@ -2152,7 +2159,11 @@ function ReviewPanel(props: {
             ...(reason.trim() !== '' ? { reason: reason.trim() } : {}),
           }),
         )
-        setOkMsg(`${t('reviewSubmitted')}: ${out.decisionId}（${decisionTextOf(t, out.decision)}）`)
+        const reasonEcho = reason.trim()
+        setOkMsg(
+          `${t('reviewSubmitted')}: ${out.decisionId}（${decisionTextOf(t, out.decision)}）`
+          + (reasonEcho !== '' ? ` · ${t('reasonLabel')}: ${reasonEcho}` : ''),
+        )
         // 先取链再复位表单；busy 保持到全部在途工作结束（防连点重复提交同一决定）
         const [chainOut, expOut] = await Promise.all([
           Promise.resolve(api.reviewChain({ runId: rec.runId })).then((v) => unwrap<ChainData>(v)),
@@ -2618,7 +2629,7 @@ function ActionFormView(props: ActionFormViewProps): ReactNode[] {
         .map((d) => h(
           'option',
           { key: d.decisionId, value: d.decisionId },
-          `${d.candidateIds.map((c) => objectDisplayOf(c)).join(' / ') || '—'} · ${decisionTextOf(t, d.decision)}${d.reviewer ? ` · ${d.reviewer.replace(/^host:/, '')}` : ''}`,
+          `${d.candidateIds.map((c) => objectDisplayOf(c)).join(' / ') || '—'} · ${decisionTextOf(t, d.decision)}${d.reviewer ? ` · ${demoActorOf(t, d.reviewer)}` : ''}`,
         )),
     ),
     h('label', null, `${t('selectCandidates')}: `),
@@ -3892,7 +3903,7 @@ function ObjectPanel(props: {
           disabled: busy !== '',
           onChange: (e: { target: { value: string } }) => setTypeFilter(e.target.value),
         },
-        h('option', { value: '' }, '—'),
+        h('option', { value: '' }, t('entityAll')),
         // 预填的 typeFilter 未在已加载 types 里时补一个保底 option，让下拉即时回显（不显示成 '—'）
         typeFilter !== '' && !types.some((x) => x.type === typeFilter)
           ? h('option', { key: typeFilter, value: typeFilter }, typeFilter)

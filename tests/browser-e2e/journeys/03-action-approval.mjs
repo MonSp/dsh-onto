@@ -107,7 +107,7 @@ export default {
         await form.locator('input[type="date"]').first().fill('2026-12-31')
         await form.locator('input[type="number"]').first().fill('500')
         await form.locator('input[type="checkbox"]').first().check()
-        await form.locator('textarea').first().fill('browser-e2e 混投处置')
+        await form.locator('textarea').first().fill('混投整改处置单：桶位满溢与混投复核通过')
         const payloadMirror = await panel.locator('textarea.txri-mono').first().inputValue()
         const payloadSynced = payloadMirror.includes('binRef') && payloadMirror.includes('dueDate')
         // 真弹窗选择器（POPUP_SELECT 升级）：「选择」按钮弹浮层，点候选项写回字段；
@@ -391,7 +391,7 @@ export default {
           if (await cb.count() === 0) return { fatal: '复核表单未渲染（无候选勾选框）' }
           await cb.check()
           const reason = panel.locator('input[data-e2e="review-reason"]')
-          if (await reason.count()) await reason.fill('browser-e2e：缺依据运行不应可批准')
+          if (await reason.count()) await reason.fill('缺依据运行不可批准，退回补数后重跑')
           const approveBtn = panel.getByRole('button', { name: '批准', exact: true })
           const approveDisabled = (await approveBtn.count()) > 0 && await approveBtn.first().isDisabled()
           const submit = panel.locator('button[data-e2e="submit-review"]')
@@ -454,7 +454,7 @@ export default {
         await form.locator('input[type="date"]').first().fill('2026-12-31')
         await form.locator('input[type="number"]').first().fill('500')
         await form.locator('input[type="checkbox"]').first().check()
-        await form.locator('textarea').first().fill('browser-e2e 缺提案负断言取证提案')
+        await form.locator('textarea').first().fill('整改处置单（待批准后执行）')
         const createBtn = panel.getByRole('button', { name: '立提案', exact: true })
         await createBtn.waitFor({ timeout: 10000 })
         for (let i = 0; i < 20 && await createBtn.isDisabled(); i++) await page.waitForTimeout(300)

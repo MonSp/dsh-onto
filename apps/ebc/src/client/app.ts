@@ -126,7 +126,8 @@ interface SourceRow {
 function statusTone(s: string | undefined): 'ok' | 'warn' | 'err' | undefined {
   if (s === 'verified' || s === 'conformant') return 'ok'
   if (s === 'conditional' || s === 'pending') return 'warn'
-  if (s === 'insufficient' || s === 'unverified' || s === 'non-conformant') return 'err'
+  if (s === 'insufficient' || s === 'non-conformant') return 'err'
+  if (s === 'unverified') return 'warn'
   return undefined
 }
 
@@ -1753,7 +1754,11 @@ function ReviewPanel(props: {
             ...(reason.trim() !== '' ? { reason: reason.trim() } : {}),
           }),
         )
-        setOkMsg(`${t('reviewSubmitted')}: ${out.decisionId} (${out.decision})`)
+        const reasonEcho = reason.trim()
+        setOkMsg(
+          `${t('reviewSubmitted')}: ${out.decisionId} (${out.decision})`
+          + (reasonEcho !== '' ? ` · ${t('reasonLabel')}: ${reasonEcho}` : ''),
+        )
         // 先取链再复位表单；busy 保持到全部在途工作结束（防连点重复提交同一决定）
         const [chainOut, expOut] = await Promise.all([
           Promise.resolve(api.reviewChain({ runId: rec.runId })).then((v) => unwrap<ChainData>(v)),
@@ -3279,7 +3284,7 @@ function ObjectPanel(props: {
           disabled: busy !== '',
           onChange: (e: { target: { value: string } }) => setTypeFilter(e.target.value),
         },
-        h('option', { value: '' }, '—'),
+        h('option', { value: '' }, t('entityAll')),
         // 预填的 typeFilter 未在已加载 types 里时补一个保底 option，让下拉即时回显（不显示成 '—'）
         typeFilter !== '' && !types.some((x) => x.type === typeFilter)
           ? h('option', { key: typeFilter, value: typeFilter }, typeFilter)

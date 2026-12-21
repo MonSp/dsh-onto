@@ -820,7 +820,7 @@ export function RunPanel(props: {
                   onChange: () => setSelB(pagedRuns[i].runId),
                 }),
               },
-              { key: 'runId', label: 'runId', className: 'ow-mono', renderer: (_, i) => h(IdCell, { value: pagedRuns[i].runId }) },
+              { key: 'runId', label: 'runId', className: 'ow-mono', renderer: (_, i) => h('span', { className: 'ow-mono', title: pagedRuns[i].runId }, pagedRuns[i].runId.length > 14 ? `${pagedRuns[i].runId.slice(0, 13)}…` : pagedRuns[i].runId) },
               { key: 'scenario', label: t('scenario'), renderer: (_, i) => pagedRuns[i].scenarioId },
               { key: 'name', label: t('pkgVersionCol'), renderer: (_, i) => `${pagedRuns[i].package.name}@${pagedRuns[i].package.version}` },
               { key: 'digest', label: t('digest'), className: 'ow-mono', renderer: (_, i) => h('span', { className: 'ow-mono', title: pagedRuns[i].datasetDigest }, pagedRuns[i].datasetDigest.slice(0, 8)) },

@@ -555,9 +555,13 @@ export function SourcePanel(props: {
           { key: 'step-probe' },
           h(
             'div',
-            { className: 'ow-row' },
+            { className: 'ow-row', style: { marginBottom: 16 } },
             h(Field, { label: t('srcUrl') },
               h(Input, { 'aria-label': t('srcUrl'), value: url, placeholder: 'http://…', onChange: (e: { target: { value: string } }) => setUrl(e.target.value) })),
+          ),
+          h(
+            'div',
+            { className: 'ow-row' },
             h(Field, { label: t('srcSamples') },
               h(Input, { 'aria-label': t('srcSamples'), value: samples, onChange: (e: { target: { value: string } }) => setSamples(e.target.value) })),
             h(Field, { label: t('srcCollections') },

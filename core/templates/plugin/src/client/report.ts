@@ -1084,8 +1084,8 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
               null,
               h('line', { x1: thX, y1: 0, x2: thX, y2: h2, stroke: '#b25e09', strokeWidth: 1, strokeDasharray: '4 3' }),
               h('text', {
-                x: thX + 3, y: h2 - 3, 'font-size': 8.5, fill: '#b25e09',
-                style: { paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 2, strokeLinejoin: 'round' },
+                x: 4, y: 11, 'font-size': 8.5, fill: '#b25e09', 'text-anchor': 'start',
+                style: { paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 2.5, strokeLinejoin: 'round' },
               }, t('chartThreshold').replace('{v}', fmtValue(th))),
             )
           : null,
@@ -1132,8 +1132,8 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
                 null,
                 h('line', { x1: 0, y1: thY, x2: w, y2: thY, stroke: '#b25e09', strokeWidth: 1, strokeDasharray: '4 3' }),
                 h('text', {
-                  x: w - 2, y: thY - 3, 'font-size': 8.5, fill: '#b25e09', 'text-anchor': 'end',
-                  style: { paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 2, strokeLinejoin: 'round' },
+                  x: 4, y: 11, 'font-size': 8.5, fill: '#b25e09', 'text-anchor': 'start',
+                  style: { paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 2.5, strokeLinejoin: 'round' },
                 }, t('chartThreshold').replace('{v}', fmtValue(threshold))),
               )
             })()

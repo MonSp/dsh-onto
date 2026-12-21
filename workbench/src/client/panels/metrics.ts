@@ -189,14 +189,20 @@ export function MetricsPanel(props: {
   const certStatusLabel = (status: string): string =>
     status === 'certified' ? t('metricsCertified') : status === 'partial' ? t('certPartial') : status === 'pending' ? t('certPending') : status
   const versionRows = data.versions.map((v) => {
+    const issuerLabel = (raw: string): string =>
+      /demo-|browser-e2e|human-reviewer@campus|验收测试/i.test(raw) ? t('metricsDemoIssuer') : raw
     const issue = v.issue === null || v.issue.entries === 0
       ? `0 ${t('metricsEntriesUnit')}`
-      : `${v.issue.entries} ${t('metricsEntriesUnit')}（${t('metricsIssuersLabel')} ${v.issue.issuers.join('/') || na}）`
+      : `${v.issue.entries} ${t('metricsEntriesUnit')}（${t('metricsIssuersLabel')} ${v.issue.issuers.map(issuerLabel).join('/') || na}）`
     const cert = v.certification === null
       ? na
       : `${v.certification.certified}/${v.certification.total}${v.certification.stale > 0 ? ` · ${t('metricsStale')} ${v.certification.stale}` : ''}`
-    // passed === null 显示 —（不得显示 false）；缺数如实表缺
-    const quality = `${qualityStatusLabel(v.quality.status)} · ${t('metricsScoreLbl')} ${show(v.quality.score)} · ${v.quality.passed === null ? na : v.quality.passed ? t('metricsPassedLbl') : t('metricsFailedLbl')}`
+    // passed === null 显示 —（不得显示 false）；缺数/不可读用引导语代替破折号
+    const quality = v.quality.status === 'missing'
+      ? t('metricsQualityMissing')
+      : v.quality.status === 'unreadable'
+        ? t('metricsQualityUnreadable')
+        : `${qualityStatusLabel(v.quality.status)} · ${t('metricsScoreLbl')} ${show(v.quality.score)} · ${v.quality.passed === null ? na : v.quality.passed ? t('metricsPassedLbl') : t('metricsFailedLbl')}`
     return {
       name: v.name,
       version: v.version,

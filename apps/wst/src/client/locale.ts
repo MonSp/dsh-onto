@@ -390,6 +390,8 @@ export const zh = {
   gradeValHigh: '高',
   gradeValMid: '中',
   gradeValLow: '低',
+  demoActor: '演示账号',
+  entityAll: '全部类型',
 }
 
 export const en: Record<string, string> = {
@@ -782,4 +784,6 @@ export const en: Record<string, string> = {
   gradeValHigh: '高',
   gradeValMid: '中',
   gradeValLow: '低',
+  demoActor: 'Demo account',
+  entityAll: 'All types',
 }

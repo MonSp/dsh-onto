@@ -131,7 +131,7 @@ export default {
         await cb.check()
         // 理由框按 data-e2e 定位（placeholder 与 zh 文案耦合，换语言/改文案即失效）
         const reason = panel.locator('input[data-e2e="review-reason"]')
-        await reason.fill('browser-e2e：证据链齐全，同意进入动作面')
+        await reason.fill('证据链齐全，同意进入动作面')
         await panel.locator('button[data-e2e="submit-review"]').click()
         await page.waitForTimeout(2500)
         const t = await panel.innerText()
@@ -149,7 +149,7 @@ export default {
       JSON.stringify(s5?.three ?? {}))
     c.expect('理由必填口径随决定切换（驳回撤提示 / 批准恢复「批准/退回须填理由」）',
       s5?.hintOff === true && s5?.hintBack === true, `hintOff=${s5?.hintOff} hintBack=${s5?.hintBack}`)
-    c.expect('提交回执可见（已提交/DEC-）', /已提交|DEC-/.test(text2), text2.slice(-300))
+    c.expect('提交回执可见（已提交/DEC- 且回显决定理由）', /已提交|DEC-/.test(text2) && text2.includes('证据链齐全'), text2.slice(-300))
     c.expect('治理链出现决定行（已批准 + 复核人）', text2.includes('治理链') && text2.includes('已批准'), '')
     c.expect('人审提示仍在', text2.includes('humanReviewRequired=true'), '')
   },
