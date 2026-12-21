@@ -569,13 +569,15 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
         style: { minWidth: '220px' },
         onChange: (e: { target: { value: string } }) => setSeedIdsText(e.target.value),
       }),
-      h(Button,
-        { type: 'button', className: 'txri-primary', disabled: !!busy || !scenarioId, onClick: () => run() },
-        busy === 'run' ? t('running') : t('run'),
-      ),
-      h(Button,
-        { type: 'button', disabled: !!busy || !scenarioId, onClick: () => precheck() },
-        busy === 'answerability' ? t('running') : t('answerability'),
+      h('span', { style: { display: 'inline-flex', gap: '8px', flexShrink: 0, marginLeft: 'auto' } },
+        h(Button,
+          { type: 'button', className: 'txri-primary', disabled: !!busy || !scenarioId, onClick: () => run() },
+          busy === 'run' ? t('running') : t('run'),
+        ),
+        h(Button,
+          { type: 'button', disabled: !!busy || !scenarioId, onClick: () => precheck() },
+          busy === 'answerability' ? t('running') : t('answerability'),
+        ),
       ),
     ),
     channel === 'dataset'
@@ -940,7 +942,7 @@ function shortRef(ref: string): string {
 }
 
 function shortDecisionId(id: string): string {
-  return id.length > 12 ? `${id.slice(0, 12)}…` : id
+  return shortRef(id)
 }
 
 /** 演示/测试身份白名单脱敏（截图与试点环境不暴露工程账号）。 */
@@ -2943,8 +2945,8 @@ function ActionProposalsView(props: ActionProposalsViewProps): ReactNode[] {
               h(
                 'td',
                 null,
-                h('div', { className: 'txri-note txri-mono', title: `${p.proposalId} · ${p.operationId}` }, `${shortRef(p.operationId)} · ${t('operation')}`),
-                h('div', { className: 'txri-note txri-mono', title: p.proposalId }, shortRef(p.proposalId)),
+                h('div', { className: 'txri-mono', title: p.proposalId }, shortRef(p.proposalId)),
+                h('div', { className: 'txri-note txri-mono', title: p.operationId }, `${t('operation')}: ${shortRef(p.operationId)}`),
               ),
               h(
                 'td',
@@ -3241,7 +3243,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
             payload,
           }),
         )
-        setOkMsg(`${t('proposalCreated')}: ${out.proposalId} (${t('operation')}: ${out.operationId})`)
+        setOkMsg(`${t('proposalCreated')}: ${shortRef(out.proposalId)} (${t('operation')}: ${shortRef(out.operationId)})`)
         // ⑥ 提交=消费草稿：立提案成功后失效本地草稿，防已提交内容被恢复成未提交草稿
         localStorage.removeItem(`${NS}.action-draft`)
         loadChain(runId)
