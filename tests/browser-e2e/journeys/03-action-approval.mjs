@@ -135,7 +135,7 @@ export default {
         }
         // ⑥ 审批双按钮（断链⑪）：「保存草稿」（本地、不进审批链）+「立提案」（提交入口）
         const draftBtn = panel.locator('button[data-e2e="save-draft"]')
-        const createBtn = panel.getByRole('button', { name: '立提案', exact: true })
+        const createBtn = panel.getByRole('button', { name: '提交提案', exact: true })
         const buttons = { draft: await draftBtn.count(), submit: await createBtn.count() }
         if (buttons.draft > 0) {
           await draftBtn.click()
@@ -229,7 +229,7 @@ export default {
     const s6 = await c.step('用户再立一笔提案（审批后篡改场景：提案 → 打开批准卡）', async () => {
       const r = await c.program(`
         ${PANEL_JS}
-        const createBtn = panel.getByRole('button', { name: '立提案', exact: true })
+        const createBtn = panel.getByRole('button', { name: '提交提案', exact: true })
         await createBtn.waitFor({ timeout: 10000 })
         for (let i = 0; i < 20 && await createBtn.isDisabled(); i++) await page.waitForTimeout(300)
         const runId = await panel.locator('select').first().inputValue()
@@ -455,7 +455,7 @@ export default {
         await form.locator('input[type="number"]').first().fill('500')
         await form.locator('input[type="checkbox"]').first().check()
         await form.locator('textarea').first().fill('整改处置单（待批准后执行）')
-        const createBtn = panel.getByRole('button', { name: '立提案', exact: true })
+        const createBtn = panel.getByRole('button', { name: '提交提案', exact: true })
         await createBtn.waitFor({ timeout: 10000 })
         for (let i = 0; i < 20 && await createBtn.isDisabled(); i++) await page.waitForTimeout(300)
         if (await createBtn.isDisabled()) return { fatal: '立提案按钮持续禁用' }
