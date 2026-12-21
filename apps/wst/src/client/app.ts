@@ -790,11 +790,11 @@ function ReportPages(props: { t: (k: string) => string; ctx: Ctx; onGoRun?: () =
   // 渲染前校验闸（S2.2 两处共用）：wire 面数据亦须过同一契约
   const checked = page ? validateReportSurface(page.surface) : null
   const runOptionLabel = (r: { runId: string; scenarioId?: string; package?: { name?: string; version?: string }; savedAt?: string }): string =>
-    `${r.runId} · ${r.savedAt?.slice(5, 16).replace('T', ' ') ?? ''}`
+    `${r.runId} · ${r.savedAt !== undefined ? fmtLocalShort(r.savedAt) : ''}`
   const runOptionTitle = (r: { runId: string; scenarioId?: string; package?: { name?: string; version?: string }; savedAt?: string }): string =>
     [r.runId, r.scenarioId,
       r.package?.name !== undefined ? `${r.package.name}@${r.package.version ?? ''}` : '',
-      r.savedAt?.slice(0, 19).replace('T', ' ')].filter((x) => x !== '' && x !== undefined).join(' · ')
+      r.savedAt !== undefined ? fmtLocalTime(r.savedAt) : ''].filter((x) => x !== '' && x !== undefined).join(' · ')
   const runOptions = runs.filter(
     (r) =>
       page === undefined ||
@@ -944,6 +944,24 @@ function shortRef(ref: string): string {
 
 function shortDecisionId(id: string): string {
   return shortRef(id)
+}
+
+/** ISO → 本机时区 'YYYY-MM-DD HH:mm:ss'（跨表面时间口径统一为本机时间；ISO 原值进 title）。 */
+function fmtLocalTime(iso: string | undefined): string {
+  if (iso === undefined || iso === '') return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+
+/** ISO → 本机时区短格式 'MM-DD HH:mm'（列表/下拉用）。 */
+function fmtLocalShort(iso: string | undefined): string {
+  if (iso === undefined || iso === '') return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
 /** 演示/测试身份白名单脱敏（截图与试点环境不暴露工程账号）。 */
@@ -1286,7 +1304,7 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
                     tone: r.auditPassed ? (r.dataStatus === 'insufficient' ? 'warn' : 'ok') : 'err',
                   }),
                 ),
-                h('td', { className: 'txri-mono', title: r.savedAt }, r.savedAt.slice(5, 16).replace('T', ' ')),
+                h('td', { className: 'txri-mono', title: r.savedAt }, fmtLocalShort(r.savedAt)),
                 h(
                   'td',
                   null,
@@ -1350,7 +1368,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
         h(
           'div',
           { className: 'txri-meta-row' },
-          h('span', { className: 'txri-nowrap' }, `${t('savedAt')}: ${rec.savedAt.slice(0, 19).replace('T', ' ')}`),
+          h('span', { className: 'txri-nowrap', title: rec.savedAt }, `${t('savedAt')}: ${fmtLocalTime(rec.savedAt)}`),
           res.dataStatus !== undefined
             ? h('span', { className: 'txri-meta-kv' }, `${t('dataStatus')}: `, h(Tag, { text: dataStatusText(t, res.dataStatus), tone: statusTone(res.dataStatus) }))
             : null,
@@ -1560,7 +1578,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
                   h('td', { className: 'txri-mono', title: hrow.ruleId, style: { wordBreak: 'break-all' } }, ruleNameOf(hrow.ruleId)),
                   h('td', { className: 'txri-mono', title: hrow.candidateId }, hrow.candidateId),
                   h('td', null, fmtNum(hrow.score)),
-                  h('td', { className: 'txri-mono' }, hrow.ts.slice(0, 19).replace('T', ' ')),
+                  h('td', { className: 'txri-mono', title: hrow.ts }, fmtLocalTime(hrow.ts)),
                 ),
               ),
             ),
@@ -2818,7 +2836,7 @@ function ActionCardView(props: ActionCardViewProps): ReactNode[] {
             ? h('span', { className: 'tag err', 'data-e2e': 'approval-expired' }, t('expired'))
             : h('span',
                 { className: `tag ${minsLeft < 2 ? 'err' : 'warn'}`, 'data-e2e': 'approval-countdown', title: prep.expiresAt },
-                t('expiresBadge').replace('{t}', prep.expiresAt.slice(11, 16)).replace('{n}', String(minsLeft))),
+                t('expiresBadge').replace('{t}', fmtLocalTime(prep.expiresAt).slice(11, 16)).replace('{n}', String(minsLeft))),
       ),
       h('p', { className: 'txri-note' }, denied ? t('approvalDeniedNote') : t('approvalCardNote')),
       h(
@@ -3409,7 +3427,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
         || `${r.package?.name ?? ''}@${r.package?.version ?? ''}`.toLowerCase().includes(runQ))
   const runOptionText = (r: RunRow): string => {
     const scen = r.scenarioId.length > 16 ? `${r.scenarioId.slice(0, 15)}…` : r.scenarioId
-    return `${r.runId} · ${scen} · ${r.savedAt.slice(5, 16).replace('T', ' ')}`
+    return `${r.runId} · ${scen} · ${fmtLocalShort(r.savedAt)}`
   }
   const { decisions, actions, pendingProposals, uiBehavior, uiLayout, hasDraftButton, knownRefs } =
     actionFormMetaOf(chain, behaviorId, objectRef)
@@ -4042,8 +4060,7 @@ function ObjectPanel(props: {
                 h(
                   'td',
                   null,
-                  h('div', { style: { fontWeight: 650 } }, objectDisplayOf(`${o.type}:${o.id}`)),
-                  h('div', { className: 'txri-note txri-mono', title: `${o.type}:${o.id}` }, `${o.type}:${o.id}`),
+                  h('div', { style: { fontWeight: 650 }, title: `${o.type}:${o.id}` }, objectDisplayOf(`${o.type}:${o.id}`)),
                 ),
                 h(
                   'td',
