@@ -314,7 +314,7 @@ export function ValidatePanel(props: {
                 ...sorted.map(([code, rows], gi) =>
                   h(
                     'details',
-                    { key: code, className: 'ow-warn-group', open: true },
+                    { key: code, className: 'ow-warn-group', open: gi === 0 && !(lowPriority(code) && sorted.length > 1) },
                     h('summary', null, h('span', { title: code }, h(Tag, { text: codeLabel(code), tone: 'warn' })), h('span', { className: 'ow-note' }, ` × ${rows.length}`)),
                     h(
                       'table',

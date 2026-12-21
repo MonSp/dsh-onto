@@ -938,7 +938,7 @@ function objectDisplayOf(ref: string): string {
 
 /** 长哈希/回执缩略（前 12 位 + 省略号；全量进 title）。 */
 function shortRef(ref: string): string {
-  return ref.length > 16 ? `${ref.slice(0, 12)}…` : ref
+  return ref.length > 20 ? `${ref.slice(0, 16)}…` : ref
 }
 
 function shortDecisionId(id: string): string {
@@ -2919,6 +2919,8 @@ interface ActionProposalsViewProps {
   setBehaviorId: (v: string) => void
   setObjectRef: (v: string) => void
   openApprovalCard: (proposal?: ProposalRow) => void
+  /** 审批卡已打开的提案号：对应行按钮置灰改文案，避免同屏重复入口。 */
+  activeProposalId?: string
 }
 
 function ActionProposalsView(props: ActionProposalsViewProps): ReactNode[] {
@@ -2958,19 +2960,23 @@ function ActionProposalsView(props: ActionProposalsViewProps): ReactNode[] {
               h(
                 'td',
                 null,
-                h(Button,
-                  {
-                    type: 'button',
-                    className: 'txri-primary',
-                    disabled: !!busy,
-                    onClick: () => {
-                      setBehaviorId(p.behaviorId)
-                      setObjectRef(p.objectRef)
-                      openApprovalCard(p)
+                (() => {
+                  const active = props.activeProposalId !== undefined && props.activeProposalId === p.proposalId
+                  return h(Button,
+                    {
+                      type: 'button',
+                      className: active ? '' : 'txri-primary',
+                      disabled: !!busy || active,
+                      title: active ? t('approvalCardOpenHint') : undefined,
+                      onClick: () => {
+                        setBehaviorId(p.behaviorId)
+                        setObjectRef(p.objectRef)
+                        openApprovalCard(p)
+                      },
                     },
-                  },
-                  t('approveExecute'),
-                ),
+                    active ? t('approvalCardOpen') : t('approveExecute'),
+                  )
+                })(),
               ),
             ),
           ),
@@ -3453,7 +3459,7 @@ function ActionPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: stri
           }),
         )
       : null,
-    ...ActionProposalsView({ t, pendingProposals, busy, setBehaviorId, setObjectRef, openApprovalCard }),
+    ...ActionProposalsView({ t, pendingProposals, busy, setBehaviorId, setObjectRef, openApprovalCard, ...(prep?.proposalId !== undefined ? { activeProposalId: prep.proposalId } : {}) }),
     ...ActionActionsView({ t, actions, busy, reconcile }),
   )
 }
