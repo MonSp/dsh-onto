@@ -283,7 +283,7 @@ export const CSS = `
 .txri-precheck-card.ok { border-left-color: var(--txri-ok); background: #fbfffd; }
 .txri-precheck-card.warn { border-left-color: var(--txri-warn); background: #fffdf7; }
 .txri-precheck-card > p { margin: 4px 0; }
-.txri-precheck-card .txri-pbar { width: 180px; margin: 6px 0; }
+.txri-precheck-card .txri-pbar { width: 100%; margin: 6px 0; }
 .txri-empty-guide { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 24px; border: 1.5px dashed #d6dcea; border-radius: 16px; background: linear-gradient(180deg, #fbfcff 0%, #f5f8ff 100%); text-align: center; }
 .txri-empty-icon { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 22px; color: var(--txri-brand-strong); background: var(--txri-brand-soft); border: 1px solid #d9e1ff; }
 .txri-empty-guide h4 { margin: 2px 0 0; font-size: 15px; font-weight: 720; color: var(--txri-ink); }

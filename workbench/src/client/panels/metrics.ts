@@ -252,7 +252,8 @@ export function MetricsPanel(props: {
       h('summary', null, t('metricsSummaryToggle')),
       h('div', { className: 'ow-summary-list' },
         ...data.summary.map((line, i) => h('div', { key: `s-${i}`, className: 'ow-note' }, line)),
-        ...(disposePct !== null ? [h('div', { key: 'dispose', className: 'ow-note' }, t('metricsDisposeNote').replace('{v}', disposePct))] : [])),
+        ...(disposePct !== null ? [h('div', { key: 'dispose', className: 'ow-note' }, t('metricsDisposeNote').replace('{v}', disposePct))] : []),
+        h('div', { key: 'qscope', className: 'ow-note' }, t('metricsQualityScopeNote'))),
     ),
     h('h4', { className: 'ow-h2' }, t('metricsVersions')),
     h(
