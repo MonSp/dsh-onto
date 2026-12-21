@@ -286,10 +286,10 @@ export function GraphWorkbench(props: {
     h(
       'aside',
       { className: 'ogc-lrail', 'aria-label': t('modelLayers') },
-      layerBtn('all', '≡', t('modelLayers')),
-      layerBtn('O1', 'O1', 'O1'),
-      layerBtn('O2', 'O2', 'O2'),
-      layerBtn('O3', 'O3', 'O3'),
+      layerBtn('all', t('layerAllShort'), t('modelLayers')),
+      layerBtn('O1', t('layerO1Short'), t('legendO1')),
+      layerBtn('O2', t('layerO2Short'), t('legendO2')),
+      layerBtn('O3', t('layerO3Short'), t('legendO3')),
       h(Button,
         {
           type: 'button',
@@ -302,7 +302,7 @@ export function GraphWorkbench(props: {
           },
           title: t('derivedView'),
         },
-        '◇',
+        t('layerDerivedShort'),
         h('span', { className: 'tip' }, t('derivedView')),
       ),
     ),

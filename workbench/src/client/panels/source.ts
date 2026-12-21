@@ -557,7 +557,7 @@ export function SourcePanel(props: {
               'aria-label': t('srcJson'),
               style: { minHeight: 72 },
               value: jsonText,
-              placeholder: '{ "bins": [ … ] }',
+              placeholder: '{ "…": [ … ] }',
               onChange: (e: { target: { value: string } }) => setJsonText(e.target.value),
             })),
           h(

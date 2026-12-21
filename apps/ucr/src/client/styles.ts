@@ -163,6 +163,12 @@ export const CSS = `
   background: linear-gradient(180deg, #ffffff 0%, #fcfdff 100%);
   box-shadow: 0 1px 2px rgba(16,24,40,.03);
 }
+.txri-kv { display: block; border: none; margin: 6px 0; }
+.txri-kv tbody { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.txri-kv tr { display: inline-flex; gap: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid #e7ebf4; background: #f5f7fc; font-size: 11.5px; line-height: 1.5; }
+.txri-kv td { padding: 0; border: none; }
+.txri-kv td:first-child { font-weight: 600; color: var(--txri-ink-2); }
+.txri-kv td.txri-mono { color: var(--txri-ink); }
 .txri-gov .txri-card > h4 { margin: 0 0 8px; font-size: 13.5px; font-weight: 700; color: var(--txri-ink); }
 .txri-gov .txri-card > strong { display: block; margin: 0 0 8px; font-size: 12.5px; font-weight: 650; color: var(--txri-ink-2); }
 .txri-gov .txri-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0; align-items: center; }

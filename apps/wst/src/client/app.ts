@@ -1453,8 +1453,8 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
                 h(
                   'tr',
                   { key: i },
-                  h('td', { className: 'txri-mono' }, hrow.ruleId),
-                  h('td', { className: 'txri-mono' }, hrow.candidateId),
+                  h('td', { className: 'txri-mono', title: hrow.ruleId }, shortRef(hrow.ruleId)),
+                  h('td', { className: 'txri-mono', title: hrow.candidateId }, hrow.candidateId),
                   h('td', null, fmtNum(hrow.score)),
                   h('td', { className: 'txri-mono' }, hrow.ts.slice(0, 19).replace('T', ' ')),
                 ),

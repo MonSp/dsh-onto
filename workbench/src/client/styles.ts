@@ -387,5 +387,6 @@ import { C, TOKEN_VARS_CSS, TYPE_VARS_CSS } from '../ui-kit/tokens'
       '.ow-nav-foot{padding-bottom:10px;flex-shrink:0;}',
       '.ow-cmp-scroll{max-height:200px;overflow:auto;margin:6px 0;}',
       '.ow-step-foot{position:sticky;bottom:0;z-index:5;background:#fff;padding:8px 0;border-top:1px solid var(--ow-border);}',
+      '.ow-textarea{white-space:pre-wrap;word-break:break-all;}',
 ].join('\n')
 
