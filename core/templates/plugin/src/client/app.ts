@@ -1234,8 +1234,6 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
               'tr',
               null,
               h('th', null, t('runId')),
-              h('th', null, t('queueScenario')),
-              h('th', null, t('queuePackage')),
               h('th', null, t('reviewColDataBasis')),
               h('th', null, t('reviewStatus')),
               h('th', null, t('reviewColAudit')),
@@ -1250,9 +1248,9 @@ function ReviewListView(props: ReviewListProps): ReactNode[] {
               h(
                 'tr',
                 { key: r.runId },
-                h('td', { className: 'txri-mono', title: `${r.runId} · ${r.scenarioId}` }, r.runId),
-                h('td', { className: 'txri-mono', title: r.scenarioId }, r.scenarioId),
-                h('td', { className: 'txri-mono', title: `${r.package?.name ?? ''}@${r.package?.version ?? ''}` }, `${r.package?.name ?? '—'}@${r.package?.version ?? ''}`),
+                h('td', { className: 'txri-mono', title: `${r.runId} · ${r.scenarioId}` },
+                  h('div', null, r.runId),
+                  h('div', { className: 'txri-note', style: { fontFamily: 'inherit', fontSize: '11px' } }, `${r.scenarioId} · ${r.package?.name ?? '—'}@${r.package?.version ?? ''}`)),
                 h(
                   'td',
                   null,
