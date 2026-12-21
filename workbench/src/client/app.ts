@@ -312,9 +312,6 @@ export function createPlugin(React: typeof import('react')): PluginModule {
                     t(s.labelKey),
                   ),
                 )),
-            !expert
-              ? h('p', { className: 'ow-nav-hint' }, t('navExpertHint'))
-              : null,
             h(
               'div',
               { className: 'ow-nav-foot' },
