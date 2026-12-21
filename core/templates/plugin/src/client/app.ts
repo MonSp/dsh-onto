@@ -618,22 +618,22 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
             ` ${t('coverage')}: ${fmtNum(answerability.coverage)}（${answerability.satisfied}/${answerability.checked}）`,
           ),
           h('div', { className: 'txri-pbar' }, h('div', { className: 'txri-pfill', style: { width: `${Math.round(answerability.coverage * 100)}%` } })),
-          answerability.requiredInputs.length > 0
-            ? h('p', { className: 'txri-note' }, `${t('requiredInputs')}: ${answerability.requiredInputs.join('、')}`)
-            : null,
-          ...answerability.gaps.map((g, i) => {
-            const action = g.suggestedAction === 'clarify' ? t('actionClarify')
-              : g.suggestedAction === 'query-objects' ? t('actionQuery')
-              : g.suggestedAction === 'switch-scenario' ? t('actionSwitch')
-              : g.suggestedAction
-            return h('p', { key: `ag-${i}`, className: 'txri-note' }, `[${g.kind}] ${g.name}：${g.detail} → ${action}`)
-          }),
-          channel === 'source'
-            ? h('p', { key: 'pnote', className: 'txri-note' }, t('precheckStaticNote'))
-            : null,
-          !answerability.answerable
-            ? h('p', { key: 'pnext', className: 'txri-note' }, t('precheckNextStep'))
-            : null,
+          ...(report === null
+            ? [
+                ...(answerability.requiredInputs.length > 0
+                  ? [h('p', { key: 'req', className: 'txri-note' }, `${t('requiredInputs')}: ${answerability.requiredInputs.join('、')}`)]
+                  : []),
+                ...answerability.gaps.map((g, i) => {
+                  const action = g.suggestedAction === 'clarify' ? t('actionClarify')
+                    : g.suggestedAction === 'query-objects' ? t('actionQuery')
+                    : g.suggestedAction === 'switch-scenario' ? t('actionSwitch')
+                    : g.suggestedAction
+                  return h('p', { key: `ag-${i}`, className: 'txri-note' }, `[${g.kind}] ${g.name}：${g.detail} → ${action}`)
+                }),
+                ...(channel === 'source' ? [h('p', { key: 'pnote', className: 'txri-note' }, t('precheckStaticNote'))] : []),
+                ...(answerability.answerable ? [] : [h('p', { key: 'pnext', className: 'txri-note' }, t('precheckNextStep'))]),
+              ]
+            : [h('p', { key: 'pdone', className: 'txri-note' }, t('precheckDone'))]),
         )
       : null,
     dataTrust

@@ -915,38 +915,43 @@ export function KnowledgePanel(props: {
                 )
               }),
       }),
-      h(Button,
-        {
-          kind: 'ghost',
-          disabled: !!busy || picked.length === 0 || !selected,
-          onClick: () => void doPreview(picked, 'bulk'),
-        },
-        `${t('preview')} (${picked.length})`,
-      ),
-      // 零概念上手环（P2）：选中草案 → 试算（可逆试错——不写包，满意再采纳）
-      h(Button,
-        {
-          kind: 'ghost',
-          disabled: !!busy || picked.length === 0 || !selected || !props.onTrial,
-          onClick: () => props.onTrial?.(picked),
-        },
-        `${t('trial')} (${picked.length})`,
-      ),
-      h(Button,
-        {
-          kind: 'default',
-          disabled: !!busy || picked.length === 0 || !selected,
-          onClick: () =>
-            void act('materialize', async () => {
-              const r = unwrap<{ applied: string[]; skipped: Array<{ id: string; reason: string }> }>(
-                await api!.materialize({ name: selected!.name, version: selected!.version, ids: picked }),
-              )
-              setPicked([])
-              if (r.skipped.length > 0) setError(r.skipped.map((s) => `${s.id}: ${s.reason}`).join('; '))
-              else setInfo(`✓ ${t('materialize')}: ${r.applied.length}`)
-            }),
-        },
-        busy === 'materialize' ? t('busy') : `${t('materialize')} (${picked.length})`,
+      h(
+        'div',
+        { className: 'ow-row ow-kb-actions', 'data-e2e': 'kb-actions' },
+        h(Button,
+          {
+            kind: 'ghost',
+            disabled: !!busy || picked.length === 0 || !selected,
+            onClick: () => void doPreview(picked, 'bulk'),
+          },
+          `1 · ${t('preview')} (${picked.length})`,
+        ),
+        // 零概念上手环（P2）：选中草案 → 试算（可逆试错——不写包，满意再采纳）
+        h(Button,
+          {
+            kind: 'ghost',
+            disabled: !!busy || picked.length === 0 || !selected || !props.onTrial,
+            onClick: () => props.onTrial?.(picked),
+          },
+          `2 · ${t('trial')} (${picked.length})`,
+        ),
+        h(Button,
+          {
+            kind: 'default',
+            disabled: !!busy || picked.length === 0 || !selected,
+            onClick: () =>
+              void act('materialize', async () => {
+                const r = unwrap<{ applied: string[]; skipped: Array<{ id: string; reason: string }> }>(
+                  await api!.materialize({ name: selected!.name, version: selected!.version, ids: picked }),
+                )
+                setPicked([])
+                if (r.skipped.length > 0) setError(r.skipped.map((s) => `${s.id}: ${s.reason}`).join('; '))
+                else setInfo(`✓ ${t('materialize')}: ${r.applied.length}`)
+              }),
+          },
+          busy === 'materialize' ? t('busy') : `3 · ${t('materialize')} (${picked.length})`,
+        ),
+        h('span', { className: 'ow-note' }, t('kbActionsHint')),
       ),
       previewFor === 'bulk' && preview
         ? h('div', { className: 'ow-diff' },
