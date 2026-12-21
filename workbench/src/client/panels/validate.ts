@@ -320,9 +320,13 @@ export function ValidatePanel(props: {
                       'table',
                       { className: 'ow-table' },
                       h('tbody', null, ...rows.map((issue, i) => {
-                        const where = String(issue['where'] ?? '')
+                        const whereRaw = String(issue['where'] ?? '')
+                        const wm = /^(\S+) (\S+)$/.exec(whereRaw)
+                        const where = wm !== null && wm[2].startsWith(`${wm[1]}-`) ? wm[2] : whereRaw
                         const msg = String(issue['message'] ?? '')
-                        const humanMsg = msg.replace(/exclusionRefs/g, t('termExclusionRefs'))
+                        const humanMsg = msg
+                          .replace(/\s+exclusionRefs/g, t('termExclusionRefs'))
+                          .replace(/exclusionRefs/g, t('termExclusionRefs'))
                         const line = code === 'ID_UNREFERENCED' && where !== ''
                           ? `${where} ${t('unreferencedSuffix')}`
                           : (where !== '' && humanMsg.startsWith(`${where} `) ? humanMsg : `${where} ${humanMsg}`.trim())
@@ -348,7 +352,7 @@ export function ValidatePanel(props: {
                       text: level === 'info' && issue['code'] === 'COVERAGE' ? t('infoCoverage') : String(issue['code'] ?? ''),
                       tone: level === 'errors' ? 'err' : undefined,
                     }))),
-                    h('td', { className: 'ow-mono' }, `${issue['where'] ?? ''} ${String(issue['message'] ?? '').replace(/^package\s+/, '')}`),
+                    h('td', { className: 'ow-mono' }, `${String(issue['where'] ?? '').replace(/^[A-Z]{2,4} (?=[A-Z]{2,4}-)/, '')} ${String(issue['message'] ?? '').replace(/^package\s+/, '')}`),
                     level === 'errors'
                       ? h('td', null, h(Button, {
                           kind: 'ghost',

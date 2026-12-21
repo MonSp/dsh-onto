@@ -979,6 +979,13 @@ function featureNameOf(t: (k: string) => string, name: string): string {
   return name
 }
 
+/** 规则 ID → 中文名（UI_MAP.ruleNames 随包冻结；旧生成物缺省回退原 ID）。 */
+function ruleNameOf(id: string): string {
+  const names = (UI_MAP as { ruleNames?: Record<string, string> }).ruleNames
+  const n = names?.[id]
+  return n === undefined || n === '' ? id : n
+}
+
 function humanizeFeatureTokens(t: (k: string) => string, text: string): string {
   return text
     .replace(/\bfillRatio\b/g, t('featureFillRatio'))
@@ -1389,10 +1396,30 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
           ` · ${t('hitRules')}: ${t('ruleCount').replace('{n}', String(current.hitRuleIds.length))}`,
         ),
       )
-      if (warn) summary.push(h('div', { key: 'warn', className: 'txri-warnbox' },
-        (current.pendingChecks?.length ?? 0) > 0
-          ? `${t('pendingChecks')}（${current.pendingChecks?.length}）`
-          : `${t('pendingChecks')} · ${t('pendingChecksEmpty')}`))
+      if (warn) {
+        const pcs = current.pendingChecks ?? []
+        summary.push(h('div', { key: 'warn', className: 'txri-warnbox' },
+          pcs.length === 0
+            ? `${t('pendingChecks')} · ${t('pendingChecksEmpty')}`
+            : [
+                h('div', { key: 'wt' }, `${t('pendingChecks')}（${pcs.length}）`),
+                h('ul', { key: 'wl', style: { margin: '4px 0 0', paddingLeft: '18px' } },
+                  ...pcs.slice(0, 3).map((p, i) => {
+                    const note = p.note === undefined ? '' : humanizeFeatureTokens(t, p.note)
+                    const miss = p.missing?.length
+                      ? t('missingShort').replace('{features}', p.missing.map((f) => featureNameOf(t, f)).join(' / '))
+                      : ''
+                    const text = [miss, note].filter((s) => s !== '').join(' · ') || '—'
+                    return h('li', { key: i },
+                      p.ruleId ? h('span', { className: 'txri-ruleid', title: p.ruleId }, ruleNameOf(p.ruleId)) : null,
+                      p.ruleId ? ' ' : null,
+                      text,
+                    )
+                  }),
+                  ...(pcs.length > 3 ? [h('li', { key: 'more' }, `+${pcs.length - 3}`)] : []),
+                ),
+              ]))
+      }
       if (current.narrative?.length) {
         summary.push(h('h4', { key: 'nch' }, t('narrative')))
         summary.push(
@@ -1443,7 +1470,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
                 return h(
                   'li',
                   { key: i },
-                  p.ruleId ? h('span', { className: 'txri-ruleid', title: p.ruleId }, p.ruleId) : null,
+                  p.ruleId ? h('span', { className: 'txri-ruleid', title: p.ruleId }, ruleNameOf(p.ruleId)) : null,
                   p.missing?.length && humanNote === ''
                     ? h('span', null, `${t('missingShort').replace('{features}', p.missing.map((f) => featureNameOf(t, f)).join(' / '))} `)
                     : null,
@@ -1514,7 +1541,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
                 h(
                   'tr',
                   { key: i },
-                  h('td', { className: 'txri-mono', title: hrow.ruleId, style: { wordBreak: 'break-all' } }, hrow.ruleId),
+                  h('td', { className: 'txri-mono', title: hrow.ruleId, style: { wordBreak: 'break-all' } }, ruleNameOf(hrow.ruleId)),
                   h('td', { className: 'txri-mono', title: hrow.candidateId }, hrow.candidateId),
                   h('td', null, fmtNum(hrow.score)),
                   h('td', { className: 'txri-mono' }, hrow.ts.slice(0, 19).replace('T', ' ')),
@@ -1566,8 +1593,8 @@ interface ReviewFormProps {
   selectedIds: string[]
   setSelectedIds: (v: string[] | ((prev: string[]) => string[])) => void
   candidateStatuses?: Record<string, string>
-  decision: 'approved' | 'rejected' | 'returned' | 'submitted'
-  setDecision: (v: 'approved' | 'rejected' | 'returned' | 'submitted') => void
+  decision: 'approved' | 'rejected' | 'returned' | 'submitted' | ''
+  setDecision: (v: 'approved' | 'rejected' | 'returned' | 'submitted' | '') => void
   reason: string
   setReason: (v: string) => void
   reasonRequired: boolean
@@ -2026,7 +2053,7 @@ function ReviewPanel(props: {
   const [okMsg, setOkMsg] = useState('')
   const [selectedCandidate, setSelectedCandidate] = useState('')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [decision, setDecision] = useState<'approved' | 'rejected' | 'returned' | 'submitted'>('approved')
+  const [decision, setDecision] = useState<'approved' | 'rejected' | 'returned' | 'submitted' | ''>('')
   const [reason, setReason] = useState('')
   // 经验回填（反馈闭环②断链 A）：复核面直接衔接经验卡（新建/回填）
   const [expNote, setExpNote] = useState<ExperienceNoteView | null>(null)
@@ -2089,7 +2116,7 @@ function ReviewPanel(props: {
       setChain(null)
       setSelectedIds([])
       setSelectedCandidate('')
-      setDecision('approved')
+      setDecision('')
       setReason('')
       setExpNote(null)
       setExpOutcome('')
@@ -2109,10 +2136,8 @@ function ReviewPanel(props: {
         setDetail(detailOut)
         setChain(chainOut)
         setExpNote(expOut)
-        const res0 = detailOut.record?.result
-        const blocked0 = res0?.dataStatus === 'insufficient'
-          || (typeof res0?.contractStatus === 'string' && res0.contractStatus !== 'conformant')
-        setDecision(blocked0 ? 'returned' : 'approved')
+        // 决定不做默认选中：评审员须显式点选 批准/驳回/退回（防勾选候选后一键默认批准）
+        setDecision('')
         // 反例勾选回显当前值（回填按差异发送，可清除机械置位的反例——认定在人工）
         setExpCounter(expOut?.counterexample === true)
         const cands = detailOut.record?.result?.candidates ?? []
@@ -2143,7 +2168,7 @@ function ReviewPanel(props: {
         ? 'contract'
         : null
   const approvedBlocked = decision === 'approved' && disposeBlock !== null
-  const canSubmit = !busy && selectedIds.length > 0 && reasonOk && !approvedBlocked
+  const canSubmit = !busy && decision !== '' && selectedIds.length > 0 && reasonOk && !approvedBlocked
 
   const submitReview = () => {
     if (!detail || !canSubmit) return
@@ -2180,6 +2205,7 @@ function ReviewPanel(props: {
         setExpNote(expOut)
         setSelectedIds([])
         setReason('')
+        setDecision('')
         // 队列静默刷新：不碰 busy（否则会提前清掉本轮 review busy）
         void fetchRuns().catch(() => { /* 刷新失败不推翻已落库的决定提示 */ })
       } catch (e) {

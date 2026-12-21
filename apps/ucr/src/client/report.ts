@@ -515,7 +515,7 @@ function ReportTable(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
                     String(c.field) === 'hitRuleIds' && Array.isArray(r['hitRuleIds'])
                       ? h('span', {
                           title: (r['hitRuleIds'] as string[]).join(' / '),
-                        }, (r['hitRuleIds'] as string[]).map(ruleNameOf).join('、'))
+                        }, (r['hitRuleIds'] as string[]).length > 0 ? (r['hitRuleIds'] as string[]).map(ruleNameOf).join('、') : '—')
                       : String(c.field) === 'riskLevel' && typeof r['riskLevel'] === 'string' && r['riskLevel'] !== ''
                       ? h('span', {
                           className: `tag ${r['riskLevel'] === t('gradeValHigh') || r['riskLevel'] === 'high'
@@ -1143,7 +1143,7 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
                 null,
                 h('line', { x1: 0, y1: thY, x2: w, y2: thY, stroke: '#b25e09', strokeWidth: 1, strokeDasharray: '4 3' }),
                 h('text', {
-                  x: 2, y: Math.max(12, thY - 3), 'font-size': 8.5, fill: '#b25e09', 'text-anchor': 'start',
+                  x: 2, y: Math.max(12, thY - 10), 'font-size': 8.5, fill: '#b25e09', 'text-anchor': 'start',
                   style: { paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 2.5, strokeLinejoin: 'round' },
                 }, t('chartThreshold').replace('{v}', fmtValue(threshold))),
               )
