@@ -561,11 +561,11 @@ export function SourcePanel(props: {
           ),
           h(
             'div',
-            { className: 'ow-row' },
+            { className: 'ow-row', style: { marginBottom: 16 } },
             h(Field, { label: t('srcSamples') },
               h(Input, { 'aria-label': t('srcSamples'), value: samples, onChange: (e: { target: { value: string } }) => setSamples(e.target.value) })),
             h(Field, { label: t('srcCollections') },
-              h(Input, { 'aria-label': t('srcCollections'), value: collectionsText, placeholder: t('srcCollectionsPh'), onChange: (e: { target: { value: string } }) => setCollectionsText(e.target.value) })),
+              h(Input, { 'aria-label': t('srcCollections'), value: collectionsText, placeholder: t('srcCollectionsPh'), style: { minWidth: 320, flex: '1' }, onChange: (e: { target: { value: string } }) => setCollectionsText(e.target.value) })),
           ),
           h(Field, { label: t('srcJson') },
             h(Textarea, {

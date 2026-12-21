@@ -1499,7 +1499,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
               h('tr', null,
                 h('th', null, t('colRule')),
                 h('th', null, t('colCandidate')),
-                h('th', null, t('riskScore')),
+                h('th', null, t('ruleScore')),
                 h('th', null, t('colTime')),
               ),
             ),
@@ -1520,6 +1520,7 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
           )
         : h('p', { key: 'rhle', className: 'txri-note' }, noEvidenceText),
     )
+    if ((res.ruleHitLog ?? []).length > 0) detailNodes.push(h('p', { key: 'rhsn', className: 'txri-note' }, t('ruleScoreNote')))
     detailNodes.push(h('h4', { key: 'ach' }, t('auditChecks')))
     detailNodes.push(
       (res.audit?.checks ?? []).length

@@ -464,7 +464,7 @@ export default {
           && mt.includes('包数: ' + cliTotals.packages)
           && mt.includes('版本数: ' + cliTotals.versions)
           && mt.includes('签发条目: ' + cliTotals.issueEntries)
-          && mt.includes('草案合计：总计 ' + cliTotals.drafts?.total),
+          && mt.includes('草案合计 ' + cliTotals.drafts?.total),
         cliTotals === null
           ? (cliMetricsError || 'cliMetrics=null')
           : `pkgs=${cliTotals.packages} vers=${cliTotals.versions} issueEntries=${cliTotals.issueEntries} drafts=${cliTotals.drafts?.total}`,

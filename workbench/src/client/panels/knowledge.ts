@@ -689,7 +689,7 @@ export function KnowledgePanel(props: {
           onChange: (e: { target: { value: string } }) => setSourceType(e.target.value),
         }, ...['LEGACY_SYS', 'CASE_SAMPLE', 'POLICY', 'SCHEMA_API', 'WORK_ORDER', 'CONVERSATION', 'DOCUMENT'].map((k) => h('option', { key: k, value: k }, sourceTypeLabel(t, k)))),
         h('span', { className: 'ow-label' }, t('sourceName')),
-        h(Input, { 'aria-label': t('sourceName'), placeholder: t('sourceName'), value: sourceName, onChange: (e: { target: { value: string } }) => setSourceName(e.target.value) }),
+        h(Input, { 'aria-label': t('sourceName'), placeholder: t('sourceNamePh'), value: sourceName, onChange: (e: { target: { value: string } }) => setSourceName(e.target.value) }),
       ),
       h(
         'div',
@@ -697,7 +697,7 @@ export function KnowledgePanel(props: {
         h('span', { className: 'ow-label' }, t('content')),
         h(Textarea, {
           'aria-label': t('content'),
-          placeholder: t('content'),
+          placeholder: t('contentPh'),
           value: content,
           onChange: (e: { target: { value: string } }) => setContent(e.target.value),
         }),

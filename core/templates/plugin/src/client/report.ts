@@ -1084,7 +1084,8 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
               null,
               h('line', { x1: thX, y1: 0, x2: thX, y2: h2, stroke: '#b25e09', strokeWidth: 1, strokeDasharray: '4 3' }),
               h('text', {
-                x: 4, y: 11, 'font-size': 8.5, fill: '#b25e09', 'text-anchor': 'start',
+                x: thX > w * 0.6 ? thX - 3 : thX + 3, y: 11, 'font-size': 8.5, fill: '#b25e09',
+                'text-anchor': thX > w * 0.6 ? 'end' : 'start',
                 style: { paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 2.5, strokeLinejoin: 'round' },
               }, t('chartThreshold').replace('{v}', fmtValue(th))),
             )
@@ -1132,7 +1133,7 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
                 null,
                 h('line', { x1: 0, y1: thY, x2: w, y2: thY, stroke: '#b25e09', strokeWidth: 1, strokeDasharray: '4 3' }),
                 h('text', {
-                  x: 4, y: 11, 'font-size': 8.5, fill: '#b25e09', 'text-anchor': 'start',
+                  x: 2, y: Math.max(12, thY - 3), 'font-size': 8.5, fill: '#b25e09', 'text-anchor': 'start',
                   style: { paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 2.5, strokeLinejoin: 'round' },
                 }, t('chartThreshold').replace('{v}', fmtValue(threshold))),
               )
@@ -1158,7 +1159,17 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
               { key: i },
               h('title', null, `${pt.label} · ${fmtValue(pt.value)} · ${gradeOf(pt.value)}`),
               h('rect', { x: cx - barW / 2, y: height - 18 - bh, width: barW, height: bh, rx: 2, fill: colorOf(pt.value, i), fillOpacity: palette.length > 0 ? 1 : 0.9 }),
-              h('text', { x: cx, y: height - 22 - bh, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle' }, `${fmtValue(pt.value)} ${gradeOf(pt.value)}`),
+              (() => {
+                const thYc = threshold !== undefined && threshold !== null && Number.isFinite(threshold)
+                  ? height - 18 - ((threshold - min) / span) * (height - 34)
+                  : null
+                const baseY = height - 22 - bh
+                const cross = thYc !== null && thYc < baseY + 2 && thYc > baseY - 11
+                const label = `${fmtValue(pt.value)} ${gradeOf(pt.value)}`
+                if (cross && bh >= 14) return h('text', { x: cx, y: height - 8 - bh, 'font-size': 9, fill: '#ffffff', 'text-anchor': 'middle' }, label)
+                if (cross && thYc !== null) return h('text', { x: cx, y: thYc - 11, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle' }, label)
+                return h('text', { x: cx, y: baseY, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle' }, label)
+              })(),
               h('text', { x: cx, y: height - 5, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle', opacity: 0.7 }, chartLabel(pt.label)),
             )
           }),

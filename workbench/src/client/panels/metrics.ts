@@ -241,7 +241,7 @@ export function MetricsPanel(props: {
       `${t('metricsTotalPackages')}: ${tot.packages} · ${t('metricsTotalVersions')}: ${tot.versions}`
         + ` · ${t('metricsTotalIssued')}: ${tot.issuedVersions} · ${t('metricsTotalInReview')}: ${tot.inReviewVersions}`
         + ` · ${t('metricsTotalDraft')}: ${tot.draftVersions} · ${t('metricsTotalIssueEntries')}: ${tot.issueEntries}`
-        + ` · ${t('metricsDraftsTotalPrefix')}${t('metricsTotalOf')} ${tot.drafts.total}`,
+        + ` · ${t('metricsTotalDrafts')} ${tot.drafts.total}`,
     ),
     h(
       'details',
@@ -299,6 +299,7 @@ export function MetricsPanel(props: {
       rowKey: (r) => String(r['packageId']),
       emptyRow: false,
     }),
+    h('p', { className: 'ow-note' }, t('metricsDraftRateNote')),
     h('h4', { className: 'ow-h2' }, t('metricsGaps')),
     ...data.gaps.map((g, i) => h('div', { key: `g-${i}`, className: 'ow-note' }, g)),
   )

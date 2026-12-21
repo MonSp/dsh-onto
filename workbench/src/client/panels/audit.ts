@@ -437,10 +437,11 @@ export function AuditPanel(props: { t: (k: string) => string; apis: Ctx }) {
       history.length === 0
         ? h('div', null,
             h('p', { className: 'ow-note' }, t('auditHistoryEmpty')),
+            h('p', { className: 'ow-note' }, t('auditSampleBanner')),
             h(Table, {
               columns: [
                 { key: 'run', label: t('runId'), renderer: () => h('span', { className: 'ow-mono' }, 'run-8f21c0a4') },
-                { key: 'ok', label: t('auditReviewTag'), renderer: () => h(Tag, { text: t('passed'), tone: 'ok' }) },
+                { key: 'ok', label: t('auditReviewTag'), renderer: () => h(Tag, { text: `${t('auditSampleTag')} · ${t('passed')}` }) },
                 { key: 'at', label: t('savedAt'), renderer: () => '12-21 07:10' },
               ],
               rows: [{ runId: 'run-8f21c0a4' }],
