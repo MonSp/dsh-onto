@@ -13,6 +13,7 @@ import { OverviewPanel, type OverviewJump } from './panels/overview'
 import { ReleasePanel } from './panels/release'
 import { ModelPanel } from './panels/model'
 import { KnowledgePanel } from './panels/knowledge'
+import { KOntologyPanel } from './panels/k-ontology'
 import { ValidatePanel } from './panels/validate'
 import { MetricsPanel } from './panels/metrics'
 import { RunPanel } from './panels/run'
@@ -31,7 +32,7 @@ const GRAPH_TAB_KIND = 'ontology-graph'
  * P2 C1 任务流 IA：5 段（默认）↔ 原 9 tab（专家视图）
  * 单一 tab state 承载 9 旧键 + 'overview'；segmentOf(tab) 推导当前段。
  * ═══════════════════════════════════════════════════════════════════ */
-type TabKey = 'overview' | 'model' | 'packages' | 'knowledge' | 'validate' | 'metrics' | 'run' | 'audit' | 'source' | 'experience'
+type TabKey = 'overview' | 'model' | 'packages' | 'knowledge' | 'kOntology' | 'validate' | 'metrics' | 'run' | 'audit' | 'source' | 'experience'
 type SegmentKey = 'overview' | 'model' | 'verify' | 'run' | 'knowledge'
 
 const SEGMENTS: Array<{ key: SegmentKey; labelKey: string; ico: string; e2e: string; tabs: TabKey[] }> = [
@@ -39,7 +40,7 @@ const SEGMENTS: Array<{ key: SegmentKey; labelKey: string; ico: string; e2e: str
   { key: 'model', labelKey: 'segModel', ico: '▣', e2e: 'seg-model', tabs: ['model'] },
   { key: 'verify', labelKey: 'segVerify', ico: '✓', e2e: 'seg-verify', tabs: ['validate', 'metrics'] },
   { key: 'run', labelKey: 'segRun', ico: '▶', e2e: 'seg-run', tabs: ['run', 'audit'] },
-  { key: 'knowledge', labelKey: 'segKnowledge', ico: '▤', e2e: 'seg-knowledge', tabs: ['knowledge', 'experience', 'source'] },
+  { key: 'knowledge', labelKey: 'segKnowledge', ico: '▤', e2e: 'seg-knowledge', tabs: ['knowledge', 'kOntology', 'experience', 'source'] },
 ]
 
 const TAB_LABEL_KEY: Record<TabKey, string> = {
@@ -47,6 +48,7 @@ const TAB_LABEL_KEY: Record<TabKey, string> = {
   packages: 'tabPackages',
   model: 'tabModel',
   knowledge: 'tabKnowledge',
+  kOntology: 'tabKOntology',
   validate: 'tabValidate',
   metrics: 'tabMetrics',
   run: 'tabRun',
@@ -402,8 +404,10 @@ export function createPlugin(React: typeof import('react')): PluginModule {
                                 setTab('run')
                               },
                             })
-                          : tab === 'validate'
-                            ? h(ValidatePanel, { t, apis, selected, onJump: (k) => setTab(k) })
+                          : tab === 'kOntology'
+                            ? h(KOntologyPanel, { t, apis })
+                            : tab === 'validate'
+                              ? h(ValidatePanel, { t, apis, selected, onJump: (k) => setTab(k) })
                             : tab === 'metrics'
                               ? h(MetricsPanel, { t, apis })
                               : tab === 'audit'

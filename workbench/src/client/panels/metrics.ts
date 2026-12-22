@@ -45,6 +45,8 @@ interface VersionMetricsView {
   issue: IssueMetricsView | null
   certification: CertificationMetricsView | null
   quality: QualityMetricsView
+  /** K 层绑定（review-metrics shape v2 / ontology-three-layer P3-P4）：package.yaml knowledgeRef。 */
+  knowledgeRef?: { version: string }
 }
 
 interface DraftMetricsView {
@@ -207,6 +209,7 @@ export function MetricsPanel(props: {
       name: v.name,
       version: v.version,
       status: pkgStatusLabel(t, v.status),
+      knowledge: v.knowledgeRef?.version ?? '',
       loadError: v.loadError === null ? na : v.loadError,
       issue,
       cert,
@@ -273,6 +276,14 @@ export function MetricsPanel(props: {
         { key: 'name', label: t('metricsColName') },
         { key: 'version', label: t('metricsColVersion') },
         { key: 'status', label: t('metricsColStatus') },
+        ...(versionRows.some((r) => r.knowledge !== '')
+          ? [{
+              key: 'knowledge',
+              label: t('metricsColKnowledge'),
+              renderer: (r: Record<string, unknown>) =>
+                r['knowledge'] ? h(Tag, { text: String(r['knowledge']) }) : na,
+            }]
+          : []),
         ...(versionRows.some((r) => r.loadError !== na) ? [{ key: 'loadError', label: t('metricsColLoadError') }] : []),
         { key: 'issue', label: t('metricsColIssue') },
         { key: 'cert', label: t('metricsColCertification') },
