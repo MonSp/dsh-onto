@@ -2479,6 +2479,9 @@ function ActionFieldControl(props: ActionFieldControlProps): ReactNode {
       return h(
         'div',
         { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
+        typeof v === 'string' && v.includes(':')
+          ? h('div', { className: 'txri-strong', style: { fontSize: '12.5px' }, title: v, 'data-e2e': 'ref-friendly' }, objectDisplayOf(v))
+          : null,
         h(
           'div',
           { style: { display: 'flex', gap: '4px' } },
@@ -2506,9 +2509,7 @@ function ActionFieldControl(props: ActionFieldControlProps): ReactNode {
           { id: `refs-${f.name}` },
           ...pool.map((r) => h('option', { key: r, value: r })),
         ),
-        typeof v === 'string' && v.includes(':')
-          ? h('span', { className: 'txri-note', 'data-e2e': 'ref-friendly' }, objectDisplayOf(v))
-          : null,
+
         // 选项池空态显式化（断链显式化）：refTypes 过滤后无可选实例（类型暂无实例/外部类型）
         // 不得静默空池——出提示，手输兜底照旧
         f.refTypes !== undefined && pool.length === 0
