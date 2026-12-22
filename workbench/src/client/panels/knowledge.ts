@@ -795,6 +795,12 @@ export function KnowledgePanel(props: {
     h(
       Card,
       { title: t('queue') },
+      // 口径对账（R45 B01）：队列按当前包过滤——与审核计量的全工作区口径不同，显式标注防误对账
+      h(
+        'p',
+        { className: 'ow-note', 'data-e2e': 'kb-queue-scope' },
+        `${t('kbQueueScope')}: ${selected ? `${selected.name}@${selected.version}` : t('kbQueueScopeAll')}${t('kbQueueScopeHint')}`,
+      ),
       // W5：队列按状态分组（计数 badge；默认全部；切换只过滤显示行，picked/行内展开按 id 匹配不受影响）
       h(Tabs, { items: queueTabs, value: queueTab, onChange: (k) => setQueueTab(k) }),
       h(Table, {

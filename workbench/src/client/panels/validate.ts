@@ -2,7 +2,7 @@ import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
 import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, Button, Stat, Steps, confirmDialog } from '../ui'
-import { unwrap, errText, fmt, fmtNum } from '../helpers'
+import { unwrap, errText, fmt, fmtNum, fmtTime } from '../helpers'
 
 /* ═══════════════════════════════════════════════════════════════
  * 校验派生
@@ -96,7 +96,7 @@ export function ValidatePanel(props: {
   }
 
   if (!selected) return h('div', { className: 'ow-card' }, h('p', { className: 'ow-note' }, t('none')))
-  const r = report as { score?: number; passed?: boolean; errors?: Array<Record<string, string>>; warnings?: Array<Record<string, string>>; info?: Array<Record<string, string>> } | null
+  const r = report as { score?: number; passed?: boolean; generatedAt?: string; errors?: Array<Record<string, string>>; warnings?: Array<Record<string, string>>; info?: Array<Record<string, string>> } | null
   const errN = r ? (r.errors?.length ?? 0) : null
   const gateTag = gate === null
     ? h(Tag, { text: `${t('deriveGate')}: ${t('gateUnknown')}` })
@@ -135,6 +135,14 @@ export function ValidatePanel(props: {
     })(),
     r !== null
       ? h('p', { className: 'ow-note', 'data-e2e': 'validate-scope-note' }, t('validateScopeNote'))
+      : null,
+    // 口径对账（R45 B02）：live summary 的生成时间——与计量页读的持久报告判先后
+    r !== null && r.generatedAt !== undefined
+      ? h(
+          'p',
+          { className: 'ow-note', 'data-e2e': 'validate-generated', title: String(r.generatedAt) },
+          `${t('metricsGeneratedAt')}: ${fmtTime(r.generatedAt)}`,
+        )
       : null,
     // 主 CTA「一键预检」（primary）+ 次级 ghost 组（单独执行校验 / 派生 / 门禁）
     h(

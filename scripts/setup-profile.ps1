@@ -80,7 +80,7 @@ try {
         # K 层随包（P4 迁移）：aml/med 已绑定 knowledgeRef——profile 数据面须带 K
         $kSrc = Join-Path $RepoRoot 'knowledge'
         $kDst = Join-Path $dataDir 'knowledge'
-        if ((Test-Path (Join-Path $kSrc 'index.yaml')) -and -not (Test-Path (Join-Path $kDst 'index.yaml'))) {
+        if ((Test-Path (Join-Path $kSrc 'versions\k-1\manifest.yaml')) -and -not (Test-Path (Join-Path $kDst 'versions\k-1\manifest.yaml'))) {
             New-Item -ItemType Directory -Force -Path $kDst | Out-Null
             Copy-Item -Recurse -Force (Join-Path $kSrc '*') $kDst
             Write-Host "seeded knowledge (K layer) into $kDst"

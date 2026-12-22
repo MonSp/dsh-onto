@@ -287,9 +287,28 @@ export function seedWorkbenchState(root) {
   //（dataDir = workspace 上一级；host 布局 dataDir/knowledge），否则门禁/校验按回退上墙
   const kSrc = join(REPO_ROOT, 'knowledge')
   const kDst = join(root, '..', 'knowledge')
-  if (existsSync(join(kSrc, 'index.yaml')) && !existsSync(join(kDst, 'index.yaml'))) {
+  // 守卫看 k-1 是否落位：backend 启动会建**空** index（KStore 构造副作用）——只查 index.yaml 会漏拷（R45 B02 根因）
+  if (
+    existsSync(join(kSrc, 'versions', 'k-1', 'manifest.yaml'))
+    && !existsSync(join(kDst, 'versions', 'k-1', 'manifest.yaml'))
+  ) {
     mkdirSync(kDst, { recursive: true })
     for (const n of readdirSync(kSrc)) cpSync(join(kSrc, n), join(kDst, n), { recursive: true, force: true })
+  }
+  // 绑定包 quality-report 刷新：校验页（live summary）与计量页（读持久文件）同口径（R45 B02）
+  for (const { name, version } of packages) {
+    const pkgDst = join(root, 'packages', name, version)
+    let pkgMeta = ''
+    try {
+      pkgMeta = readFileSync(join(pkgDst, 'package.yaml'), 'utf8')
+    } catch {
+      continue
+    }
+    if (!pkgMeta.includes('knowledgeRef')) continue
+    const v = sh(NODE_EXE, [join(REPO_ROOT, 'core', 'dist', 'cli.js'), 'validate', pkgDst], { cwd: REPO_ROOT })
+    if (v.status !== 0 && v.status !== 2) {
+      console.warn(`seed validate failed: ${name}@${version} (status ${v.status})`)
+    }
   }
   const packageSeeded = seededPackages.includes('aml@1.0.0')
   const wstPackageSeeded = seededPackages.includes('wst-ops@1.2.0')

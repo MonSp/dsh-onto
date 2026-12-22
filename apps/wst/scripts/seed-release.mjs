@@ -29,7 +29,7 @@ function seedKnowledgeLayer() {
     if (!srcMeta.includes('knowledgeRef')) return
     const kSrc = resolve(SRC_PKG_DIR, '..', '..', '..', 'knowledge')
     const kDst = join(profileDir, 'dsh-onto', 'knowledge')
-    if (!existsSync(join(kSrc, 'index.yaml')) || existsSync(join(kDst, 'index.yaml'))) return
+    if (!existsSync(join(kSrc, 'versions', 'k-1', 'manifest.yaml')) || existsSync(join(kDst, 'versions', 'k-1', 'manifest.yaml'))) return
     mkdirSync(kDst, { recursive: true })
     for (const n of readdirSync(kSrc)) cpSync(join(kSrc, n), join(kDst, n), { recursive: true, force: true })
     console.log('knowledge: seeded K layer into', kDst)

@@ -27,7 +27,7 @@ const releasesRoot = join(profileDir, 'dsh-onto', 'releases')
 // K 层随包（P4 迁移）：aml@1.0.0 绑定 knowledgeRef——profile 数据面须带 K（derive/门禁按绑定解析）
 const kSrc = join(REPO, 'knowledge')
 const kDst = join(profileDir, 'dsh-onto', 'knowledge')
-if (existsSync(join(kSrc, 'index.yaml')) && !existsSync(join(kDst, 'index.yaml'))) {
+if (existsSync(join(kSrc, 'versions', 'k-1', 'manifest.yaml')) && !existsSync(join(kDst, 'versions', 'k-1', 'manifest.yaml'))) {
   mkdirSync(kDst, { recursive: true })
   for (const n of readdirSync(kSrc)) cpSync(join(kSrc, n), join(kDst, n), { recursive: true, force: true })
 }

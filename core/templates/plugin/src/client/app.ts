@@ -465,7 +465,18 @@ function RunPanel(props: { t: (k: string) => string; ctx: Ctx; prefill?: RunPref
           ? (presetSurface as import('@dsh-onto/core/surface').A2uiSurfaceMessage)
           : buildDefaultReportSurface()
     return [
-      h('p', { key: 'rid', className: 'txri-note txri-mono' }, `${t('runId')}: ${report.runRef.runId}`),
+      h(
+        'p',
+        { key: 'rid', className: 'txri-note txri-mono' },
+        `${t('runId')}: ${report.runRef.runId}`,
+        report.runRef.datasetDigest
+          ? h(
+              'span',
+              { key: 'fp', title: report.runRef.datasetDigest },
+              ` · ${t('datasetFp')}: ${report.runRef.datasetDigest.slice(0, 12)}…`,
+            )
+          : null,
+      ),
       // 缺口1：补数关联溯源（refillsRunId 有则展示；页面与对话报表同源字段）
       report.runRef.refillsRunId !== undefined
         ? h('p', { key: 'rfs', className: 'txri-note txri-mono' }, `${t('refillsRun')}: ${report.runRef.refillsRunId}`)
@@ -1354,7 +1365,14 @@ function ReviewEvidenceView(props: ReviewEvidenceProps): ReactNode[] {
   const detailNodes: ReactNode[] = []
   if (section !== 'detail') {
     summary.push(h('h3', { key: 'et' }, t('evidence')))
-    summary.push(h('p', { key: 'er', className: 'txri-note txri-mono', title: rec.datasetDigest }, rec.runId))
+    summary.push(
+      h(
+        'p',
+        { key: 'er', className: 'txri-note txri-mono', title: rec.datasetDigest },
+        rec.runId,
+        h('span', { key: 'fp' }, ` · ${t('datasetFp')}: ${rec.datasetDigest.slice(0, 12)}…`),
+      ),
+    )
     summary.push(
       h(
         'div',

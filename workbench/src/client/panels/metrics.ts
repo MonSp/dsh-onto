@@ -330,6 +330,7 @@ export function MetricsPanel(props: {
       emptyRow: false,
     }),
     h('p', { className: 'ow-note' }, t('metricsDraftRateNote')),
+    h('p', { className: 'ow-note', 'data-e2e': 'metrics-draft-scope' }, t('metricsDraftScope')),
     h('h4', { className: 'ow-h2' }, t('metricsGaps')),
     ...data.gaps.map((g, i) => h('div', { key: `g-${i}`, className: 'ow-note' }, g)),
   )

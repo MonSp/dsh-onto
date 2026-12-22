@@ -24,6 +24,8 @@ export interface RunRef {
   runId: string
   package: { name: string; version: string }
   scenarioId: string
+  /** 数据指纹（= RunRecord.datasetDigest）：跨轮次对账——指纹不同即数据快照不同（R45 A01）。 */
+  datasetDigest: string
   startedAt: string
   savedAt: string
   /** 补数关联原 run（issue #33 缺口1）；无关联缺省。 */
@@ -85,6 +87,7 @@ export const REPORT_FIELD_REFS = [
   'runRef.package.name',
   'runRef.package.version',
   'runRef.scenarioId',
+  'runRef.datasetDigest',
   'runRef.startedAt',
   'runRef.savedAt',
   'runRef.refillsRunId',
@@ -201,6 +204,7 @@ export function buildRunReport(record: RunRecord): RunReport {
       runId: result.runId,
       package: { name: record.package.name, version: record.package.version },
       scenarioId: result.scenarioId,
+      datasetDigest: record.datasetDigest,
       startedAt: result.startedAt,
       savedAt: record.savedAt,
       ...(record.refillsRunId === undefined ? {} : { refillsRunId: record.refillsRunId }),
