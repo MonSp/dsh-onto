@@ -136,6 +136,10 @@ export function ValidatePanel(props: {
     r !== null
       ? h('p', { className: 'ow-note', 'data-e2e': 'validate-scope-note' }, t('validateScopeNote'))
       : null,
+    // 门禁口径（R46 B01）：漂移是加载期门禁，与「签发看错误数」的关系说清
+    gate !== null && gate['ok'] === false
+      ? h('p', { className: 'ow-note', 'data-e2e': 'gate-drift-note' }, t('gateDriftNote'))
+      : null,
     // 口径对账（R45 B02）：live summary 的生成时间——与计量页读的持久报告判先后
     r !== null && r.generatedAt !== undefined
       ? h(

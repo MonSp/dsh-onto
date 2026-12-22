@@ -805,6 +805,8 @@ export function ModelPanel(props: {
       h(Stat, {}, `${t('exclusionRules')} ${(model['exclusionRules'] ?? []).length}`),
       h(Stat, {}, `${t('skillTemplates')} ${(model['skillTemplates'] ?? []).length}`),
       h(Stat, {}, `${t('scenarios')} ${(model['scenarios'] ?? []).length}`),
+      h(Stat, {}, `${t('modelApiSources')} ${(model['apiSources'] ?? []).length}`),
+      h(Stat, {}, `${t('modelFieldMaps')} ${(model['fieldMaps'] ?? []).length}`),
     ),
     h(
       'div',

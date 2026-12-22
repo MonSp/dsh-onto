@@ -295,16 +295,18 @@ export function seedWorkbenchState(root) {
     mkdirSync(kDst, { recursive: true })
     for (const n of readdirSync(kSrc)) cpSync(join(kSrc, n), join(kDst, n), { recursive: true, force: true })
   }
-  // 绑定包 quality-report 刷新：校验页（live summary）与计量页（读持久文件）同口径（R45 B02）
+  // 派生自愈 + 质量报告刷新（R45 B02 / R46 B01 根因）：cpSync 镜像不删除残留 extra 文件
+  //（如历史 source map init 留下的空 bindings/source-maps.yaml）→ manifest 缺列即 DERIVED_DRIFT；
+  // 先 derive 让 manifest 对齐实际源，再 validate 写新鲜 quality-report——校验页（live summary）
+  // 与计量页（读持久文件）同口径；绑定包 derive 同时记录 knowledgeRef 跨层指纹（K 已在上方拷入）。
   for (const { name, version } of packages) {
     const pkgDst = join(root, 'packages', name, version)
-    let pkgMeta = ''
-    try {
-      pkgMeta = readFileSync(join(pkgDst, 'package.yaml'), 'utf8')
-    } catch {
+    if (!existsSync(join(pkgDst, 'package.yaml'))) continue
+    const d = sh(NODE_EXE, [join(REPO_ROOT, 'core', 'dist', 'cli.js'), 'derive', pkgDst], { cwd: REPO_ROOT })
+    if (d.status !== 0) {
+      console.warn(`seed derive failed: ${name}@${version} (status ${d.status})`)
       continue
     }
-    if (!pkgMeta.includes('knowledgeRef')) continue
     const v = sh(NODE_EXE, [join(REPO_ROOT, 'core', 'dist', 'cli.js'), 'validate', pkgDst], { cwd: REPO_ROOT })
     if (v.status !== 0 && v.status !== 2) {
       console.warn(`seed validate failed: ${name}@${version} (status ${v.status})`)

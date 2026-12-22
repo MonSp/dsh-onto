@@ -3923,6 +3923,8 @@ function ObjectPanel(props: {
           `${t('projectStats')}：${t('projCandidates')} ${projOut.stats.candidates} · ${t('projWrites')} ${projOut.stats.projectedWrites}`
             + ` · ${t('projDerived')} ${projOut.stats.derivedRecipes} · ${t('projOverrides')} ${projOut.stats.overriddenFeatures}`,
         ),
+        // 口径注（R46 A01）：投影统计=数据集候选（含运行时可能排除项），与运行页「候选数」口径不同
+        h('p', { className: 'txri-note', 'data-e2e': 'proj-scope-note' }, t('projScopeNote')),
         h('h5', null, t('projectedKeys')),
         projOut.projected.length
           ? h(
