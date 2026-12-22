@@ -20,6 +20,12 @@
  *   dsh-onto knowledge queue [--package P] [--root <ws>]
  *   dsh-onto knowledge review --id <cid> --action approve|reject|merge [--merge-into NAME]
  *   dsh-onto knowledge materialize --dir <versionDir> --ids a,b,c [--root <ws>]
+ *   dsh-onto k tag register --tag T [--description ...] [--by ...]
+ *   dsh-onto k draft --file <draft.json> [--tag T]
+ *   dsh-onto k review --id <cid> --action approve|reject|merge
+ *   dsh-onto k materialize --ids a,b,c          # approved K 草案 → 新不可变 K 版本
+ *   dsh-onto k versions | k show --version <kver>
+ *   dsh-onto k transition --version <kver> --to IN_REVIEW|ISSUED [--by <human>]
  *   dsh-onto exp recall --dir <versionDir> --scenario <SCN> --data run.json [--top-k N] [--threshold T]
  *   dsh-onto exp annotate --dir <versionDir> --run <runId> --outcome success|partial|failure|pending-human
  *                         [--reason R] [--counterexample [true|false]] [--reused-from <runId>] [--review-focus a,b]
@@ -47,6 +53,7 @@ import {
   upgradeLegacySignature,
 } from './experience.js'
 import { KnowledgeStore } from './knowledge.js'
+import { KStore } from './kstore.js'
 import { DeepSeekLlm, HeuristicLlm } from './llm.js'
 import { verifyDerived } from './loadgate.js'
 import { collectReviewMetrics } from './review-metrics.js'
@@ -91,7 +98,7 @@ import { runReplay } from './replay.js'
 import { generatePlugin } from './scaffold.js'
 import { changeImpact } from './features.js'
 import { loadPackage, PackageWorkspace, readPackageMeta, savePackage } from './store.js'
-import type { ApiShape, OntologyPackage, RuntimeDataset, SourceType } from './types.js'
+import type { ApiShape, DraftStatus, KTargetKind, OntologyPackage, RuntimeDataset, SourceType } from './types.js'
 import { SOURCE_TYPES } from './types.js'
 import { buildQualityReport, writeQualityReport, assertIssueReady, certifyElement } from './validate.js'
 
@@ -227,6 +234,11 @@ function knowledgeOf(args: Args): KnowledgeStore {
   return new KnowledgeStore(root)
 }
 
+function kStoreOf(args: Args): KStore {
+  const root = typeof args.flags['root'] === 'string' ? args.flags['root'] : resolve(process.cwd(), 'workspace')
+  return new KStore(root)
+}
+
 function print(value: unknown): void {
   console.log(JSON.stringify(value, null, 2))
 }
@@ -264,6 +276,8 @@ function main(): void {
       return cmdPlugin(sub, args)
     case 'knowledge':
       return cmdKnowledge(sub, args)
+    case 'k':
+      return cmdK(sub, args)
     case 'exp':
       return cmdExp(sub, args)
     case 'help':
@@ -305,6 +319,13 @@ const USAGE = `dsh-onto — 业务本体建模平台 CLI
   plugin generate --dir <versionDir> --scenario <SCN> [--source <SRC>] [--fixture <file>] --out <dir> [--force] [--profile P]
     （省略 --source = dataset 模式：纯内容包走内联 dataset 通道；--fixture 显式指定运行夹具）
   knowledge upload|parse|queue|review|materialize
+  k index | k tags | k tag register --tag T [--description ...] [--by ...]
+  k draft --file <json> [--tag T] | k update --id <cid> [--name N] [--confidence C] [--rationale R] [--payload-file F]
+  k queue [--tag T] [--status pending|approved|merged|rejected]
+  k review --id <cid> --action approve|reject|merge [--merge-into NAME] [--by <who>]
+  k preview --ids a,b | k materialize --ids a,b [--by <who>]
+  k versions | k show --version <kver|kver:…>
+  k transition --version <kver> --to IN_REVIEW|ISSUED [--by <human>] [--note <text>]
   exp recall|annotate|diff|list|abstract|compress
 通用: --root <workspaceDir>（默认 ./workspace）
 `
@@ -1569,6 +1590,132 @@ function cmdExp(sub: string | undefined, args: Args): void {
     }
     default:
       fail(`unknown exp subcommand ${String(sub)}`)
+  }
+}
+
+function cmdK(sub: string | undefined, args: Args): void {
+  try {
+    const store = kStoreOf(args)
+    switch (sub) {
+      case 'index': {
+        print({ index: store.loadIndex(), versions: store.listVersions() })
+        return
+      }
+      case 'tags': {
+        print(store.listTags())
+        return
+      }
+      case 'tag': {
+        const action = args._[2]
+        if (action !== 'register') fail(`unknown k tag subcommand ${String(action)}`)
+        print(
+          store.registerTag(flagStr(args, 'tag'), {
+            ...(typeof args.flags['description'] === 'string' ? { description: args.flags['description'] } : {}),
+            ...(typeof args.flags['by'] === 'string' ? { registeredBy: args.flags['by'] } : {}),
+          }),
+        )
+        return
+      }
+      case 'draft': {
+        const raw = readJsonFile<unknown>(flagStr(args, 'file'))
+        const items = Array.isArray(raw) ? raw : [raw]
+        const fallbackTag = optionalFlagValue(args, 'tag')
+        const added = items.map((it) => {
+          if (!it || typeof it !== 'object' || Array.isArray(it)) {
+            fail('k draft: JSON 条目须为对象')
+          }
+          const obj = it as Record<string, unknown>
+          const tag = typeof obj['tag'] === 'string' ? obj['tag'] : fallbackTag ?? ''
+          const payload = obj['payload']
+          if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+            fail('k draft: payload 须为对象')
+          }
+          return store.addDraft({
+            tag,
+            targetKind: obj['targetKind'] as KTargetKind,
+            ...(obj['op'] === 'create' || obj['op'] === 'update' ? { op: obj['op'] } : {}),
+            ...(typeof obj['targetId'] === 'string' ? { targetId: obj['targetId'] } : {}),
+            name: typeof obj['name'] === 'string' ? obj['name'] : '',
+            payload: payload as Record<string, unknown>,
+            confidence: typeof obj['confidence'] === 'number' ? obj['confidence'] : Number.NaN,
+            ...(typeof obj['rationale'] === 'string' ? { rationale: obj['rationale'] } : {}),
+          })
+        })
+        print({ added })
+        return
+      }
+      case 'update': {
+        const patch: { name?: string; payload?: Record<string, unknown>; rationale?: string; confidence?: number } = {}
+        if (typeof args.flags['name'] === 'string') patch.name = args.flags['name']
+        if (typeof args.flags['rationale'] === 'string') patch.rationale = args.flags['rationale']
+        if (args.flags['confidence'] !== undefined) patch.confidence = Number(args.flags['confidence'])
+        const pf = optionalFlagValue(args, 'payload-file')
+        if (pf !== undefined) patch.payload = readJsonFile<Record<string, unknown>>(pf)
+        print(store.updateCandidate(flagStr(args, 'id'), patch))
+        return
+      }
+      case 'queue': {
+        const status = optionalFlagValue(args, 'status') as DraftStatus | undefined
+        const tag = optionalFlagValue(args, 'tag')
+        print(
+          store.listCandidates({
+            ...(tag !== undefined ? { tag } : {}),
+            ...(status !== undefined ? { status } : {}),
+          }),
+        )
+        return
+      }
+      case 'review': {
+        const action = flagStr(args, 'action')
+        if (action !== 'approve' && action !== 'reject' && action !== 'merge') {
+          fail('k review: --action must be approve|reject|merge')
+        }
+        print(
+          store.reviewCandidate(flagStr(args, 'id'), action, {
+            ...(typeof args.flags['merge-into'] === 'string' ? { mergeIntoName: args.flags['merge-into'] } : {}),
+            ...(typeof args.flags['by'] === 'string' ? { reviewedBy: args.flags['by'] } : {}),
+          }),
+        )
+        return
+      }
+      case 'preview': {
+        const ids = flagStr(args, 'ids').split(',').map((s) => s.trim()).filter(Boolean)
+        print(store.previewMaterialize(ids))
+        return
+      }
+      case 'materialize': {
+        const ids = flagStr(args, 'ids').split(',').map((s) => s.trim()).filter(Boolean)
+        print(
+          store.materialize(ids, {
+            ...(typeof args.flags['by'] === 'string' ? { createdBy: args.flags['by'] } : {}),
+          }),
+        )
+        return
+      }
+      case 'versions': {
+        print(store.listVersions())
+        return
+      }
+      case 'show': {
+        print(store.getVersion(flagStr(args, 'version')))
+        return
+      }
+      case 'transition': {
+        const to = flagStr(args, 'to')
+        if (to !== 'IN_REVIEW' && to !== 'ISSUED') fail('k transition: --to must be IN_REVIEW|ISSUED')
+        print(
+          store.transition(flagStr(args, 'version'), to, {
+            ...(typeof args.flags['by'] === 'string' ? { issuedBy: args.flags['by'] } : {}),
+            ...(typeof args.flags['note'] === 'string' ? { note: args.flags['note'] } : {}),
+          }),
+        )
+        return
+      }
+      default:
+        fail(`unknown k subcommand ${String(sub)}`)
+    }
+  } catch (e) {
+    fail(e instanceof Error ? e.message : String(e))
   }
 }
 

@@ -70,6 +70,47 @@ DRAFT → IN_REVIEW → ISSUED
 - **签发 = 人审通过**。`issuedBy` 必须是人工身份（agent/llm 被拒）；ISSUED 后源文件只读。
 - 要改：**fork 出新版本**（DRAFT），禁止直接改已签发内容；issueRecord 记录版本沿革。
 
+### 3.4 三层本体（K / B / I，ontology-three-layer）
+
+在包内 O1/O2/O3 之上，按**归属判据**把本体收敛为三层（术语冻结）：
+
+| 中文 | 英文 | 层 | 回答 |
+|---|---|---|---|
+| 知识本体 | Knowledge Ontology | K | 业务世界里有什么、怎么关联、叫什么（对象/关系/术语/值域字典） |
+| 业务本体 | Business Ontology | B | 对象能做什么、怎么判断、解决什么问题（行为/规则/模板/场景/绑定；现行包） |
+| 实例本体 / 运行本体 | Instance / Run Ontology | I | 哪次运行、谁决定、执行了什么、证据是什么（运行记录/审计/经验；现行 runstore/audit/experience） |
+
+**K 层（P1 已落地 `core/src/kstore.ts`）**：
+
+- **每租户一份、统一命名空间**：租户单元 = dsh profile 工作区；不分包，ID 语法沿用
+  `<TYPE>-<TAG>-<NAME>` / `dict-<slug>`，TAG 为知识域标签（租户内唯一，`TERM` 为术语新增类型前缀）。
+- **要素**：ObjectType / RelationType / Attribute / Dictionary / **Term（TERM：概念、别名/同义词、领域口语映射）**。
+- **时间线版本（只追加不改写）**：每次人审批准物化产出新的不可变快照
+  `knowledge/versions/k-<seq>/`（`manifest.yaml` + `objects.yaml` / `relations.yaml` / `terms.yaml` / `dicts.yaml`），
+  历史版本永久可引用；引用语法 `kver:<seq|digest>`；manifest 记源文件 sha256 与 `contentDigest`，篡改即 `K_VERSION_DRIFT`。
+- **K 治理（复用签发状态机）**：`DRAFT → IN_REVIEW → ISSUED`；`issuedBy` 必须人工（agent/llm 拒）；
+  ISSUED 成为 `index.yaml.activeVersion` 且不可变，改 = 新物化版本（父指针 `parent`）。
+- **TAG 注册**：`knowledge/index.yaml` 登记知识域标签；未登记 TAG 的草案拒入队列 / 拒物化。
+- **K 草案人审队列**：`core/src/kstore.ts` 持 `knowledge/queue/candidates.json`，语义同 `knowledge.ts`
+  （pending/approved/merged/rejected、forcedReview、conclusionLike 拦截、幂等键 `TAG+层+targetKind+name`）；
+  **物化目标为 K**（approved 草案逐条应用+快照校验，失败进 skipped，不产生空版本）。
+- **归属分道**：知识要素（ObjectType/RelationType/Attribute/Dictionary/Term）物化到 K；
+  业务要素（行为/规则/模板/场景/红线/绑定）仍走业务包物化通道（迁移期兼容，见设计文档 §7 P1–P4）。
+- **接口面**：CLI `k`（`k tag register` / `k draft` / `k queue` / `k review` / `k preview` / `k materialize` /
+  `k versions` / `k show` / `k transition` / `k index`）；wire `ontoKnowledge.k*`；
+  agent 只读工具 `list_k_versions` / `get_k_version`。
+
+```
+<dataRoot>/knowledge/
+  index.yaml                # namespace / TAG 注册表 / activeVersion 指针 / nextSeq
+  versions/k-<seq>/         # 不可变快照（manifest.yaml + objects/relations/terms/dicts.yaml）
+  queue/candidates.json     # K 草案人审队列
+  sources/ skeletons/ queue.json   # 现行知识管线（原料/骨架/包草案队列）共存
+```
+
+B 层引用化（`package.yaml` 的 `knowledgeRef` + 双解析兼容）与 I 层显式绑定（`RunRecord.instanceBind`）
+按设计分期实施；K 层纯新增，删除 `knowledgeRef` 即回到现状。
+
 ## 4. 包目录与文件要素
 
 ```

@@ -30,6 +30,7 @@ import {
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
+  KStore,
   KnowledgeStore,
   PackageWorkspace,
   SOURCE_TYPES,
@@ -63,6 +64,12 @@ import {
   verifyDerived,
   writeQualityReport,
   type KnowledgeSourceRecord,
+  type KDraftCandidate,
+  type KTargetKind,
+  type KnowledgeIndex,
+  type KnowledgeTagEntry,
+  type KnowledgeVersionManifest,
+  type KnowledgeVersionView,
   type DataBasisInput,
   type ModelGraph,
   type OntologyPackage,
@@ -126,9 +133,12 @@ function toRemoteError(e: unknown): RemoteError {
   if (code === 'PACKAGE_READONLY' || code === 'PACKAGE_ISSUE_REQUIRES_HUMAN') {
     return ontoError('onto/readonly', message, code || undefined)
   }
+  if (code === 'K_ISSUE_REQUIRES_HUMAN' || code === 'K_BAD_TRANSITION') {
+    return ontoError('onto/readonly', message, code || undefined)
+  }
   if (code === 'PACKAGE_EXISTS') return ontoError('onto/conflict', message, code || undefined)
   if (code.startsWith('ISSUE_GATE')) return ontoError('onto/issue-gate', message, code || undefined)
-  if (code === 'DERIVED_DRIFT') return ontoError('onto/drift', message, code || undefined)
+  if (code === 'DERIVED_DRIFT' || code === 'K_VERSION_DRIFT') return ontoError('onto/drift', message, code || undefined)
   if (/not found|NOT_FOUND/.test(code + message)) return ontoError('onto/not-found', message, code || undefined)
   return ontoError('onto/bad-request', message, code || undefined)
 }
@@ -614,12 +624,14 @@ export class OntoDerive extends RuntimeRemoteService {
 
 export class OntoKnowledge extends RuntimeRemoteService {
   private readonly store: KnowledgeStore
+  private readonly k: KStore
   private readonly ws: PackageWorkspace
 
   constructor(ctx: Context) {
     super(ctx, 'ontoKnowledge')
     const dataDir = resolveDataDir(ctx)
     this.store = new KnowledgeStore(dataDir)
+    this.k = new KStore(dataDir)
     this.ws = new PackageWorkspace(join(dataDir, 'workspace'))
   }
 
@@ -821,6 +833,162 @@ export class OntoKnowledge extends RuntimeRemoteService {
       const out = this.store.materialize(this.ws.versionDir(request.name, request.version), request.ids ?? [])
       invalidateSkillCatalog()
       return out
+    })
+  }
+
+  /* ── 三层本体 K 层（ontology-three-layer P1）：版本时间线 / TAG / K 治理 / 草案物化 ── */
+
+  @Remote('kIndex')
+  async remoteExportKIndex(): Promise<{ index: KnowledgeIndex; versions: KnowledgeVersionManifest[] }> {
+    return guard(() => ({ index: this.k.loadIndex(), versions: this.k.listVersions() }))
+  }
+
+  @Remote('kRegisterTag')
+  async remoteExportKRegisterTag(request: {
+    tag: string
+    description?: string
+    registeredBy?: string
+  }): Promise<{ tag: KnowledgeTagEntry }> {
+    return guard(() => {
+      if (typeof request?.tag !== 'string' || request.tag.trim() === '') {
+        throw ontoError('onto/bad-request', 'kRegisterTag: tag required')
+      }
+      return {
+        tag: this.k.registerTag(request.tag, {
+          ...(typeof request.description === 'string' ? { description: request.description } : {}),
+          ...(typeof request.registeredBy === 'string' ? { registeredBy: request.registeredBy } : {}),
+        }),
+      }
+    })
+  }
+
+  @Remote('kListVersions')
+  async remoteExportKListVersions(): Promise<{ versions: KnowledgeVersionManifest[] }> {
+    return guard(() => ({ versions: this.k.listVersions() }))
+  }
+
+  @Remote('kGetVersion')
+  async remoteExportKGetVersion(request: { version: string }): Promise<KnowledgeVersionView> {
+    return guard(() => {
+      if (typeof request?.version !== 'string' || request.version.trim() === '') {
+        throw ontoError('onto/bad-request', 'kGetVersion: version required')
+      }
+      return this.k.getVersion(request.version)
+    })
+  }
+
+  @Remote('kTransition')
+  async remoteExportKTransition(request: {
+    version: string
+    to: 'IN_REVIEW' | 'ISSUED'
+    issuedBy?: string
+    note?: string
+  }): Promise<{ manifest: KnowledgeVersionManifest }> {
+    return guard(() => {
+      if (typeof request?.version !== 'string' || request.version.trim() === '') {
+        throw ontoError('onto/bad-request', 'kTransition: version required')
+      }
+      if (request.to !== 'IN_REVIEW' && request.to !== 'ISSUED') {
+        throw ontoError('onto/bad-request', 'kTransition: to must be IN_REVIEW|ISSUED')
+      }
+      const manifest = this.k.transition(request.version, request.to, {
+        ...(typeof request.issuedBy === 'string' ? { issuedBy: request.issuedBy } : {}),
+        ...(typeof request.note === 'string' ? { note: request.note } : {}),
+      })
+      return { manifest }
+    })
+  }
+
+  @Remote('kListCandidates')
+  async remoteExportKListCandidates(request?: { tag?: string; status?: string }): Promise<{
+    items: KDraftCandidate[]
+  }> {
+    return guard(() => ({
+      items: this.k.listCandidates({
+        ...(typeof request?.tag === 'string' && request.tag !== '' ? { tag: request.tag } : {}),
+        ...(typeof request?.status === 'string' && request.status !== ''
+          ? { status: request.status as KDraftCandidate['status'] }
+          : {}),
+      }),
+    }))
+  }
+
+  @Remote('kAddDraft')
+  async remoteExportKAddDraft(request: {
+    tag: string
+    targetKind: string
+    name: string
+    payload: Record<string, unknown>
+    confidence: number
+    op?: 'create' | 'update'
+    targetId?: string
+    rationale?: string
+  }): Promise<{ candidate: KDraftCandidate }> {
+    return guard(() => {
+      if (
+        typeof request?.tag !== 'string'
+        || typeof request?.targetKind !== 'string'
+        || typeof request?.name !== 'string'
+        || !request?.payload
+        || typeof request.payload !== 'object'
+        || typeof request?.confidence !== 'number'
+      ) {
+        throw ontoError('onto/bad-request', 'kAddDraft: tag/targetKind/name/payload/confidence required')
+      }
+      return {
+        candidate: this.k.addDraft({
+          tag: request.tag,
+          targetKind: request.targetKind as KTargetKind,
+          name: request.name,
+          payload: request.payload,
+          confidence: request.confidence,
+          ...(request.op !== undefined ? { op: request.op } : {}),
+          ...(request.targetId !== undefined ? { targetId: request.targetId } : {}),
+          ...(request.rationale !== undefined ? { rationale: request.rationale } : {}),
+        }),
+      }
+    })
+  }
+
+  @Remote('kReviewCandidate')
+  async remoteExportKReviewCandidate(request: {
+    id: string
+    action: 'approve' | 'reject' | 'merge'
+    mergeIntoName?: string
+    reviewedBy?: string
+  }): Promise<{ candidate: KDraftCandidate }> {
+    return guard(() => {
+      if (typeof request?.id !== 'string' || request.id.trim() === '') {
+        throw ontoError('onto/bad-request', 'kReviewCandidate: id required')
+      }
+      if (request.action !== 'approve' && request.action !== 'reject' && request.action !== 'merge') {
+        throw ontoError('onto/bad-request', 'kReviewCandidate: action must be approve|reject|merge')
+      }
+      return {
+        candidate: this.k.reviewCandidate(request.id, request.action, {
+          ...(typeof request.mergeIntoName === 'string' ? { mergeIntoName: request.mergeIntoName } : {}),
+          reviewedBy:
+            typeof request.reviewedBy === 'string' && request.reviewedBy.trim() !== ''
+              ? request.reviewedBy
+              : 'workbench',
+        }),
+      }
+    })
+  }
+
+  @Remote('kMaterialize')
+  async remoteExportKMaterialize(request: { ids: string[]; createdBy?: string }): Promise<{
+    applied: string[]
+    skipped: Array<{ id: string; reason: string }>
+    version: KnowledgeVersionManifest | null
+  }> {
+    return guard(() => {
+      if (!request || !Array.isArray(request.ids)) {
+        throw ontoError('onto/bad-request', 'kMaterialize: ids array required')
+      }
+      return this.k.materialize(request.ids, {
+        ...(typeof request.createdBy === 'string' ? { createdBy: request.createdBy } : {}),
+      })
     })
   }
 }

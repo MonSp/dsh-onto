@@ -932,6 +932,7 @@ const UPDATABLE: Record<string, string[]> = {
   ExclusionRule: ['name', 'action', 'factor', 'condition', 'featureSources'],
   SkillTemplate: ['name', 'weights', 'steps', 'outputTemplate'],
   ScenarioCard: ['name', 'goal', 'boundary', 'inputs', 'outputs', 'pipeline', 'behaviorRefs', 'exclusionRefs', 'scoreRefs', 'prep', 'outputContract', 'reviewGate', 'auditChecks'],
+  Term: ['name', 'aliases', 'description', 'domain'],
   FieldMap: ['name', 'source', 'target'],
   ApiSource: ['name', 'sourceType', 'endpoint'],
   SourceMap: ['description', 'collection', 'objectType', 'idTemplate', 'timeField', 'fields', 'relationType', 'from', 'to', 'targetCollection', 'idField', 'objectRefField', 'features', 'tagsField', 'behaviorType', 'objectRefTemplate', 'attrMap', 'eventsPath'],
