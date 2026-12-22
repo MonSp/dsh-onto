@@ -9,7 +9,8 @@ result.json
 docs/compose/
 ontology-agent-closure-plan.md
 T1-T4-source-review-remediation.md
-# docs/design/ 自 2026-12-17 起纳入版本库（P0 拍板）；docs/audit/ 本地评测产物不入库（用户拍板）
+# docs/design/ 本地方案/设计文档/截图不入库（2026-12-22 拍板改回；2026-12-17 曾短暂纳入）
+docs/design/
 /docs/audit/
 ontology_aml/
 # 本地运行数据 / 演示产物 / 工具痕迹（含演示签名私钥 core/workspace/trust/private/，绝不入库）
