@@ -142,6 +142,23 @@ I 层显式绑定（`RunRecord.instanceBind`）按设计 P3 实施；K 层与 B 
 - **兼容**：旧 RunRecord / 经验卡 / 审计包缺省不落键（零回归）；`buildRunRecord` 不传 `versionDir`
   不产生绑定；`DISPATCH_RECHECK_FAILED` 批准窗口校验与 `ruleFingerprint`/`snapshotDigest` 语义全部继承。
 
+**存量迁移（P4 已落地 `migrate-k` CLI + 仓库根 `knowledge/`）**：
+
+- **迁移工具**：`dsh-onto migrate-k --dir <versionDir> [--root <ws>] [--tag <TAG>] [--by <who>] [--dry-run]`——
+  包内字典/对象/关系逐条与 K 快照比对：缺失 → create 提案、不一致 → update 对齐提案、一致 → 跳过；
+  全部**只入 K 草案队列走人审**（`k review` + `k materialize`），不直写 K；幂等（同键就地更新），`--dry-run` 零写入。
+- **红线（ISSUED 改须 fork）**：DRAFT 包（aml/med）原地绑定 `knowledgeRef`；ISSUED 包先 fork 再迁移
+  （tax-risk 1.0.0 → **1.1.0**、wst-ops 1.2.0 → **1.3.0**，均为 DRAFT 迁移候选，签发仍是独立人工步骤）。
+- **仓库根产物**：`knowledge/index.yaml` + `knowledge/versions/k-1/`（67 条提案物化：22 对象 / 31 关系 / 14 字典）
+  + `queue/candidates.json`（迁移溯源，入库）。四个绑定包双算零冲突、校验 0 error、加载门禁绿。
+- **引用闭包（多域 K 收口）**：合并视图 = 包内 O1 ∪（包内容引用 ∩ K 的传递闭包）——租户 K 是共享命名空间，
+  包视图不倾倒未被引用的跨域知识（画布/工具契约/计量覆盖不串域）。
+- **拷贝纪律**：带 `knowledgeRef` 的包拷到临时/profile 工作区必须同时拷 `knowledge/`
+  （`copyRepoKnowledge` 助手；E2E/`setup-profile`/`m4-seed`/生成插件 `seed-release` 均已接线），否则解析回退并按
+  `KNOWLEDGE_REF_UNRESOLVED` / `DERIVED_DRIFT` 上墙。
+- **externalRefs 兼容开关（双写期）**：未绑定 K 的存量包保持现状；绑定 K 后 `externalRefs` 进入只读兼容期
+  （validate 报 `EXTERNAL_REFS_DEPRECATED` warn），K 迁移完成后废弃（设计 §9.6）。
+
 ## 4. 包目录与文件要素
 
 ```

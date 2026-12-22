@@ -8,9 +8,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { copyRepoKnowledge } from '../../../core/tests/helpers.mjs'
 import { fileURLToPath } from 'node:url'
 import { applyRun } from '@dsh-onto/runtime/agent-tools'
 import {
@@ -40,6 +41,8 @@ function setupAmlTools() {
   const versionDir = join(root, 'dsh-onto', 'workspace', 'packages', 'aml-analysis', '1.0.0')
   mkdirSync(join(versionDir, '..'), { recursive: true })
   cpSync(AML_SRC, versionDir, { recursive: true })
+  // P4：aml@1.0.0 已绑定 knowledgeRef——包拷贝须带 K（host 布局 dataDir/knowledge）
+  copyRepoKnowledge(join(root, 'dsh-onto', 'knowledge'))
   derivePackage(versionDir)
 
   const services = new Map()

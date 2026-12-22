@@ -9,6 +9,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { copyRepoKnowledge } from '../../core/tests/helpers.mjs'
 import { apply } from '../dist/agent-tools.js'
 import { businessPolicy } from '../dist/business-policy.js'
 import { AgentToolError, renderEvalMetricsText, renderJudgeGoldenText } from '../dist/agent-policy.js'
@@ -31,6 +32,7 @@ function setupEvalTools() {
   const versionDir = join(root, 'dsh-onto', 'workspace', 'packages', 'aml-analysis', '1.0.0')
   mkdirSync(join(versionDir, '..'), { recursive: true })
   cpSync(AML_SRC, versionDir, { recursive: true })
+  copyRepoKnowledge(join(root, 'dsh-onto', 'knowledge'))
   derivePackage(versionDir)
   const services = new Map()
   services.set('profileContext', { dir: root })

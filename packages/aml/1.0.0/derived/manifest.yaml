@@ -2,11 +2,16 @@ kind: DerivedManifest
 package: aml-analysis
 version: 1.0.0
 domain: AML
-generatedAt: 2026-12-01T07:04:47.605Z
-sourceDigest: a586420746d79628b2d4e93de42b556a374ec9beae938543f071dcc88ab6ae98
+knowledgeRef:
+  version: kver:k-1
+  kver: k-1
+  namespace: default
+  contentDigest: 3936fde1989d54fa2384abffbe84e5556610e9ca1df4ccea512a6e9c42fc6dd7
+generatedAt: 2026-12-22T07:11:03.042Z
+sourceDigest: 86ea5ed0875357a20b8eab2b307a2b82e360f900a7ae8f947c2bdd232fa85beb
 sources:
   - path: package.yaml
-    sha256: 99de1b3db46c4dfe61a2dfeb1067d0c67dce52588d3cb6ab57d9efd8e0cf7e3b
+    sha256: 1e4aebe898c835cdfbb508d61dac85168113c8dc5c0e115eccffe29aec5744c4
   - path: o1-objects/object-types.yaml
     sha256: 37533450e9f51fac41fcb84628cc946555637e84263e093ddd0f61be5edc5e42
   - path: o1-objects/relation-types.yaml

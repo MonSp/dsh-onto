@@ -481,6 +481,17 @@ export function validatePackage(
     }
   }
 
+  /* ── externalRefs 兼容开关（P4 双写期）：绑定 K 后进入只读兼容 ─────────── */
+
+  if (pkg.meta.knowledgeRef !== undefined && external.size > 0) {
+    warn(
+      'EXTERNAL_REFS_DEPRECATED',
+      'package.yaml',
+      `包已绑定 knowledgeRef（K 层），externalRefs（${external.size} 条）进入只读兼容期：`
+        + '跨包共享知识应入 K（知识域 TAG 命名空间）；K 迁移完成后废弃（设计 §4/§9.6 双写期口径）',
+    )
+  }
+
   /* ── error: 骨架外 ID（conversational-modeling I6） ────────────────────── */
 
   const skeleton = opts?.skeleton

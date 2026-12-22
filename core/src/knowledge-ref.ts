@@ -11,6 +11,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { extractIdRefs } from './ids.js'
 import type {
   KnowledgeBindingInfo,
   KnowledgeDualConflict,
@@ -279,10 +280,61 @@ export function resolveKnowledgeBinding(
   return { ok: true, binding, snapshot: readKVersionSnapshot(vdir) }
 }
 
+/**
+ * 引用闭包（P4 多域 K 收口）：包只消费**它引用**的 K 元素——
+ * 种子 = 包内容里的 ID 引用 ∩ K 快照；再沿 K 元素自身引用传递
+ * （对象属性 enumValuesRef/refObject/值对象字段 → 字典/对象；关系端点 → 对象）。
+ * 未被引用的 K 元素不进合并视图（租户 K 是共享命名空间，包视图不倾倒全域知识）。
+ */
+export function pullKnowledgeClosure(seeds: Iterable<string>, snapshot: KnowledgeSnapshot): Set<string> {
+  const objects = new Map(snapshot.objects.map((o) => [o.id, o]))
+  const relations = new Map(snapshot.relations.map((r) => [r.id, r]))
+  const leafIds = new Set<string>([...snapshot.dicts.map((d) => d.id), ...snapshot.terms.map((t) => t.id)])
+  const pulled = new Set<string>()
+  const queue: string[] = [...seeds]
+  const attrRefs = (attrs: readonly { enumValuesRef?: string; refObject?: string }[] | undefined): void => {
+    for (const a of attrs ?? []) {
+      if (a.enumValuesRef !== undefined) queue.push(a.enumValuesRef)
+      if (a.refObject !== undefined) queue.push(a.refObject)
+    }
+  }
+  while (queue.length > 0) {
+    const id = queue.pop() as string
+    if (pulled.has(id)) continue
+    const o = objects.get(id)
+    if (o !== undefined) {
+      pulled.add(id)
+      attrRefs(o.attributes)
+      for (const vo of o.valueObjects ?? []) attrRefs(vo.attributes)
+      continue
+    }
+    const r = relations.get(id)
+    if (r !== undefined) {
+      pulled.add(id)
+      queue.push(r.from, r.to)
+      attrRefs(r.attributes)
+      continue
+    }
+    if (leafIds.has(id)) pulled.add(id)
+    // 非 K 元素（RULE-/SCN-/BHV- 等）忽略：种子可能来自包业务层引用
+  }
+  return pulled
+}
+
+/** 从包内容（含本地 O1）抽取可能指向 K 的 ID 引用种子。 */
+export function knowledgeSeedIdsOf(content: unknown): string[] {
+  try {
+    return extractIdRefs(JSON.stringify(content) ?? '')
+  } catch {
+    return []
+  }
+}
+
 /** 双算比对：包内本地 O1 与 K 快照逐 ID 比对（同 ID 比内容摘要；不一致进 conflicts）。 */
 export function buildKnowledgeDualReport(
   local: { objects: O1ObjectType[]; relations: O1RelationType[]; dictionaries: O1Dictionary[] },
   snapshot: KnowledgeSnapshot,
+  pulled?: ReadonlySet<string>,
 ): KnowledgeDualReport {
   const report: KnowledgeDualReport = {
     local: { objects: local.objects.map((o) => o.id), relations: local.relations.map((r) => r.id), dictionaries: local.dictionaries.map((d) => d.id) },
@@ -290,6 +342,7 @@ export function buildKnowledgeDualReport(
     identical: [],
     conflicts: [],
   }
+  const includeFromK = (id: string): boolean => pulled === undefined || pulled.has(id)
   const compare = (
     kind: KnowledgeDualConflict['kind'],
     localEls: readonly unknown[],
@@ -308,7 +361,7 @@ export function buildKnowledgeDualReport(
       kIds.add(id)
       const localEl = localById.get(id)
       if (localEl === undefined) {
-        report.fromKnowledge[fromKey].push(id)
+        if (includeFromK(id)) report.fromKnowledge[fromKey].push(id)
         continue
       }
       const pd = elementContentDigest(localEl)
@@ -326,18 +379,23 @@ export function buildKnowledgeDualReport(
   return report
 }
 
-/** 先包内后 K 合并 O1（包内元素保持原顺序在前，K 补齐缺失 ID）。 */
+/**
+ * 先包内后 K 合并 O1（包内元素保持原顺序在前，K 补齐引用闭包内缺失的 ID）。
+ * `pulled` 缺省 = K 全量（旧行为；调用方应传 pullKnowledgeClosure 结果收口跨域泄漏）。
+ */
 export function mergeKnowledgeO1(
   local: { objects: O1ObjectType[]; relations: O1RelationType[]; dictionaries: O1Dictionary[] },
   snapshot: KnowledgeSnapshot,
+  pulled?: ReadonlySet<string>,
 ): { objects: O1ObjectType[]; relations: O1RelationType[]; dictionaries: O1Dictionary[] } {
   const lObj = new Set(local.objects.map((o) => o.id))
   const lRel = new Set(local.relations.map((r) => r.id))
   const lDict = new Set(local.dictionaries.map((d) => d.id))
+  const want = (id: string): boolean => pulled === undefined || pulled.has(id)
   return {
-    objects: [...local.objects, ...snapshot.objects.filter((o) => !lObj.has(o.id))],
-    relations: [...local.relations, ...snapshot.relations.filter((r) => !lRel.has(r.id))],
-    dictionaries: [...local.dictionaries, ...snapshot.dicts.filter((d) => !lDict.has(d.id))],
+    objects: [...local.objects, ...snapshot.objects.filter((o) => !lObj.has(o.id) && want(o.id))],
+    relations: [...local.relations, ...snapshot.relations.filter((r) => !lRel.has(r.id) && want(r.id))],
+    dictionaries: [...local.dictionaries, ...snapshot.dicts.filter((d) => !lDict.has(d.id) && want(d.id))],
   }
 }
 

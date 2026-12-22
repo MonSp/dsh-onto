@@ -6,3 +6,5 @@ metaFrameworkVersion: "1.0"
 status: DRAFT
 issueRecord: []
 externalRefs: []
+knowledgeRef:
+  version: kver:k-1

@@ -160,17 +160,18 @@ test('P2：knowledgeRef 双解析合并 O1；validate 跨层闭合；graph/featu
     const seeded = seedKFromO1(root, K_O1)
     const dir = writeKBoundApp(ws, { version: 'kver:k-1' })
 
-    // 1) 解析 + 合并（先包内后 K）：包内为空 → 全部由 K 补齐
+    // 1) 解析 + 合并（先包内后 K + 引用闭包）：包内为空 → 由 K 补齐**被引用**的元素；
+    //    未被包引用的 OBJ-WST-KEXTRA 不进合并视图（多域共享 K 不跨域泄漏）
     const detailed = loadPackageDetailed(dir)
     assert.equal(detailed.resolution.ok, true)
     assert.equal(detailed.resolution.binding.kver, 'k-1')
     assert.equal(detailed.resolution.binding.contentDigest, seeded.manifest.contentDigest)
     assert.deepEqual(detailed.local.objects, [])
-    assert.equal(detailed.pkg.objects.length, 2, 'K 对象补齐')
+    assert.equal(detailed.pkg.objects.length, 1, 'K 引用闭包补齐（仅被引用对象）')
     assert.equal(detailed.pkg.relations.length, 1)
     assert.equal(detailed.pkg.dictionaries.length, 1)
     assert.deepEqual(detailed.dual.local.objects, [])
-    assert.deepEqual([...detailed.dual.fromKnowledge.objects].sort(), ['OBJ-WST-KBIN', 'OBJ-WST-KEXTRA'])
+    assert.deepEqual([...detailed.dual.fromKnowledge.objects].sort(), ['OBJ-WST-KBIN'])
     assert.deepEqual(detailed.dual.conflicts, [])
     assert.equal(detailed.pkg.meta.knowledgeRef.version, 'kver:k-1')
     // 直接 loadPackage 同结果；WeakMap 归属信息可查
@@ -186,7 +187,7 @@ test('P2：knowledgeRef 双解析合并 O1；validate 跨层闭合；graph/featu
     const kInfo = report.info.find((i) => i.code === 'KNOWLEDGE_REF')
     assert.ok(kInfo, 'info 须含 KNOWLEDGE_REF 双解析摘要')
     assert.match(kInfo.message, /k-1/)
-    assert.match(kInfo.message, /K 补齐 4/)
+    assert.match(kInfo.message, /K 补齐 3/)
     // K 未被引用的额外对象不记成 B 包的未引用告警
     assert.equal(
       report.warnings.some((w) => w.code === 'ID_UNREFERENCED' && w.where === 'OBJ-WST-KEXTRA'),
@@ -239,7 +240,7 @@ test('P2：knowledgeRef 双解析合并 O1；validate 跨层闭合；graph/featu
     const relDoc = loadYaml(readFileSync(join(dir, 'o1-objects', 'relation-types.yaml'), 'utf8'))
     assert.deepEqual(relDoc.relations, [])
     assert.equal(existsSync(join(dir, 'o1-objects', 'dictionaries', 'dict-k-zone.yaml')), false)
-    assert.equal(loadPackage(dir).objects.length, 2, '再加载仍由 K 补齐')
+    assert.equal(loadPackage(dir).objects.length, 1, '再加载仍由 K 引用闭包补齐')
     // wire 往返（JSON 拷贝丢失 WeakMap 归属）：与 K 一致的元素同样不写回包源
     const wirePkg = JSON.parse(JSON.stringify(loadPackage(dir)))
     savePackage(dir, wirePkg)
@@ -332,7 +333,7 @@ test('P2：双算比对——同 ID 一致/冲突（包内优先，冲突 error�
     assert.equal(detDiff.dual.conflicts[0].kind, 'object')
     // 包内优先（先包内后 K）：同 ID 用包内定义；K 独有补齐
     assert.equal(detDiff.pkg.objects.find((o) => o.id === 'OBJ-WST-KBIN').name, '包内桶')
-    assert.ok(detDiff.pkg.objects.some((o) => o.id === 'OBJ-WST-KEXTRA'))
+    assert.equal(detDiff.pkg.objects.length, 1, '未被包引用的 K 元素不进合并视图（引用闭包）')
     const diffReport = validatePackageDir(dirDiff)
     const conflict = diffReport.errors.find((e) => e.code === 'KNOWLEDGE_DUAL_CONFLICT')
     assert.ok(conflict, JSON.stringify(diffReport.errors))
@@ -413,7 +414,7 @@ test('P2：跨层指纹——K 新版本不触碰已绑定 B；K 快照篡改/�
     assert.equal(m2.sourceDigest, m1.sourceDigest, 'K 新版本不改 B 源指纹')
     assert.equal(m2.knowledgeRef.kver, 'k-1', '仍绑定原快照版本')
     assert.equal(verifyDerived(dir).ok, true)
-    assert.equal(loadPackage(dir).objects.length, 2, '仍只见 k-1 快照（2 个对象）')
+    assert.equal(loadPackage(dir).objects.length, 1, '仍只见 k-1 快照内被引用对象（k-2 新对象不入视图）')
 
     // K 快照篡改 → 解析报 K_VERSION_DRIFT；门禁拒绝加载；validate 上墙
     const kObjPath = join(root, 'knowledge', 'versions', 'k-1', 'objects.yaml')
@@ -478,11 +479,19 @@ test('P2：跨层指纹——K 新版本不触碰已绑定 B；K 快照篡改/�
     kStore.materialize([c.id])
     const hostWs = new PackageWorkspace(join(dataDir, 'workspace'))
     const hostDir = hostWs.createPackage({ name: 'host-app', version: '1.0.0', domain: 'WST', knowledgeRef: { version: 'kver:k-1' } })
-    savePackage(hostDir, minimalPkg({ meta: readPackageMeta(hostDir), objects: [], relations: [], dictionaries: [] }))
+    const hostBase = minimalPkg({
+      meta: readPackageMeta(hostDir),
+      objects: [],
+      relations: [],
+      dictionaries: [],
+      // 行为锚定 K 对象 → 引用闭包把 OBJ-WST-KBIN 拉进合并视图
+      behaviors: [{ id: 'BHV-WST-MIX', name: '混投', anchor: 'OBJ-WST-KBIN', relations: [] }],
+    })
+    savePackage(hostDir, hostBase)
     assert.equal(findKnowledgeRoot(hostDir), join(dataDir, 'knowledge'))
     const hostRes = resolveKnowledgeBinding(hostDir, { knowledgeRef: { version: 'kver:k-1' } })
     assert.equal(hostRes.ok, true)
-    assert.equal(loadPackage(hostDir).objects[0].id, 'OBJ-WST-KBIN')
+    assert.equal(loadPackage(hostDir).objects[0].id, 'OBJ-WST-KBIN', '宿主布局下引用闭包拉入 K 对象')
   } finally {
     rmWorkspace(root)
   }

@@ -7,9 +7,10 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { copyRepoKnowledge } from '../../../core/tests/helpers.mjs'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import { applyRun } from '@dsh-onto/runtime/agent-tools'
@@ -107,6 +108,8 @@ function installAmlVersion(wsRoot, version) {
   const dir = join(wsRoot, 'packages', 'aml-analysis', version)
   mkdirSync(join(dir, '..'), { recursive: true })
   cpSync(AML_SRC, dir, { recursive: true })
+  // P4：aml@1.0.0 已绑定 knowledgeRef——包拷贝须带 K（host 布局 dataDir/knowledge）
+  copyRepoKnowledge(join(dirname(wsRoot), 'knowledge'))
   // 重写 package.yaml 版本并回到 DRAFT 再走状态机（源带 ISSUED 时 transition 会拒）
   const pkgYaml = join(dir, 'package.yaml')
   let text = readFileSync(pkgYaml, 'utf8')

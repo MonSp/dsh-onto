@@ -1,0 +1,18 @@
+kind: KnowledgeIndex
+namespace: default
+activeVersion: null
+nextSeq: 2
+tags:
+  - tag: AML
+    registeredAt: 2026-12-22T07:09:00.244Z
+    description: 知识域标签（migrate-k 自 aml-analysis@1.0.0 平移）
+  - tag: MED
+    registeredAt: 2026-12-22T07:09:00.607Z
+    description: 知识域标签（migrate-k 自 med-safety@1.0.0 平移）
+  - tag: TAX
+    registeredAt: 2026-12-22T07:10:00.684Z
+    description: 知识域标签（migrate-k 自 tax-risk@1.1.0 平移）
+  - tag: WST
+    registeredAt: 2026-12-22T07:10:01.275Z
+    description: 知识域标签（migrate-k 自 wst-ops@1.3.0 平移）
+updatedAt: 2026-12-22T07:10:30.992Z

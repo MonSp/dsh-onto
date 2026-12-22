@@ -100,7 +100,7 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 | `experience.ts` | TaskSignature/ExperienceNote 结构检索 + 差异表 + 人审回填 + 抽象巩固/压缩（经验闭环）+ 经验裁决（supersedes/contradicts/refines/unrelated，contradicts 严格限互斥对恒 needsHuman）+ instanceBind 归层声明（P3：经验卡随 RunRecord 携带三层绑定） |
 | `knowledge.ts` / `llm.ts` | 七类原料解析（含 DOCUMENT 文档类、CONVERSATION 对话轮次）、人审队列、物化（含修改/接线与权重归一）、对话草案与骨架门（I6）；HeuristicLlm / DeepSeekLlm |
 | `kstore.ts` | 知识本体层（K，ontology-three-layer P1）：`knowledge/versions/k-<seq>/` 时间线不可变快照（manifest 指纹防篡改 `K_VERSION_DRIFT`）、TAG 注册（`index.yaml`）、K 治理状态机（DRAFT→IN_REVIEW→ISSUED 人工签发 + `activeVersion` 指针）、K 草案队列与物化（`TAG+targetKind+name` 幂等、结论拦截、TERM 术语要素、快照闭合校验）；CLI `k*` |
-| `knowledge-ref.ts` | B→K 绑定双解析（ontology-three-layer P2）：`package.yaml` `knowledgeRef` 解析与快照指纹校验（`findKnowledgeRoot` 兼容 workspace/知识与 host profile dataDir/knowledge）、先包内后 K 合并 O1、双算比对（identical/conflicts → validate `KNOWLEDGE_DUAL_CONFLICT`）、跨层指纹（derive manifest.knowledgeRef + loadgate `DERIVED_DRIFT`）、保存过滤（savePackage 不把 K 派生元素烘进包源）；解析失败回退包内解析 |
+| `knowledge-ref.ts` | B→K 绑定双解析（ontology-three-layer P2）：`package.yaml` `knowledgeRef` 解析与快照指纹校验（`findKnowledgeRoot` 兼容 workspace/知识与 host profile dataDir/knowledge）、先包内后 K 合并 O1（P4 引用闭包：包只消费它引用的 K 元素，防多域 K 跨域泄漏）、双算比对（identical/conflicts → validate `KNOWLEDGE_DUAL_CONFLICT`；绑定 K 后 externalRefs 只读兼容告警 `EXTERNAL_REFS_DEPRECATED`）、跨层指纹（derive manifest.knowledgeRef + loadgate `DERIVED_DRIFT`）、保存过滤（savePackage 不把 K 派生元素烘进包源）；解析失败回退包内解析 |
 | `graph.ts` | 图谱构建（画布数据源）、issue 节点定位（I3）、场景 refs 全链路边（v0.2.1） |
 | `subgraph.ts` | 子图扩展 `expandEntity`：种子 BFS 邻域闭包 / 诱导子图 / truncated（subgraph-expansion S3） |
 | `features.ts` | 特征投影 `projectFeatures` + 派生 `deriveFeatures`（since/count/sum/ratio，now 注入确定性，S4）+ 变更影响面 `changeImpact`（featureSources 反向索引→引用规则+已签发/未签发包分流，P2） |
@@ -114,7 +114,7 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 | `reportpage.ts` | 报表页存储（chat-run-report）：`reports/` 工作区工件、surface 过闸、单段 pageId 围栏 |
 | `review-metrics.ts` | 审核计量聚合（review-metrics 批次一/消费面）：签发 IssueRecord/元素认证三态+stale/草案人审通过率/质量报告四路已记录字段 → 稳定 JSON 形状（`shapeVersion`+`summary`+`gaps` 口径缺口如实上墙，纯函数 `buildReviewMetrics` 零 IO）；`collectReviewMetrics(ws,opts)` 工作区 IO 装配（只读、不 mkdir；CLI 与 backend wire `ontoWorkspace.reviewMetrics` 同源，workbench 审核计量面板消费（验证与签发 → 审核计量 / 专家视图审核计量 tab）） |
 | `explore.ts` | T1 机器辅助构建入口（数据探查）：`probeRows`（CLI/wire probe 单点）、`suggestSourceMaps`（collection↔objectType 名匹配建议；字段跨行并集，无行/行内无字段入 `emptyCollections` 不出建议；既有对象映射集合入 `alreadyMappedCollections` 不重复建议；`includeMapped:true` 仅供旧 `source map init` 恢复整文件重写口径）、`exploreSourceRows`（probe+suggestions+preview+coverage+gaps 纯函数；既有映射不双计）、`draftsFromExploration`（SourceMap 草案 confidence 0.6 → forcedReview，只入 pending；防御跳过空样本）；0 行样本准入闸在 CLI/agent/wire 入口 |
-| `cli.ts` | `dsh-onto package/validate/derive/gate/run/runs/source/replay/plugin/knowledge/k/exp/review-metrics` |
+| `cli.ts` | `dsh-onto package/validate/derive/gate/run/runs/source/replay/plugin/knowledge/k/migrate-k/exp/review-metrics` |
 
 ## 常见故障
 

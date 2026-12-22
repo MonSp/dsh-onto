@@ -1,0 +1,2759 @@
+[
+  {
+    "layer": "O1",
+    "targetKind": "Dictionary",
+    "name": "账户类型",
+    "payload": {
+      "kind": "O1Dictionary",
+      "id": "dict-acct-type",
+      "name": "账户类型",
+      "values": [
+        "basic",
+        "general",
+        "settlement",
+        "cross-border"
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: aml-analysis@1.0.0 包内 O1 平移（待人审）",
+    "tag": "AML",
+    "id": "kd-7787549f619ab28b1424b70d76e2009c",
+    "sourceName": "账户类型",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.254Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.395Z",
+    "appliedAs": "dict-acct-type",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "Dictionary",
+    "name": "交易渠道",
+    "payload": {
+      "kind": "O1Dictionary",
+      "id": "dict-channel",
+      "name": "交易渠道",
+      "values": [
+        "counter",
+        "atm",
+        "mobile",
+        "online-bank",
+        "third-party"
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: aml-analysis@1.0.0 包内 O1 平移（待人审）",
+    "tag": "AML",
+    "id": "kd-e95928fcc08210c43a63929d6342b6f3",
+    "sourceName": "交易渠道",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.262Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.405Z",
+    "appliedAs": "dict-channel",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "Dictionary",
+    "name": "客户类型",
+    "payload": {
+      "kind": "O1Dictionary",
+      "id": "dict-cust-type",
+      "name": "客户类型",
+      "values": [
+        "personal",
+        "corporate"
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: aml-analysis@1.0.0 包内 O1 平移（待人审）",
+    "tag": "AML",
+    "id": "kd-e0532422aaace35cfa7a314eb3de3e40",
+    "sourceName": "客户类型",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.269Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.414Z",
+    "appliedAs": "dict-cust-type",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "Dictionary",
+    "name": "交易类型",
+    "payload": {
+      "kind": "O1Dictionary",
+      "id": "dict-txn-type",
+      "name": "交易类型",
+      "values": [
+        "transfer",
+        "withdraw",
+        "deposit",
+        "xborder-remittance",
+        "pos",
+        "online"
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: aml-analysis@1.0.0 包内 O1 平移（待人审）",
+    "tag": "AML",
+    "id": "kd-327926e898a187d2b6ccc7c5d547f699",
+    "sourceName": "交易类型",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.277Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.423Z",
+    "appliedAs": "dict-txn-type",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "客户",
+    "payload": {
+      "id": "OBJ-AML-CUSTOMER",
+      "name": "客户",
+      "idRule": "<bank_code>:<cust_no>",
+      "attributes": [
+        {
+          "name": "custNo",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "custName",
+          "type": "string"
+        },
+        {
+          "name": "custType",
+          "type": "enum",
+          "enumValuesRef": "dict-cust-type"
+        },
+        {
+          "name": "idType",
+          "type": "string"
+        },
+        {
+          "name": "idNo",
+          "type": "string"
+        },
+        {
+          "name": "openDate",
+          "type": "date"
+        }
+      ],
+      "lifecycle": [
+        "active",
+        "frozen",
+        "closed"
+      ],
+      "description": "对公/个人客户的统一登记对象"
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: aml-analysis@1.0.0 包内 O1 平移（待人审）",
+    "tag": "AML",
+    "id": "kd-8f5c80ec71641d855ec22f57c4d4d6fe",
+    "sourceName": "客户",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.285Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.431Z",
+    "appliedAs": "OBJ-AML-CUSTOMER",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "账户",
+    "payload": {
+      "id": "OBJ-AML-ACCOUNT",
+      "name": "账户",
+      "idRule": "<bank_code>:<acct_no>",
+      "attributes": [
+        {
+          "name": "acctNo",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "acctType",
+          "type": "enum",
+          "enumValuesRef": "dict-acct-type"
+        },
+        {
+          "name": "openDate",
+          "type": "date"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        },
+        {
+          "name": "ownerRef",
+          "type": "ref",
+          "refObject": "OBJ-AML-CUSTOMER"
+        }
+      ],
+      "lifecycle": [
+        "active",
+        "dormant",
+        "closed"
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: aml-analysis@1.0.0 包内 O1 平移（待人审）",
+    "tag": "AML",
+    "id": "kd-3f44b7e7b24d788fd275ebe9a8ef4896",
+    "sourceName": "账户",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.293Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.440Z",
+    "appliedAs": "OBJ-AML-ACCOUNT",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "交易",
+    "payload": {
+      "id": "OBJ-AML-TXN",
+      "name": "交易",
+      "idRule": "<bank_code>:<txn_id>",
+      "attributes": [
+        {
+          "name": "txnId",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "amount",
+          "type": "float",
+          "required": true
+        },
+        {
+          "name": "currency",
+          "type": "string"
+        },
+        {
+          "name": "occurredAt",
+          "type": "date"
+        },
+        {
+          "name": "txnType",
+          "type": "enum",
+          "enumValuesRef": "dict-txn-type"
+        },
+        {
+          "name": "channel",
+          "type": "enum",
+          "enumValuesRef": "dict-channel"
+        },
+        {
+          "name": "counterpartyAcct",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: aml-analysis@1.0.0 包内 O1 平移（待人审）",
+    "tag": "AML",
+    "id": "kd-08cc9790bfa61b51cc8198e162460587",
+    "sourceName": "交易",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.301Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.449Z",
+    "appliedAs": "OBJ-AML-TXN",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "商户",
+    "payload": {
+      "id": "OBJ-AML-MERCHANT",
+      "name": "商户",
+      "idRule": "<bank_code>:<mch_no>",
+      "attributes": [
+        {
+          "name": "mchNo",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "mchName",
+          "type": "string"
+        },
+        {
+          "name": "industry",
+          "type": "string"
+        },
+        {
+          "name": "openDate",
+          "type": "date"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: aml-analysis@1.0.0 包内 O1 平移（待人审）",
+    "tag": "AML",
+    "id": "kd-62752ecae3b79b8e6d2ac52258e2e1d1",
+    "sourceName": "商户",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.309Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.458Z",
+    "appliedAs": "OBJ-AML-MERCHANT",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "受益人",
+    "payload": {
+      "id": "OBJ-AML-BENEFICIARY",
+      "name": "受益人",
+      "idRule": "<bank_code>:<benef_no>",
+      "attributes": [
+        {
+          "name": "benefNo",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "benefName",
+          "type": "string"
+        },
+        {
+          "name": "idNo",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: aml-analysis@1.0.0 包内 O1 平移（待人审）",
+    "tag": "AML",
+    "id": "kd-87a3bf24d4efb6cf2bce004c8be3c960",
+    "sourceName": "受益人",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.317Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.468Z",
+    "appliedAs": "OBJ-AML-BENEFICIARY",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "名单命中",
+    "payload": {
+      "id": "OBJ-AML-LIST-HIT",
+      "name": "名单命中",
+      "idRule": "<bank_code>:<hit_id>",
+      "attributes": [
+        {
+          "name": "hitId",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "listName",
+          "type": "string"
+        },
+        {
+          "name": "hitAt",
+          "type": "date"
+        },
+        {
+          "name": "hitLevel",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: aml-analysis@1.0.0 包内 O1 平移（待人审）",
+    "tag": "AML",
+    "id": "kd-65c2366ac23fe4b7322f8179a0b41528",
+    "sourceName": "名单命中",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.325Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.475Z",
+    "appliedAs": "OBJ-AML-LIST-HIT",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "持卡",
+    "payload": {
+      "id": "REL-AML-HOLDS",
+      "name": "持卡",
+      "from": "OBJ-AML-CUSTOMER",
+      "to": "OBJ-AML-ACCOUNT",
+      "attributes": [
+        {
+          "name": "since",
+          "type": "date"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: aml-analysis@1.0.0 包内 O1 平移（待人审）",
+    "tag": "AML",
+    "id": "kd-e120ed23eff71cda0dde0f899145f94f",
+    "sourceName": "持卡",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.333Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.492Z",
+    "appliedAs": "REL-AML-HOLDS",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "转出",
+    "payload": {
+      "id": "REL-AML-OUTBOUND",
+      "name": "转出",
+      "from": "OBJ-AML-ACCOUNT",
+      "to": "OBJ-AML-TXN",
+      "attributes": [
+        {
+          "name": "role",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: aml-analysis@1.0.0 包内 O1 平移（待人审）",
+    "tag": "AML",
+    "id": "kd-66e91b6707d86e141c3a833c11bf5a4f",
+    "sourceName": "转出",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.342Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.504Z",
+    "appliedAs": "REL-AML-OUTBOUND",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "转入",
+    "payload": {
+      "id": "REL-AML-INBOUND",
+      "name": "转入",
+      "from": "OBJ-AML-TXN",
+      "to": "OBJ-AML-ACCOUNT",
+      "attributes": [
+        {
+          "name": "role",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: aml-analysis@1.0.0 包内 O1 平移（待人审）",
+    "tag": "AML",
+    "id": "kd-c95d3f933bafb5868baf722f3c6d5484",
+    "sourceName": "转入",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.349Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.513Z",
+    "appliedAs": "REL-AML-INBOUND",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "控制",
+    "payload": {
+      "id": "REL-AML-CONTROLS",
+      "name": "控制",
+      "from": "OBJ-AML-CUSTOMER",
+      "to": "OBJ-AML-ACCOUNT",
+      "attributes": [
+        {
+          "name": "controlType",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: aml-analysis@1.0.0 包内 O1 平移（待人审）",
+    "tag": "AML",
+    "id": "kd-65db9dcf246f63b93292f52b4e31543b",
+    "sourceName": "控制",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.357Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.520Z",
+    "appliedAs": "REL-AML-CONTROLS",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "受益",
+    "payload": {
+      "id": "REL-AML-BENEFITS",
+      "name": "受益",
+      "from": "OBJ-AML-BENEFICIARY",
+      "to": "OBJ-AML-ACCOUNT",
+      "attributes": [
+        {
+          "name": "benefRatio",
+          "type": "float"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: aml-analysis@1.0.0 包内 O1 平移（待人审）",
+    "tag": "AML",
+    "id": "kd-726215581fcf3fa85bb349fe5a7d8a81",
+    "sourceName": "受益",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.364Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.528Z",
+    "appliedAs": "REL-AML-BENEFITS",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "同设备",
+    "payload": {
+      "id": "REL-AML-SAME-DEVICE",
+      "name": "同设备",
+      "from": "OBJ-AML-CUSTOMER",
+      "to": "OBJ-AML-CUSTOMER",
+      "attributes": [
+        {
+          "name": "deviceId",
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: aml-analysis@1.0.0 包内 O1 平移（待人审）",
+    "tag": "AML",
+    "id": "kd-7e7d85fb46b1ccf6540e0c94a23f48bb",
+    "sourceName": "同设备",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.375Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.536Z",
+    "appliedAs": "REL-AML-SAME-DEVICE",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "同地址",
+    "payload": {
+      "id": "REL-AML-SAME-ADDR",
+      "name": "同地址",
+      "from": "OBJ-AML-CUSTOMER",
+      "to": "OBJ-AML-CUSTOMER",
+      "attributes": [
+        {
+          "name": "addr",
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: aml-analysis@1.0.0 包内 O1 平移（待人审）",
+    "tag": "AML",
+    "id": "kd-10b22d683e014e04b64fe0f522ac1828",
+    "sourceName": "同地址",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.382Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.543Z",
+    "appliedAs": "REL-AML-SAME-ADDR",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "交易流向商户",
+    "payload": {
+      "id": "REL-AML-PAID-TO",
+      "name": "交易流向商户",
+      "from": "OBJ-AML-TXN",
+      "to": "OBJ-AML-MERCHANT",
+      "attributes": [
+        {
+          "name": "settleAt",
+          "type": "date"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: aml-analysis@1.0.0 包内 O1 平移（待人审）",
+    "tag": "AML",
+    "id": "kd-6e1b25d926d8eb403db581fa2a71a314",
+    "sourceName": "交易流向商户",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.390Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.552Z",
+    "appliedAs": "REL-AML-PAID-TO",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "名单命中",
+    "payload": {
+      "id": "REL-AML-HIT",
+      "name": "名单命中",
+      "from": "OBJ-AML-LIST-HIT",
+      "to": "OBJ-AML-CUSTOMER",
+      "attributes": [
+        {
+          "name": "matchedBy",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: aml-analysis@1.0.0 包内 O1 平移（待人审）",
+    "tag": "AML",
+    "id": "kd-d175e103c6e7b30d2466f34a8c492262",
+    "sourceName": "名单命中",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.397Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.560Z",
+    "appliedAs": "REL-AML-HIT",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "Dictionary",
+    "name": "药品类别",
+    "payload": {
+      "kind": "O1Dictionary",
+      "id": "dict-drug-category",
+      "name": "药品类别",
+      "values": [
+        "antibiotic",
+        "analgesic",
+        "anticoagulant",
+        "sedative",
+        "other"
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: med-safety@1.0.0 包内 O1 平移（待人审）",
+    "tag": "MED",
+    "id": "kd-cfac11d091bf59eee5713706dacc2cf5",
+    "sourceName": "药品类别",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.619Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.568Z",
+    "appliedAs": "dict-drug-category",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "Dictionary",
+    "name": "医嘱状态",
+    "payload": {
+      "kind": "O1Dictionary",
+      "id": "dict-order-status",
+      "name": "医嘱状态",
+      "values": [
+        "draft",
+        "active",
+        "stopped",
+        "completed"
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: med-safety@1.0.0 包内 O1 平移（待人审）",
+    "tag": "MED",
+    "id": "kd-50cdfdfe4213f8c1f65df0d4346041f2",
+    "sourceName": "医嘱状态",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.627Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.575Z",
+    "appliedAs": "dict-order-status",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "患者",
+    "payload": {
+      "id": "OBJ-MED-PATIENT",
+      "name": "患者",
+      "idRule": "<his_code>:<patient_no>",
+      "attributes": [
+        {
+          "name": "patientNo",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "gender",
+          "type": "string"
+        },
+        {
+          "name": "birthDate",
+          "type": "date"
+        },
+        {
+          "name": "weightKg",
+          "type": "float"
+        }
+      ],
+      "lifecycle": [
+        "inpatient",
+        "outpatient",
+        "discharged"
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: med-safety@1.0.0 包内 O1 平移（待人审）",
+    "tag": "MED",
+    "id": "kd-5dd99c96bb2d7743793b298e61f39e01",
+    "sourceName": "患者",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.635Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.583Z",
+    "appliedAs": "OBJ-MED-PATIENT",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "药品",
+    "payload": {
+      "id": "OBJ-MED-DRUG",
+      "name": "药品",
+      "idRule": "<his_code>:<drug_code>",
+      "attributes": [
+        {
+          "name": "drugCode",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "drugName",
+          "type": "string"
+        },
+        {
+          "name": "category",
+          "type": "enum",
+          "enumValuesRef": "dict-drug-category"
+        },
+        {
+          "name": "maxDailyDose",
+          "type": "float"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: med-safety@1.0.0 包内 O1 平移（待人审）",
+    "tag": "MED",
+    "id": "kd-e77527a5a6283a6f9658bd9887e964e0",
+    "sourceName": "药品",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.644Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.589Z",
+    "appliedAs": "OBJ-MED-DRUG",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "医嘱",
+    "payload": {
+      "id": "OBJ-MED-ORDER",
+      "name": "医嘱",
+      "idRule": "<his_code>:<order_no>",
+      "attributes": [
+        {
+          "name": "orderNo",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "dose",
+          "type": "float"
+        },
+        {
+          "name": "frequency",
+          "type": "string"
+        },
+        {
+          "name": "startAt",
+          "type": "date"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "enumValuesRef": "dict-order-status"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: med-safety@1.0.0 包内 O1 平移（待人审）",
+    "tag": "MED",
+    "id": "kd-2aed92513a0505a135c6d71e493311d3",
+    "sourceName": "医嘱",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.652Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.600Z",
+    "appliedAs": "OBJ-MED-ORDER",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "科室",
+    "payload": {
+      "id": "OBJ-MED-DEPT",
+      "name": "科室",
+      "idRule": "<his_code>:<dept_code>",
+      "attributes": [
+        {
+          "name": "deptCode",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "deptName",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: med-safety@1.0.0 包内 O1 平移（待人审）",
+    "tag": "MED",
+    "id": "kd-04c0aba6fe836410bf0a610be5bc9bf7",
+    "sourceName": "科室",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.659Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.608Z",
+    "appliedAs": "OBJ-MED-DEPT",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "开立",
+    "payload": {
+      "id": "REL-MED-PRESCRIBES",
+      "name": "开立",
+      "from": "OBJ-MED-DEPT",
+      "to": "OBJ-MED-ORDER",
+      "attributes": [
+        {
+          "name": "at",
+          "type": "date"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: med-safety@1.0.0 包内 O1 平移（待人审）",
+    "tag": "MED",
+    "id": "kd-d6469a3a953edaa936c1e6992da8057e",
+    "sourceName": "开立",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.669Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.616Z",
+    "appliedAs": "REL-MED-PRESCRIBES",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "医嘱包含药品",
+    "payload": {
+      "id": "REL-MED-CONTAINS",
+      "name": "医嘱包含药品",
+      "from": "OBJ-MED-ORDER",
+      "to": "OBJ-MED-DRUG",
+      "attributes": [
+        {
+          "name": "dose",
+          "type": "float"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: med-safety@1.0.0 包内 O1 平移（待人审）",
+    "tag": "MED",
+    "id": "kd-445ecbd07a77fefc96d192eddd119c64",
+    "sourceName": "医嘱包含药品",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.676Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.624Z",
+    "appliedAs": "REL-MED-CONTAINS",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "作用于患者",
+    "payload": {
+      "id": "REL-MED-TREATS",
+      "name": "作用于患者",
+      "from": "OBJ-MED-ORDER",
+      "to": "OBJ-MED-PATIENT",
+      "attributes": [
+        {
+          "name": "course",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: med-safety@1.0.0 包内 O1 平移（待人审）",
+    "tag": "MED",
+    "id": "kd-815dbb24868ec95826d8d9fb02cfc543",
+    "sourceName": "作用于患者",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:09:00.684Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.632Z",
+    "appliedAs": "REL-MED-TREATS",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "Dictionary",
+    "name": "出口单证类型",
+    "payload": {
+      "kind": "O1Dictionary",
+      "id": "dict-tax-doc-type",
+      "name": "出口单证类型",
+      "values": [
+        "出口货物报关单",
+        "提单",
+        "装箱单",
+        "出口合同",
+        "代理出口证明",
+        "其他"
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-d68fcd1e647fe97a3bf4ed3a2493416f",
+    "sourceName": "出口单证类型",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.701Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.639Z",
+    "appliedAs": "dict-tax-doc-type",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "Dictionary",
+    "name": "行业分类",
+    "payload": {
+      "kind": "O1Dictionary",
+      "id": "dict-tax-industry",
+      "name": "行业分类",
+      "values": [
+        "农林牧渔业",
+        "采矿业",
+        "制造业",
+        "电力热力燃气及水生产和供应业",
+        "建筑业",
+        "批发和零售业",
+        "交通运输仓储和邮政业",
+        "住宿和餐饮业",
+        "信息传输软件和信息技术服务业",
+        "金融业",
+        "房地产业",
+        "租赁和商务服务业",
+        "其他"
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-f714bcb013c17c00f3a364e36d2bf87b",
+    "sourceName": "行业分类",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.715Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.648Z",
+    "appliedAs": "dict-tax-industry",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "Dictionary",
+    "name": "发票类型",
+    "payload": {
+      "kind": "O1Dictionary",
+      "id": "dict-tax-invoice-type",
+      "name": "发票类型",
+      "values": [
+        "增值税专用发票",
+        "增值税普通发票",
+        "电子发票",
+        "出口发票",
+        "其他"
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-a4a74643614e624256c4d0901f08dfed",
+    "sourceName": "发票类型",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.726Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.656Z",
+    "appliedAs": "dict-tax-invoice-type",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "Dictionary",
+    "name": "匹配类型",
+    "payload": {
+      "kind": "O1Dictionary",
+      "id": "dict-tax-match-type",
+      "name": "匹配类型",
+      "values": [
+        "正常匹配",
+        "金额差异",
+        "时间差异",
+        "无对应",
+        "资金回流"
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-be00ed429f5b1ac9c445024fa4037d70",
+    "sourceName": "匹配类型",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.741Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.664Z",
+    "appliedAs": "dict-tax-match-type",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "Dictionary",
+    "name": "申报类型",
+    "payload": {
+      "kind": "O1Dictionary",
+      "id": "dict-tax-return-type",
+      "name": "申报类型",
+      "values": [
+        "增值税申报",
+        "企业所得税申报",
+        "出口退税申报",
+        "附加税费申报"
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-b8cca6240fadd1b18e7d31330751cab1",
+    "sourceName": "申报类型",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.753Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.674Z",
+    "appliedAs": "dict-tax-return-type",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "Dictionary",
+    "name": "纳税人类型",
+    "payload": {
+      "kind": "O1Dictionary",
+      "id": "dict-tax-taxpayer-type",
+      "name": "纳税人类型",
+      "values": [
+        "企业",
+        "个体工商户",
+        "自然人",
+        "其他"
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-01f1a2f37a359af8c01dd1968c86b95a",
+    "sourceName": "纳税人类型",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.765Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.681Z",
+    "appliedAs": "dict-tax-taxpayer-type",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "纳税人",
+    "payload": {
+      "id": "OBJ-TAX-TAXPAYER",
+      "name": "纳税人",
+      "idRule": "<tin>",
+      "attributes": [
+        {
+          "name": "tin",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "taxpayerType",
+          "type": "enum",
+          "enumValuesRef": "dict-tax-taxpayer-type"
+        },
+        {
+          "name": "industryCode",
+          "type": "enum",
+          "enumValuesRef": "dict-tax-industry"
+        },
+        {
+          "name": "regionCode",
+          "type": "string"
+        },
+        {
+          "name": "registrationDate",
+          "type": "date"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        },
+        {
+          "name": "creditLevel",
+          "type": "string"
+        },
+        {
+          "name": "legalPerson",
+          "type": "string"
+        },
+        {
+          "name": "registeredAddress",
+          "type": "string"
+        },
+        {
+          "name": "phone",
+          "type": "string"
+        }
+      ],
+      "lifecycle": [
+        "存续",
+        "非正常",
+        "注销",
+        "吊销"
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-a1e41299c86a5881c58055fe0aa15399",
+    "sourceName": "纳税人",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.777Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.691Z",
+    "appliedAs": "OBJ-TAX-TAXPAYER",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "发票",
+    "payload": {
+      "id": "OBJ-TAX-INVOICE",
+      "name": "发票",
+      "idRule": "<invoice_code>:<invoice_no>",
+      "attributes": [
+        {
+          "name": "invoiceCode",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "invoiceNo",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "invoiceType",
+          "type": "enum",
+          "enumValuesRef": "dict-tax-invoice-type"
+        },
+        {
+          "name": "issueDate",
+          "type": "date",
+          "required": true
+        },
+        {
+          "name": "sellerTin",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "buyerTin",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "amountExTax",
+          "type": "float"
+        },
+        {
+          "name": "taxAmount",
+          "type": "float"
+        },
+        {
+          "name": "totalAmount",
+          "type": "float"
+        },
+        {
+          "name": "goodsSummary",
+          "type": "string"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        }
+      ],
+      "lifecycle": [
+        "正常",
+        "作废",
+        "红冲"
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-dbf8cec6593ddc87965a0f81f479c513",
+    "sourceName": "发票",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.789Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.698Z",
+    "appliedAs": "OBJ-TAX-INVOICE",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "发票明细",
+    "payload": {
+      "id": "OBJ-TAX-INVOICE-LINE",
+      "name": "发票明细",
+      "idRule": "<invoice_code>:<invoice_no>:<line_no>",
+      "attributes": [
+        {
+          "name": "invoiceCode",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "invoiceNo",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "lineNo",
+          "type": "int",
+          "required": true
+        },
+        {
+          "name": "goodsCode",
+          "type": "string"
+        },
+        {
+          "name": "goodsName",
+          "type": "string"
+        },
+        {
+          "name": "spec",
+          "type": "string"
+        },
+        {
+          "name": "quantity",
+          "type": "float"
+        },
+        {
+          "name": "unitPrice",
+          "type": "float"
+        },
+        {
+          "name": "amount",
+          "type": "float"
+        },
+        {
+          "name": "taxRate",
+          "type": "float"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-5b5e8210f7b35f66f5bdec65cf255480",
+    "sourceName": "发票明细",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.802Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.706Z",
+    "appliedAs": "OBJ-TAX-INVOICE-LINE",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "货物",
+    "payload": {
+      "id": "OBJ-TAX-GOODS",
+      "name": "货物",
+      "idRule": "<goods_code>",
+      "attributes": [
+        {
+          "name": "goodsCode",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "goodsName",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "category",
+          "type": "string"
+        },
+        {
+          "name": "unit",
+          "type": "string"
+        },
+        {
+          "name": "isSensitive",
+          "type": "bool"
+        },
+        {
+          "name": "exportRebateRate",
+          "type": "float"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-aeb70d81152fe0f761df64de3268c250",
+    "sourceName": "货物",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.811Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.714Z",
+    "appliedAs": "OBJ-TAX-GOODS",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "申报表",
+    "payload": {
+      "id": "OBJ-TAX-TAX-RETURN",
+      "name": "申报表",
+      "idRule": "<taxpayer_tin>:<return_type>:<period>",
+      "attributes": [
+        {
+          "name": "returnType",
+          "type": "enum",
+          "enumValuesRef": "dict-tax-return-type",
+          "required": true
+        },
+        {
+          "name": "period",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "taxpayerTin",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "salesAmount",
+          "type": "float"
+        },
+        {
+          "name": "outputTax",
+          "type": "float"
+        },
+        {
+          "name": "inputTax",
+          "type": "float"
+        },
+        {
+          "name": "taxPayable",
+          "type": "float"
+        },
+        {
+          "name": "taxPaid",
+          "type": "float"
+        },
+        {
+          "name": "creditCarryforward",
+          "type": "float"
+        },
+        {
+          "name": "refundAmount",
+          "type": "float"
+        },
+        {
+          "name": "filingDate",
+          "type": "date"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-f66620421e06daf95353825e2b097e64",
+    "sourceName": "申报表",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.824Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.722Z",
+    "appliedAs": "OBJ-TAX-TAX-RETURN",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "银行账户",
+    "payload": {
+      "id": "OBJ-TAX-BANK-ACCOUNT",
+      "name": "银行账户",
+      "idRule": "<bank_code>:<acct_no>",
+      "attributes": [
+        {
+          "name": "bankCode",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "acctNo",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "bankName",
+          "type": "string"
+        },
+        {
+          "name": "acctName",
+          "type": "string"
+        },
+        {
+          "name": "openDate",
+          "type": "date"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        },
+        {
+          "name": "ownerTin",
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-b2e0a9b7cf0ba0e0f60a5f82c7a34d94",
+    "sourceName": "银行账户",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.838Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.730Z",
+    "appliedAs": "OBJ-TAX-BANK-ACCOUNT",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "银行流水",
+    "payload": {
+      "id": "OBJ-TAX-BANK-FLOW",
+      "name": "银行流水",
+      "idRule": "<bank_code>:<flow_no>",
+      "attributes": [
+        {
+          "name": "bankCode",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "flowNo",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "acctNo",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "counterpartyAcctNo",
+          "type": "string"
+        },
+        {
+          "name": "counterpartyName",
+          "type": "string"
+        },
+        {
+          "name": "direction",
+          "type": "string"
+        },
+        {
+          "name": "amount",
+          "type": "float",
+          "required": true
+        },
+        {
+          "name": "currency",
+          "type": "string"
+        },
+        {
+          "name": "occurredAt",
+          "type": "date",
+          "required": true
+        },
+        {
+          "name": "summary",
+          "type": "string"
+        },
+        {
+          "name": "purpose",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-e8a3d743d11a5a5b01be20f5363b5bc2",
+    "sourceName": "银行流水",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.849Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.738Z",
+    "appliedAs": "OBJ-TAX-BANK-FLOW",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "出口单证",
+    "payload": {
+      "id": "OBJ-TAX-EXPORT-DOC",
+      "name": "出口单证",
+      "idRule": "<doc_type>:<doc_no>",
+      "attributes": [
+        {
+          "name": "docType",
+          "type": "enum",
+          "enumValuesRef": "dict-tax-doc-type",
+          "required": true
+        },
+        {
+          "name": "docNo",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "issueDate",
+          "type": "date"
+        },
+        {
+          "name": "exporterTin",
+          "type": "string"
+        },
+        {
+          "name": "foreignBuyer",
+          "type": "string"
+        },
+        {
+          "name": "amount",
+          "type": "float"
+        },
+        {
+          "name": "currency",
+          "type": "string"
+        },
+        {
+          "name": "goodsCode",
+          "type": "string"
+        },
+        {
+          "name": "quantity",
+          "type": "float"
+        },
+        {
+          "name": "customsCode",
+          "type": "string"
+        },
+        {
+          "name": "tradeMode",
+          "type": "string"
+        },
+        {
+          "name": "destinationCountry",
+          "type": "string"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-ededff6299cc9bee41c19e625e4bd816",
+    "sourceName": "出口单证",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.859Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.746Z",
+    "appliedAs": "OBJ-TAX-EXPORT-DOC",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "收汇凭证",
+    "payload": {
+      "id": "OBJ-TAX-FX-RECEIPT",
+      "name": "收汇凭证",
+      "idRule": "<receipt_no>",
+      "attributes": [
+        {
+          "name": "receiptNo",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "receiptDate",
+          "type": "date"
+        },
+        {
+          "name": "amount",
+          "type": "float"
+        },
+        {
+          "name": "currency",
+          "type": "string"
+        },
+        {
+          "name": "payerName",
+          "type": "string"
+        },
+        {
+          "name": "payerCountry",
+          "type": "string"
+        },
+        {
+          "name": "payeeAcctNo",
+          "type": "string"
+        },
+        {
+          "name": "customsDocNo",
+          "type": "string"
+        },
+        {
+          "name": "verifiedStatus",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-451b89fa48ae2d5b8960bdc490285e08",
+    "sourceName": "收汇凭证",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.870Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.754Z",
+    "appliedAs": "OBJ-TAX-FX-RECEIPT",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "行业税负基准",
+    "payload": {
+      "id": "OBJ-TAX-INDUSTRY-BENCHMARK",
+      "name": "行业税负基准",
+      "idRule": "<industry_code>:<tax_type>:<period>:<region_code>",
+      "attributes": [
+        {
+          "name": "industryCode",
+          "type": "enum",
+          "enumValuesRef": "dict-tax-industry",
+          "required": true
+        },
+        {
+          "name": "period",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "regionCode",
+          "type": "string"
+        },
+        {
+          "name": "taxType",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "avgBurdenRate",
+          "type": "float"
+        },
+        {
+          "name": "p25",
+          "type": "float"
+        },
+        {
+          "name": "p50",
+          "type": "float"
+        },
+        {
+          "name": "p75",
+          "type": "float"
+        },
+        {
+          "name": "sampleSize",
+          "type": "int"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-0c6fc020db11875c64ca247143e2e2a4",
+    "sourceName": "行业税负基准",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.878Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.761Z",
+    "appliedAs": "OBJ-TAX-INDUSTRY-BENCHMARK",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "纳税人持有账户",
+    "payload": {
+      "id": "REL-TAX-OWNS-ACCOUNT",
+      "name": "纳税人持有账户",
+      "from": "OBJ-TAX-TAXPAYER",
+      "to": "OBJ-TAX-BANK-ACCOUNT",
+      "attributes": [
+        {
+          "name": "since",
+          "type": "date"
+        },
+        {
+          "name": "role",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-4f24f7df001ee993823dcbf878dac81f",
+    "sourceName": "纳税人持有账户",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.889Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.771Z",
+    "appliedAs": "REL-TAX-OWNS-ACCOUNT",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "流水付款账户",
+    "payload": {
+      "id": "REL-TAX-FLOW-FROM",
+      "name": "流水付款账户",
+      "from": "OBJ-TAX-BANK-FLOW",
+      "to": "OBJ-TAX-BANK-ACCOUNT",
+      "attributes": [
+        {
+          "name": "role",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-e5b4e01d31d714dfd4b42f46d124ba57",
+    "sourceName": "流水付款账户",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.900Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.779Z",
+    "appliedAs": "REL-TAX-FLOW-FROM",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "流水收款账户",
+    "payload": {
+      "id": "REL-TAX-FLOW-TO",
+      "name": "流水收款账户",
+      "from": "OBJ-TAX-BANK-FLOW",
+      "to": "OBJ-TAX-BANK-ACCOUNT",
+      "attributes": [
+        {
+          "name": "role",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-3d6b62e9f2a0cb0c273241943ff4436d",
+    "sourceName": "流水收款账户",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.909Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.788Z",
+    "appliedAs": "REL-TAX-FLOW-TO",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "销方开票",
+    "payload": {
+      "id": "REL-TAX-ISSUES-INVOICE",
+      "name": "销方开票",
+      "from": "OBJ-TAX-TAXPAYER",
+      "to": "OBJ-TAX-INVOICE",
+      "attributes": [
+        {
+          "name": "role",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-ede8fe0cd64311364d478e71fa73328a",
+    "sourceName": "销方开票",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.919Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.797Z",
+    "appliedAs": "REL-TAX-ISSUES-INVOICE",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "购方受票",
+    "payload": {
+      "id": "REL-TAX-RECEIVES-INVOICE",
+      "name": "购方受票",
+      "from": "OBJ-TAX-TAXPAYER",
+      "to": "OBJ-TAX-INVOICE",
+      "attributes": [
+        {
+          "name": "role",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-b0216a6f71c378692ba2a741a4b8a450",
+    "sourceName": "购方受票",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.927Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.804Z",
+    "appliedAs": "REL-TAX-RECEIVES-INVOICE",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "发票含明细",
+    "payload": {
+      "id": "REL-TAX-INVOICE-HAS-LINE",
+      "name": "发票含明细",
+      "from": "OBJ-TAX-INVOICE",
+      "to": "OBJ-TAX-INVOICE-LINE",
+      "attributes": []
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-bf5e356a0c088a53aa383799391adb04",
+    "sourceName": "发票含明细",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.939Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.812Z",
+    "appliedAs": "REL-TAX-INVOICE-HAS-LINE",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "明细对应货物",
+    "payload": {
+      "id": "REL-TAX-LINE-GOODS",
+      "name": "明细对应货物",
+      "from": "OBJ-TAX-INVOICE-LINE",
+      "to": "OBJ-TAX-GOODS",
+      "attributes": [
+        {
+          "name": "matchType",
+          "type": "enum",
+          "enumValuesRef": "dict-tax-match-type"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-d7cba284cd617d0ced3dcefa1afdebc7",
+    "sourceName": "明细对应货物",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.949Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.819Z",
+    "appliedAs": "REL-TAX-LINE-GOODS",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "上下游购销关系",
+    "payload": {
+      "id": "REL-TAX-SUPPLY",
+      "name": "上下游购销关系",
+      "from": "OBJ-TAX-TAXPAYER",
+      "to": "OBJ-TAX-TAXPAYER",
+      "attributes": [
+        {
+          "name": "direction",
+          "type": "string"
+        },
+        {
+          "name": "amount",
+          "type": "float"
+        },
+        {
+          "name": "goodsCode",
+          "type": "string"
+        },
+        {
+          "name": "period",
+          "type": "string"
+        },
+        {
+          "name": "source",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-c3b6eb2f9a13448b4ab673a2cd37dc6c",
+    "sourceName": "上下游购销关系",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.961Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.827Z",
+    "appliedAs": "REL-TAX-SUPPLY",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "关联关系",
+    "payload": {
+      "id": "REL-TAX-RELATED-PARTY",
+      "name": "关联关系",
+      "from": "OBJ-TAX-TAXPAYER",
+      "to": "OBJ-TAX-TAXPAYER",
+      "attributes": [
+        {
+          "name": "relationType",
+          "type": "string"
+        },
+        {
+          "name": "shareRatio",
+          "type": "float"
+        },
+        {
+          "name": "controlFlag",
+          "type": "bool"
+        },
+        {
+          "name": "since",
+          "type": "date"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-2cd8aac3c8bc429dfa29f62f74304eea",
+    "sourceName": "关联关系",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.970Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.836Z",
+    "appliedAs": "REL-TAX-RELATED-PARTY",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "纳税人申报",
+    "payload": {
+      "id": "REL-TAX-FILES-RETURN",
+      "name": "纳税人申报",
+      "from": "OBJ-TAX-TAXPAYER",
+      "to": "OBJ-TAX-TAX-RETURN",
+      "attributes": [
+        {
+          "name": "role",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-03ed9170c0b28e184a2640dd685cc700",
+    "sourceName": "纳税人申报",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.982Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.845Z",
+    "appliedAs": "REL-TAX-FILES-RETURN",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "票表比对",
+    "payload": {
+      "id": "REL-TAX-RETURN-INVOICE",
+      "name": "票表比对",
+      "from": "OBJ-TAX-TAX-RETURN",
+      "to": "OBJ-TAX-INVOICE",
+      "attributes": [
+        {
+          "name": "matchType",
+          "type": "enum",
+          "enumValuesRef": "dict-tax-match-type"
+        },
+        {
+          "name": "diffAmount",
+          "type": "float"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-27def5925a39f72c5dcca5cbc234f4d1",
+    "sourceName": "票表比对",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:00.991Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.853Z",
+    "appliedAs": "REL-TAX-RETURN-INVOICE",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "票款对应",
+    "payload": {
+      "id": "REL-TAX-FLOW-INVOICE",
+      "name": "票款对应",
+      "from": "OBJ-TAX-BANK-FLOW",
+      "to": "OBJ-TAX-INVOICE",
+      "attributes": [
+        {
+          "name": "matchType",
+          "type": "enum",
+          "enumValuesRef": "dict-tax-match-type"
+        },
+        {
+          "name": "amount",
+          "type": "float"
+        },
+        {
+          "name": "lagDays",
+          "type": "int"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-53a661b028a4bc12809fe7843cdfe100",
+    "sourceName": "票款对应",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:01.003Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.862Z",
+    "appliedAs": "REL-TAX-FLOW-INVOICE",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "缴税流水",
+    "payload": {
+      "id": "REL-TAX-FLOW-TAXPAY",
+      "name": "缴税流水",
+      "from": "OBJ-TAX-BANK-FLOW",
+      "to": "OBJ-TAX-TAX-RETURN",
+      "attributes": [
+        {
+          "name": "taxType",
+          "type": "string"
+        },
+        {
+          "name": "amount",
+          "type": "float"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-4dfa58979b8af0ba6c9ae95f2653a781",
+    "sourceName": "缴税流水",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:01.012Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.870Z",
+    "appliedAs": "REL-TAX-FLOW-TAXPAY",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "单证出口方",
+    "payload": {
+      "id": "REL-TAX-EXPORT-DOC-OWNER",
+      "name": "单证出口方",
+      "from": "OBJ-TAX-EXPORT-DOC",
+      "to": "OBJ-TAX-TAXPAYER",
+      "attributes": [
+        {
+          "name": "role",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-82a6b5e93a8354f2d8944735dae8656d",
+    "sourceName": "单证出口方",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:01.025Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.879Z",
+    "appliedAs": "REL-TAX-EXPORT-DOC-OWNER",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "单证对应货物",
+    "payload": {
+      "id": "REL-TAX-EXPORT-DOC-GOODS",
+      "name": "单证对应货物",
+      "from": "OBJ-TAX-EXPORT-DOC",
+      "to": "OBJ-TAX-GOODS",
+      "attributes": [
+        {
+          "name": "matchType",
+          "type": "enum",
+          "enumValuesRef": "dict-tax-match-type"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-e2d6f2b8d19e7168305b79eddd6c528b",
+    "sourceName": "单证对应货物",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:01.035Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.887Z",
+    "appliedAs": "REL-TAX-EXPORT-DOC-GOODS",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "收汇对应报关单",
+    "payload": {
+      "id": "REL-TAX-FX-RECEIPT-DOC",
+      "name": "收汇对应报关单",
+      "from": "OBJ-TAX-FX-RECEIPT",
+      "to": "OBJ-TAX-EXPORT-DOC",
+      "attributes": [
+        {
+          "name": "matchType",
+          "type": "enum",
+          "enumValuesRef": "dict-tax-match-type"
+        },
+        {
+          "name": "diffAmount",
+          "type": "float"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-e220d0998d3c1613ea59eaa1ae2c996e",
+    "sourceName": "收汇对应报关单",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:01.045Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.895Z",
+    "appliedAs": "REL-TAX-FX-RECEIPT-DOC",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "收汇入账",
+    "payload": {
+      "id": "REL-TAX-FX-RECEIPT-ACCOUNT",
+      "name": "收汇入账",
+      "from": "OBJ-TAX-FX-RECEIPT",
+      "to": "OBJ-TAX-BANK-ACCOUNT",
+      "attributes": [
+        {
+          "name": "role",
+          "type": "string"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-168bacd0130ad64364b9775bce8ceb9b",
+    "sourceName": "收汇入账",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:01.056Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.902Z",
+    "appliedAs": "REL-TAX-FX-RECEIPT-ACCOUNT",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "行业基准匹配",
+    "payload": {
+      "id": "REL-TAX-BENCHMARK-MATCH",
+      "name": "行业基准匹配",
+      "from": "OBJ-TAX-TAXPAYER",
+      "to": "OBJ-TAX-INDUSTRY-BENCHMARK",
+      "attributes": [
+        {
+          "name": "period",
+          "type": "string"
+        },
+        {
+          "name": "deviation",
+          "type": "float"
+        }
+      ]
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: tax-risk@1.1.0 包内 O1 平移（待人审）",
+    "tag": "TAX",
+    "id": "kd-eae336725822d586c2daef3df04dbbda",
+    "sourceName": "行业基准匹配",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:01.068Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.909Z",
+    "appliedAs": "REL-TAX-BENCHMARK-MATCH",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "Dictionary",
+    "name": "废物类型",
+    "payload": {
+      "kind": "O1Dictionary",
+      "id": "dict-wst-waste-type",
+      "name": "废物类型",
+      "values": [
+        "kitchen",
+        "recyclable",
+        "hazardous",
+        "general",
+        "organic"
+      ],
+      "labels": {
+        "kitchen": "厨余垃圾",
+        "recyclable": "可回收物",
+        "hazardous": "危险废物",
+        "general": "一般垃圾",
+        "organic": "园林有机垃圾"
+      }
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: wst-ops@1.3.0 包内 O1 平移（待人审）",
+    "tag": "WST",
+    "id": "kd-bf32ea0fa2fafa7ef1db1e5f20cbdd3f",
+    "sourceName": "废物类型",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:01.288Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.917Z",
+    "appliedAs": "dict-wst-waste-type",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "Dictionary",
+    "name": "桶位区域",
+    "payload": {
+      "kind": "O1Dictionary",
+      "id": "dict-wst-zone",
+      "name": "桶位区域",
+      "values": [
+        "canteen",
+        "dorm",
+        "lab",
+        "teaching",
+        "office",
+        "sport"
+      ],
+      "labels": {
+        "canteen": "食堂区",
+        "dorm": "宿舍区",
+        "lab": "实验区",
+        "teaching": "教学区",
+        "office": "办公区",
+        "sport": "运动区"
+      }
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: wst-ops@1.3.0 包内 O1 平移（待人审）",
+    "tag": "WST",
+    "id": "kd-c0adfa06ea5fcfddb3e96754ff8568d8",
+    "sourceName": "桶位区域",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:01.299Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.924Z",
+    "appliedAs": "dict-wst-zone",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "垃圾桶",
+    "payload": {
+      "id": "OBJ-WST-BIN",
+      "name": "垃圾桶",
+      "idRule": "<bin_id>",
+      "attributes": [
+        {
+          "name": "binId",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "binNo",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "zone",
+          "type": "enum",
+          "enumValuesRef": "dict-wst-zone"
+        },
+        {
+          "name": "wasteType",
+          "type": "enum",
+          "enumValuesRef": "dict-wst-waste-type"
+        },
+        {
+          "name": "fillLevel",
+          "type": "float"
+        },
+        {
+          "name": "fillRatio",
+          "type": "float"
+        },
+        {
+          "name": "hazardFlag",
+          "type": "int"
+        },
+        {
+          "name": "lastEmptiedAt",
+          "type": "date"
+        }
+      ],
+      "lifecycle": [
+        "在用",
+        "停用",
+        "报废"
+      ],
+      "description": "校园废弃物收集点（桶位）登记对象"
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: wst-ops@1.3.0 包内 O1 平移（待人审）",
+    "tag": "WST",
+    "id": "kd-b1b652718f9ddffcfc5d74a57d98ee71",
+    "sourceName": "垃圾桶",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:01.308Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.933Z",
+    "appliedAs": "OBJ-WST-BIN",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "ObjectType",
+    "name": "清运路线",
+    "payload": {
+      "id": "OBJ-WST-ROUTE",
+      "name": "清运路线",
+      "idRule": "<route_id>",
+      "attributes": [
+        {
+          "name": "routeId",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "routeNo",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "stopCount",
+          "type": "int"
+        },
+        {
+          "name": "plannedMinutes",
+          "type": "int"
+        }
+      ],
+      "lifecycle": [
+        "在用",
+        "停用"
+      ],
+      "description": "清运路线（按覆盖桶位组织清运作业）"
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: wst-ops@1.3.0 包内 O1 平移（待人审）",
+    "tag": "WST",
+    "id": "kd-dc1f82c7864cd5077788be6dd932ecca",
+    "sourceName": "清运路线",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:01.317Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.942Z",
+    "appliedAs": "OBJ-WST-ROUTE",
+    "appliedIn": "k-1"
+  },
+  {
+    "layer": "O1",
+    "targetKind": "RelationType",
+    "name": "路线覆盖桶位",
+    "payload": {
+      "id": "REL-WST-COVERS",
+      "name": "路线覆盖桶位",
+      "from": "OBJ-WST-ROUTE",
+      "to": "OBJ-WST-BIN",
+      "attributes": [],
+      "description": "清运路线对垃圾桶的覆盖关系（来源 routes.covers 数组外键）"
+    },
+    "confidence": 1,
+    "rationale": "migrate-k: wst-ops@1.3.0 包内 O1 平移（待人审）",
+    "tag": "WST",
+    "id": "kd-3cbd3dbb9b4a43970ac3ff7dbd866b12",
+    "sourceName": "路线覆盖桶位",
+    "status": "merged",
+    "forcedReview": false,
+    "conclusionLike": false,
+    "provenance": {},
+    "createdAt": "2026-12-22T07:10:01.327Z",
+    "reviewedBy": "验收主持人（人工代办）",
+    "reviewedAt": "2026-12-22T07:10:30.952Z",
+    "appliedAs": "REL-WST-COVERS",
+    "appliedIn": "k-1"
+  }
+]

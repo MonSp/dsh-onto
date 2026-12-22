@@ -49,7 +49,9 @@ import { dumpYaml, loadYaml } from './yamlio.js'
 import {
   buildKnowledgeDualReport,
   elementContentDigest,
+  knowledgeSeedIdsOf,
   mergeKnowledgeO1,
+  pullKnowledgeClosure,
   resolveKnowledgeBinding,
 } from './knowledge-ref.js'
 
@@ -489,11 +491,30 @@ export function loadPackageDetailed(versionDir: string): DetailedPackageLoad {
   let resolution: KnowledgeResolution | null = null
   let dual: KnowledgeDualReport | null = null
   let o1: LocalO1 = local
+  let pulled: Set<string> | null = null
   if (meta.knowledgeRef !== undefined) {
     resolution = resolveKnowledgeBinding(versionDir, meta)
     if (resolution !== null && resolution.ok) {
-      dual = buildKnowledgeDualReport(local, resolution.snapshot)
-      o1 = mergeKnowledgeO1(local, resolution.snapshot)
+      // 引用闭包（P4 多域 K 收口）：包只消费它引用的 K 元素——种子 = 包内容 ID 引用 ∩ K，
+      // 再沿 K 元素自身引用传递；未被引用的 K 元素不进合并视图（防跨域知识泄漏进包视图）。
+      const seeds = knowledgeSeedIdsOf({
+        behaviors,
+        scoreRules,
+        exclusionRules,
+        skillTemplates,
+        scenarios,
+        fieldMaps,
+        apiSources,
+        sourceMaps,
+        featureRecipes,
+        externalRefs: meta.externalRefs ?? [],
+        objects: local.objects,
+        relations: local.relations,
+        dictionaries: local.dictionaries,
+      })
+      pulled = pullKnowledgeClosure(seeds, resolution.snapshot)
+      dual = buildKnowledgeDualReport(local, resolution.snapshot, pulled)
+      o1 = mergeKnowledgeO1(local, resolution.snapshot, pulled)
     }
   }
 
@@ -513,6 +534,10 @@ export function loadPackageDetailed(versionDir: string): DetailedPackageLoad {
     ...(featureRecipes !== undefined ? { featureRecipes } : {}),
   }
   if (resolution !== null && resolution.ok && dual !== null) {
+    const keep = (id: string): boolean => pulled === null || pulled.has(id)
+    const pulledObjects = resolution.snapshot.objects.filter((o) => keep(o.id))
+    const pulledRelations = resolution.snapshot.relations.filter((r) => keep(r.id))
+    const pulledDicts = resolution.snapshot.dicts.filter((d) => keep(d.id))
     loadedKnowledgeByPkg.set(pkg, {
       local,
       localIds: {
@@ -521,14 +546,14 @@ export function loadPackageDetailed(versionDir: string): DetailedPackageLoad {
         dictionaries: new Set(local.dictionaries.map((d) => d.id)),
       },
       knowledgeIds: {
-        objects: new Set(resolution.snapshot.objects.map((o) => o.id)),
-        relations: new Set(resolution.snapshot.relations.map((r) => r.id)),
-        dictionaries: new Set(resolution.snapshot.dicts.map((d) => d.id)),
+        objects: new Set(pulledObjects.map((o) => o.id)),
+        relations: new Set(pulledRelations.map((r) => r.id)),
+        dictionaries: new Set(pulledDicts.map((d) => d.id)),
       },
       knowledge: {
-        objects: resolution.snapshot.objects,
-        relations: resolution.snapshot.relations,
-        dictionaries: resolution.snapshot.dicts,
+        objects: pulledObjects,
+        relations: pulledRelations,
+        dictionaries: pulledDicts,
       },
       resolution,
       dual,

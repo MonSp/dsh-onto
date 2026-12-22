@@ -77,6 +77,14 @@ try {
         $profilesRoot = Join-Path $userHome '.dsh\profiles'
         $dataDir = Join-Path (Join-Path $profilesRoot $ProfileName) 'dsh-onto'
         $wsPackages = Join-Path $dataDir 'workspace\packages'
+        # K 层随包（P4 迁移）：aml/med 已绑定 knowledgeRef——profile 数据面须带 K
+        $kSrc = Join-Path $RepoRoot 'knowledge'
+        $kDst = Join-Path $dataDir 'knowledge'
+        if ((Test-Path (Join-Path $kSrc 'index.yaml')) -and -not (Test-Path (Join-Path $kDst 'index.yaml'))) {
+            New-Item -ItemType Directory -Force -Path $kDst | Out-Null
+            Copy-Item -Recurse -Force (Join-Path $kSrc '*') $kDst
+            Write-Host "seeded knowledge (K layer) into $kDst"
+        }
         $seedMap = @(
             @{ Src = 'aml'; Dst = 'aml-analysis' },
             @{ Src = 'med'; Dst = 'med-safety' },

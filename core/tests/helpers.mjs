@@ -1,5 +1,5 @@
 /** 测试共用工具：临时工作区 + 最小合法包模型。 */
-import { mkdtempSync, readFileSync, writeFileSync, cpSync, rmSync, existsSync, readdirSync, lstatSync, unlinkSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync, cpSync, mkdirSync, rmSync, existsSync, readdirSync, lstatSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -131,6 +131,21 @@ export function mkWorkspaceWithPkg(overrides = {}) {
   return { ws, dir, root: ws.root, pkg }
 }
 
+/**
+ * 把仓库根 knowledge/（K 层，P4 迁移产物）拷入目标 dataRoot——
+ * 迁移后带 knowledgeRef 的包拷到临时/profile 工作区必须同时带 K，
+ * 否则解析失败按回退口径（校验上墙 KNOWLEDGE_REF_UNRESOLVED / 门禁 DERIVED_DRIFT）。
+ */
+export function copyRepoKnowledge(dstRoot) {
+  const src = join(REPO_ROOT, 'knowledge')
+  if (!existsSync(join(src, 'index.yaml'))) return false
+  mkdirSync(dstRoot, { recursive: true })
+  for (const name of readdirSync(src)) {
+    cpSync(join(src, name), join(dstRoot, name), { recursive: true, force: true })
+  }
+  return true
+}
+
 /** 把仓库示例包复制到临时工作区（带派生），返回版本目录。 */
 const EXAMPLE_PKG_NAME = { aml: 'aml-analysis', med: 'med-safety', tax: 'tax-risk' }
 export function copyExamplePackage(domain) {
@@ -140,6 +155,7 @@ export function copyExamplePackage(domain) {
   if (!pkgName) throw new Error(`unknown example domain: ${domain}`)
   const dir = ws.versionDir(pkgName, '1.0.0')
   cpSync(src, dir, { recursive: true })
+  copyRepoKnowledge(join(ws.root, 'knowledge'))
   derivePackage(dir)
   return { ws, dir, root: ws.root }
 }

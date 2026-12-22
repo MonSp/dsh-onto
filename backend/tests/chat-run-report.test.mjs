@@ -9,6 +9,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { copyRepoKnowledge } from '../../core/tests/helpers.mjs'
 import { Context } from '@deepseek-ai/cordis'
 import {
   buildRunRecord,
@@ -145,6 +146,8 @@ function fixture() {
   const versionDir = join(dir, 'dsh-onto', 'workspace', 'packages', 'aml-analysis', '1.0.0')
   mkdirSync(join(versionDir, '..'), { recursive: true })
   cpSync(join(repo, 'packages', 'aml', '1.0.0'), versionDir, { recursive: true })
+  // P4：aml@1.0.0 已绑定 knowledgeRef——包拷贝须带 K，否则门禁/校验按回退上墙
+  copyRepoKnowledge(join(dir, 'dsh-onto', 'knowledge'))
   derivePackage(versionDir)
   const root = { get: key => (key === 'profileContext' ? { dir } : undefined) }
   const tools = new Map()

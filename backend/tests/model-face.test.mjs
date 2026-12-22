@@ -6,6 +6,7 @@ import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { copyRepoKnowledge } from '../../core/tests/helpers.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AgentToolError } from '../dist/agent-policy.js'
@@ -95,6 +96,7 @@ function mkAmlWorkspace({ derived = false } = {}) {
   const ws = new PackageWorkspace(join(root, 'workspace'))
   const dir = ws.createPackage({ name: 'aml-analysis', version: '1.0.0', domain: 'AML' })
   cpSync(AML_DIR, dir, { recursive: true })
+  copyRepoKnowledge(join(root, 'knowledge'))
   // 示例包自带 derived/：先剥离，按需重新派生（derived=false 必须真实未派生）
   rmSync(join(dir, 'derived'), { recursive: true, force: true })
   if (derived) derivePackage(dir)

@@ -266,12 +266,30 @@ export function seedWorkbenchState(root) {
   for (const { name, version } of packages) {
     const pkgSrc = join(REPO_ROOT, 'packages', name, version)
     const pkgDst = join(root, 'packages', name, version)
-    if (!existsSync(join(pkgDst, 'package.yaml'))) {
+    const srcMeta = readFileSync(join(pkgSrc, 'package.yaml'), 'utf8')
+    const srcBound = srcMeta.includes('knowledgeRef')
+    let dstMeta = ''
+    try {
+      dstMeta = readFileSync(join(pkgDst, 'package.yaml'), 'utf8')
+    } catch {
+      /* 缺失 → 走拷贝 */
+    }
+    // 缺则拷；源已绑定 knowledgeRef 而 profile 副本未绑定（P4 迁移前的旧种子）→ 刷新，
+    // 保证 E2E 走迁移后「包 + K」绑定链（否则回退包内解析，测不到 K 路径）
+    if (dstMeta === '' || (srcBound && !dstMeta.includes('knowledgeRef'))) {
       mkdirSync(dirname(pkgDst), { recursive: true })
       // dereference：仓库包内若混入链接，落成实体拷贝（种子不带链进 profile）
-      cpSync(pkgSrc, pkgDst, { recursive: true, dereference: true })
+      cpSync(pkgSrc, pkgDst, { recursive: true, dereference: true, force: true })
       seededPackages.push(`${name}@${version}`)
     }
+  }
+  // K 层随包（P4 迁移）：aml@1.0.0 绑定 knowledgeRef——profile 数据面须带 K
+  //（dataDir = workspace 上一级；host 布局 dataDir/knowledge），否则门禁/校验按回退上墙
+  const kSrc = join(REPO_ROOT, 'knowledge')
+  const kDst = join(root, '..', 'knowledge')
+  if (existsSync(join(kSrc, 'index.yaml')) && !existsSync(join(kDst, 'index.yaml'))) {
+    mkdirSync(kDst, { recursive: true })
+    for (const n of readdirSync(kSrc)) cpSync(join(kSrc, n), join(kDst, n), { recursive: true, force: true })
   }
   const packageSeeded = seededPackages.includes('aml@1.0.0')
   const wstPackageSeeded = seededPackages.includes('wst-ops@1.2.0')

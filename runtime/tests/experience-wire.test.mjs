@@ -11,6 +11,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { copyRepoKnowledge } from '../../core/tests/helpers.mjs'
 import { Context } from '@deepseek-ai/cordis'
 import {
   OntoRuntime,
@@ -43,6 +44,8 @@ function fixture({ withPackage = true } = {}) {
     const versionDir = join(wsRoot, 'packages', 'aml-analysis', '1.0.0')
     mkdirSync(join(versionDir, '..'), { recursive: true })
     cpSync(AML_SRC, versionDir, { recursive: true })
+    // P4：aml@1.0.0 已绑定 knowledgeRef——包拷贝须带 K（host 布局 dataDir/knowledge）
+    copyRepoKnowledge(join(dir, 'dsh-onto', 'knowledge'))
   }
   const ctx = new Context()
   ctx.reflect.provide('profileContext', { dir })

@@ -21,7 +21,7 @@ import {
   runAccessBinding,
   runtimeContextForHost,
 } from '@dsh-onto/runtime'
-import { minimalPkg } from '../../core/tests/helpers.mjs'
+import { copyRepoKnowledge, minimalPkg } from '../../core/tests/helpers.mjs'
 import {
   AgentToolError,
   assertBatchContract,
@@ -1317,7 +1317,7 @@ test('A-9 无 prep 路径 RunRecord 与现状逐字节一致（无 inputDigest/p
     ])
     assert.ok(rec.instanceBind, '提供 versionDir 的运行须落 instanceBind')
     assert.equal(rec.instanceBind.datasetDigest, rec.datasetDigest)
-    assert.equal(rec.instanceBind.knowledgeVersion, null, 'AML 示例包未绑定 knowledgeRef')
+    assert.equal(rec.instanceBind.knowledgeVersion, 'k-1', 'aml@1.0.0 已绑定 knowledgeRef → k-1')
     assert.ok(rec.instanceBind.businessOntology.manifestDigest)
   } finally {
     rmSync(join(ws.root, 'runs'), { recursive: true, force: true })
@@ -2107,6 +2107,8 @@ function setupFaces(faces) {
   const root = mkdtempSync(join(tmpdir(), 'dsh-onto-clp-'))
   const ws = new PackageWorkspace(join(root, 'dsh-onto', 'workspace'))
   cpSync(AML_DIR, ws.versionDir('aml-analysis', '1.0.0'), { recursive: true })
+  // P4：aml@1.0.0 已绑定 knowledgeRef——包拷贝须带 K（host 布局 dataDir/knowledge），否则门禁按绑定拒载
+  copyRepoKnowledge(join(root, 'dsh-onto', 'knowledge'))
   const services = new Map()
   services.set('profileContext', { dir: root })
   const tools = new Map()

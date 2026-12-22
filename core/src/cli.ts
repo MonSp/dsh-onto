@@ -26,6 +26,8 @@
  *   dsh-onto k materialize --ids a,b,c          # approved K 草案 → 新不可变 K 版本
  *   dsh-onto k versions | k show --version <kver>
  *   dsh-onto k transition --version <kver> --to IN_REVIEW|ISSUED [--by <human>]
+ *   dsh-onto migrate-k --dir <versionDir> [--root <ws>] [--tag <TAG>] [--by <who>] [--dry-run]
+ *       （存量包内 O1 → K 草案提案：入 K 队列走人审；K 已有且一致跳过、不一致出 update 对齐提案）
  *   dsh-onto exp recall --dir <versionDir> --scenario <SCN> --data run.json [--top-k N] [--threshold T]
  *   dsh-onto exp annotate --dir <versionDir> --run <runId> --outcome success|partial|failure|pending-human
  *                         [--reason R] [--counterexample [true|false]] [--reused-from <runId>] [--review-focus a,b]
@@ -53,7 +55,8 @@ import {
   upgradeLegacySignature,
 } from './experience.js'
 import { KnowledgeStore } from './knowledge.js'
-import { KStore } from './kstore.js'
+import { KStore, emptyKnowledgeSnapshot, normalizeKTag } from './kstore.js'
+import { elementContentDigest } from './knowledge-ref.js'
 import { DeepSeekLlm, HeuristicLlm } from './llm.js'
 import { verifyDerived } from './loadgate.js'
 import { collectReviewMetrics } from './review-metrics.js'
@@ -97,7 +100,7 @@ import {
 import { runReplay } from './replay.js'
 import { generatePlugin } from './scaffold.js'
 import { changeImpact } from './features.js'
-import { loadPackage, PackageWorkspace, readPackageMeta, savePackage } from './store.js'
+import { loadPackage, loadPackageDetailed, PackageWorkspace, readPackageMeta, savePackage } from './store.js'
 import type { ApiShape, DraftStatus, KTargetKind, OntologyPackage, RuntimeDataset, SourceType } from './types.js'
 import { SOURCE_TYPES } from './types.js'
 import { buildQualityReport, writeQualityReport, assertIssueReady, certifyElement } from './validate.js'
@@ -278,6 +281,8 @@ function main(): void {
       return cmdKnowledge(sub, args)
     case 'k':
       return cmdK(sub, args)
+    case 'migrate-k':
+      return cmdMigrateK(args)
     case 'exp':
       return cmdExp(sub, args)
     case 'help':
@@ -326,6 +331,8 @@ const USAGE = `dsh-onto — 业务本体建模平台 CLI
   k preview --ids a,b | k materialize --ids a,b [--by <who>]
   k versions | k show --version <kver|kver:…>
   k transition --version <kver> --to IN_REVIEW|ISSUED [--by <human>] [--note <text>]
+  migrate-k --dir <versionDir> [--tag <TAG>] [--by <who>] [--dry-run]
+      （存量包内 O1 → K 草案提案，走 K 队列人审；已一致跳过、不一致出 update 对齐提案）
   exp recall|annotate|diff|list|abstract|compress
 通用: --root <workspaceDir>（默认 ./workspace）
 `
@@ -1728,6 +1735,112 @@ function cmdK(sub: string | undefined, args: Args): void {
   } catch (e) {
     fail(e instanceof Error ? e.message : String(e))
   }
+}
+
+/**
+ * P4 迁移工具：存量包内 O1 → K 草案提案（入 K 队列走人审，不直写 K）。
+ * - 字典/对象/关系逐条与当前 K 快照比对：缺失 → create 提案；不一致 → update 对齐提案；一致 → 跳过。
+ * - 幂等：重复执行经 K 队列同键就地更新载荷，不产生重复提案。
+ * - `--dry-run` 只出计划（不登记 TAG、不写队列）；`--tag` 缺省取包 domain（知识域标签，未登记则登记）。
+ * - ISSUED 存量包红线（改须 fork）不在本命令处理：先 `package fork` 再对新版本迁移。
+ */
+function cmdMigrateK(args: Args): void {
+  try {
+    const dir = resolve(flagStr(args, 'dir'))
+    const root = typeof args.flags['root'] === 'string' ? args.flags['root'] : resolve(process.cwd(), 'workspace')
+    const dryRun = args.flags['dry-run'] === true
+    const by = typeof args.flags['by'] === 'string' ? args.flags['by'].trim() : ''
+    const meta = readPackageMeta(dir)
+    const loaded = loadPackageDetailed(dir)
+    const store = new KStore(root)
+    const tag =
+      args.flags['tag'] !== undefined ? normalizeKTag(flagStr(args, 'tag')) : normalizeKTag(meta.domain)
+    const hadTag = store.listTags().some((t) => t.tag === tag)
+    if (!dryRun) {
+      store.registerTag(tag, {
+        ...(by !== '' ? { registeredBy: by } : {}),
+        description: `知识域标签（migrate-k 自 ${meta.name}@${meta.version} 平移）`,
+      })
+    }
+    const versions = store.listVersions()
+    const latest = versions.length > 0 ? versions[versions.length - 1] : null
+    const snap = latest !== null ? store.getVersion(latest.kver).snapshot : emptyKnowledgeSnapshot()
+    const kEls = new Map<string, unknown>([
+      ...snap.dicts.map((d) => [d.id, d] as const),
+      ...snap.objects.map((o) => [o.id, o] as const),
+      ...snap.relations.map((r) => [r.id, r] as const),
+    ])
+    const entries: Array<{ targetKind: 'Dictionary' | 'ObjectType' | 'RelationType'; el: Record<string, unknown> }> = [
+      ...loaded.local.dictionaries.map((el) => ({
+        targetKind: 'Dictionary' as const,
+        el: el as unknown as Record<string, unknown>,
+      })),
+      ...loaded.local.objects.map((el) => ({
+        targetKind: 'ObjectType' as const,
+        el: el as unknown as Record<string, unknown>,
+      })),
+      ...loaded.local.relations.map((el) => ({
+        targetKind: 'RelationType' as const,
+        el: el as unknown as Record<string, unknown>,
+      })),
+    ]
+    const queued: Array<{ op: 'create' | 'update'; targetKind: string; id: string; name: string }> = []
+    const identical: string[] = []
+    let creates = 0
+    let updates = 0
+    const rationale = `migrate-k: ${meta.name}@${meta.version} 包内 O1 平移（待人审）`
+    for (const { targetKind, el } of entries) {
+      const id = String(el['id'] ?? '')
+      const name = String(el['name'] ?? id)
+      const kEl = kEls.get(id)
+      if (kEl !== undefined && elementContentDigest(kEl) === elementContentDigest(el)) {
+        identical.push(id)
+        continue
+      }
+      if (kEl === undefined) {
+        creates++
+        if (!dryRun) {
+          store.addDraft({ tag, targetKind, name, payload: { ...el }, confidence: 1, rationale })
+        }
+        queued.push({ op: 'create', targetKind, id, name })
+      } else {
+        updates++
+        if (!dryRun) {
+          store.addDraft({
+            tag,
+            targetKind,
+            op: 'update',
+            targetId: id,
+            name,
+            payload: kUpdatePayloadOf(targetKind, el),
+            confidence: 1,
+            rationale: `${rationale}；与 K 内容不一致，出对齐提案`,
+          })
+        }
+        queued.push({ op: 'update', targetKind, id, name })
+      }
+    }
+    print({
+      package: `${meta.name}@${meta.version}`,
+      tag,
+      tagRegistered: !hadTag,
+      kver: latest?.kver ?? null,
+      dryRun,
+      counts: { creates, updates, identical: identical.length },
+      queued,
+    })
+  } catch (e) {
+    fail(e instanceof Error ? e.message : String(e))
+  }
+}
+
+/** update 提案载荷（只取 K 层可更新白名单内的字段，防脏键入队）。 */
+function kUpdatePayloadOf(targetKind: string, el: Record<string, unknown>): Record<string, unknown> {
+  const pick = (keys: string[]): Record<string, unknown> =>
+    Object.fromEntries(keys.filter((k) => el[k] !== undefined).map((k) => [k, el[k]]))
+  if (targetKind === 'ObjectType') return pick(['name', 'idRule', 'attributes', 'lifecycle'])
+  if (targetKind === 'RelationType') return pick(['name', 'from', 'to', 'attributes'])
+  return pick(['name', 'values'])
 }
 
 function cmdKnowledge(sub: string | undefined, args: Args): void {

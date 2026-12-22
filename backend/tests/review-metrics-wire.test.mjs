@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import { runtimeContextForHost } from '@dsh-onto/runtime'
 import { OntoWorkspace } from '../dist/services.js'
+import { copyRepoKnowledge } from '../../core/tests/helpers.mjs'
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url))
 const CLI = join(REPO, 'core', 'dist', 'cli.js')
@@ -42,6 +43,7 @@ function mkFixture() {
   mkdirSync(join(workspace, 'packages'), { recursive: true })
   cpSync(join(REPO, 'packages', 'aml', '1.0.0'), join(workspace, 'packages', 'aml-analysis', '1.0.0'), { recursive: true })
   cpSync(join(REPO, 'packages', 'ebike-charging', '1.1.0'), join(workspace, 'packages', 'ebike-charging', '1.1.0'), { recursive: true })
+  copyRepoKnowledge(join(dataDir, 'knowledge'))
   mkdirSync(join(dataDir, 'knowledge'), { recursive: true })
   writeFileSync(
     join(dataDir, 'knowledge', 'queue.json'),

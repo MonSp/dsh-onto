@@ -2,7 +2,7 @@
  * Seed dsh-aml profile: ISSUED aml-analysis 1.0.0 + 1.1.0, controlled import, activate 1.0.0.
  * Usage: node scripts/m4-seed-aml-release.mjs
  */
-import { cpSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -23,6 +23,14 @@ const profileDir = process.env.DSH_AML_PROFILE_DIR
   ?? join(homedir(), '.dsh', 'profiles', 'dsh-aml')
 const wsRoot = join(profileDir, 'dsh-onto', 'workspace')
 const releasesRoot = join(profileDir, 'dsh-onto', 'releases')
+
+// K 层随包（P4 迁移）：aml@1.0.0 绑定 knowledgeRef——profile 数据面须带 K（derive/门禁按绑定解析）
+const kSrc = join(REPO, 'knowledge')
+const kDst = join(profileDir, 'dsh-onto', 'knowledge')
+if (existsSync(join(kSrc, 'index.yaml')) && !existsSync(join(kDst, 'index.yaml'))) {
+  mkdirSync(kDst, { recursive: true })
+  for (const n of readdirSync(kSrc)) cpSync(join(kSrc, n), join(kDst, n), { recursive: true, force: true })
+}
 
 function installVersion(version) {
   const dir = join(wsRoot, 'packages', 'aml-analysis', version)

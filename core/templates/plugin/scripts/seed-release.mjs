@@ -7,6 +7,7 @@
  *
  * 导入不改写签发记录或目标版本，激活/回滚需要独立的人工授权。
  */
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { homedir } from 'node:os'
@@ -19,6 +20,23 @@ const SRC_PKG_DIR = resolve(PLUGIN_ROOT, '__SRC_PKG_DIR__')
 const profileDir = process.env.__ENV_PROFILE_DIR__ ?? join(homedir(), '.dsh', 'profiles', '__PROFILE_NAME__')
 const wsRoot = join(profileDir, 'dsh-onto', 'workspace')
 const releasesRoot = join(profileDir, 'dsh-onto', 'releases')
+
+// K 层随包携带（P4 迁移）：源包绑定 knowledgeRef 时，把其 workspace 的 knowledge/
+// 拷入 profile 数据面（dataDir/knowledge；host 布局），否则宿主按绑定解析失败回退/上墙。
+function seedKnowledgeLayer() {
+  try {
+    const srcMeta = readFileSync(join(SRC_PKG_DIR, 'package.yaml'), 'utf8')
+    if (!srcMeta.includes('knowledgeRef')) return
+    const kSrc = resolve(SRC_PKG_DIR, '..', '..', '..', 'knowledge')
+    const kDst = join(profileDir, 'dsh-onto', 'knowledge')
+    if (!existsSync(join(kSrc, 'index.yaml')) || existsSync(join(kDst, 'index.yaml'))) return
+    mkdirSync(kDst, { recursive: true })
+    for (const n of readdirSync(kSrc)) cpSync(join(kSrc, n), join(kDst, n), { recursive: true, force: true })
+    console.log('knowledge: seeded K layer into', kDst)
+  } catch (e) {
+    console.warn('knowledge: K layer seed skipped:', e && e.message ? e.message : e)
+  }
+}
 
 const [command = 'import', authorizedBy, ...extra] = process.argv.slice(2)
 const needsHuman = command === 'activate' || command === 'rollback'
@@ -46,6 +64,7 @@ if (command === 'activate') {
   const rolled = releases.rollback('__PKG_NAME__', { authorizedBy: actor })
   console.log('rollback:', JSON.stringify(rolled))
 } else {
+  seedKnowledgeLayer()
   const manifest = buildReleaseManifest(SRC_PKG_DIR, {
     coreCompat: { min: '0.2.0' },
     runtimeCompat: { min: '0.2.0' },
