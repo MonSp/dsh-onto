@@ -128,6 +128,20 @@ DRAFT → IN_REVIEW → ISSUED
 
 I 层显式绑定（`RunRecord.instanceBind`）按设计 P3 实施；K 层与 B 引用化均为纯新增，删除 `knowledgeRef` 即回到现状。
 
+**I 层显式化（P3 已落地 `core/src/runstore.ts` / `experience.ts` / `diffview.ts` / `review-metrics.ts`）**：
+
+- **实例绑定**：`RunRecord.instanceBind = { businessOntology: { package, manifestDigest }, knowledgeVersion, datasetDigest }`
+  ——由 `buildRunRecord({ versionDir })` 落库；`manifestDigest` 取派生 manifest 的 `sourceDigest`
+  （同源同指纹，跨重复派生稳定）；`knowledgeVersion` 为 `knowledgeRef` 解析到的 `k-<seq>`
+  （未绑定 null；K 暂不可解析时记录原始引用）；`datasetDigest` 与 `RunRecord.datasetDigest` 同值回指。
+- **归层声明（audit/experience 属 I 层）**：审计包导出 `RunExportManifest.instanceBind` 与归档本体、
+  经验卡 `ExperienceNote.instanceBind` 随行携带三层绑定，可回指其运行的本体快照。
+- **消费面**：`compareRunRecords` / `RunDiffView.head` 透出 `instanceBindA` / `instanceBindB` 与
+  `sameKnowledgeVersion`（两侧都有绑定才判，任一缺省为 null，不虚构 true）；
+  `review-metrics` 形状升 **v2**，`versions[].knowledgeRef` 透出包的 K 绑定（未绑定包无此键）。
+- **兼容**：旧 RunRecord / 经验卡 / 审计包缺省不落键（零回归）；`buildRunRecord` 不传 `versionDir`
+  不产生绑定；`DISPATCH_RECHECK_FAILED` 批准窗口校验与 `ruleFingerprint`/`snapshotDigest` 语义全部继承。
+
 ## 4. 包目录与文件要素
 
 ```

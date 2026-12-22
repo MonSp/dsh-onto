@@ -96,8 +96,8 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 | `scenario.ts` / `audit.ts` | 六槽位派发 + 三层闭合审计 + 禁语扫描；答前可答性闸 / 消融轴覆盖 / 草稿元素声明 / 六证据态口径（吸收清单 P0 + P2） |
 | `answerability.ts` | 答前可答性判定 `checkAnswerable`（吸收清单 P0-1）：inputs/featureSources/O1 覆盖度 coverage（值级覆盖）+ 缺口候选清单回显 + NEEDS_CLARIFICATION 准入闸；就绪度三探针 `checkReadiness`（connector/data/derive，blockers 与 unverified 分列） |
 | `normalize.ts` | 归一口径（吸收清单 P1-5）：三时间分列（发生/采集/入库）不互相冒充、地点 PlaceRef 显式未知、业务键三级归一、实体解析（同键合并/跨型拆分/置信度/人工确认队列） |
-| `runstore.ts` | RunRecord 运行留痕（runs/ 落盘 + phrase 持久后端）+ 两轮对比 + 审计归档 + 消融标记/消融表（P0-2：steps/tokens/evalMetaDigest 列）+ 评测数据面（EvalMetrics/Golden 金标带外留痕/judgeAnswer 缺数非错答） |
-| `experience.ts` | TaskSignature/ExperienceNote 结构检索 + 差异表 + 人审回填 + 抽象巩固/压缩（经验闭环）+ 经验裁决（supersedes/contradicts/refines/unrelated，contradicts 严格限互斥对恒 needsHuman） |
+| `runstore.ts` | RunRecord 运行留痕（runs/ 落盘 + phrase 持久后端）+ 两轮对比 + 审计归档 + 消融标记/消融表（P0-2：steps/tokens/evalMetaDigest 列）+ 评测数据面（EvalMetrics/Golden 金标带外留痕/judgeAnswer 缺数非错答）+ 三层实例绑定 instanceBind（P3：buildRunRecord(versionDir) 落 B/K/数据绑定，审计包 manifest 随行声明） |
+| `experience.ts` | TaskSignature/ExperienceNote 结构检索 + 差异表 + 人审回填 + 抽象巩固/压缩（经验闭环）+ 经验裁决（supersedes/contradicts/refines/unrelated，contradicts 严格限互斥对恒 needsHuman）+ instanceBind 归层声明（P3：经验卡随 RunRecord 携带三层绑定） |
 | `knowledge.ts` / `llm.ts` | 七类原料解析（含 DOCUMENT 文档类、CONVERSATION 对话轮次）、人审队列、物化（含修改/接线与权重归一）、对话草案与骨架门（I6）；HeuristicLlm / DeepSeekLlm |
 | `kstore.ts` | 知识本体层（K，ontology-three-layer P1）：`knowledge/versions/k-<seq>/` 时间线不可变快照（manifest 指纹防篡改 `K_VERSION_DRIFT`）、TAG 注册（`index.yaml`）、K 治理状态机（DRAFT→IN_REVIEW→ISSUED 人工签发 + `activeVersion` 指针）、K 草案队列与物化（`TAG+targetKind+name` 幂等、结论拦截、TERM 术语要素、快照闭合校验）；CLI `k*` |
 | `knowledge-ref.ts` | B→K 绑定双解析（ontology-three-layer P2）：`package.yaml` `knowledgeRef` 解析与快照指纹校验（`findKnowledgeRoot` 兼容 workspace/知识与 host profile dataDir/knowledge）、先包内后 K 合并 O1、双算比对（identical/conflicts → validate `KNOWLEDGE_DUAL_CONFLICT`）、跨层指纹（derive manifest.knowledgeRef + loadgate `DERIVED_DRIFT`）、保存过滤（savePackage 不把 K 派生元素烘进包源）；解析失败回退包内解析 |

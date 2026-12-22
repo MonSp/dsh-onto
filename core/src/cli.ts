@@ -874,6 +874,7 @@ function cmdRun(args: Args): void {
         inputDataset: dataset,
         result,
         redlines,
+        versionDir,
         // P0-2：实际生效的分析模式随 RunRecord 落库（可处置门/模式门判据）
         analysisMode,
         mappingEvidence: {

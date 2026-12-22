@@ -7,6 +7,8 @@
  *
  * RunRecord 管「发生了什么」（runstore，人审面留痕）；ExperienceNote 管
  * 「经验学到了什么」（学习层标注）。分开存（runs/ vs experiences/），互不覆盖。
+ * 三层本体归层（ontology-three-layer P3）：经验属实例本体（I）——经验卡随 RunRecord
+ * 携带 instanceBind（B/K/数据三层绑定），可回指其运行的本体快照。
  * @module @dsh-onto/core/experience
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -15,7 +17,7 @@ import { join } from 'node:path'
 import { findConclusionPhrases } from './llm.js'
 import { isSafeRunId, type RunRecord } from './runstore.js'
 import { isInsideDir, PackageStoreError } from './store.js'
-import type { DraftItem, OntologyPackage } from './types.js'
+import type { DraftItem, InstanceBind, OntologyPackage } from './types.js'
 
 export const EXPERIENCES_DIR = 'experiences'
 
@@ -259,6 +261,8 @@ export interface ExperienceNote {
   reviewFocus?: string[]
   /** 人审回填者（宿主可信身份）；机器初稿（experienceFromRun）无此字段——区分机械映射与人审定性。 */
   reviewedBy?: string
+  /** 三层实例绑定（P3 归层声明）：经验卡随行携带其运行的 B/K/数据绑定（随 RunRecord 落库）。 */
+  instanceBind?: InstanceBind
   savedAt: string
 }
 
@@ -326,7 +330,13 @@ function isExperienceNote(value: unknown): value is ExperienceNote {
         typeof mis.judged === 'boolean' &&
         typeof mis.by === 'string' &&
         mis.by.trim() !== '' &&
-        typeof mis.note === 'string'))
+        typeof mis.note === 'string')) &&
+    (v.instanceBind === undefined ||
+      (typeof v.instanceBind === 'object' &&
+        v.instanceBind !== null &&
+        typeof (v.instanceBind as Record<string, unknown>).datasetDigest === 'string' &&
+        typeof ((v.instanceBind as Record<string, unknown>).businessOntology as Record<string, unknown> | undefined)
+          ?.package === 'string'))
   )
 }
 
@@ -418,6 +428,7 @@ export function experienceFromRun(rec: RunRecord, pkg: OntologyPackage): Experie
     skillRefsUsed: signature.skillRefs,
     counterexample: !auditPassed,
     ...(reviewFocus.length > 0 ? { reviewFocus } : {}),
+    ...(rec.instanceBind === undefined ? {} : { instanceBind: rec.instanceBind }),
     savedAt: new Date().toISOString(),
   }
 }

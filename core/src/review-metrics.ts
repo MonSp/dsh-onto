@@ -16,6 +16,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import type {
   DraftCandidate,
   IssueRecordEntry,
+  KnowledgeRef,
   OntologyPackage,
   PackageStatus,
   QualityReport,
@@ -29,8 +30,9 @@ import {
 } from './validate.js'
 
 /** 形状版本：后续消费方（报表页/面板）判兼容用；字段只增不改语义时递增。
- * 结果里 `generatedAt` 是唯一时变字段——快照对比/缓存对账须排除它，其余字段应逐字相等。 */
-export const REVIEW_METRICS_SHAPE_VERSION = 1
+ * 结果里 `generatedAt` 是唯一时变字段——快照对比/缓存对账须排除它，其余字段应逐字相等。
+ * v2（ontology-three-layer P3）：versions[].knowledgeRef 透出包的 K 绑定（未绑定包无此键）。 */
+export const REVIEW_METRICS_SHAPE_VERSION = 2
 
 /** 口径缺口（恒定如实上墙）：计量覆盖不到、且数据里没有一等状态的事实。 */
 export const REVIEW_METRICS_GAPS: readonly string[] = [
@@ -258,6 +260,8 @@ export interface VersionReviewMetrics {
   issue: IssueMetrics | null
   certification: CertificationMetrics | null
   quality: QualityMetrics
+  /** K 层绑定（P3 读绑定）：package.yaml knowledgeRef（未绑定包无此键）。 */
+  knowledgeRef?: KnowledgeRef
 }
 
 export interface ReviewMetricsTotals {
@@ -329,6 +333,9 @@ export function buildReviewMetrics(input: ReviewMetricsInput): ReviewMetricsResu
       issue,
       certification,
       quality: qualityMetrics(v.quality),
+      ...(v.pkg !== null && v.pkg.meta.knowledgeRef !== undefined
+        ? { knowledgeRef: v.pkg.meta.knowledgeRef }
+        : {}),
     }
   })
 

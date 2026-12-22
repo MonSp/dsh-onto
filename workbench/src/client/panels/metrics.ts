@@ -1,6 +1,6 @@
 /* ─────────────────────────────────────────────────────────────────────────
  * 审核计量（review-metrics 消费面 · 只读）：签发 / 元素认证 / 草案人审 / 质量报告四路聚合。
- * 与 CLI `review-metrics`、backend wire `ontoWorkspace.reviewMetrics` 同源（shapeVersion=1）；
+ * 与 CLI `review-metrics`、backend wire `ontoWorkspace.reviewMetrics` 同源（shapeVersion=2）；
  * 形状版本不兼容 → fail-visible（不渲染任何指标）；无写操作。
  * ───────────────────────────────────────────────────────────────────────── */
 import { h, useState, useEffect, useCallback } from '../react'
@@ -146,7 +146,7 @@ export function MetricsPanel(props: {
     status === 'ok' ? t('metricsStatusOk') : status === 'missing' ? t('metricsStatusMissing') : status === 'unreadable' ? t('metricsStatusUnreadable') : status
 
   // 形状版本闸：不兼容 → 只显示错误，绝不渲染任何指标
-  if (data !== null && data.shapeVersion !== 1) {
+  if (data !== null && data.shapeVersion !== 2) {
     return h(
       'div',
       { className: 'ow-card' },

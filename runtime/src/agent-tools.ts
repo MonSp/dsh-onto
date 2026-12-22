@@ -1548,6 +1548,7 @@ export function runScenarioBatch(input: {
         inputDataset: dataset,
         result,
         redlines: phrases,
+        versionDir,
         accessBinding: input.accessBinding,
       })
       saveRunRecord(ws.root, rec)
@@ -3953,6 +3954,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             inputDataset: dataset,
             result,
             redlines: phrases,
+            versionDir,
             accessBinding: identity && runAccessBinding(identity),
             // P0-2：实际生效的分析模式随 RunRecord 落库（可处置门/模式门判据）
             analysisMode,

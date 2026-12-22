@@ -967,6 +967,19 @@ export interface MappingReceipt {
   issuedAt: string
 }
 
+/**
+ * I 层实例绑定（ontology-three-layer P3）：哪次运行绑定哪份 B/K 快照与哪份数据。
+ * 随 RunRecord 落库；审计包 manifest与经验卡随行携带（audit/experience 归层声明）。
+ */
+export interface InstanceBind {
+  /** B 层绑定：包名@版本 + 派生 manifest 的 sourceDigest（同源同指纹，跨重复派生稳定）。 */
+  businessOntology: { package: string; manifestDigest: string | null }
+  /** K 层绑定：解析到的 k-<seq>；未绑定 knowledgeRef 为 null；K 暂不可解析时记录原始引用。 */
+  knowledgeVersion: string | null
+  /** 数据指纹（= RunRecord.datasetDigest，同值回指）。 */
+  datasetDigest: string
+}
+
 /** 映射证据输入（buildRunRecord 汇入 MappingReceipt；连接器/取数路径自报）。 */
 export interface MappingEvidenceInput {
   /** source-maps 映射已执行（配置映射连接器转换路径自报 true）。 */

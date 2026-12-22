@@ -8,7 +8,7 @@
  * @module @dsh-onto/core/diffview
  */
 import type { AblationTag, RunDiff, RunDiffCandidate, RunEvalFace } from './runstore.js'
-import type { EvidenceState } from './types.js'
+import type { EvidenceState, InstanceBind } from './types.js'
 
 /**
  * delta 行（视图形）：六证据态缺席侧不落键（null=缺省，report 投影同口径）；
@@ -33,6 +33,11 @@ export interface RunDiffView {
     /** 消融标记（吸收清单 P0-2）：缺省 = 基线（不落键）。 */
     ablationA?: AblationTag
     ablationB?: AblationTag
+    /** 三层实例绑定（P3 对比面读绑定）：两侧绑定随 head 透出（旧记录缺省不落键）。 */
+    instanceBindA?: InstanceBind
+    instanceBindB?: InstanceBind
+    /** K 层绑定是否一致：两侧都有绑定才判；任一缺省为 null（不虚构 true）。 */
+    sameKnowledgeVersion: boolean | null
     /** 评测槽（断链④ 数字链路透出）：步数/token/评测元数据/金标判定 accuracy（缺字段 null）。 */
     evalA: RunEvalFace
     evalB: RunEvalFace
@@ -123,6 +128,15 @@ export const DIFF_FIELD_REFS = [
   'head.ablationA.variant',
   'head.ablationB.axis',
   'head.ablationB.variant',
+  'head.instanceBindA.businessOntology.package',
+  'head.instanceBindA.businessOntology.manifestDigest',
+  'head.instanceBindA.knowledgeVersion',
+  'head.instanceBindA.datasetDigest',
+  'head.instanceBindB.businessOntology.package',
+  'head.instanceBindB.businessOntology.manifestDigest',
+  'head.instanceBindB.knowledgeVersion',
+  'head.instanceBindB.datasetDigest',
+  'head.sameKnowledgeVersion',
   'head.evalA.steps',
   'head.evalA.tokens',
   'head.evalA.evalMetaDigest',
@@ -185,6 +199,12 @@ export function diffViewOf(diff: RunDiff): RunDiffView {
       auditPassedB: diff.auditPassedB,
       ...(diff.ablationA === undefined ? {} : { ablationA: diff.ablationA }),
       ...(diff.ablationB === undefined ? {} : { ablationB: diff.ablationB }),
+      ...(diff.instanceBindA === undefined ? {} : { instanceBindA: diff.instanceBindA }),
+      ...(diff.instanceBindB === undefined ? {} : { instanceBindB: diff.instanceBindB }),
+      sameKnowledgeVersion:
+        diff.instanceBindA !== undefined && diff.instanceBindB !== undefined
+          ? diff.instanceBindA.knowledgeVersion === diff.instanceBindB.knowledgeVersion
+          : null,
       evalA: { ...diff.evalA },
       evalB: { ...diff.evalB },
     },

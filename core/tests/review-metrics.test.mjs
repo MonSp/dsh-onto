@@ -224,7 +224,7 @@ test('CLI review-metrics：空工作区 → 纯 JSON 形状 + 零值 + stderr �
     assert.equal(run.status, 0, `exit 0，实际 ${run.status}：${run.stderr}`)
     const out = JSON.parse(run.stdout) // stdout 必须是纯 JSON（机器可解析）
     assertKeys(out, RESULT_KEYS, 'CLI ReviewMetricsResult')
-    assert.equal(out.shapeVersion, 1)
+    assert.equal(out.shapeVersion, REVIEW_METRICS_SHAPE_VERSION)
     assert.equal(out.totals.versions, 0)
     assert.equal(typeof out.generatedAt, 'string')
     assert.ok(out.summary.length > 0)

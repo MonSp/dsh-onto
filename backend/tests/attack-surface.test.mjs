@@ -1310,9 +1310,15 @@ test('A-9 无 prep 路径 RunRecord 与现状逐字节一致（无 inputDigest/p
     assert.equal(rec.mappingReceipt?.provenance, 'file')
     assert.equal(rec.mappingReceipt?.mappingApplied, false)
     const keys = Object.keys(rec).sort()
+    // P3 增补：instanceBind 三层实例绑定（版本目录可读时随 RunRecord 落库）；
+    // inputDigest/prep 两键仍不得出现（A-9 原防线不动）。
     assert.deepEqual(keys, [
-      'datasetDigest', 'datasetSummary', 'mappingReceipt', 'package', 'redlines', 'result', 'runId', 'savedAt', 'scenarioId', 'startedAt',
+      'datasetDigest', 'datasetSummary', 'instanceBind', 'mappingReceipt', 'package', 'redlines', 'result', 'runId', 'savedAt', 'scenarioId', 'startedAt',
     ])
+    assert.ok(rec.instanceBind, '提供 versionDir 的运行须落 instanceBind')
+    assert.equal(rec.instanceBind.datasetDigest, rec.datasetDigest)
+    assert.equal(rec.instanceBind.knowledgeVersion, null, 'AML 示例包未绑定 knowledgeRef')
+    assert.ok(rec.instanceBind.businessOntology.manifestDigest)
   } finally {
     rmSync(join(ws.root, 'runs'), { recursive: true, force: true })
   }

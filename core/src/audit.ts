@@ -8,6 +8,8 @@
  *   INSTANCE_SCHEMA：实例属性类型/必填、关系端点类型匹配
  *   FEATURE_RECOMPUTED：featureSources 声明特征与对象事实一致（可复算）
  * 不闭合 → 打回重算或降级为「待核实点」。审计链带时间戳，可回放。
+ * 三层本体归层（ontology-three-layer P3）：审计闭合与留痕属实例本体（I）——
+ * 审计随 RunRecord 落库，导出审计包 manifest 随行携带 instanceBind（B/K/数据三层绑定）。
  */
 import type {
   AuditCheckEntry,
