@@ -3581,7 +3581,9 @@ function attrCells(t: (k: string) => string, o: BrowseRow): ReactNode {
         display = UI_MAP.dicts[a.enumValuesRef]?.labels?.[raw] ?? raw
       }
       if (typeof raw === 'boolean') display = raw ? t('boolYes') : t('boolNo')
-      if (a?.type === 'bool' && typeof raw !== 'boolean') {
+      // 包内 int 语义布尔（如 hazardFlag 0/1，ISSUED 包不可改类型）按名后缀 Flag 显示 是/否
+      const boolish = a?.type === 'bool' || /flag$/i.test(name)
+      if (boolish && typeof raw !== 'boolean') {
         display = raw === 1 || raw === '1' || raw === 'true' ? t('boolYes') : t('boolNo')
       }
       if (a?.type === 'date' && typeof raw === 'string' && raw.length >= 10) display = raw.slice(0, 10)
