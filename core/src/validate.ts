@@ -10,10 +10,18 @@ import { extractAttrRefs, parseAttrRef, parseIdType, UNREFERENCED_EXEMPT_PREFIXE
 import { referencedFeatures, validateExpression } from './rules.js'
 import { canonicalJson } from './runstore.js'
 import { checkSourceMapsStatic } from './sourcemap.js'
-import { listSourceFiles, loadPackage, readPackageMeta, PackageStoreError, QUALITY_REPORT_FILE } from './store.js'
+import { listSourceFiles, loadPackage, packageKnowledgeOf, readPackageMeta, PackageStoreError, QUALITY_REPORT_FILE } from './store.js'
+import { buildKnowledgeDualReport, knowledgeFromIds, resolveKnowledgeBinding } from './knowledge-ref.js'
 import { derivePackage } from './derive.js'
 import { verifyDerived } from './loadgate.js'
-import type { ElementCertification, OntologyPackage, QualityReport, SkeletonRecord, ValidationIssue } from './types.js'
+import type {
+  ElementCertification,
+  KnowledgeResolution,
+  OntologyPackage,
+  QualityReport,
+  SkeletonRecord,
+  ValidationIssue,
+} from './types.js'
 import { validateReportSurface } from './surface.js'
 import { loadYaml } from './yamlio.js'
 
@@ -425,6 +433,53 @@ export function validatePackage(
   }
 
   const resolved = (id: string): boolean => defined.has(id) || external.has(id)
+
+  /* ── K 绑定（ontology-three-layer P2）：跨层解析 / 双算比对 / 冲突上墙 ── */
+
+  let kFromIds = new Set<string>()
+  if (pkg.meta.knowledgeRef !== undefined) {
+    const attached = packageKnowledgeOf(pkg)
+    const kres: KnowledgeResolution | null =
+      attached?.resolution ?? (versionDir !== undefined ? resolveKnowledgeBinding(versionDir, pkg.meta) : null)
+    const dual =
+      attached?.dual ??
+      (kres !== null && kres.ok
+        ? buildKnowledgeDualReport(
+            { objects: pkg.objects, relations: pkg.relations, dictionaries: pkg.dictionaries },
+            kres.snapshot,
+          )
+        : null)
+    if (kres === null) {
+      err('KNOWLEDGE_REF_UNRESOLVED', 'package.yaml knowledgeRef', '包声明了 knowledgeRef，但无版本目录上下文无法解析')
+    } else if (!kres.ok) {
+      err(kres.code, 'package.yaml knowledgeRef', `K 绑定解析失败：${kres.reason}（双解析已回退包内 O1）`)
+    } else if (dual !== null) {
+      kFromIds = knowledgeFromIds(dual)
+      const localCount =
+        dual.local.objects.length + dual.local.relations.length + dual.local.dictionaries.length
+      const fromKCount =
+        dual.fromKnowledge.objects.length +
+        dual.fromKnowledge.relations.length +
+        dual.fromKnowledge.dictionaries.length
+      info.push({
+        level: 'info',
+        code: 'KNOWLEDGE_REF',
+        where: 'package.yaml',
+        message:
+          `知识绑定 ${kres.binding.version} → ${kres.binding.kver}（${kres.binding.namespace}，digest ${kres.binding.contentDigest.slice(0, 12)}…）；`
+          + `双解析（先包内后 K）：包内 ${localCount} / K 补齐 ${fromKCount} / 一致 ${dual.identical.length} / 冲突 ${dual.conflicts.length}`,
+      })
+      for (const c of dual.conflicts) {
+        err(
+          'KNOWLEDGE_DUAL_CONFLICT',
+          c.id,
+          `K 双解析冲突（${c.kind} ${c.id}）：包内定义与 K ${kres.binding.kver} 内容不一致`
+            + `（package ${c.packageDigest.slice(0, 8)} ≠ knowledge ${c.knowledgeDigest.slice(0, 8)}）`
+            + '——包内优先；请收敛到 K 或移除包内副本',
+        )
+      }
+    }
+  }
 
   /* ── error: 骨架外 ID（conversational-modeling I6） ────────────────────── */
 
@@ -1124,6 +1179,7 @@ export function validatePackage(
   }
   markRefs(pkg, false)
   for (const id of defined.keys()) {
+    if (kFromIds.has(id)) continue // K 共享要素不计入 B 包未引用（归属 K，不归本包）
     if (referenced.has(id)) continue
     if (UNREFERENCED_EXEMPT_PREFIXES.some((p) => id.startsWith(p))) continue
     warn('ID_UNREFERENCED', id, `ID 未被引用: ${id}`)
@@ -1159,6 +1215,7 @@ export function validatePackage(
       }
     }
     for (const d of pkg.dictionaries) {
+      if (kFromIds.has(d.id)) continue
       if (!dictUsed.has(d.id)) {
         warn('DICT_UNREFERENCED', d.id, `字典未被任何属性 enumValuesRef 引用: ${d.id}——接线或删除`)
       }

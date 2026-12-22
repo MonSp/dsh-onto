@@ -108,14 +108,31 @@ DRAFT → IN_REVIEW → ISSUED
   sources/ skeletons/ queue.json   # 现行知识管线（原料/骨架/包草案队列）共存
 ```
 
-B 层引用化（`package.yaml` 的 `knowledgeRef` + 双解析兼容）与 I 层显式绑定（`RunRecord.instanceBind`）
-按设计分期实施；K 层纯新增，删除 `knowledgeRef` 即回到现状。
+**B 层引用化（P2 已落地 `core/src/knowledge-ref.ts` + `loadPackage` 解析切换）**：
+
+- **绑定**：`package.yaml` 新增 `knowledgeRef: { version: "kver:<seq|digest>", namespace?: <租户> }`；
+  解析器反推 `<dataRoot>/knowledge`（`workspace/knowledge` 或 host profile `dataDir/knowledge`），
+  校验快照四源文件指纹 + `contentDigest` + 命名空间；解析失败回退包内 O1（回滚策略，不中断旧路径）。
+- **双解析兼容（先包内后 K）**：`loadPackage` 统一合并 O1（对象/关系/字典；包内同 ID 优先，K 补齐缺失 ID）；
+  派生、校验、画布图谱、特征投影、源映射、插件脚手架、uimap、场景执行与运行时的 `loadPackage` 全同源消费合并模型。
+- **双算比对**：同 ID 两边都有时比对内容摘要——一致计 `identical`，不一致计 `conflicts`；`validate` 报
+  `KNOWLEDGE_DUAL_CONFLICT`（包内优先；请收敛到 K 或移除包内副本）；`info KNOWLEDGE_REF` 回显绑定与双算计数；
+  K 解析失败报 `KNOWLEDGE_REF_INVALID` / `KNOWLEDGE_REF_UNRESOLVED` / `K_VERSION_DRIFT`。
+- **跨层指纹**：`derived/manifest.yaml` 增 `knowledgeRef`（kver / namespace / contentDigest）；
+  `loadgate` 校验 K 快照漂移/缺失即 `DERIVED_DRIFT`（K 新版本不触碰已绑定 B 的派生结果——快照语义；
+  回退派生后 K 出现须重派生）。
+- **保存不回写**：`savePackage` 只写包内本地 O1 源文件（含本地修改/新增）；未改动的 K 派生元素不烘进包源
+  （wire JSON 往返同样过滤；被改动的 K 元素作为本地覆盖落盘，交双算校验上墙冲突）。
+- **入口**：`package create --knowledge-ref <kver:…> [--knowledge-namespace NS]`；CLI `validate` / `derive` /
+  `gate` 与 wire `ontoWorkspace`/`ontoModel` 自动走跨层解析。
+
+I 层显式绑定（`RunRecord.instanceBind`）按设计 P3 实施；K 层与 B 引用化均为纯新增，删除 `knowledgeRef` 即回到现状。
 
 ## 4. 包目录与文件要素
 
 ```
 packages/<name>/<version>/
-  package.yaml                  # 名称、版本、域、状态、签发记录、externalRefs
+  package.yaml                  # 名称、版本、域、状态、签发记录、externalRefs、knowledgeRef（P2；O1 可外置 K 快照）
   o1-objects/
     object-types.yaml           # { kind: O1ObjectTypes, objects: [...] }
     relation-types.yaml         # { kind: O1RelationTypes, relations: [...] }

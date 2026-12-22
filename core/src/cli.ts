@@ -293,7 +293,7 @@ function help(): void {
 }
 
 const USAGE = `dsh-onto — 业务本体建模平台 CLI
-  package create|list|fork|review|issue|certify|export|import|impact --target <feature|element>
+  package create [--knowledge-ref kver:<…>] [--knowledge-namespace NS]|list|fork|review|issue|certify|export|import|impact --target <feature|element>
   validate <versionDir>
   review-metrics [--package <name>] [--data-dir <knowledgeRoot>]
       （stdout=结构化 JSON（含 summary/gaps 字段）；人读摘要回显 stderr）
@@ -334,10 +334,20 @@ function cmdPackage(sub: string | undefined, args: Args): void {
   const ws = workspaceOf(args)
   switch (sub) {
     case 'create': {
+      const knowledgeRefVersion = optionalFlagValue(args, 'knowledge-ref')
+      const knowledgeNamespace = optionalFlagValue(args, 'knowledge-namespace')
       const dir = ws.createPackage({
         name: flagStr(args, 'name'),
         version: flagStr(args, 'version', '1.0.0'),
         domain: flagStr(args, 'domain'),
+        ...(knowledgeRefVersion !== undefined
+          ? {
+              knowledgeRef: {
+                version: knowledgeRefVersion,
+                ...(knowledgeNamespace !== undefined ? { namespace: knowledgeNamespace } : {}),
+              },
+            }
+          : {}),
       })
       print({ ok: true, dir })
       return

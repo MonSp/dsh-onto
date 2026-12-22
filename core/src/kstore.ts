@@ -40,8 +40,10 @@ import type {
   O1RelationType,
   OntoAttribute,
 } from './types.js'
-import { K_TARGET_KINDS } from './types.js'
+import { K_TARGET_KINDS, K_VERSION_FILES } from './types.js'
 import { dumpYaml, loadYaml } from './yamlio.js'
+
+export { K_VERSION_FILES } from './types.js'
 
 export class KStoreError extends Error {
   readonly code: string
@@ -53,14 +55,6 @@ export class KStoreError extends Error {
 }
 
 /** K 版本快照固定的四个源文件（+ manifest.yaml）。 */
-export const K_VERSION_FILES = {
-  manifest: 'manifest.yaml',
-  objects: 'objects.yaml',
-  relations: 'relations.yaml',
-  terms: 'terms.yaml',
-  dicts: 'dicts.yaml',
-} as const
-
 const K_SOURCE_FILES = [
   K_VERSION_FILES.objects,
   K_VERSION_FILES.relations,

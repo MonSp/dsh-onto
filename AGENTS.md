@@ -100,6 +100,7 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 | `experience.ts` | TaskSignature/ExperienceNote 结构检索 + 差异表 + 人审回填 + 抽象巩固/压缩（经验闭环）+ 经验裁决（supersedes/contradicts/refines/unrelated，contradicts 严格限互斥对恒 needsHuman） |
 | `knowledge.ts` / `llm.ts` | 七类原料解析（含 DOCUMENT 文档类、CONVERSATION 对话轮次）、人审队列、物化（含修改/接线与权重归一）、对话草案与骨架门（I6）；HeuristicLlm / DeepSeekLlm |
 | `kstore.ts` | 知识本体层（K，ontology-three-layer P1）：`knowledge/versions/k-<seq>/` 时间线不可变快照（manifest 指纹防篡改 `K_VERSION_DRIFT`）、TAG 注册（`index.yaml`）、K 治理状态机（DRAFT→IN_REVIEW→ISSUED 人工签发 + `activeVersion` 指针）、K 草案队列与物化（`TAG+targetKind+name` 幂等、结论拦截、TERM 术语要素、快照闭合校验）；CLI `k*` |
+| `knowledge-ref.ts` | B→K 绑定双解析（ontology-three-layer P2）：`package.yaml` `knowledgeRef` 解析与快照指纹校验（`findKnowledgeRoot` 兼容 workspace/知识与 host profile dataDir/knowledge）、先包内后 K 合并 O1、双算比对（identical/conflicts → validate `KNOWLEDGE_DUAL_CONFLICT`）、跨层指纹（derive manifest.knowledgeRef + loadgate `DERIVED_DRIFT`）、保存过滤（savePackage 不把 K 派生元素烘进包源）；解析失败回退包内解析 |
 | `graph.ts` | 图谱构建（画布数据源）、issue 节点定位（I3）、场景 refs 全链路边（v0.2.1） |
 | `subgraph.ts` | 子图扩展 `expandEntity`：种子 BFS 邻域闭包 / 诱导子图 / truncated（subgraph-expansion S3） |
 | `features.ts` | 特征投影 `projectFeatures` + 派生 `deriveFeatures`（since/count/sum/ratio，now 注入确定性，S4）+ 变更影响面 `changeImpact`（featureSources 反向索引→引用规则+已签发/未签发包分流，P2） |

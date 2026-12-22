@@ -22,6 +22,7 @@ import type {
   OntologyPackage,
 } from './types.js'
 import { dumpYaml, loadYaml } from './yamlio.js'
+import { resolveKnowledgeBinding } from './knowledge-ref.js'
 
 /** 派生文件相对路径（相对版本目录）。 */
 export const DERIVED_FILES = {
@@ -316,6 +317,8 @@ export function derivePackage(versionDir: string): DerivedManifest {
   )
 
   const meta = readPackageMeta(versionDir)
+  const kres = meta.knowledgeRef !== undefined ? resolveKnowledgeBinding(versionDir, meta) : null
+  const knowledgeRef = kres !== null && kres.ok ? kres.binding : undefined
   const manifest: DerivedManifest = {
     kind: 'DerivedManifest',
     package: meta.name,
@@ -323,6 +326,7 @@ export function derivePackage(versionDir: string): DerivedManifest {
     domain: meta.domain,
     ...(meta.tenant ? { tenant: meta.tenant } : {}),
     ...(meta.dataSources && meta.dataSources.length > 0 ? { dataSources: meta.dataSources } : {}),
+    ...(knowledgeRef !== undefined ? { knowledgeRef } : {}),
     generatedAt: new Date().toISOString(),
     sourceDigest: sourceDigestOf(sources),
     sources,

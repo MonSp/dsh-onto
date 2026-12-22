@@ -596,6 +596,8 @@ export interface PackageMeta {
   tenant?: string
   /** 数据来源标识（RaaS §2.4）：connector/inline/file/unspecified（dataTrust 轴）。 */
   dataSources?: PackageDataSourceRef[]
+  /** K 层绑定（ontology-three-layer P2）：引用 + 快照绑定；包内 O1 优先、K 补齐（双解析兼容）。 */
+  knowledgeRef?: KnowledgeRef
 }
 
 /** 一个业务本体包版本的完整内存模型。 */
@@ -664,6 +666,8 @@ export interface DerivedManifest {
   /** 租户/来源标识镜像（RaaS §2.4，信息性字段；防漂移由 package.yaml 源指纹覆盖）。 */
   tenant?: string
   dataSources?: PackageDataSourceRef[]
+  /** 跨层指纹（ontology-three-layer P2）：B 绑定 K 快照的版本与内容摘要（K 改动不触碰已绑定 B）。 */
+  knowledgeRef?: KnowledgeBindingInfo
   generatedAt: string
   /** 所有源文件指纹的聚合摘要。 */
   sourceDigest: string
@@ -1174,6 +1178,61 @@ export interface KnowledgeVersionView {
   manifest: KnowledgeVersionManifest
   snapshot: KnowledgeSnapshot
 }
+
+/** K 版本快照固定源文件名（knowledge-ref 低层读取与 KStore 共用同一事实源）。 */
+export const K_VERSION_FILES = {
+  manifest: 'manifest.yaml',
+  objects: 'objects.yaml',
+  relations: 'relations.yaml',
+  terms: 'terms.yaml',
+  dicts: 'dicts.yaml',
+} as const
+
+/** B 层 → K 层绑定（ontology-three-layer P2）：package.yaml 的 knowledgeRef。 */
+export interface KnowledgeRef {
+  /** 知识命名空间（可选；给出时须与 K 索引 namespace 一致）。 */
+  namespace?: string
+  /** K 版本引用：kver:<seq|digest> / k-<seq> / <seq> / 64 位内容摘要。 */
+  version: string
+}
+
+/** 解析后的知识绑定（进派生 manifest / 校验回执；含快照摘要）。 */
+export interface KnowledgeBindingInfo {
+  /** package.yaml 原始引用文本。 */
+  version: string
+  /** 解析后的 K 版本号（k-<seq>）。 */
+  kver: string
+  namespace: string
+  contentDigest: string
+}
+
+export interface KnowledgeDualConflict {
+  id: string
+  kind: 'object' | 'relation' | 'dictionary'
+  packageDigest: string
+  knowledgeDigest: string
+}
+
+/** 双解析比对报告（先包内后 K；同 ID 两边都存在时比对内容，冲突上墙）。 */
+export interface KnowledgeDualReport {
+  local: { objects: string[]; relations: string[]; dictionaries: string[] }
+  fromKnowledge: { objects: string[]; relations: string[]; dictionaries: string[] }
+  identical: string[]
+  conflicts: KnowledgeDualConflict[]
+}
+
+/** K 绑定解析结果（P2 双解析兼容：失败时调用方回退包内解析，不中断旧路径）。 */
+export type KnowledgeResolution =
+  | {
+      ok: true
+      binding: KnowledgeBindingInfo
+      snapshot: KnowledgeSnapshot
+    }
+  | {
+      ok: false
+      code: 'KNOWLEDGE_REF_INVALID' | 'KNOWLEDGE_REF_UNRESOLVED' | 'K_VERSION_DRIFT'
+      reason: string
+    }
 
 /** K 草案入参（落 queue 前先过 validateDraftItem；layer 固定 O1）。 */
 export interface KDraftItem {

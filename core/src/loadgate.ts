@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { readManifest, sha256Text, sourceDigestOf, sourceFileSha256 } from './derive.js'
 import { isSafeRelPath, listSourceFiles, readPackageMeta, readSourceFile } from './store.js'
 import { verifyPackageManifest, type TrustRoot } from './trust.js'
+import { resolveKnowledgeBinding } from './knowledge-ref.js'
 import type { LoadGateResult, PackageMeta } from './types.js'
 
 /** manifest 条目路径必须是安全 rel（tool-face-policy P2.1 读写成对）；恶意清单直接漂移拒绝。 */
@@ -57,6 +58,47 @@ export function verifyDerived(versionDir: string, opts?: { trustRoot?: TrustRoot
   const digest = sourceDigestOf(manifest.sources)
   if (digest !== manifest.sourceDigest) {
     return { ok: false, code: 'DERIVED_DRIFT', reason: 'sourceDigest mismatch' }
+  }
+
+  // 跨层指纹（ontology-three-layer P2）：B 派生 manifest 绑定 K 快照摘要；
+  // K 绑定漂移/缺失视为拒绝加载（快照语义：K 新版本不影响已绑定 B）。
+  if (meta.knowledgeRef !== undefined) {
+    const kres = resolveKnowledgeBinding(versionDir, meta)
+    if (kres !== null && kres.ok) {
+      if (manifest.knowledgeRef === undefined) {
+        return { ok: false, code: 'DERIVED_DRIFT', reason: 'manifest knowledgeRef missing (re-derive after K binding resolved)' }
+      }
+      const want = manifest.knowledgeRef
+      const got = kres.binding
+      if (
+        want.kver !== got.kver
+        || want.contentDigest !== got.contentDigest
+        || want.version !== got.version
+        || want.namespace !== got.namespace
+      ) {
+        return {
+          ok: false,
+          code: 'DERIVED_DRIFT',
+          reason:
+            `knowledge binding mismatch: manifest ${want.kver}@${want.contentDigest.slice(0, 8)}`
+            + ` ↔ resolved ${got.kver}@${got.contentDigest.slice(0, 8)}`,
+        }
+      }
+    } else if (manifest.knowledgeRef !== undefined) {
+      return {
+        ok: false,
+        code: 'DERIVED_DRIFT',
+        reason:
+          'knowledge binding unresolved: '
+          + (kres === null ? 'missing knowledgeRef' : `${kres.code}: ${kres.reason}`),
+      }
+    }
+  } else if (manifest.knowledgeRef !== undefined) {
+    return {
+      ok: false,
+      code: 'DERIVED_DRIFT',
+      reason: 'manifest knowledgeRef present but package.yaml has no knowledgeRef',
+    }
   }
 
   // 派生物指纹
