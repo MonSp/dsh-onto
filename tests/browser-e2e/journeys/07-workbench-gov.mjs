@@ -88,6 +88,46 @@ export default {
     c.expect('工作台五段导航在场（概览/建模/验证与签发/运行与复核/知识与经验）',
       ['概览', '建模', '验证与签发', '运行与复核', '知识与经验'].every((t) => text0.includes(t)), text0.slice(0, 300))
 
+    // K 治理面（PR#55 收口③）：非专家模式「知识与经验」→「知识本体」子页签——
+    // 版本时间线（DRAFT k-1 + 送审入口 + 未签发如实上墙）+ K 草案队列（全 merged → 无物化按钮）
+    const sK = await c.step('用户切「知识与经验」→「知识本体」子页签：K 版本时间线 + 草案队列入场', async () => {
+      const r = await c.program(`
+        await page.getByRole('button', { name: /知识与经验/ }).first().click()
+        await page.waitForTimeout(700)
+        const sub = page.locator('.ow-tab', { hasText: '知识本体' })
+        if ((await sub.count()) === 0) {
+          return { error: '知识本体子页签不在场', body: (await page.locator('body').innerText()).slice(0, 600) }
+        }
+        await sub.first().click()
+        const panel = page.locator('[data-e2e="k-ontology"]')
+        let present = 0
+        for (let i = 0; i < 30; i++) {
+          await page.waitForTimeout(500)
+          present = await panel.count()
+          if (present > 0) break
+        }
+        const body = present > 0 ? await panel.first().innerText() : (await page.locator('body').innerText())
+        const rows = await page.locator('[data-e2e="k-queue"] table tbody tr').count()
+        return { present, rows, body: body.slice(0, 4000) }
+      `, { fatal: true, timeoutMs: 60000 })
+      await c.shot('k-ontology')
+      return r
+    })
+    if (sK?.error) {
+      c.expect(`K 治理面失败（错误/子页签缺失不跳过）：${sK.error}`, false, String(sK.body ?? '').slice(0, 300))
+    } else {
+      const kb = String(sK?.body ?? '')
+      c.expect('知识本体面板在场（data-e2e=k-ontology）',
+        (sK?.present ?? 0) > 0, JSON.stringify({ present: sK?.present, rows: sK?.rows }))
+      c.expect('K 版本时间线：k-1 草稿 + 送审入口 + 未签发如实上墙（无活跃版本）',
+        kb.includes('k-1') && kb.includes('草稿') && kb.includes('送审') && kb.includes('未签发（无活跃版本）'),
+        kb.slice(0, 400))
+      c.expect('K 草案队列入场（标题在场 + 行 > 0；全 merged → 无「物化新版本」按钮）',
+        kb.includes('K 草案队列（人审）') && Number(sK?.rows ?? 0) > 0 && !kb.includes('物化新版本'),
+        JSON.stringify({ rows: sK?.rows }))
+      c.expect('K 面零禁语', scanForbidden(kb).length === 0, scanForbidden(kb).join(','))
+    }
+
     // P2 C1：点左轨底部「专家视图」开关 → 切回原 9 项导航（后续步骤沿用原 9 项按钮可及名，零改动）
     const expert = await c.step('用户点左轨底部「专家视图」开关 → 切回原 9 项专家导航', async () => {
       const r = await c.program(`
