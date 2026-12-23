@@ -287,11 +287,22 @@ export function seedWorkbenchState(root) {
   //（dataDir = workspace 上一级；host 布局 dataDir/knowledge），否则门禁/校验按回退上墙
   const kSrc = join(REPO_ROOT, 'knowledge')
   const kDst = join(root, '..', 'knowledge')
-  // 守卫看 k-1 是否落位：backend 启动会建**空** index（KStore 构造副作用）——只查 index.yaml 会漏拷（R45 B02 根因）
-  if (
-    existsSync(join(kSrc, 'versions', 'k-1', 'manifest.yaml'))
-    && !existsSync(join(kDst, 'versions', 'k-1', 'manifest.yaml'))
-  ) {
+  const kSrcManifest = join(kSrc, 'versions', 'k-1', 'manifest.yaml')
+  const kDstManifest = join(kDst, 'versions', 'k-1', 'manifest.yaml')
+  const textSame = (a, b) => {
+    try {
+      return readFileSync(a, 'utf8') === readFileSync(b, 'utf8')
+    } catch {
+      return false
+    }
+  }
+  // 守卫看 k-1 是否落位：backend 启动会建**空** index（KStore 构造副作用）——只查 index.yaml 会漏拷（R45 B02 根因）。
+  // 另：仓库 K 状态演进（如 k-1 人工签发 DRAFT→ISSUED）→ profile 快照/索引须随仓库刷新，
+  // 否则种子工作区永远停在旧签发态，E2E 测不到发布线真实状态（K 快照不可变，整目录换新即可）。
+  const kMissing = existsSync(kSrcManifest) && !existsSync(kDstManifest)
+  const kStale = existsSync(kSrcManifest) && existsSync(kDstManifest)
+    && (!textSame(kSrcManifest, kDstManifest) || !textSame(join(kSrc, 'index.yaml'), join(kDst, 'index.yaml')))
+  if (kMissing || kStale) {
     mkdirSync(kDst, { recursive: true })
     for (const n of readdirSync(kSrc)) cpSync(join(kSrc, n), join(kDst, n), { recursive: true, force: true })
   }

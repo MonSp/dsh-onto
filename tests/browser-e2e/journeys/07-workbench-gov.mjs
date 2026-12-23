@@ -89,7 +89,8 @@ export default {
       ['概览', '建模', '验证与签发', '运行与复核', '知识与经验'].every((t) => text0.includes(t)), text0.slice(0, 300))
 
     // K 治理面（PR#55 收口③）：非专家模式「知识与经验」→「知识本体」子页签——
-    // 版本时间线（DRAFT k-1 + 送审入口 + 未签发如实上墙）+ K 草案队列（全 merged → 无物化按钮）
+    // 版本时间线（状态如实三态 + 操作列随状态）+ K 草案队列（全 merged → 无物化按钮）。
+    // 断言状态无关：k-1 已人工签发（ISSUED）或夹具仍 DRAFT 两态均须成立（种子按仓库状态刷新）。
     const sK = await c.step('用户切「知识与经验」→「知识本体」子页签：K 版本时间线 + 草案队列入场', async () => {
       const r = await c.program(`
         await page.getByRole('button', { name: /知识与经验/ }).first().click()
@@ -107,8 +108,12 @@ export default {
           if (present > 0) break
         }
         const body = present > 0 ? await panel.first().innerText() : (await page.locator('body').innerText())
+        // 版本时间线 = 面板第一张表；草案队列 = data-e2e=k-queue 内的表
+        const vTable = panel.locator('table').first()
+        const vRows = present > 0 ? await vTable.locator('tbody tr').count() : 0
+        const vText = vRows > 0 ? await vTable.innerText() : ''
         const rows = await page.locator('[data-e2e="k-queue"] table tbody tr').count()
-        return { present, rows, body: body.slice(0, 4000) }
+        return { present, rows, vRows, vText: vText.slice(0, 1200), body: body.slice(0, 4000) }
       `, { fatal: true, timeoutMs: 60000 })
       await c.shot('k-ontology')
       return r
@@ -117,11 +122,14 @@ export default {
       c.expect(`K 治理面失败（错误/子页签缺失不跳过）：${sK.error}`, false, String(sK.body ?? '').slice(0, 300))
     } else {
       const kb = String(sK?.body ?? '')
+      const vt = String(sK?.vText ?? '')
       c.expect('知识本体面板在场（data-e2e=k-ontology）',
         (sK?.present ?? 0) > 0, JSON.stringify({ present: sK?.present, rows: sK?.rows }))
-      c.expect('K 版本时间线：k-1 草稿 + 送审入口 + 未签发如实上墙（无活跃版本）',
-        kb.includes('k-1') && kb.includes('草稿') && kb.includes('送审') && kb.includes('未签发（无活跃版本）'),
-        kb.slice(0, 400))
+      c.expect('K 版本时间线渲染 k-1（状态如实三态之一；操作列随状态：草稿→送审 / 评审中→签发 / 已签发→—）',
+        Number(sK?.vRows ?? 0) > 0 && vt.includes('k-1')
+        && ['草稿', '评审中', '已签发'].some((s) => vt.includes(s))
+        && (vt.includes('草稿') ? vt.includes('送审') : vt.includes('评审中') ? vt.includes('签发') : vt.includes('—')),
+        vt.slice(0, 400))
       c.expect('K 草案队列入场（标题在场 + 行 > 0；全 merged → 无「物化新版本」按钮）',
         kb.includes('K 草案队列（人审）') && Number(sK?.rows ?? 0) > 0 && !kb.includes('物化新版本'),
         JSON.stringify({ rows: sK?.rows }))
