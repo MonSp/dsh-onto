@@ -576,3 +576,123 @@ test('P2 生成插件同分回归：K 绑定包（包内 O1 清空）生成插�
     rmWorkspace(root)
   }
 })
+
+/* ── 收口（PR#55 审阅建议①②）：K 签发态门禁 + 归档随行 K 快照 ────────────── */
+
+test('收口①：包签发前 K 必须 ISSUED——DRAFT K 拒签（KNOWLEDGE_REF_UNISSUED）+ validate warn 同口径；K 签发不触碰已派生 B', () => {
+  const ws = mkWorkspace()
+  const root = ws.root
+  try {
+    const seeded = seedKFromO1(root, K_O1)
+    const dir = writeKBoundApp(ws, { version: `kver:${seeded.kver}` }, 'k-gate')
+    derivePackage(dir)
+    assert.equal(verifyDerived(dir).ok, true)
+
+    // K 未签发（物化即 DRAFT）：validate warn 上墙（不阻断迁移期），签发硬门拒
+    const rep = validatePackageDir(dir)
+    assert.ok(
+      rep.warnings.some((w) => w.code === 'KNOWLEDGE_REF_UNISSUED'),
+      `须有 KNOWLEDGE_REF_UNISSUED warn: ${JSON.stringify(rep.warnings)}`,
+    )
+    ws.transition('k-gate', '1.0.0', 'IN_REVIEW')
+    assert.throws(
+      () => ws.transition('k-gate', '1.0.0', 'ISSUED', '张三（人工）'),
+      (e) => e.code === 'KNOWLEDGE_REF_UNISSUED',
+      'K 未签发时包签发必须被拒',
+    )
+    assert.equal(readPackageMeta(dir).status, 'IN_REVIEW', '拒签不得写状态')
+    // 送审改写 package.yaml → 同事务重派生（与 wire/CLI transition 后重派生同口径）
+    derivePackage(dir)
+    assert.equal(verifyDerived(dir).ok, true)
+
+    // K 走完治理（送审 → 人工签发）后放行
+    seeded.k.transition(seeded.kver, 'IN_REVIEW')
+    seeded.k.transition(seeded.kver, 'ISSUED', { issuedBy: '验收主持人' })
+    // K 签发态跃迁不记入派生 manifest → 已派生 B 无需重派生、门禁不误报
+    const gAfter = verifyDerived(dir); assert.equal(gAfter.ok, true, 'K 签发不触碰已派生 B（manifest 不记签发态）: ' + JSON.stringify(gAfter))
+    const rep2 = validatePackageDir(dir)
+    assert.ok(!rep2.warnings.some((w) => w.code === 'KNOWLEDGE_REF_UNISSUED'), 'K 已签发后 warn 消失')
+    ws.transition('k-gate', '1.0.0', 'ISSUED', '张三（人工）')
+    assert.equal(readPackageMeta(dir).status, 'ISSUED')
+    assert.equal(readPackageMeta(dir).issueRecord.length, 1, '签发留痕完整')
+  } finally {
+    rmWorkspace(root)
+  }
+})
+
+test('收口①b：K 快照缺失时绑定包拒签（fail-closed KNOWLEDGE_REF_UNRESOLVED，不留半写状态）', () => {
+  const ws = mkWorkspace()
+  const root = ws.root
+  try {
+    const dir = ws.createPackage({
+      name: 'k-miss',
+      version: '1.0.0',
+      domain: 'WST',
+      knowledgeRef: { version: 'kver:k-99' },
+    })
+    ws.transition('k-miss', '1.0.0', 'IN_REVIEW')
+    assert.throws(
+      () => ws.transition('k-miss', '1.0.0', 'ISSUED', '张三（人工）'),
+      (e) => e.code === 'KNOWLEDGE_REF_UNRESOLVED',
+      'K 不可解析时包签发必须被拒',
+    )
+    assert.equal(readPackageMeta(dir).status, 'IN_REVIEW', '拒签不得写状态')
+  } finally {
+    rmWorkspace(root)
+  }
+})
+
+test('收口②：绑定包 JSON 归档随行 K 快照——导出自包含、导入新工作区即解析（跨部署搬运）+ 恶意形状拒收不留半写', () => {
+  const src = mkWorkspace()
+  try {
+    const seeded = seedKFromO1(src.root, K_O1)
+    const dir = writeKBoundApp(src, { version: `kver:${seeded.kver}` }, 'k-ship')
+    derivePackage(dir)
+
+    const archive = src.exportVersion('k-ship', '1.0.0')
+    assert.ok(archive.knowledge, '绑定包归档须随行 K 快照')
+    assert.deepEqual(Object.keys(archive.knowledge.versions), [seeded.kver])
+    assert.equal(Object.keys(archive.knowledge.versions[seeded.kver]).length, 5, 'manifest + 四源文件')
+    assert.equal(typeof archive.knowledge.index, 'string', 'K 索引随行')
+    const wire = JSON.parse(JSON.stringify(archive)) // wire JSON 往返同形
+
+    // 新工作区（原本无 K）导入 → K 落盘 → 解析成功、无 UNRESOLVED、派生/门禁绿
+    const dst = mkWorkspace()
+    try {
+      const dir2 = dst.importVersion(wire)
+      assert.ok(
+        existsSync(join(dst.root, 'knowledge', 'versions', seeded.kver, 'manifest.yaml')),
+        '导入须把随行 K 快照落到目标工作区',
+      )
+      const kres = resolveKnowledgeBinding(dir2, readPackageMeta(dir2))
+      assert.equal(kres.ok, true, kres.ok === false ? kres.reason : '')
+      const rep = validatePackageDir(dir2)
+      assert.ok(
+        !rep.errors.some((e) => e.code === 'KNOWLEDGE_REF_UNRESOLVED'),
+        `导入后不得再报 K 缺失: ${JSON.stringify(rep.errors)}`,
+      )
+      const m = derivePackage(dir2)
+      assert.equal(m.knowledgeRef.kver, seeded.kver)
+      assert.equal(verifyDerived(dir2).ok, true)
+      const idx = loadYaml(readFileSync(join(dst.root, 'knowledge', 'index.yaml'), 'utf8'))
+      assert.equal(idx.namespace, 'default', '索引随行')
+      // 幂等：同名同版本再导入拒绝
+      assert.throws(() => dst.importVersion(wire), (e) => e.code === 'PACKAGE_EXISTS')
+    } finally {
+      rmWorkspace(dst.root)
+    }
+
+    // 恶意随行形状（非法 kver）：先校验后落盘——整体拒收、不留半写状态
+    const bad = JSON.parse(JSON.stringify(archive))
+    bad.knowledge.versions = { '../../evil': { 'manifest.yaml': 'x' } }
+    const dst2 = mkWorkspace()
+    try {
+      assert.throws(() => dst2.importVersion(bad), (e) => e.code === 'PACKAGE_MALFORMED')
+      assert.ok(!existsSync(join(dst2.root, 'packages', 'k-ship')), '形状拒收不得留半写包')
+    } finally {
+      rmWorkspace(dst2.root)
+    }
+  } finally {
+    rmWorkspace(src.root)
+  }
+})

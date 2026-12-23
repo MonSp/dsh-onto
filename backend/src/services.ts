@@ -138,6 +138,10 @@ function toRemoteError(e: unknown): RemoteError {
   }
   if (code === 'PACKAGE_EXISTS') return ontoError('onto/conflict', message, code || undefined)
   if (code.startsWith('ISSUE_GATE')) return ontoError('onto/issue-gate', message, code || undefined)
+  // K 签发态门禁（三层本体收口）：包签发被 K 绑定挡住 = 签发门禁语义（不是普通参数错）
+  if (code === 'KNOWLEDGE_REF_UNISSUED' || code === 'KNOWLEDGE_REF_UNRESOLVED') {
+    return ontoError('onto/issue-gate', message, code || undefined)
+  }
   if (code === 'DERIVED_DRIFT' || code === 'K_VERSION_DRIFT') return ontoError('onto/drift', message, code || undefined)
   if (/not found|NOT_FOUND/.test(code + message)) return ontoError('onto/not-found', message, code || undefined)
   return ontoError('onto/bad-request', message, code || undefined)
@@ -298,7 +302,12 @@ export class OntoWorkspace extends RuntimeRemoteService {
 
   @Remote('importVersion')
   async remoteExportImportVersion(request: {
-    archive: { meta: PackageMeta; files: Record<string, string> }
+    archive: {
+      meta: PackageMeta
+      files: Record<string, string>
+      /** 归档随行 K 快照（绑定包自包含；三层本体收口）。 */
+      knowledge?: { index?: string; versions: Record<string, Record<string, string>> }
+    }
   }): Promise<{ dir: string }> {
     return guard(() => {
       if (!request?.archive?.meta?.name) throw ontoError('onto/bad-request', 'archive required')

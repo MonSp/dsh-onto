@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync, cpSync, mkdirSync, rmSync, ex
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PackageWorkspace, savePackage, loadPackage, derivePackage } from '../dist/index.js'
+import { PackageWorkspace, KStore, savePackage, loadPackage, derivePackage } from '../dist/index.js'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 export const REPO_ROOT = join(HERE, '..', '..')
@@ -142,6 +142,25 @@ export function copyRepoKnowledge(dstRoot) {
   mkdirSync(dstRoot, { recursive: true })
   for (const name of readdirSync(src)) {
     cpSync(join(src, name), join(dstRoot, name), { recursive: true, force: true })
+  }
+  return true
+}
+
+/**
+ * 把已拷入的 K 快照走完治理状态机（DRAFT→IN_REVIEW→ISSUED，人工署名）——
+ * 签发 K 绑定包的前置（三层本体收口：store.transition 的 KNOWLEDGE_REF_UNISSUED 门禁）。
+ * 仅作用于临时/profile 工作区拷贝；仓库根 knowledge/ 保持 DRAFT（签发留人工）。
+ */
+export function issueCopiedK(kRoot, by = '验收主持人（人工代办）') {
+  if (!existsSync(join(kRoot, 'index.yaml'))) return false
+  const k = new KStore(dirname(kRoot))
+  for (const m of k.listVersions()) {
+    if (m.status === 'DRAFT') {
+      k.transition(m.kver, 'IN_REVIEW')
+      k.transition(m.kver, 'ISSUED', { issuedBy: by, note: '测试夹具签发（授权代办）' })
+    } else if (m.status === 'IN_REVIEW') {
+      k.transition(m.kver, 'ISSUED', { issuedBy: by, note: '测试夹具签发（授权代办）' })
+    }
   }
   return true
 }

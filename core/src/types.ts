@@ -1217,6 +1217,8 @@ export interface KnowledgeBindingInfo {
   kver: string
   namespace: string
   contentDigest: string
+  /** K 版本签发态（解析面回执；不进派生 manifest——K 签发/送审不触碰已派生 B，避免误报 DERIVED_DRIFT）。 */
+  status?: KnowledgeVersionStatus
 }
 
 export interface KnowledgeDualConflict {

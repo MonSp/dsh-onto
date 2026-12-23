@@ -11,7 +11,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { copyRepoKnowledge } from '../../core/tests/helpers.mjs'
+import { copyRepoKnowledge, issueCopiedK } from '../../core/tests/helpers.mjs'
 import { Context } from '@deepseek-ai/cordis'
 import {
   OntoRuntime,
@@ -330,6 +330,8 @@ function forkWorkspace(f, { issue100 = false } = {}) {
     saveExperienceNote(f.wsRoot, experienceFromRun(rec, pkg100))
   }
   if (issue100) {
+    // K 签发态门禁：aml 绑定 k-1——先在夹具拷贝里走完 K 治理，再签发绑定包
+    issueCopiedK(join(f.wsRoot, '..', 'knowledge'))
     ws.transition('aml-analysis', '1.0.0', 'IN_REVIEW')
     ws.transition('aml-analysis', '1.0.0', 'ISSUED', '授权复核人（人工）')
     derivePackage(join(f.wsRoot, 'packages', 'aml-analysis', '1.0.0'))

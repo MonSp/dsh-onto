@@ -318,7 +318,15 @@ export function derivePackage(versionDir: string): DerivedManifest {
 
   const meta = readPackageMeta(versionDir)
   const kres = meta.knowledgeRef !== undefined ? resolveKnowledgeBinding(versionDir, meta) : null
-  const knowledgeRef = kres !== null && kres.ok ? kres.binding : undefined
+  // manifest 只记快照指纹四元组，不记签发态——K 送审/签发不触碰已派生 B（否则状态跃迁误报 DERIVED_DRIFT）
+  const knowledgeRef = kres !== null && kres.ok
+    ? {
+        version: kres.binding.version,
+        kver: kres.binding.kver,
+        namespace: kres.binding.namespace,
+        contentDigest: kres.binding.contentDigest,
+      }
+    : undefined
   const manifest: DerivedManifest = {
     kind: 'DerivedManifest',
     package: meta.name,

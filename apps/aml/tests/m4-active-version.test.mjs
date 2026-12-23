@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { copyRepoKnowledge } from '../../../core/tests/helpers.mjs'
+import { copyRepoKnowledge, issueCopiedK } from '../../../core/tests/helpers.mjs'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import { applyRun } from '@dsh-onto/runtime/agent-tools'
@@ -137,6 +137,8 @@ function installAmlVersion(wsRoot, version) {
   // createPackage 已存在时会抛；这里直接用 transition
   const meta = readPackageMeta(dir)
   if (meta.status === 'DRAFT') {
+    // K 签发态门禁：aml 绑定 k-1——先在夹具拷贝里走完 K 治理，再签发绑定包
+    issueCopiedK(join(dirname(wsRoot), 'knowledge'))
     ws.transition('aml-analysis', version, 'IN_REVIEW')
     ws.transition('aml-analysis', version, 'ISSUED', '张三（人工）', 'M4 冒烟签发')
   }

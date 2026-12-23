@@ -466,9 +466,20 @@ export function validatePackage(
         code: 'KNOWLEDGE_REF',
         where: 'package.yaml',
         message:
-          `知识绑定 ${kres.binding.version} → ${kres.binding.kver}（${kres.binding.namespace}，digest ${kres.binding.contentDigest.slice(0, 12)}…）；`
+          `知识绑定 ${kres.binding.version} → ${kres.binding.kver}（${kres.binding.namespace}，digest ${kres.binding.contentDigest.slice(0, 12)}…，`
+          + `状态 ${kres.binding.status ?? '未知'}）；`
           + `双解析（先包内后 K）：包内 ${localCount} / K 补齐 ${fromKCount} / 一致 ${dual.identical.length} / 冲突 ${dual.conflicts.length}`,
       })
+      // K 签发态上墙（三层本体收口）：未签发 K 可开发/校验/派生，但签发本包前必须先签 K——
+      // 与 store.ts transition 的 KNOWLEDGE_REF_UNISSUED 硬门同口径（此处 warn 不阻断迁移期）。
+      if (kres.binding.status !== 'ISSUED') {
+        warn(
+          'KNOWLEDGE_REF_UNISSUED',
+          'package.yaml knowledgeRef',
+          `绑定的 K 版本 ${kres.binding.kver} 尚未签发（${kres.binding.status ?? '未知'}）：`
+            + '可校验/派生/运行，但签发本包前须先完成 K 签发（CLI k transition / 工作台知识本体治理面）',
+        )
+      }
       for (const c of dual.conflicts) {
         err(
           'KNOWLEDGE_DUAL_CONFLICT',

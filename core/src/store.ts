@@ -45,13 +45,17 @@ import type {
   PackageMeta,
   PackageStatus,
 } from './types.js'
+import { K_VERSION_FILES } from './types.js'
 import { dumpYaml, loadYaml } from './yamlio.js'
 import {
   buildKnowledgeDualReport,
   elementContentDigest,
+  findKnowledgeRoot,
   knowledgeSeedIdsOf,
   mergeKnowledgeO1,
   pullKnowledgeClosure,
+  readKIndexText,
+  readKVersionTexts,
   resolveKnowledgeBinding,
 } from './knowledge-ref.js'
 
@@ -881,6 +885,25 @@ export class PackageWorkspace {
           'agent/LLM may not call the issue endpoint (§3.4)',
         )
       }
+      // K 签发态门禁（三层本体收口）：绑定 knowledgeRef 的包签发前，其 K 版本必须可解析且已 ISSUED——
+      // 未签发 K 不得进入「已签发」面（K 治理状态机的消费端落点；K 解析失败同样拒签，fail-closed）。
+      if (meta.knowledgeRef !== undefined) {
+        const kres = resolveKnowledgeBinding(dir, meta)
+        if (kres === null || !kres.ok) {
+          throw new PackageStoreError(
+            'KNOWLEDGE_REF_UNRESOLVED',
+            `包绑定 knowledgeRef 但 K 快照不可解析（${kres === null ? 'missing knowledgeRef' : `${kres.code}: ${kres.reason}`}）：`
+              + '签发前须恢复 K 快照（knowledge/），或移除 knowledgeRef 后重派生',
+          )
+        }
+        if (kres.binding.status !== 'ISSUED') {
+          throw new PackageStoreError(
+            'KNOWLEDGE_REF_UNISSUED',
+            `包绑定的 K 版本 ${kres.binding.kver} 尚未签发（${kres.binding.status}）：`
+              + '先完成 K 签发（CLI k transition --to IN_REVIEW/ISSUED，或工作台知识本体治理面），再签发本包',
+          )
+        }
+      }
       meta.issueRecord.push({
         version,
         issuedAt: new Date().toISOString(),
@@ -892,11 +915,12 @@ export class PackageWorkspace {
     writePackageYaml(dir, meta)
   }
 
-  /** 导出为单文件 JSON 归档（全部源文件 + 元数据）。 */
+  /** 导出为单文件 JSON 归档（全部源文件 + 元数据；绑定 knowledgeRef 时随行携带 K 快照与索引）。 */
   exportVersion(name: string, version: string): {
     format: 'dsh-onto-package/1'
     meta: PackageMeta
     files: Record<string, string>
+    knowledge?: PackageArchiveKnowledge
   } {
     const dir = this.versionDir(name, version)
     if (!existsSync(join(dir, SOURCE_FILE_LAYOUT.meta))) {
@@ -912,16 +936,29 @@ export class PackageWorkspace {
     if (existsSync(backlog) && statSync(backlog).isFile()) {
       files['backlog.md'] = readSourceFile(dir, 'backlog.md')
     }
-    return { format: 'dsh-onto-package/1', meta: readPackageMeta(dir), files }
+    const meta = readPackageMeta(dir)
+    const knowledge = archiveKnowledgeOf(dir, meta)
+    return {
+      format: 'dsh-onto-package/1',
+      meta,
+      files,
+      ...(knowledge !== undefined ? { knowledge } : {}),
+    }
   }
 
-  /** 从 JSON 归档导入（同名同版本已存在则拒绝，保持幂等）。 */
-  importVersion(archive: { meta: PackageMeta; files: Record<string, string> }): string {
+  /** 从 JSON 归档导入（同名同版本已存在则拒绝，保持幂等；随行 K 快照按需落盘）。 */
+  importVersion(archive: {
+    meta: PackageMeta
+    files: Record<string, string>
+    knowledge?: PackageArchiveKnowledge
+  }): string {
     const { name, version } = archive.meta
     const dir = this.versionDir(name, version)
     if (existsSync(join(dir, SOURCE_FILE_LAYOUT.meta))) {
       throw new PackageStoreError('PACKAGE_EXISTS', `${name}@${version} already exists`)
     }
+    // 随行 K 形状先校验（与包文件同一「先校验后落盘」纪律：恶意归档整体拒绝，不留半写状态）。
+    if (archive.knowledge !== undefined) assertArchivedKnowledge(archive.knowledge)
     // 两遍式：先全量校验 rel，再建目录落盘——恶意归档在校验期整体拒绝，不留半写状态。
     const files: Array<{ full: string; text: string }> = []
     for (const [rel, text] of Object.entries(archive.files)) {
@@ -937,6 +974,7 @@ export class PackageWorkspace {
       mkdirSync(dirname(f.full), { recursive: true })
       writeFileSync(f.full, f.text, 'utf8')
     }
+    if (archive.knowledge !== undefined) installArchivedKnowledge(dir, archive.knowledge)
     return dir
   }
 }
@@ -950,4 +988,126 @@ function copyDir(src: string, dst: string): void {
     if (entry.isDirectory()) copyDir(from, to)
     else writeFileSync(to, readFileSync(from))
   }
+}
+
+/* ── 归档随行 K 快照（三层本体收口：绑定包 JSON 归档自包含，可跨部署搬运） ── */
+
+/** 归档随行的 K 快照：索引原文 + k-<seq> → { 文件名: 原文 }（manifest + 四源文件）。 */
+export interface PackageArchiveKnowledge {
+  /** knowledge/index.yaml 原文（源工作区有索引时随行）。 */
+  index?: string
+  /** kver → { 文件名: 原文 }。 */
+  versions: Record<string, Record<string, string>>
+}
+
+/** 取绑定包的随行 K 快照；未绑定 / K 不可解析时不随行（回退口径：导入方按包内 O1 解析并由校验上墙）。 */
+function archiveKnowledgeOf(versionDir: string, meta: PackageMeta): PackageArchiveKnowledge | undefined {
+  if (meta.knowledgeRef === undefined) return undefined
+  const kres = resolveKnowledgeBinding(versionDir, meta)
+  if (kres === null || !kres.ok) return undefined
+  const kroot = findKnowledgeRoot(versionDir)
+  if (kroot === null) return undefined
+  const texts = readKVersionTexts(kroot, kres.binding.kver)
+  if (texts === null) return undefined
+  const index = readKIndexText(kroot)
+  return { versions: { [kres.binding.kver]: texts }, ...(index !== null ? { index } : {}) }
+}
+
+const ARCHIVE_K_FILES = new Set<string>([
+  K_VERSION_FILES.manifest,
+  K_VERSION_FILES.objects,
+  K_VERSION_FILES.relations,
+  K_VERSION_FILES.terms,
+  K_VERSION_FILES.dicts,
+])
+
+/** 随行 K 形状校验（wire 归档 JSON 属外部输入；导入前整体拒绝，不留半写状态）。 */
+function assertArchivedKnowledge(knowledge: PackageArchiveKnowledge): void {
+  if (typeof knowledge !== 'object' || knowledge === null || Array.isArray(knowledge)) {
+    throw new PackageStoreError('PACKAGE_MALFORMED', 'archive knowledge must be an object')
+  }
+  if (knowledge.index !== undefined && typeof knowledge.index !== 'string') {
+    throw new PackageStoreError('PACKAGE_MALFORMED', 'archive knowledge.index must be a string')
+  }
+  if (typeof knowledge.versions !== 'object' || knowledge.versions === null || Array.isArray(knowledge.versions)) {
+    throw new PackageStoreError('PACKAGE_MALFORMED', 'archive knowledge.versions must be an object')
+  }
+  for (const [kver, files] of Object.entries(knowledge.versions)) {
+    if (!/^k-\d+$/.test(kver)) {
+      throw new PackageStoreError('PACKAGE_MALFORMED', `invalid archive knowledge version: ${kver}`)
+    }
+    if (typeof files !== 'object' || files === null || Array.isArray(files)) {
+      throw new PackageStoreError('PACKAGE_MALFORMED', `archive knowledge.versions[${kver}] must be an object`)
+    }
+    const names = Object.keys(files)
+    const bad = names.filter(
+      (n) => !ARCHIVE_K_FILES.has(n) || typeof (files as Record<string, unknown>)[n] !== 'string',
+    )
+    if (names.length === 0 || bad.length > 0) {
+      throw new PackageStoreError(
+        'PACKAGE_MALFORMED',
+        `invalid archive knowledge files for ${kver}: ${bad.length > 0 ? bad.join(', ') : '(empty)'}`,
+      )
+    }
+  }
+}
+
+/** 目标缺失时落索引：源索引随行优先（activeVersion 指向不存在版本时置空，不虚构活跃版本）；否则按随行版本写最小索引。 */
+function archivedIndexDoc(knowledge: PackageArchiveKnowledge, kroot: string, maxSeq: number): Record<string, unknown> {
+  if (knowledge.index !== undefined) {
+    try {
+      const parsed = loadYaml(knowledge.index)
+      if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const doc = parsed as Record<string, unknown>
+        const active = typeof doc['activeVersion'] === 'string' ? doc['activeVersion'] : null
+        if (active !== null && !existsSync(join(kroot, 'versions', active))) doc['activeVersion'] = null
+        return doc
+      }
+    } catch {
+      /* 源索引不可解析 → 落最小索引 */
+    }
+  }
+  let namespace = 'default'
+  for (const files of Object.values(knowledge.versions)) {
+    try {
+      const m = loadYaml(files[K_VERSION_FILES.manifest] ?? '')
+      if (m !== null && typeof m === 'object' && !Array.isArray(m)) {
+        const ns = (m as Record<string, unknown>)['namespace']
+        if (typeof ns === 'string' && ns !== '') {
+          namespace = ns
+          break
+        }
+      }
+    } catch {
+      /* 下一个 */
+    }
+  }
+  return {
+    kind: 'KnowledgeIndex',
+    namespace,
+    activeVersion: null,
+    nextSeq: maxSeq + 1,
+    tags: [],
+    updatedAt: new Date().toISOString(),
+  }
+}
+
+/** 随行 K 快照落盘：目标缺版本才写（K 快照不可变——已存在不同内容不覆盖，差异交 validate/loadgate 上墙）。 */
+function installArchivedKnowledge(versionDir: string, knowledge: PackageArchiveKnowledge): void {
+  const entries = Object.entries(knowledge.versions)
+  if (entries.length === 0 && knowledge.index === undefined) return
+  const wsRoot = resolve(versionDir, '..', '..', '..')
+  const kroot = findKnowledgeRoot(versionDir) ?? join(wsRoot, 'knowledge')
+  let maxSeq = 0
+  for (const [kver, files] of entries) {
+    maxSeq = Math.max(maxSeq, Number(kver.slice(2)))
+    const vdir = join(kroot, 'versions', kver)
+    if (existsSync(vdir)) continue
+    mkdirSync(vdir, { recursive: true })
+    for (const [n, text] of Object.entries(files)) writeFileSync(join(vdir, n), text, 'utf8')
+  }
+  const idxPath = join(kroot, 'index.yaml')
+  if (existsSync(idxPath)) return
+  mkdirSync(kroot, { recursive: true })
+  writeFileSync(idxPath, dumpYaml(archivedIndexDoc(knowledge, kroot, maxSeq)), 'utf8')
 }

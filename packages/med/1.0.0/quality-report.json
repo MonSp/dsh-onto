@@ -1,9 +1,15 @@
 {
   "package": "med-safety",
   "version": "1.0.0",
-  "generatedAt": "2026-12-01T07:04:47.629Z",
+  "generatedAt": "2026-12-23T02:23:01.477Z",
   "errors": [],
   "warnings": [
+    {
+      "level": "warn",
+      "code": "KNOWLEDGE_REF_UNISSUED",
+      "where": "package.yaml knowledgeRef",
+      "message": "绑定的 K 版本 k-1 尚未签发（DRAFT）：可校验/派生/运行，但签发本包前须先完成 K 签发（CLI k transition / 工作台知识本体治理面）"
+    },
     {
       "level": "warn",
       "code": "ID_UNREFERENCED",
@@ -50,11 +56,17 @@
   "info": [
     {
       "level": "info",
+      "code": "KNOWLEDGE_REF",
+      "where": "package.yaml",
+      "message": "知识绑定 kver:k-1 → k-1（default，digest 3936fde1989d…，状态 DRAFT）；双解析（先包内后 K）：包内 9 / K 补齐 0 / 一致 9 / 冲突 0"
+    },
+    {
+      "level": "info",
       "code": "COVERAGE",
       "where": "package",
       "message": "对象 4 / 关系 3 / 字典 2 / 行为 3 / 打分规则 4 / 排除规则 2 / 方法论模板 1 / 场景 1 / 字段映射 4 / 数据源 2 / 源映射 0"
     }
   ],
-  "score": 86,
+  "score": 84,
   "passed": true
 }

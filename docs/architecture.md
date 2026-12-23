@@ -33,7 +33,8 @@
 - **deepseek-harness 只读**：以官方扩展点接入（`dsh.bundle.patch` 注册 bundle、`dsh.client` 进启动图、
   `TypertRemoteService` + `@Remote` 自建 wire），不改 harness 一行代码。
 - **core 可独立运行**：CLI 与单元测试（`node --test`）不依赖浏览器与 dsh。
-- 业务本体包是**一等交付物**：YAML 目录树，可导出/导入 JSON 归档，跨部署搬运。
+- 业务本体包是**一等交付物**：YAML 目录树，可导出/导入 JSON 归档，跨部署搬运
+  （绑定 `knowledgeRef` 的包随归档携带其 K 快照与索引，导入即自包含，不依赖源端 `knowledge/`）。
 
 ## 3. 核心概念
 
@@ -90,6 +91,10 @@ DRAFT → IN_REVIEW → ISSUED
   历史版本永久可引用；引用语法 `kver:<seq|digest>`；manifest 记源文件 sha256 与 `contentDigest`，篡改即 `K_VERSION_DRIFT`。
 - **K 治理（复用签发状态机）**：`DRAFT → IN_REVIEW → ISSUED`；`issuedBy` 必须人工（agent/llm 拒）；
   ISSUED 成为 `index.yaml.activeVersion` 且不可变，改 = 新物化版本（父指针 `parent`）。
+- **签发态被消费端强制（PR#55 收口①）**：绑定 `knowledgeRef` 的包签发前，其 K 版本必须可解析且已 ISSUED——
+  `validate` 报 warn `KNOWLEDGE_REF_UNISSUED`（迁移期不阻断校验/派生/运行），
+  `store.transition` 签发硬门拒（未签发 `KNOWLEDGE_REF_UNISSUED`、K 不可解析 `KNOWLEDGE_REF_UNRESOLVED`，fail-closed）；
+  K 签发态**不进**派生 manifest（送审/签发不触碰已派生 B，无需重派生）。
 - **TAG 注册**：`knowledge/index.yaml` 登记知识域标签；未登记 TAG 的草案拒入队列 / 拒物化。
 - **K 草案人审队列**：`core/src/kstore.ts` 持 `knowledge/queue/candidates.json`，语义同 `knowledge.ts`
   （pending/approved/merged/rejected、forcedReview、conclusionLike 拦截、幂等键 `TAG+层+targetKind+name`）；
@@ -123,6 +128,10 @@ DRAFT → IN_REVIEW → ISSUED
   回退派生后 K 出现须重派生）。
 - **保存不回写**：`savePackage` 只写包内本地 O1 源文件（含本地修改/新增）；未改动的 K 派生元素不烘进包源
   （wire JSON 往返同样过滤；被改动的 K 元素作为本地覆盖落盘，交双算校验上墙冲突）。
+- **归档随行（PR#55 收口②）**：`exportVersion` 对绑定包随行携带绑定 K 版本快照 + 索引（`archive.knowledge`）；
+  `importVersion` 在目标缺该 K 版本时落盘（已存在不覆盖——快照不可变，差异交 validate/loadgate 上墙），
+  目标无索引时按随行索引落盘（`activeVersion` 指向不存在版本则置空）；随行形状非法
+  （非 `k-<seq>` 版本 / 文件名越白名单）整体拒收，不留半写状态。
 - **入口**：`package create --knowledge-ref <kver:…> [--knowledge-namespace NS]`；CLI `validate` / `derive` /
   `gate` 与 wire `ontoWorkspace`/`ontoModel` 自动走跨层解析。
 

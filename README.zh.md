@@ -43,7 +43,8 @@
 
 ## 能力
 
-- **包管理** —— 建包 / 导入 / 导出 / 版本 fork / 人工签发（`DRAFT → IN_REVIEW → ISSUED`，ISSUED 只读）·
+- **包管理** —— 建包 / 导入 / 导出（绑定 K 的包随归档携带 K 快照，导入即自包含）/ 版本 fork /
+  人工签发（`DRAFT → IN_REVIEW → ISSUED`，ISSUED 只读；绑定包签发前其 K 须已签发）·
   `dsh-onto package *` · Web
 - **对话式建模** —— 一句话 → 骨架 → 分片草案 → 人审 → 物化（I6 骨架门）· 主对话 · Web
 - **知识管线** —— 七类原料 → LLM 解析 → 候选队列 → 人审批准 · `dsh-onto knowledge *` · Web

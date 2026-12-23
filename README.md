@@ -78,8 +78,9 @@ kept on a short leash (drafting only, never scoring, never issuing verdicts).
 
 ## Features
 
-- **Packages** — create / import / export / version fork / human issue (`DRAFT → IN_REVIEW →
-  ISSUED`; ISSUED is read-only) · `dsh-onto package *` · Web
+- **Packages** — create / import / export (archives of K-bound packages carry the bound K
+  snapshot — self-contained on import) / version fork / human issue (`DRAFT → IN_REVIEW →
+  ISSUED`; ISSUED is read-only; a bound package requires its K issued first) · `dsh-onto package *` · Web
 - **Conversational modeling** — one sentence → skeleton → sliced drafts → human review →
   materialize behind the I6 skeleton gate · main chat · Web
 - **Knowledge pipeline** — 6 source types → LLM parsing → candidate queue → human approval ·

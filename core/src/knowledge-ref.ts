@@ -276,6 +276,7 @@ export function resolveKnowledgeBinding(
     kver,
     namespace,
     contentDigest: manifest.contentDigest,
+    status: manifest.status,
   }
   return { ok: true, binding, snapshot: readKVersionSnapshot(vdir) }
 }
@@ -407,4 +408,25 @@ export function knowledgeFromIds(dual: KnowledgeDualReport | null): Set<string> 
   for (const id of dual.fromKnowledge.relations) out.add(id)
   for (const id of dual.fromKnowledge.dictionaries) out.add(id)
   return out
+}
+
+/* ── 归档随行（三层本体收口：绑定包的 JSON 归档携带 K 快照，导出/导入自包含） ── */
+
+/** 读某 K 版本全部文本文件（manifest + 四源）。kver 非法或缺文件返回 null。 */
+export function readKVersionTexts(kroot: string, kver: string): Record<string, string> | null {
+  if (!/^k-\d+$/.test(kver)) return null
+  const vdir = join(kroot, 'versions', kver)
+  const out: Record<string, string> = {}
+  for (const f of [K_VERSION_FILES.manifest, ...K_SOURCE_FILES]) {
+    const p = join(vdir, f)
+    if (!existsSync(p)) return null
+    out[f] = readFileSync(p, 'utf8')
+  }
+  return out
+}
+
+/** 读 K 索引原文（归档随行导出用）；不存在返回 null。 */
+export function readKIndexText(kroot: string): string | null {
+  const p = join(kroot, 'index.yaml')
+  return existsSync(p) ? readFileSync(p, 'utf8') : null
 }

@@ -89,7 +89,7 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 |---|---|
 | `types.ts` | O1/O2/O3 模型类型、运行时、知识库草案 |
 | `ids.ts` | ID 语法 `<TYPE>-<TAG>-<NAME>` / `dict-<slug>` / `OBJ.attr` |
-| `store.ts` | 包存储 + 签发状态机（DRAFT→IN_REVIEW→ISSUED）+ 导入导出 |
+| `store.ts` | 包存储 + 签发状态机（DRAFT→IN_REVIEW→ISSUED；绑定包签发前 K 须已签发，否则 `KNOWLEDGE_REF_UNISSUED`/`KNOWLEDGE_REF_UNRESOLVED` 拒签）+ 导入导出（绑定包归档随行 K 快照 `archive.knowledge`，导入缺则落盘、已存在不覆盖） |
 | `validate.ts` | 校验全规则（引用闭合/权重/字典/事件/属性）+ 质量分 + 元素级认证（P0-3：certifyElement/CERT_STALE/ISSUE_GATE_CERT）+ 认证三态聚合（certificationRollup：certified/partial/pending，可见性感知徽章） |
 | `derive.ts` / `loadgate.ts` | 派生链 + manifest 指纹 + DERIVED_DRIFT 门禁 |
 | `rules.ts` | 表达式求值（无 eval）+ 排除→打分 |
@@ -100,7 +100,7 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 | `experience.ts` | TaskSignature/ExperienceNote 结构检索 + 差异表 + 人审回填 + 抽象巩固/压缩（经验闭环）+ 经验裁决（supersedes/contradicts/refines/unrelated，contradicts 严格限互斥对恒 needsHuman）+ instanceBind 归层声明（P3：经验卡随 RunRecord 携带三层绑定） |
 | `knowledge.ts` / `llm.ts` | 七类原料解析（含 DOCUMENT 文档类、CONVERSATION 对话轮次）、人审队列、物化（含修改/接线与权重归一）、对话草案与骨架门（I6）；HeuristicLlm / DeepSeekLlm |
 | `kstore.ts` | 知识本体层（K，ontology-three-layer P1）：`knowledge/versions/k-<seq>/` 时间线不可变快照（manifest 指纹防篡改 `K_VERSION_DRIFT`）、TAG 注册（`index.yaml`）、K 治理状态机（DRAFT→IN_REVIEW→ISSUED 人工签发 + `activeVersion` 指针）、K 草案队列与物化（`TAG+targetKind+name` 幂等、结论拦截、TERM 术语要素、快照闭合校验）；CLI `k*` |
-| `knowledge-ref.ts` | B→K 绑定双解析（ontology-three-layer P2）：`package.yaml` `knowledgeRef` 解析与快照指纹校验（`findKnowledgeRoot` 兼容 workspace/知识与 host profile dataDir/knowledge）、先包内后 K 合并 O1（P4 引用闭包：包只消费它引用的 K 元素，防多域 K 跨域泄漏）、双算比对（identical/conflicts → validate `KNOWLEDGE_DUAL_CONFLICT`；绑定 K 后 externalRefs 只读兼容告警 `EXTERNAL_REFS_DEPRECATED`）、跨层指纹（derive manifest.knowledgeRef + loadgate `DERIVED_DRIFT`）、保存过滤（savePackage 不把 K 派生元素烘进包源）；解析失败回退包内解析 |
+| `knowledge-ref.ts` | B→K 绑定双解析（ontology-three-layer P2）：`package.yaml` `knowledgeRef` 解析与快照指纹校验（`findKnowledgeRoot` 兼容 workspace/知识与 host profile dataDir/knowledge；回执带 K 签发态 `status`，不进派生 manifest）、先包内后 K 合并 O1（P4 引用闭包：包只消费它引用的 K 元素，防多域 K 跨域泄漏）、双算比对（identical/conflicts → validate `KNOWLEDGE_DUAL_CONFLICT`；绑定 K 后 externalRefs 只读兼容告警 `EXTERNAL_REFS_DEPRECATED`；未签发 K → validate warn `KNOWLEDGE_REF_UNISSUED`）、跨层指纹（derive manifest.knowledgeRef + loadgate `DERIVED_DRIFT`）、保存过滤（savePackage 不把 K 派生元素烘进包源）、归档随行读取（`readKVersionTexts`/`readKIndexText`）；解析失败回退包内解析 |
 | `graph.ts` | 图谱构建（画布数据源）、issue 节点定位（I3）、场景 refs 全链路边（v0.2.1） |
 | `subgraph.ts` | 子图扩展 `expandEntity`：种子 BFS 邻域闭包 / 诱导子图 / truncated（subgraph-expansion S3） |
 | `features.ts` | 特征投影 `projectFeatures` + 派生 `deriveFeatures`（since/count/sum/ratio，now 注入确定性，S4）+ 变更影响面 `changeImpact`（featureSources 反向索引→引用规则+已签发/未签发包分流，P2） |
