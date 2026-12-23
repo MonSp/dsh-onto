@@ -2,7 +2,7 @@ kind: KnowledgeVersionManifest
 kver: k-1
 seq: 1
 namespace: default
-status: DRAFT
+status: ISSUED
 createdAt: 2026-12-22T07:10:30.989Z
 createdBy: 验收主持人（人工代办）
 parent: null
@@ -16,7 +16,15 @@ sources:
     sha256: ab8aa7ad73a0a14832d6dd80f3f23f744f61c57a00179d36f857af536127676a
   - path: dicts.yaml
     sha256: 0180833828abd2ac26499769ad4b19094282eac39bbb87eea9d3daaecded0640
-transitions: []
+transitions:
+  - from: DRAFT
+    to: IN_REVIEW
+    at: 2026-12-23T03:21:43.240Z
+  - from: IN_REVIEW
+    to: ISSUED
+    at: 2026-12-23T03:21:43.428Z
+    by: 验收主持人（人工代办）
+    note: PR#55 收口（用户指示签发）
 appliedDrafts:
   - kd-7787549f619ab28b1424b70d76e2009c
   - kd-e95928fcc08210c43a63929d6342b6f3
@@ -85,3 +93,6 @@ appliedDrafts:
   - kd-b1b652718f9ddffcfc5d74a57d98ee71
   - kd-dc1f82c7864cd5077788be6dd932ecca
   - kd-3cbd3dbb9b4a43970ac3ff7dbd866b12
+issuedAt: 2026-12-23T03:21:43.428Z
+issuedBy: 验收主持人（人工代办）
+note: PR#55 收口（用户指示签发）
