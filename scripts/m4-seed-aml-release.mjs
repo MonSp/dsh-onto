@@ -2,11 +2,12 @@
  * Seed dsh-aml profile: ISSUED aml-analysis 1.0.0 + 1.1.0, controlled import, activate 1.0.0.
  * Usage: node scripts/m4-seed-aml-release.mjs
  */
-import { cpSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import {
+  KStore,
   PackageWorkspace,
   derivePackage,
   readPackageMeta,
@@ -23,6 +24,28 @@ const profileDir = process.env.DSH_AML_PROFILE_DIR
   ?? join(homedir(), '.dsh', 'profiles', 'dsh-aml')
 const wsRoot = join(profileDir, 'dsh-onto', 'workspace')
 const releasesRoot = join(profileDir, 'dsh-onto', 'releases')
+
+// K 层随包（P4 迁移）：aml@1.0.0 绑定 knowledgeRef——profile 数据面须带 K（derive/门禁按绑定解析）
+const kSrc = join(REPO, 'knowledge')
+const kDst = join(profileDir, 'dsh-onto', 'knowledge')
+if (existsSync(join(kSrc, 'versions', 'k-1', 'manifest.yaml')) && !existsSync(join(kDst, 'versions', 'k-1', 'manifest.yaml'))) {
+  mkdirSync(kDst, { recursive: true })
+  for (const n of readdirSync(kSrc)) cpSync(join(kSrc, n), join(kDst, n), { recursive: true, force: true })
+}
+
+// K 签发态门禁（三层本体收口）：aml 绑定 k-1——种子签发包前先在 profile 走完 K 治理
+// （DRAFT→IN_REVIEW→ISSUED；署名沿用验收代办口径，与本脚本 issueRecord 先例同源；仓库根 knowledge/ 不动）
+if (existsSync(join(kDst, 'versions', 'k-1', 'manifest.yaml'))) {
+  const k = new KStore(join(profileDir, 'dsh-onto'))
+  for (const m of k.listVersions()) {
+    if (m.status === 'DRAFT') {
+      k.transition(m.kver, 'IN_REVIEW')
+      k.transition(m.kver, 'ISSUED', { issuedBy: '验收主持人（人工代办）', note: 'M4 种子签发（授权代办）' })
+    } else if (m.status === 'IN_REVIEW') {
+      k.transition(m.kver, 'ISSUED', { issuedBy: '验收主持人（人工代办）', note: 'M4 种子签发（授权代办）' })
+    }
+  }
+}
 
 function installVersion(version) {
   const dir = join(wsRoot, 'packages', 'aml-analysis', version)

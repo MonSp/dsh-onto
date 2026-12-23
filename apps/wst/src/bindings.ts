@@ -1,4 +1,4 @@
-/** 生成物：映射契约冻结自已签发包 wst-ops@1.1.0（api-to-plugin S2.4）。 */
+/** 生成物：映射契约冻结自已签发包 wst-ops@1.2.0（api-to-plugin S2.4）。 */
 import type { ApiShape, O1SourceMap } from '@dsh-onto/core'
 
 export const BINDINGS = {
@@ -6,7 +6,7 @@ export const BINDINGS = {
   sourceId: "SRC-WST-CORE",
   scenarioId: "SCN-WST-HAZARD-MIX",
   packageName: "wst-ops",
-  packageVersion: "1.1.0",
+  packageVersion: "1.2.0",
   shape: {
   "mode": "snapshot",
   "path": "/api/v1/bin-snapshot",
@@ -26,7 +26,41 @@ export const BINDINGS = {
     "collection": "bins",
     "objectType": "OBJ-WST-BIN",
     "idTemplate": "<binId>",
-    "timeField": "lastEmptiedAt"
+    "timeField": "lastEmptiedAt",
+    "fields": [
+      {
+        "source": "binId",
+        "target": "binId"
+      },
+      {
+        "source": "binNo",
+        "target": "binNo"
+      },
+      {
+        "source": "zone",
+        "target": "zone"
+      },
+      {
+        "source": "wasteType",
+        "target": "wasteType"
+      },
+      {
+        "source": "fillLevel",
+        "target": "fillLevel"
+      },
+      {
+        "source": "fillLevel",
+        "target": "fillRatio"
+      },
+      {
+        "source": "hazardFlag",
+        "target": "hazardFlag"
+      },
+      {
+        "source": "lastEmptiedAt",
+        "target": "lastEmptiedAt"
+      }
+    ]
   },
   {
     "id": "SM-WST-ROUTE",

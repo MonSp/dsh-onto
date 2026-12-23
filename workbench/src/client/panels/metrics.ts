@@ -1,12 +1,12 @@
 /* ─────────────────────────────────────────────────────────────────────────
  * 审核计量（review-metrics 消费面 · 只读）：签发 / 元素认证 / 草案人审 / 质量报告四路聚合。
- * 与 CLI `review-metrics`、backend wire `ontoWorkspace.reviewMetrics` 同源（shapeVersion=1）；
+ * 与 CLI `review-metrics`、backend wire `ontoWorkspace.reviewMetrics` 同源（shapeVersion=2）；
  * 形状版本不兼容 → fail-visible（不渲染任何指标）；无写操作。
  * ───────────────────────────────────────────────────────────────────────── */
 import { h, useState, useEffect, useCallback } from '../react'
 import type { Ctx } from '../types'
-import { Tag, ErrorBanner, Loading } from '../ui'
-import { unwrap, errText } from '../helpers'
+import { Tag, ErrorBanner, Loading, Button, Stat, Table } from '../ui'
+import { unwrap, errText, pkgStatusLabel } from '../helpers'
 
 interface IssueMetricsView {
   entries: number
@@ -45,6 +45,8 @@ interface VersionMetricsView {
   issue: IssueMetricsView | null
   certification: CertificationMetricsView | null
   quality: QualityMetricsView
+  /** K 层绑定（review-metrics shape v2 / ontology-three-layer P3-P4）：package.yaml knowledgeRef。 */
+  knowledgeRef?: { version: string }
 }
 
 interface DraftMetricsView {
@@ -110,6 +112,7 @@ export function MetricsPanel(props: {
   const [data, setData] = useState<ReviewMetricsView | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'DRAFT' | 'IN_REVIEW' | 'ISSUED'>('ALL')
 
   const load = useCallback(async () => {
     setBusy(true)
@@ -133,10 +136,19 @@ export function MetricsPanel(props: {
 
   const na = t('metricsNa')
   const show = (v: unknown): string => (v === null || v === undefined ? na : String(v))
-  const showRate = (v: number | null): string => (v === null ? na : String(v))
+  const pct = (v: number | null): string => (v === null ? na : `${Math.round(v * 1000) / 10}%`)
+  const fmtLocal = (iso: string | null): string => {
+    if (iso === null || iso === '') return na
+    const d = new Date(iso)
+    if (!Number.isFinite(d.getTime())) return iso
+    const p = (n: number): string => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+  }
+  const qualityStatusLabel = (status: string): string =>
+    status === 'ok' ? t('metricsStatusOk') : status === 'missing' ? t('metricsStatusMissing') : status === 'unreadable' ? t('metricsStatusUnreadable') : status
 
   // 形状版本闸：不兼容 → 只显示错误，绝不渲染任何指标
-  if (data !== null && data.shapeVersion !== 1) {
+  if (data !== null && data.shapeVersion !== 2) {
     return h(
       'div',
       { className: 'ow-card' },
@@ -154,15 +166,15 @@ export function MetricsPanel(props: {
     'div',
     { className: 'ow-row' },
     h('h3', { className: 'ow-h2' }, t('tabMetrics')),
-    h(Tag, { text: `${t('metricsShape')} 1` }),
+    h('span', { title: t('metricsShapeTip') }, h(Tag, { text: `${t('metricsShape')} v1` })),
     data !== null && data.generatedAt !== null
-      ? h('span', { className: 'ow-note' }, `${t('metricsGeneratedAt')}: ${data.generatedAt}`)
+      ? h('span', { className: 'ow-note', 'data-e2e': 'metrics-generated', title: data.generatedAt }, `${t('metricsGeneratedAt')}: ${fmtLocal(data.generatedAt)}`)
       : null,
-    h(
-      'button',
-      { className: 'ow-btn ghost', disabled: busy, onClick: () => void load() },
+    h(Button,
+      { kind: 'ghost', disabled: busy, onClick: () => void load() },
       busy ? t('busy') : t('metricsRefresh'),
     ),
+    h('p', { className: 'ow-note', style: { margin: '4px 0 0' } }, t('metricsScopeNote')),
   )
 
   if (data === null) {
@@ -176,43 +188,51 @@ export function MetricsPanel(props: {
   }
 
   const empty = data.versions.length === 0 && data.drafts.length === 0
+  const certStatusLabel = (status: string): string =>
+    status === 'certified' ? t('metricsCertified') : status === 'partial' ? t('certPartial') : status === 'pending' ? t('certPending') : status
   const versionRows = data.versions.map((v) => {
-    const issue = v.issue === null ? na : `${v.issue.entries} (${t('metricsColIssue')} ${v.issue.issuers.join('/') || na})`
+    const issuerLabel = (raw: string): string =>
+      /demo-|browser-e2e|human-reviewer@campus|验收测试/i.test(raw) ? t('metricsDemoIssuer') : raw
+    const issue = v.issue === null || v.issue.entries === 0
+      ? `0 ${t('metricsEntriesUnit')}`
+      : `${v.issue.entries} ${t('metricsEntriesUnit')}（${t('metricsIssuersLabel')} ${v.issue.issuers.map(issuerLabel).join('/') || na}）`
     const cert = v.certification === null
       ? na
-      : `${v.certification.status} · ${v.certification.certified}/${v.certification.stale}/${v.certification.none}/${v.certification.total}`
-    // passed === null 显示 —（不得显示 false）；缺数如实表缺
-    const quality = `${v.quality.status} · score=${show(v.quality.score)} · passed=${v.quality.passed === null ? na : String(v.quality.passed)}`
-    return h(
-      'tr',
-      { key: `${v.name}@${v.version}` },
-      h('td', null, v.name),
-      h('td', null, v.version),
-      h('td', null, v.status),
-      h('td', null, v.loadError === null ? na : v.loadError),
-      h('td', null, issue),
-      h('td', null, cert),
-      h('td', null, quality),
-    )
+      : `${v.certification.certified}/${v.certification.total}${v.certification.stale > 0 ? ` · ${t('metricsStale')} ${v.certification.stale}` : ''}`
+    // passed === null 显示 —（不得显示 false）；缺数/不可读用引导语代替破折号
+    const quality = v.quality.status === 'missing'
+      ? t('metricsQualityMissing')
+      : v.quality.status === 'unreadable'
+        ? t('metricsQualityUnreadable')
+        : `${qualityStatusLabel(v.quality.status)} · ${t('metricsScoreLbl')} ${show(v.quality.score)} · ${v.quality.passed === null ? na : v.quality.passed ? t('metricsPassedLbl') : t('metricsFailedLbl')}`
+    return {
+      name: v.name,
+      version: v.version,
+      status: pkgStatusLabel(t, v.status),
+      knowledge: v.knowledgeRef?.version ?? '',
+      loadError: v.loadError === null ? na : v.loadError,
+      issue,
+      cert,
+      qualityRaw: v.quality,
+    }
   })
-  const draftRows = data.drafts.map((d) =>
-    h(
-      'tr',
-      { key: d.packageId },
-      h('td', null, d.packageId),
-      h('td', null, String(d.total)),
-      h('td', null, String(d.pending)),
-      h('td', null, String(d.approved)),
-      h('td', null, String(d.merged)),
-      h('td', null, String(d.rejected)),
-      h('td', null, String(d.decided)),
-      h('td', null, showRate(d.approvalRate)),
-      h('td', null, showRate(d.rejectionRate)),
-      h('td', null, String(d.reviewedWithTrace)),
-      h('td', null, String(d.withApprovalDigest)),
-    ),
-  )
+  const draftRows = data.drafts.map((d) => ({
+    packageId: d.packageId,
+    total: String(d.total),
+    pending: String(d.pending),
+    approved: String(d.approved),
+    merged: String(d.merged),
+    rejected: String(d.rejected),
+    decided: String(d.decided),
+    approvalRate: pct(d.approvalRate),
+    rejectionRate: pct(d.rejectionRate),
+    reviewedWithTrace: String(d.reviewedWithTrace),
+    withApprovalDigest: String(d.withApprovalDigest),
+  }))
   const tot = data.totals
+  const disposePct = tot.drafts.total > 0
+    ? (((tot.drafts.total - tot.drafts.pending) / tot.drafts.total) * 100).toFixed(1)
+    : null
 
   return h(
     'div',
@@ -222,83 +242,95 @@ export function MetricsPanel(props: {
     h(ErrorBanner, { text: error }),
     empty ? h('p', { className: 'ow-note' }, t('metricsEmpty')) : null,
     h(
-      'div',
-      { className: 'ow-row' },
-      h('span', { className: 'ow-stat' }, `${t('metricsTotalPackages')}: ${tot.packages}`),
-      h('span', { className: 'ow-stat' }, `${t('metricsTotalVersions')}: ${tot.versions}`),
-      h('span', { className: 'ow-stat' }, `${t('metricsTotalIssued')}: ${tot.issuedVersions}`),
-      h('span', { className: 'ow-stat' }, `${t('metricsTotalInReview')}: ${tot.inReviewVersions}`),
-      h('span', { className: 'ow-stat' }, `${t('metricsTotalDraft')}: ${tot.draftVersions}`),
-      h('span', { className: 'ow-stat' }, `${t('metricsTotalIssueEntries')}: ${tot.issueEntries}`),
+      'p',
+      { className: 'ow-totals-line' },
+      `${t('metricsTotalPackages')}: ${tot.packages} · ${t('metricsTotalVersions')}: ${tot.versions}`
+        + ` · ${t('metricsTotalIssued')}: ${tot.issuedVersions} · ${t('metricsTotalInReview')}: ${tot.inReviewVersions}`
+        + ` · ${t('metricsTotalDraft')}: ${tot.draftVersions} · ${t('metricsTotalIssueEntries')}: ${tot.issueEntries}`
+        + ` · ${t('metricsTotalDrafts')} ${tot.drafts.total}`,
     ),
     h(
-      'div',
-      { className: 'ow-note' },
-      `${t('metricsTotalCert')}: certified=${tot.certification.certified} stale=${tot.certification.stale} none=${tot.certification.none} total=${tot.certification.total}`,
+      'details',
+      { className: 'ow-adv', 'data-e2e': 'metrics-summary' },
+      h('summary', null, t('metricsSummaryToggle')),
+      h('div', { className: 'ow-summary-list' },
+        ...data.summary.map((line, i) => h('div', { key: `s-${i}`, className: 'ow-note' }, line)),
+        ...(disposePct !== null ? [h('div', { key: 'dispose', className: 'ow-note' }, t('metricsDisposeNote').replace('{v}', disposePct))] : []),
+        h('div', { key: 'qscope', className: 'ow-note' }, t('metricsQualityScopeNote'))),
     ),
-    h(
-      'div',
-      { className: 'ow-note' },
-      `${t('metricsTotalDrafts')}: total=${tot.drafts.total} pending=${tot.drafts.pending} approved=${tot.drafts.approved} merged=${tot.drafts.merged} rejected=${tot.drafts.rejected} decided=${tot.drafts.decided}`,
-    ),
-    h(
-      'div',
-      { className: 'ow-note' },
-      `${t('metricsTotalRates')}: ${showRate(tot.drafts.approvalRate)} / ${showRate(tot.drafts.rejectionRate)}`,
-    ),
-    h(
-      'div',
-      { className: 'ow-note' },
-      `${t('metricsTotalQuality')}: reports=${tot.quality.reports} missing=${tot.quality.missing} unreadable=${tot.quality.unreadable} min=${show(tot.quality.min)} avg=${show(tot.quality.avg)} max=${show(tot.quality.max)} passed=${tot.quality.passed} failed=${tot.quality.failed}`,
-    ),
-    h('h4', { className: 'ow-h2' }, t('metricsSummary')),
-    ...data.summary.map((line, i) => h('div', { key: `s-${i}`, className: 'ow-note' }, line)),
     h('h4', { className: 'ow-h2' }, t('metricsVersions')),
     h(
-      'table',
-      { className: 'ow-table' },
-      h(
-        'thead',
-        null,
-        h(
-          'tr',
-          null,
-          h('th', null, t('metricsColName')),
-          h('th', null, t('metricsColVersion')),
-          h('th', null, t('metricsColStatus')),
-          h('th', null, t('metricsColLoadError')),
-          h('th', null, t('metricsColIssue')),
-          h('th', null, t('metricsColCertification')),
-          h('th', null, t('metricsColQuality')),
-        ),
+      'div',
+      { className: 'ow-row', 'data-e2e': 'metrics-status-filter' },
+      ...(['ALL', 'DRAFT', 'IN_REVIEW', 'ISSUED'] as const).map((s) =>
+        h(Button, {
+          key: s,
+          kind: statusFilter === s ? 'primary' : 'ghost',
+          'aria-pressed': statusFilter === s,
+          onClick: () => setStatusFilter(s),
+        }, s === 'ALL' ? t('filterAll') : pkgStatusLabel(t, s)),
       ),
-      h('tbody', null, ...versionRows),
     ),
+    h(Table, {
+      columns: [
+        { key: 'name', label: t('metricsColName') },
+        { key: 'version', label: t('metricsColVersion') },
+        { key: 'status', label: t('metricsColStatus') },
+        ...(versionRows.some((r) => r.knowledge !== '')
+          ? [{
+              key: 'knowledge',
+              label: t('metricsColKnowledge'),
+              renderer: (r: Record<string, unknown>) =>
+                r['knowledge'] ? h(Tag, { text: String(r['knowledge']) }) : na,
+            }]
+          : []),
+        ...(versionRows.some((r) => r.loadError !== na) ? [{ key: 'loadError', label: t('metricsColLoadError') }] : []),
+        { key: 'issue', label: t('metricsColIssue') },
+        { key: 'cert', label: t('metricsColCertification') },
+        {
+          key: 'quality',
+          label: t('metricsColQuality'),
+          renderer: (r) => {
+            const q = r['qualityRaw'] as { status: string; score: number | null; passed: boolean | null }
+            if (q.status === 'missing') return h('span', { className: 'ow-note', style: { fontStyle: 'italic' } }, t('metricsQualityMissing'))
+            if (q.status === 'unreadable') return h('span', { className: 'ow-note', style: { fontStyle: 'italic' } }, t('metricsQualityUnreadable'))
+            const head = `${qualityStatusLabel(q.status)} · ${t('metricsScoreLbl')} ${show(q.score)}`
+            if (q.passed === null) return `${head} · ${na}`
+            const low = q.score !== null && q.score < 60
+            return low
+              ? [h('span', { key: 'qh' }, `${head} · `), h(Tag, { key: 'ql', text: q.passed ? t('metricsLowPassNote') : t('metricsLowFailNote'), tone: 'warn' })]
+              : [h('span', { key: 'qh' }, `${head} · `), h(Tag, { key: 'qt', text: q.passed ? t('metricsPassedLbl') : t('metricsFailedLbl'), tone: q.passed ? 'ok' : 'err' })]
+          },
+        },
+      ],
+      rows: versionRows.filter((r) => statusFilter === 'ALL' || r.status === statusFilter),
+      rowKey: (r) => `${String(r['name'])}@${String(r['version'])}`,
+      emptyRow: false,
+    }),
+    tot.certification.certified === 0 && tot.certification.total > 0
+      ? h('p', { className: 'ow-note' }, t('metricsCertNote'))
+      : null,
     h('h4', { className: 'ow-h2' }, t('metricsDrafts')),
-    h(
-      'table',
-      { className: 'ow-table' },
-      h(
-        'thead',
-        null,
-        h(
-          'tr',
-          null,
-          h('th', null, t('metricsColPackage')),
-          h('th', null, t('metricsColDraftTotal')),
-          h('th', null, t('metricsColDraftPending')),
-          h('th', null, t('metricsColDraftApproved')),
-          h('th', null, t('metricsColDraftMerged')),
-          h('th', null, t('metricsColDraftRejected')),
-          h('th', null, t('metricsColDraftDecided')),
-          h('th', null, t('metricsColDraftApprovalRate')),
-          h('th', null, t('metricsColDraftRejectionRate')),
-          h('th', null, t('metricsColDraftReviewed')),
-          h('th', null, t('metricsColDraftDigest')),
-        ),
-      ),
-      h('tbody', null, ...draftRows),
-    ),
+    h(Table, {
+      columns: [
+        { key: 'packageId', label: t('metricsColPackage') },
+        { key: 'total', label: t('metricsColDraftTotal') },
+        { key: 'pending', label: t('metricsColDraftPending') },
+        { key: 'approved', label: t('metricsColDraftApproved') },
+        { key: 'merged', label: t('metricsColDraftMerged') },
+        { key: 'rejected', label: t('metricsColDraftRejected') },
+        { key: 'decided', label: t('metricsColDraftDecided') },
+        { key: 'approvalRate', label: t('metricsColDraftApprovalRate') },
+        { key: 'rejectionRate', label: t('metricsColDraftRejectionRate') },
+        { key: 'reviewedWithTrace', label: t('metricsColDraftReviewed') },
+        { key: 'withApprovalDigest', label: t('metricsColDraftDigest') },
+      ],
+      rows: draftRows,
+      rowKey: (r) => String(r['packageId']),
+      emptyRow: false,
+    }),
+    h('p', { className: 'ow-note' }, t('metricsDraftRateNote')),
+    h('p', { className: 'ow-note', 'data-e2e': 'metrics-draft-scope' }, t('metricsDraftScope')),
     h('h4', { className: 'ow-h2' }, t('metricsGaps')),
     ...data.gaps.map((g, i) => h('div', { key: `g-${i}`, className: 'ow-note' }, g)),
   )

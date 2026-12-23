@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import { runtimeContextForHost } from '@dsh-onto/runtime'
 import { OntoWorkspace } from '../dist/services.js'
+import { copyRepoKnowledge } from '../../core/tests/helpers.mjs'
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url))
 const CLI = join(REPO, 'core', 'dist', 'cli.js')
@@ -42,6 +43,7 @@ function mkFixture() {
   mkdirSync(join(workspace, 'packages'), { recursive: true })
   cpSync(join(REPO, 'packages', 'aml', '1.0.0'), join(workspace, 'packages', 'aml-analysis', '1.0.0'), { recursive: true })
   cpSync(join(REPO, 'packages', 'ebike-charging', '1.1.0'), join(workspace, 'packages', 'ebike-charging', '1.1.0'), { recursive: true })
+  copyRepoKnowledge(join(dataDir, 'knowledge'))
   mkdirSync(join(dataDir, 'knowledge'), { recursive: true })
   writeFileSync(
     join(dataDir, 'knowledge', 'queue.json'),
@@ -82,7 +84,7 @@ test('reviewMetrics wire ↔ CLI 深比对：去 generatedAt 后逐字段相等�
   const f = mkFixture()
   try {
     const wire = await f.service.remoteExportReviewMetrics({})
-    assert.equal(wire.shapeVersion, 1)
+    assert.equal(wire.shapeVersion, 2)
     assert.equal(typeof wire.generatedAt, 'string')
     assert.equal(Number.isNaN(Date.parse(wire.generatedAt)), false, 'generatedAt 可解析 ISO')
     const cliRun = runCli(['review-metrics', '--root', f.workspace])
@@ -205,9 +207,9 @@ test('workbench 消费面源断言：metrics tab + shapeVersion 不兼容闸（�
 
   assert.match(metrics, /reviewMetrics\(/, '面板须调 reviewMetrics(')
   assert.match(metrics, /ontoWorkspace/, '面板须走 remote ontoWorkspace')
-  assert.match(metrics, /shapeVersion !== 1/, 'shapeVersion 不兼容闸')
+  assert.match(metrics, /shapeVersion !== 2/, 'shapeVersion 不兼容闸')
   assert.match(metrics, /metricsIncompatible/, '不兼容文案 key')
-  const gateIdx = metrics.indexOf('shapeVersion !== 1')
+  const gateIdx = metrics.indexOf('shapeVersion !== 2')
   const summaryIdx = metrics.indexOf('metricsSummary')
   assert.ok(gateIdx >= 0 && summaryIdx > gateIdx, '不兼容闸须在指标渲染之前（不兼容不渲染任何指标）')
   assert.match(metrics, /metricsEmpty/, '空态提示')

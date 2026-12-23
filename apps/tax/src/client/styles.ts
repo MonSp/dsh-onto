@@ -1,33 +1,45 @@
-/** Minimal TAX run styles (subset of workbench ow-* tokens). */
-export const CSS = `
-.txri-gov { font-size: 13px; line-height: 1.45; color: inherit; }
-.txri-gov h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
-.txri-gov .txri-sub { opacity: 0.7; margin: 0 0 12px; font-size: 12px; }
-.txri-gov .txri-note { opacity: 0.65; font-size: 12px; margin: 8px 0; }
-.txri-gov .txri-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
-.txri-gov .txri-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
-.txri-gov button {
-  cursor: pointer; border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-  background: transparent; color: inherit; border-radius: 6px; padding: 4px 10px; font-size: 12px;
-}
-.txri-gov button:disabled { opacity: 0.5; cursor: default; }
-.txri-gov button.txri-primary {
-  border-color: #2f9e44; color: #2f9e44; font-weight: 600;
-}
-.txri-gov table { width: 100%; border-collapse: collapse; margin: 6px 0 14px; font-size: 12px; }
-.txri-gov th, .txri-gov td { text-align: left; padding: 5px 6px; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); vertical-align: top; }
-.txri-gov th { opacity: 0.7; font-weight: 600; }
-.txri-gov .tag { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 11px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); }
-.txri-gov .tag.ok { border-color: #2f9e44; color: #2f9e44; }
-.txri-gov .tag.warn { border-color: #e67700; color: #e67700; }
-.txri-gov .tag.err { border-color: #e03131; color: #e03131; }
-.txri-gov .txri-err { color: #e03131; margin: 8px 0; }
-.txri-gov .txri-ok { color: #2f9e44; margin: 8px 0; font-size: 12px; }
-.txri-gov select, .txri-gov input {
-  background: transparent; color: inherit; border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-  border-radius: 6px; padding: 3px 6px; font-size: 12px; max-width: 100%; font-family: inherit;
-}
-.txri-gov .txri-panel { border: 1px solid color-mix(in srgb, currentColor 12%, transparent); border-radius: 8px; padding: 10px; }
-.txri-gov ul { margin: 4px 0 10px; padding-left: 18px; }
-.txri-gov li { margin: 2px 0; }
-`
+/** Shared ui-kit component styles for the minimal TAX run page (mirrors workbench ow-* rules via tokens).
+ *  注意：本文件是 workbench ow-* 规则的手工子集，不在 scripts/sync-plugin-template.mjs 的 KIT_FILES 镜像里——
+ *  workbench/src/client/styles.ts 增删 kit 类或改规则时须同步本子集（并用真实 UI 冒烟核对）。 */
+import { C, TOKEN_VARS_CSS, TYPE_VARS_CSS } from './ui/tokens'
+
+export const CSS = [
+  TOKEN_VARS_CSS,
+  TYPE_VARS_CSS,
+  `.ow-wrap{display:flex;flex-direction:column;gap:var(--dsw-space-3, 12px);padding:var(--dsw-space-4, 16px) var(--dsw-space-6, 24px) 40px;color:${C.labelPrimary};font-family:var(--dsw-font-family);max-width:1080px;margin:0 auto;width:100%;box-sizing:border-box;}`,
+  `.ow-card{border:1px solid ${C.line};border-radius:var(--dsw-radius-lg, 10px);padding:var(--dsw-space-4, 16px);display:flex;flex-direction:column;gap:var(--dsw-space-3, 12px);}`,
+  `.ow-row{display:flex;gap:var(--dsw-space-2, 8px);flex-wrap:wrap;align-items:center;}`,
+  `.ow-label{font-size:var(--dsw-font-size-xs, 12px);color:${C.labelSecondary};min-width:64px;}`,
+  `.ow-h2{margin:0;font-size:var(--dsw-font-size-lg, 16px);font-weight:650;}`,
+  `.ow-note{font-size:var(--dsw-font-size-xs, 12px);color:${C.labelSecondary};line-height:1.6;}`,
+  `.ow-mono{font-family:var(--dsw-font-mono,monospace);font-size:var(--dsw-font-size-xs, 12px);white-space:pre-wrap;word-break:break-all;}`,
+  `.ow-btn{padding:var(--dsw-space-2, 8px) var(--dsw-space-4, 16px);border-radius:var(--dsw-radius-md, 8px);border:1px solid ${C.brand};background:${C.brand};color:${C.bgSurface};cursor:pointer;font-size:var(--dsw-font-size-sm, 13px);}`,
+  `.ow-btn.ghost{background:transparent;color:${C.brand};}`,
+  `.ow-btn.primary{background:${C.brand};border-color:transparent;color:${C.bgSurface};font-weight:650;box-shadow:0 2px 6px rgba(77,107,254,.28);}`,
+  `.ow-btn.primary:hover:not(:disabled){filter:brightness(1.07);}`,
+  `.ow-btn.primary:active:not(:disabled){filter:brightness(.94);}`,
+  `.ow-btn:disabled{opacity:.5;cursor:default;}`,
+  `.ow-table{width:100%;border-collapse:collapse;font-size:var(--dsw-font-size-sm, 13px);}`,
+  `.ow-table th,.ow-table td{border-bottom:1px solid ${C.line};padding:var(--dsw-space-2, 8px) var(--dsw-space-2, 8px);text-align:left;vertical-align:top;}`,
+  `.ow-table th{color:${C.labelSecondary};font-weight:600;}`,
+  `.ow-tag{display:inline-block;padding:1px var(--dsw-space-2, 8px);border-radius:var(--dsw-radius-full, 999px);font-size:var(--dsw-font-size-xs, 12px);background:${C.fill};margin-right:var(--dsw-space-1, 4px);}`,
+  `.ow-tag.warn{background:${C.warnBg};color:${C.warnFg};}`,
+  `.ow-tag.err{background:${C.errBg};color:${C.errFg};}`,
+  `.ow-tag.ok{background:${C.okBg};color:${C.okFg};}`,
+  `.ow-sel{padding:var(--dsw-space-2, 8px) var(--dsw-space-3, 12px);border:1px solid var(--dsw-alias-line,#d1d5db);border-radius:var(--dsw-radius-md, 8px);font-size:var(--dsw-font-size-sm, 13px);background:transparent;color:inherit;}`,
+  `.ow-empty{display:flex;align-items:center;justify-content:center;gap:var(--dsw-space-2, 8px);min-height:64px;padding:var(--dsw-space-3, 12px);border:1px dashed ${C.line};border-radius:var(--dsw-radius-md, 8px);color:${C.labelSecondary};font-size:var(--dsw-font-size-sm, 13px);}`,
+  `.ow-loading{display:inline-flex;align-items:center;gap:var(--dsw-space-2, 8px);font-size:var(--dsw-font-size-xs, 12px);color:${C.labelSecondary};}`,
+  `.ow-loading::before{content:"";width:10px;height:10px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:ow-spin .8s linear infinite;}`,
+  `@keyframes ow-spin{to{transform:rotate(360deg);}}`,
+  `.ow-toast{position:fixed;top:14px;right:14px;z-index:1200;display:flex;align-items:flex-start;gap:var(--dsw-space-2, 8px);max-width:min(420px,calc(100vw - 28px));padding:var(--dsw-space-3, 12px) var(--dsw-space-3, 12px) var(--dsw-space-3, 12px) var(--dsw-space-4, 16px);border-radius:var(--dsw-radius-lg, 10px);box-shadow:var(--dsw-alias-shadow-lg, 0 12px 32px rgba(28,35,51,.18));font-size:var(--dsw-font-size-sm, 13px);line-height:1.5;white-space:pre-wrap;word-break:break-word;animation:ow-toast-in .18s ease-out;}`,
+  `.ow-toast.err{background:${C.errBg};color:${C.errFg};border:1px solid ${C.errBorder};z-index:1201;}`,
+  `.ow-toast.ok{background:${C.okBg};color:${C.okFg};border:1px solid ${C.okBorder};}`,
+  `.ow-toast-msg{flex:1;min-width:0;}`,
+  `.ow-toast-x{flex-shrink:0;width:22px;height:22px;margin:calc(-1 * var(--dsw-space-1, 4px)) calc(-1 * var(--dsw-space-1, 4px)) 0 0;padding:0;border:none;border-radius:var(--dsw-radius-sm, 6px);background:transparent;color:inherit;font-size:var(--dsw-font-size-lg, 16px);line-height:1;cursor:pointer;opacity:.55;}`,
+  `.ow-toast-x:hover{opacity:1;background:rgba(0,0,0,.06);}`,
+  `@keyframes ow-toast-in{from{opacity:0;transform:translateY(-6px);}to{opacity:1;transform:none;}}`,
+  // P3 批六 可达性补课：键盘焦点环（与 workbench .ow-wrap/.ow-confirm/.ow-drawer 规则同步）
+  `.ow-wrap button:focus-visible,.ow-wrap input:focus-visible,.ow-wrap select:focus-visible,.ow-wrap textarea:focus-visible,.ow-wrap [tabindex]:focus-visible,.ow-confirm button:focus-visible,.ow-confirm input:focus-visible,.ow-confirm textarea:focus-visible,.ow-confirm select:focus-visible,.ow-confirm [tabindex]:focus-visible,.ow-drawer button:focus-visible,.ow-drawer input:focus-visible,.ow-drawer textarea:focus-visible,.ow-drawer select:focus-visible,.ow-drawer [tabindex]:focus-visible{outline:2px solid ${C.brand};outline-offset:2px;}`,
+  `.ow-wrap ul{margin:0;padding-left:18px;}`,
+  `.ow-wrap li{margin:2px 0;}`,
+].join('\n')

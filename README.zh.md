@@ -43,7 +43,8 @@
 
 ## 能力
 
-- **包管理** —— 建包 / 导入 / 导出 / 版本 fork / 人工签发（`DRAFT → IN_REVIEW → ISSUED`，ISSUED 只读）·
+- **包管理** —— 建包 / 导入 / 导出（绑定 K 的包随归档携带 K 快照，导入即自包含）/ 版本 fork /
+  人工签发（`DRAFT → IN_REVIEW → ISSUED`，ISSUED 只读；绑定包签发前其 K 须已签发）·
   `dsh-onto package *` · Web
 - **对话式建模** —— 一句话 → 骨架 → 分片草案 → 人审 → 物化（I6 骨架门）· 主对话 · Web
 - **知识管线** —— 七类原料 → LLM 解析 → 候选队列 → 人审批准 · `dsh-onto knowledge *` · Web
@@ -116,7 +117,7 @@ dsh-onto/
               依赖它，禁止反向依赖）
   backend/    @dsh-onto/backend — dsh bundle：开发面 wire（建模/知识/签发/发布）+
               对 @dsh-onto/runtime 的装配外壳（onto* 落点，406 项测试）
-  workbench/  @dsh-onto/workbench — dsh bundle：Web UI 七 tab + 右栏常驻本体图谱
+  workbench/  @dsh-onto/workbench — dsh bundle：Web UI 五段任务流（+ 专家视图开关）+ 右栏常驻本体图谱
   apps/       业务插件（独立 dsh bundle）：
                 aml/  @dsh-aml/app  — 治理工作台（复核队列、动作）
                 tax/  @dsh-tax/app  — RUN-only 最小运行页 + Agent 同源
@@ -154,7 +155,7 @@ dsh-onto\scripts\dump-config.ps1
 dsh-onto\scripts\dev-web.ps1
 ```
 
-工作台七个 tab：**包管理 · 建模 · 知识库 · 校验派生 · 场景运行 · 接入 · 经验**（右栏另有常驻「本体图谱」）。
+工作台五段任务流：**概览 · 建模 · 验证与签发 · 运行与复核 · 知识与经验**（右栏另有常驻「本体图谱」）；左轨底部「专家视图」开关可切回原九个 tab：**包管理 · 建模 · 知识库 · 校验派生 · 审核计量 · 场景运行 · 审计复核 · 接入 · 经验**。
 
 ### 第二样例：TAX 业务插件（RUN-only）
 

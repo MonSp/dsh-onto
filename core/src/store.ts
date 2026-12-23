@@ -27,6 +27,9 @@ import {
 } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import type {
+  KnowledgeDualReport,
+  KnowledgeRef,
+  KnowledgeResolution,
   O1ApiSource,
   O1Dictionary,
   O1FieldMap,
@@ -42,7 +45,19 @@ import type {
   PackageMeta,
   PackageStatus,
 } from './types.js'
+import { K_VERSION_FILES } from './types.js'
 import { dumpYaml, loadYaml } from './yamlio.js'
+import {
+  buildKnowledgeDualReport,
+  elementContentDigest,
+  findKnowledgeRoot,
+  knowledgeSeedIdsOf,
+  mergeKnowledgeO1,
+  pullKnowledgeClosure,
+  readKIndexText,
+  readKVersionTexts,
+  resolveKnowledgeBinding,
+} from './knowledge-ref.js'
 
 export class PackageStoreError extends Error {
   readonly code: string
@@ -234,6 +249,7 @@ export function readPackageMeta(versionDir: string): PackageMeta {
     externalRefs: Array.isArray(doc.externalRefs) ? doc.externalRefs : [],
     ...(doc.tenant ? { tenant: doc.tenant } : {}),
     ...(Array.isArray(doc.dataSources) ? { dataSources: doc.dataSources } : {}),
+    ...(doc.knowledgeRef !== undefined ? { knowledgeRef: doc.knowledgeRef } : {}),
   }
 }
 
@@ -383,19 +399,65 @@ interface SourceMapsDoc {
   maps?: O1SourceMap[]
 }
 
-/** 加载一个包版本目录为内存模型。 */
-export function loadPackage(versionDir: string): OntologyPackage {
+interface LocalO1 {
+  objects: O1ObjectType[]
+  relations: O1RelationType[]
+  dictionaries: O1Dictionary[]
+}
+
+interface LoadedKnowledgeInfo {
+  local: LocalO1
+  localIds: { objects: Set<string>; relations: Set<string>; dictionaries: Set<string> }
+  /** K 快照定义的 ID 集合（保存时不得把未改动的 K 派生元素烘进包内 O1 源文件）。 */
+  knowledgeIds: { objects: Set<string>; relations: Set<string>; dictionaries: Set<string> }
+  /** K 快照元素（比对用：被人工改动的 K 元素作为本地覆盖落盘，冲突交校验上墙）。 */
+  knowledge: { objects: O1ObjectType[]; relations: O1RelationType[]; dictionaries: O1Dictionary[] }
+  resolution: KnowledgeResolution
+  dual: KnowledgeDualReport
+}
+
+/** 仅对经 loadPackageDetailed 解析过 K 绑定的模型记录本地/K 归属（WeakMap 不外泄）。 */
+const loadedKnowledgeByPkg = new WeakMap<OntologyPackage, LoadedKnowledgeInfo>()
+
+export interface PackageKnowledgeInfo {
+  resolution: KnowledgeResolution
+  dual: KnowledgeDualReport
+  local: LocalO1
+}
+
+/** 读取由 loadPackage/loadPackageDetailed 加载的包的 K 绑定信息（未绑定/非加载对象返回 undefined）。 */
+export function packageKnowledgeOf(pkg: OntologyPackage): PackageKnowledgeInfo | undefined {
+  const info = loadedKnowledgeByPkg.get(pkg)
+  if (info === undefined) return undefined
+  return { resolution: info.resolution, dual: info.dual, local: info.local }
+}
+
+export interface DetailedPackageLoad {
+  pkg: OntologyPackage
+  /** 包内本地 O1（合并 K 之前；双算比对与保存过滤用）。 */
+  local: LocalO1
+  /** K 绑定解析结果（未声明 knowledgeRef 时为 null；失败时 ok:false，包内解析已回退）。 */
+  resolution: KnowledgeResolution | null
+  dual: KnowledgeDualReport | null
+}
+
+/**
+ * 加载一个包版本目录为内存模型（P2 双解析兼容）：
+ * 声明 knowledgeRef 时先解析 K 快照——成功则「先包内后 K」合并 O1 并记录双算比对；
+ * 失败回退包内解析（不中断旧路径；校验/派生/门禁另行显式上报）。
+ */
+export function loadPackageDetailed(versionDir: string): DetailedPackageLoad {
   const meta = readPackageMeta(versionDir)
-  const objects = readYamlFile<ObjectTypesDoc>(join(versionDir, SOURCE_FILE_LAYOUT.objectTypes), {})
-    .objects ?? []
-  const relations = readYamlFile<RelationTypesDoc>(
-    join(versionDir, SOURCE_FILE_LAYOUT.relationTypes),
-    {},
-  ).relations ?? []
-  const dictionaries: O1Dictionary[] = []
+  const local: LocalO1 = {
+    objects:
+      readYamlFile<ObjectTypesDoc>(join(versionDir, SOURCE_FILE_LAYOUT.objectTypes), {}).objects ?? [],
+    relations:
+      readYamlFile<RelationTypesDoc>(join(versionDir, SOURCE_FILE_LAYOUT.relationTypes), {}).relations ?? [],
+    dictionaries: [],
+  }
   for (const f of listYamlFiles(join(versionDir, SOURCE_FILE_LAYOUT.dictionariesDir))) {
     const doc = readYamlFile<Partial<O1Dictionary>>(f, {})
-    if (doc.id) dictionaries.push(doc as O1Dictionary)
+    if (doc.id) local.dictionaries.push(doc as O1Dictionary)
   }
   const behaviors = readYamlFile<BehaviorsDoc>(join(versionDir, SOURCE_FILE_LAYOUT.behaviorTypes), {})
     .behaviors ?? []
@@ -430,11 +492,41 @@ export function loadPackage(versionDir: string): OntologyPackage {
     ? (metaDoc['featureRecipes'] as OntologyPackage['featureRecipes'])
     : undefined
 
-  return {
+  let resolution: KnowledgeResolution | null = null
+  let dual: KnowledgeDualReport | null = null
+  let o1: LocalO1 = local
+  let pulled: Set<string> | null = null
+  if (meta.knowledgeRef !== undefined) {
+    resolution = resolveKnowledgeBinding(versionDir, meta)
+    if (resolution !== null && resolution.ok) {
+      // 引用闭包（P4 多域 K 收口）：包只消费它引用的 K 元素——种子 = 包内容 ID 引用 ∩ K，
+      // 再沿 K 元素自身引用传递；未被引用的 K 元素不进合并视图（防跨域知识泄漏进包视图）。
+      const seeds = knowledgeSeedIdsOf({
+        behaviors,
+        scoreRules,
+        exclusionRules,
+        skillTemplates,
+        scenarios,
+        fieldMaps,
+        apiSources,
+        sourceMaps,
+        featureRecipes,
+        externalRefs: meta.externalRefs ?? [],
+        objects: local.objects,
+        relations: local.relations,
+        dictionaries: local.dictionaries,
+      })
+      pulled = pullKnowledgeClosure(seeds, resolution.snapshot)
+      dual = buildKnowledgeDualReport(local, resolution.snapshot, pulled)
+      o1 = mergeKnowledgeO1(local, resolution.snapshot, pulled)
+    }
+  }
+
+  const pkg: OntologyPackage = {
     meta,
-    objects,
-    relations,
-    dictionaries,
+    objects: o1.objects,
+    relations: o1.relations,
+    dictionaries: o1.dictionaries,
     behaviors,
     scoreRules,
     exclusionRules,
@@ -445,11 +537,123 @@ export function loadPackage(versionDir: string): OntologyPackage {
     sourceMaps,
     ...(featureRecipes !== undefined ? { featureRecipes } : {}),
   }
+  if (resolution !== null && resolution.ok && dual !== null) {
+    const keep = (id: string): boolean => pulled === null || pulled.has(id)
+    const pulledObjects = resolution.snapshot.objects.filter((o) => keep(o.id))
+    const pulledRelations = resolution.snapshot.relations.filter((r) => keep(r.id))
+    const pulledDicts = resolution.snapshot.dicts.filter((d) => keep(d.id))
+    loadedKnowledgeByPkg.set(pkg, {
+      local,
+      localIds: {
+        objects: new Set(local.objects.map((o) => o.id)),
+        relations: new Set(local.relations.map((r) => r.id)),
+        dictionaries: new Set(local.dictionaries.map((d) => d.id)),
+      },
+      knowledgeIds: {
+        objects: new Set(pulledObjects.map((o) => o.id)),
+        relations: new Set(pulledRelations.map((r) => r.id)),
+        dictionaries: new Set(pulledDicts.map((d) => d.id)),
+      },
+      knowledge: {
+        objects: pulledObjects,
+        relations: pulledRelations,
+        dictionaries: pulledDicts,
+      },
+      resolution,
+      dual,
+    })
+  }
+  return { pkg, local, resolution, dual }
+}
+
+/** 加载一个包版本目录为内存模型（含 knowledgeRef 双解析合并）。 */
+export function loadPackage(versionDir: string): OntologyPackage {
+  return loadPackageDetailed(versionDir).pkg
 }
 
 /** 将内存模型写回包版本目录（全量覆写源文件；ISSUED 拒绝）。 */
 export function savePackage(versionDir: string, pkg: OntologyPackage): void {
   assertWritable(versionDir)
+  // 包内本地 O1 过滤（P2 双解析）：K 派生的元素不烘进 package 源文件；
+  // 本地元素（含对本地元素的人工修改）与新元素照常写盘。
+  const info = loadedKnowledgeByPkg.get(pkg)
+  // wire 往返（JSON 失联 WeakMap）回退：按内容比对 K 快照——与 K 一致的元素不写回包内（避免把快照烘进包源）；
+  // 磁盘上已存在的包内本地元素（迁移期双轨保留）即使在内容上一致也照常保留。
+  let noWeakKnowledge: { objects: O1ObjectType[]; relations: O1RelationType[]; dictionaries: O1Dictionary[] } | null = null
+  let onDiskIds: { objects: Set<string>; relations: Set<string>; dictionaries: Set<string> } | null = null
+  if (info === undefined && pkg.meta.knowledgeRef !== undefined) {
+    const kres = resolveKnowledgeBinding(versionDir, pkg.meta)
+    if (kres !== null && kres.ok) {
+      noWeakKnowledge = {
+        objects: kres.snapshot.objects,
+        relations: kres.snapshot.relations,
+        dictionaries: kres.snapshot.dicts,
+      }
+      onDiskIds = {
+        objects: new Set(
+          (readYamlFile<ObjectTypesDoc>(join(versionDir, SOURCE_FILE_LAYOUT.objectTypes), {}).objects ?? []).map(
+            (o) => o.id,
+          ),
+        ),
+        relations: new Set(
+          (readYamlFile<RelationTypesDoc>(join(versionDir, SOURCE_FILE_LAYOUT.relationTypes), {}).relations ?? []).map(
+            (r) => r.id,
+          ),
+        ),
+        dictionaries: new Set(
+          listYamlFiles(join(versionDir, SOURCE_FILE_LAYOUT.dictionariesDir))
+            .map((f) => readYamlFile<Partial<O1Dictionary>>(f, {}).id)
+            .filter((id): id is string => typeof id === 'string' && id !== ''),
+        ),
+      }
+    }
+  }
+  const localOnly = <T extends { id: string }>(
+    els: T[],
+    localIds: Set<string> | undefined,
+    knowledgeIds: Set<string> | undefined,
+    kSnapshot: readonly T[] | undefined,
+    diskIds: Set<string> | undefined,
+  ): T[] => {
+    if (kSnapshot === undefined) return els
+    const kById = new Map(kSnapshot.map((el) => [el.id, el]))
+    if (localIds !== undefined && knowledgeIds !== undefined) {
+      return els.filter((el) => {
+        if (localIds.has(el.id) || !knowledgeIds.has(el.id)) return true
+        // 未改动的 K 派生元素不烘进包源；被改动的作为本地覆盖落盘（双算校验会上墙冲突）
+        const kEl = kById.get(el.id)
+        return kEl !== undefined && elementContentDigest(el) !== elementContentDigest(kEl)
+      })
+    }
+    if (knowledgeIds === undefined && diskIds === undefined) return els
+    return els.filter((el) => {
+      if (diskIds?.has(el.id) === true) return true
+      const kEl = kById.get(el.id)
+      if (kEl === undefined) return true
+      return elementContentDigest(el) !== elementContentDigest(kEl)
+    })
+  }
+  const objectsOut = localOnly(
+    pkg.objects,
+    info?.localIds.objects,
+    info?.knowledgeIds.objects,
+    info?.knowledge.objects ?? noWeakKnowledge?.objects,
+    onDiskIds?.objects,
+  )
+  const relationsOut = localOnly(
+    pkg.relations,
+    info?.localIds.relations,
+    info?.knowledgeIds.relations,
+    info?.knowledge.relations ?? noWeakKnowledge?.relations,
+    onDiskIds?.relations,
+  )
+  const dictionariesOut = localOnly(
+    pkg.dictionaries,
+    info?.localIds.dictionaries,
+    info?.knowledgeIds.dictionaries,
+    info?.knowledge.dictionaries ?? noWeakKnowledge?.dictionaries,
+    onDiskIds?.dictionaries,
+  )
   // package.yaml = meta 平铺 + 可选 featureRecipes（同文件自动进派生 sourceDigest）。
   const metaDoc: Record<string, unknown> = { ...pkg.meta }
   if (pkg.featureRecipes !== undefined && pkg.featureRecipes.length > 0) {
@@ -460,15 +664,15 @@ export function savePackage(versionDir: string, pkg: OntologyPackage): void {
   writeYamlFile(join(versionDir, SOURCE_FILE_LAYOUT.meta), metaDoc)
   writeYamlFile(join(versionDir, SOURCE_FILE_LAYOUT.objectTypes), {
     kind: 'O1ObjectTypes',
-    objects: pkg.objects,
+    objects: objectsOut,
   })
   writeYamlFile(join(versionDir, SOURCE_FILE_LAYOUT.relationTypes), {
     kind: 'O1RelationTypes',
-    relations: pkg.relations,
+    relations: relationsOut,
   })
   const dictDir = join(versionDir, SOURCE_FILE_LAYOUT.dictionariesDir)
   rmSync(dictDir, { recursive: true, force: true })
-  for (const d of pkg.dictionaries) {
+  for (const d of dictionariesOut) {
     writeYamlFile(join(dictDir, `${d.id}.yaml`), { kind: 'O1Dictionary', ...d })
   }
   writeYamlFile(join(versionDir, SOURCE_FILE_LAYOUT.behaviorTypes), {
@@ -581,6 +785,7 @@ export class PackageWorkspace {
     metaFrameworkVersion?: string
     tenant?: string
     dataSources?: PackageDataSourceRef[]
+    knowledgeRef?: KnowledgeRef
   }): string {
     const dir = this.versionDir(meta.name, meta.version)
     if (existsSync(join(dir, SOURCE_FILE_LAYOUT.meta))) {
@@ -598,6 +803,7 @@ export class PackageWorkspace {
       externalRefs: [],
       ...(meta.tenant ? { tenant: meta.tenant } : {}),
       ...(meta.dataSources && meta.dataSources.length > 0 ? { dataSources: meta.dataSources } : {}),
+      ...(meta.knowledgeRef !== undefined ? { knowledgeRef: meta.knowledgeRef } : {}),
     }
     const pkg: OntologyPackage = {
       meta: full,
@@ -679,6 +885,25 @@ export class PackageWorkspace {
           'agent/LLM may not call the issue endpoint (§3.4)',
         )
       }
+      // K 签发态门禁（三层本体收口）：绑定 knowledgeRef 的包签发前，其 K 版本必须可解析且已 ISSUED——
+      // 未签发 K 不得进入「已签发」面（K 治理状态机的消费端落点；K 解析失败同样拒签，fail-closed）。
+      if (meta.knowledgeRef !== undefined) {
+        const kres = resolveKnowledgeBinding(dir, meta)
+        if (kres === null || !kres.ok) {
+          throw new PackageStoreError(
+            'KNOWLEDGE_REF_UNRESOLVED',
+            `包绑定 knowledgeRef 但 K 快照不可解析（${kres === null ? 'missing knowledgeRef' : `${kres.code}: ${kres.reason}`}）：`
+              + '签发前须恢复 K 快照（knowledge/），或移除 knowledgeRef 后重派生',
+          )
+        }
+        if (kres.binding.status !== 'ISSUED') {
+          throw new PackageStoreError(
+            'KNOWLEDGE_REF_UNISSUED',
+            `包绑定的 K 版本 ${kres.binding.kver} 尚未签发（${kres.binding.status}）：`
+              + '先完成 K 签发（CLI k transition --to IN_REVIEW/ISSUED，或工作台知识本体治理面），再签发本包',
+          )
+        }
+      }
       meta.issueRecord.push({
         version,
         issuedAt: new Date().toISOString(),
@@ -690,11 +915,12 @@ export class PackageWorkspace {
     writePackageYaml(dir, meta)
   }
 
-  /** 导出为单文件 JSON 归档（全部源文件 + 元数据）。 */
+  /** 导出为单文件 JSON 归档（全部源文件 + 元数据；绑定 knowledgeRef 时随行携带 K 快照与索引）。 */
   exportVersion(name: string, version: string): {
     format: 'dsh-onto-package/1'
     meta: PackageMeta
     files: Record<string, string>
+    knowledge?: PackageArchiveKnowledge
   } {
     const dir = this.versionDir(name, version)
     if (!existsSync(join(dir, SOURCE_FILE_LAYOUT.meta))) {
@@ -710,16 +936,29 @@ export class PackageWorkspace {
     if (existsSync(backlog) && statSync(backlog).isFile()) {
       files['backlog.md'] = readSourceFile(dir, 'backlog.md')
     }
-    return { format: 'dsh-onto-package/1', meta: readPackageMeta(dir), files }
+    const meta = readPackageMeta(dir)
+    const knowledge = archiveKnowledgeOf(dir, meta)
+    return {
+      format: 'dsh-onto-package/1',
+      meta,
+      files,
+      ...(knowledge !== undefined ? { knowledge } : {}),
+    }
   }
 
-  /** 从 JSON 归档导入（同名同版本已存在则拒绝，保持幂等）。 */
-  importVersion(archive: { meta: PackageMeta; files: Record<string, string> }): string {
+  /** 从 JSON 归档导入（同名同版本已存在则拒绝，保持幂等；随行 K 快照按需落盘）。 */
+  importVersion(archive: {
+    meta: PackageMeta
+    files: Record<string, string>
+    knowledge?: PackageArchiveKnowledge
+  }): string {
     const { name, version } = archive.meta
     const dir = this.versionDir(name, version)
     if (existsSync(join(dir, SOURCE_FILE_LAYOUT.meta))) {
       throw new PackageStoreError('PACKAGE_EXISTS', `${name}@${version} already exists`)
     }
+    // 随行 K 形状先校验（与包文件同一「先校验后落盘」纪律：恶意归档整体拒绝，不留半写状态）。
+    if (archive.knowledge !== undefined) assertArchivedKnowledge(archive.knowledge)
     // 两遍式：先全量校验 rel，再建目录落盘——恶意归档在校验期整体拒绝，不留半写状态。
     const files: Array<{ full: string; text: string }> = []
     for (const [rel, text] of Object.entries(archive.files)) {
@@ -735,6 +974,7 @@ export class PackageWorkspace {
       mkdirSync(dirname(f.full), { recursive: true })
       writeFileSync(f.full, f.text, 'utf8')
     }
+    if (archive.knowledge !== undefined) installArchivedKnowledge(dir, archive.knowledge)
     return dir
   }
 }
@@ -748,4 +988,126 @@ function copyDir(src: string, dst: string): void {
     if (entry.isDirectory()) copyDir(from, to)
     else writeFileSync(to, readFileSync(from))
   }
+}
+
+/* ── 归档随行 K 快照（三层本体收口：绑定包 JSON 归档自包含，可跨部署搬运） ── */
+
+/** 归档随行的 K 快照：索引原文 + k-<seq> → { 文件名: 原文 }（manifest + 四源文件）。 */
+export interface PackageArchiveKnowledge {
+  /** knowledge/index.yaml 原文（源工作区有索引时随行）。 */
+  index?: string
+  /** kver → { 文件名: 原文 }。 */
+  versions: Record<string, Record<string, string>>
+}
+
+/** 取绑定包的随行 K 快照；未绑定 / K 不可解析时不随行（回退口径：导入方按包内 O1 解析并由校验上墙）。 */
+function archiveKnowledgeOf(versionDir: string, meta: PackageMeta): PackageArchiveKnowledge | undefined {
+  if (meta.knowledgeRef === undefined) return undefined
+  const kres = resolveKnowledgeBinding(versionDir, meta)
+  if (kres === null || !kres.ok) return undefined
+  const kroot = findKnowledgeRoot(versionDir)
+  if (kroot === null) return undefined
+  const texts = readKVersionTexts(kroot, kres.binding.kver)
+  if (texts === null) return undefined
+  const index = readKIndexText(kroot)
+  return { versions: { [kres.binding.kver]: texts }, ...(index !== null ? { index } : {}) }
+}
+
+const ARCHIVE_K_FILES = new Set<string>([
+  K_VERSION_FILES.manifest,
+  K_VERSION_FILES.objects,
+  K_VERSION_FILES.relations,
+  K_VERSION_FILES.terms,
+  K_VERSION_FILES.dicts,
+])
+
+/** 随行 K 形状校验（wire 归档 JSON 属外部输入；导入前整体拒绝，不留半写状态）。 */
+function assertArchivedKnowledge(knowledge: PackageArchiveKnowledge): void {
+  if (typeof knowledge !== 'object' || knowledge === null || Array.isArray(knowledge)) {
+    throw new PackageStoreError('PACKAGE_MALFORMED', 'archive knowledge must be an object')
+  }
+  if (knowledge.index !== undefined && typeof knowledge.index !== 'string') {
+    throw new PackageStoreError('PACKAGE_MALFORMED', 'archive knowledge.index must be a string')
+  }
+  if (typeof knowledge.versions !== 'object' || knowledge.versions === null || Array.isArray(knowledge.versions)) {
+    throw new PackageStoreError('PACKAGE_MALFORMED', 'archive knowledge.versions must be an object')
+  }
+  for (const [kver, files] of Object.entries(knowledge.versions)) {
+    if (!/^k-\d+$/.test(kver)) {
+      throw new PackageStoreError('PACKAGE_MALFORMED', `invalid archive knowledge version: ${kver}`)
+    }
+    if (typeof files !== 'object' || files === null || Array.isArray(files)) {
+      throw new PackageStoreError('PACKAGE_MALFORMED', `archive knowledge.versions[${kver}] must be an object`)
+    }
+    const names = Object.keys(files)
+    const bad = names.filter(
+      (n) => !ARCHIVE_K_FILES.has(n) || typeof (files as Record<string, unknown>)[n] !== 'string',
+    )
+    if (names.length === 0 || bad.length > 0) {
+      throw new PackageStoreError(
+        'PACKAGE_MALFORMED',
+        `invalid archive knowledge files for ${kver}: ${bad.length > 0 ? bad.join(', ') : '(empty)'}`,
+      )
+    }
+  }
+}
+
+/** 目标缺失时落索引：源索引随行优先（activeVersion 指向不存在版本时置空，不虚构活跃版本）；否则按随行版本写最小索引。 */
+function archivedIndexDoc(knowledge: PackageArchiveKnowledge, kroot: string, maxSeq: number): Record<string, unknown> {
+  if (knowledge.index !== undefined) {
+    try {
+      const parsed = loadYaml(knowledge.index)
+      if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const doc = parsed as Record<string, unknown>
+        const active = typeof doc['activeVersion'] === 'string' ? doc['activeVersion'] : null
+        if (active !== null && !existsSync(join(kroot, 'versions', active))) doc['activeVersion'] = null
+        return doc
+      }
+    } catch {
+      /* 源索引不可解析 → 落最小索引 */
+    }
+  }
+  let namespace = 'default'
+  for (const files of Object.values(knowledge.versions)) {
+    try {
+      const m = loadYaml(files[K_VERSION_FILES.manifest] ?? '')
+      if (m !== null && typeof m === 'object' && !Array.isArray(m)) {
+        const ns = (m as Record<string, unknown>)['namespace']
+        if (typeof ns === 'string' && ns !== '') {
+          namespace = ns
+          break
+        }
+      }
+    } catch {
+      /* 下一个 */
+    }
+  }
+  return {
+    kind: 'KnowledgeIndex',
+    namespace,
+    activeVersion: null,
+    nextSeq: maxSeq + 1,
+    tags: [],
+    updatedAt: new Date().toISOString(),
+  }
+}
+
+/** 随行 K 快照落盘：目标缺版本才写（K 快照不可变——已存在不同内容不覆盖，差异交 validate/loadgate 上墙）。 */
+function installArchivedKnowledge(versionDir: string, knowledge: PackageArchiveKnowledge): void {
+  const entries = Object.entries(knowledge.versions)
+  if (entries.length === 0 && knowledge.index === undefined) return
+  const wsRoot = resolve(versionDir, '..', '..', '..')
+  const kroot = findKnowledgeRoot(versionDir) ?? join(wsRoot, 'knowledge')
+  let maxSeq = 0
+  for (const [kver, files] of entries) {
+    maxSeq = Math.max(maxSeq, Number(kver.slice(2)))
+    const vdir = join(kroot, 'versions', kver)
+    if (existsSync(vdir)) continue
+    mkdirSync(vdir, { recursive: true })
+    for (const [n, text] of Object.entries(files)) writeFileSync(join(vdir, n), text, 'utf8')
+  }
+  const idxPath = join(kroot, 'index.yaml')
+  if (existsSync(idxPath)) return
+  mkdirSync(kroot, { recursive: true })
+  writeFileSync(idxPath, dumpYaml(archivedIndexDoc(knowledge, kroot, maxSeq)), 'utf8')
 }

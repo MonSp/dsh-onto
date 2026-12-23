@@ -1,0 +1,120 @@
+name: CI
+
+# 验证矩阵（AGENTS.md「验证阶梯」）。仓库多个包通过 link: 依赖仓外 `../deepseek-harness`
+# （不在本仓库内），且 tests/browser-e2e 需要本机 Tabbit 浏览器 + 3081/3082 宿主，因此：
+#  - lint / core / workbench / mock-services：GitHub 托管 runner 可直接跑（无 harness 依赖；
+#    core 测试中依赖 harness 的生成物 tsc 断言会自动跳过并告警）；
+#  - full-matrix：需要 runner 同级目录存在 `../deepseek-harness` 才能解析 link: 依赖；
+#    默认跑在托管 ubuntu-latest 上，检测不到 harness 会自动跳过（打印 notice，不失败）。
+#    启用全量矩阵（切到带 harness 的自托管 runner）两种方式：
+#      1) 仓库级开关：Settings → Variables → Actions 新增变量 FULL_MATRIX_RUNNER，值为
+#         JSON 标签数组，如 ["self-hosted","linux","dsh-onto"]；
+#      2) 单次手动触发：Actions → CI → Run workflow，在 full_matrix_runner 输入同样的 JSON 数组。
+#    设置后 full-matrix 在该 runner 上跑完整串行矩阵 `node scripts/verify-serial.mjs --install`；
+#  - 浏览器 E2E 不入 CI（本地按 AGENTS 验证阶梯第 9 条执行）。
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      full_matrix_runner:
+        description: 'full-matrix runner 标签（JSON 数组，如 ["self-hosted","linux"]）；留空则用仓库变量 FULL_MATRIX_RUNNER 或默认 ubuntu-latest'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: lint + format + template sync + mocks (zero deps)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Static redline lint
+        run: node scripts/lint.mjs
+      - name: Format check (legacy baseline ratchet)
+        run: node scripts/format-check.mjs
+      - name: Template sync check
+        run: node scripts/sync-plugin-template.mjs --check
+      - name: Mock services tests
+        run: node --test mock-services/wst-api/wst-api.test.mjs mock-services/tax-api/tax-api.test.mjs mock-services/ticket-sim/ticket-sim.test.mjs
+
+  core:
+    name: core build + tests (no external harness)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: core/pnpm-lock.yaml
+      - name: Install
+        working-directory: core
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        working-directory: core
+        run: pnpm run build
+      - name: Test
+        working-directory: core
+        run: node --test tests/*.test.mjs
+
+  workbench:
+    name: workbench build + check (no external harness)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: workbench/pnpm-lock.yaml
+      - name: Install
+        working-directory: workbench
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        working-directory: workbench
+        run: pnpm run build
+      - name: Check dist/index.js
+        working-directory: workbench
+        run: node --check dist/index.js
+      - name: Check dist/client.js
+        working-directory: workbench
+        run: node --check dist/client.js
+
+  full-matrix:
+    name: full serial matrix (requires ../deepseek-harness)
+    # 默认 ubuntu-latest（无 harness 时 Detect 步骤打印 notice 并跳过，不失败）。
+    # 切自托管 runner：设置仓库变量 FULL_MATRIX_RUNNER 或 workflow_dispatch 输入 full_matrix_runner
+    # 为 JSON 标签数组（如 ["self-hosted","linux"]）；说明见文件头与 AGENTS.md 验证阶梯。
+    runs-on: ${{ fromJSON(inputs.full_matrix_runner || vars.FULL_MATRIX_RUNNER || '["ubuntu-latest"]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Detect external harness
+        id: harness
+        run: |
+          if [ -d ../deepseek-harness ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=full-matrix skipped::../deepseek-harness not found on this runner; repo packages use link: deps to the external harness. Use a self-hosted runner with deepseek-harness checked out alongside dsh-onto."
+          fi
+      - name: Serial install + matrix (requires ../deepseek-harness)
+        if: steps.harness.outputs.present == 'true'
+        run: node scripts/verify-serial.mjs --install

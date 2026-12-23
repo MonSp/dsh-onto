@@ -95,6 +95,7 @@ test('buildRunReport：投影形状与引用内容', () => {
     runId: 'run-abc12345',
     package: { name: 'wst-ops', version: '1.0.0' },
     scenarioId: 'SCN-WST-HAZARD-MIX',
+    datasetDigest: 'd'.repeat(64),
     startedAt: '2026-11-22T00:00:00.000Z',
     savedAt: '2026-11-22T00:01:00.000Z',
     refillsRunId: 'run-prev00001',

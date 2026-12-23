@@ -6,6 +6,7 @@ import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { copyRepoKnowledge, issueCopiedK } from '../../core/tests/helpers.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AgentToolError } from '../dist/agent-policy.js'
@@ -95,6 +96,7 @@ function mkAmlWorkspace({ derived = false } = {}) {
   const ws = new PackageWorkspace(join(root, 'workspace'))
   const dir = ws.createPackage({ name: 'aml-analysis', version: '1.0.0', domain: 'AML' })
   cpSync(AML_DIR, dir, { recursive: true })
+  copyRepoKnowledge(join(root, 'knowledge'))
   // 示例包自带 derived/：先剥离，按需重新派生（derived=false 必须真实未派生）
   rmSync(join(dir, 'derived'), { recursive: true, force: true })
   if (derived) derivePackage(dir)
@@ -570,7 +572,37 @@ test('P1 修复源断言：wire save/writeSource 自动重派生 + create_packag
 
   const wb = readWorkbenchClientSrc()
   assert.ok(wb.includes('issueConfirm'), 'issue 须 confirm 文案')
-  assert.ok(wb.includes("window.confirm(`${t('issueConfirm')}"), 'issue 按钮须 window.confirm')
+  // 断言同步（用户拍板：源码断言随重构同步，红线断言不变）：
+  // 旧断言「issue 按钮须 window.confirm」的意图 = 签发必须经用户确认、确认后才执行 transition；
+  // window.confirm → ConfirmDialog → P2 批二本地签发模态（人工署名输入）后，同一意图由
+  // 署名必填闸（空→确认禁用 + handler return）+ 取消只关模态不调 wire + 确认后才 transition 承载。
+  // 窗口锚定 panels/packages.ts（包签发模态本体）：知识本体治理面 k-ontology.ts 另有同意图
+  // K 签发模态（kTransition），两处各锚各面板，互不抢 indexOf 首现位。
+  const issuePanel = readFileSync(join(REPO, 'workbench', 'src', 'client', 'panels', 'packages.ts'), 'utf8')
+  const issueIdx = issuePanel.indexOf("t('issueConfirm')")
+  assert.ok(issueIdx >= 0, 'issue 按钮路径须挂 issueConfirm 文案')
+  const issueSeg = issuePanel.slice(Math.max(0, issueIdx - 300), issueIdx + 1800)
+  assert.ok(!issueSeg.includes('window.confirm('), 'issue 路径不再调用 window.confirm')
+  assert.ok(issueSeg.includes("t('issueBy')"), '签发模态须人工署名输入')
+  const sigIdx = issueSeg.indexOf('!issueBy.trim()')
+  assert.ok(sigIdx >= 0, '签发模态须人工署名必填（空→确认禁用）')
+  const guardIdx = issueSeg.indexOf("if (!target || by === '') return")
+  assert.ok(guardIdx >= 0, '确认 handler 须在署名/目标缺失时 return 中止签发')
+  const trIdx = issueSeg.indexOf('.transition(')
+  assert.ok(trIdx >= 0, 'issue 确认后须执行 transition（签发仍走 wire）')
+  assert.ok(sigIdx < trIdx, '人工署名必填闸须先于 transition')
+  assert.ok(guardIdx < trIdx, '确认前的 return guard 须先于 transition')
+  assert.ok(issueSeg.slice(sigIdx, trIdx).includes('return'), '署名缺失须 return 中止（确认后才执行 transition 的 guard）')
+  assert.ok(issueSeg.slice(0, trIdx).includes('onClick: closeIssue'), '取消只关模态、不调 wire（确认才 transition）')
+
+  // K 签发模态（知识本体治理面 k-ontology.ts）同意图：署名必填 → 确认后才 kTransition（红线断言不变）
+  const kPanel = readFileSync(join(REPO, 'workbench', 'src', 'client', 'panels', 'k-ontology.ts'), 'utf8')
+  const kSigIdx = kPanel.indexOf('issueBy.trim()')
+  assert.ok(kSigIdx >= 0, 'K 签发模态须人工署名必填')
+  const kTrIdx = kPanel.indexOf('kTransition({ version: kver, to: \'ISSUED\', issuedBy: by })')
+  assert.ok(kTrIdx >= 0, 'K 签发确认后须带人工署名调 kTransition')
+  assert.ok(kSigIdx < kTrIdx, 'K 署名必填闸须先于 kTransition')
+  assert.ok(kPanel.slice(kSigIdx, kTrIdx).includes('return'), 'K 署名缺失须 return 中止（确认后才签发）')
 
   for (const pkg of ['core', 'backend', 'workbench']) {
     const pj = JSON.parse(readFileSync(join(REPO, pkg, 'package.json'), 'utf8'))
@@ -606,7 +638,7 @@ test('实测 P0/P1/P2/P3 修复源断言：签发门禁+迁移重派生 / 物化
   assert.ok(kb.includes('getCandidate(id: string)'), 'KnowledgeStore 须暴露 getCandidate 供端点前置校验')
 
   const wb = readWorkbenchClientSrc()
-  assert.ok(wb.includes("approveSkip: '批准已记录，但物化未落地（被跳过）'"), '物化跳过须错误条上墙（不得绿勾吞掉）')
+  assert.ok(wb.includes("approveSkip: '批准已记录，但写入包未落地（被跳过）'"), '写入包跳过须错误条上墙（不得绿勾吞掉）')
   assert.ok(wb.includes("setError(`${t('approveSkip')}"), '单条批准全跳过须走 setError')
   // 误迁移 by 口径升级（反馈闭环②断链 A 身份修复）：前端不再收自报身份（formBy 已移除），
   // 服务端以宿主可信身份 fail-closed 覆盖——比前端拦更硬
@@ -623,6 +655,8 @@ test('L4 身份层：buildExpertIndex 一包一卡、ISSUED 优先选版、无�
   const { root, ws } = mkAmlWorkspace()
   try {
     ws.forkVersion('aml-analysis', '1.0.0', '1.1.0')
+    // K 签发态门禁：aml 绑定 k-1——先在夹具拷贝里走完 K 治理，再签发绑定包
+    issueCopiedK(join(root, 'knowledge'))
     ws.transition('aml-analysis', '1.1.0', 'IN_REVIEW')
     ws.transition('aml-analysis', '1.1.0', 'ISSUED', 'tester（人工）')
     ws.createPackage({ name: 'idx-empty', version: '1.0.0', domain: 'IDX' })

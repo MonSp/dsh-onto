@@ -2,11 +2,16 @@ kind: DerivedManifest
 package: med-safety
 version: 1.0.0
 domain: MED
-generatedAt: 2026-12-01T07:04:47.646Z
-sourceDigest: 24667e26b26c2341e87fb6c6e857882fdfbcb2075f7696dded212ef802b56283
+knowledgeRef:
+  version: kver:k-1
+  kver: k-1
+  namespace: default
+  contentDigest: 3936fde1989d54fa2384abffbe84e5556610e9ca1df4ccea512a6e9c42fc6dd7
+generatedAt: 2026-12-22T07:11:03.331Z
+sourceDigest: 1376b0a99747918f91aeb07505807c11583841e8500de8b531f30ebc298e9a6e
 sources:
   - path: package.yaml
-    sha256: 11528e1b068997e96640f086b33d1a0ebd1baff11b82fda3fc531ff32de287e9
+    sha256: 985580d74c0d21efd761c61a11088651fc953bf1d3cc8bf27941854a343dcb3e
   - path: o1-objects/object-types.yaml
     sha256: 3aed3991e68f46919d18a970e71adb905a605f7e04c7c0194c865cbd6b292c20
   - path: o1-objects/relation-types.yaml

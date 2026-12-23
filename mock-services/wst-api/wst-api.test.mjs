@@ -55,6 +55,7 @@ test('bins：嵌套 mixEvents 子记录存在，至少一桶 hazardous 混投且
     assert.equal(typeof bin.zone, 'string')
     assert.equal(typeof bin.wasteType, 'string')
     assert.equal(typeof bin.fillLevel, 'number')
+    assert.equal(typeof bin.hazardFlag, 'number')
     assert.equal(typeof bin.lastEmptiedAt, 'string')
   }
   const hazardous = body.bins.filter(
@@ -93,6 +94,19 @@ test('alerts：features 三特征为 number、tags 为数组（上游候选信�
   // 高/低风险可分：至少一条高危（混投+危废标记）与一条干净信号
   assert.ok(body.alerts.some((a) => a.features.mixCount > 0 && a.features.hazardFlag === 1))
   assert.ok(body.alerts.some((a) => a.features.mixCount === 0 && a.features.hazardFlag === 0))
+})
+
+test('快照时效：业务时间按当前时刻重定，恒落在 72h 时效门内（夹具不腐烂）', async () => {
+  const body = await (await fetch(`${base}/api/v1/bin-snapshot`)).json()
+  const now = Date.now()
+  const snapMs = Date.parse(body.snapshotAt)
+  assert.ok(Number.isFinite(snapMs) && Math.abs(now - snapMs) <= 3600_000, `snapshotAt 应接近当前时刻: ${body.snapshotAt}`)
+  const times = body.bins.map((b) => Date.parse(b.lastEmptiedAt)).filter((n) => Number.isFinite(n))
+  assert.ok(times.length > 0)
+  const latest = Math.max(...times)
+  assert.ok(now - latest <= 72 * 3600_000, `最新业务时间应在 72h 内: ${new Date(latest).toISOString()}`)
+  const dumps = body.dumps.map((d) => Date.parse(d.at)).filter((n) => Number.isFinite(n))
+  assert.ok(dumps.length > 0 && Math.max(...dumps) <= now && now - Math.max(...dumps) <= 72 * 3600_000)
 })
 
 test('只读：POST/PUT/DELETE/PATCH → 405，零写入', async () => {

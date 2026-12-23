@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
+import { copyRepoKnowledge } from '../../core/tests/helpers.mjs'
 import { apply } from '../dist/agent-tools.js'
 import {
   digestAction,
@@ -46,6 +47,7 @@ function setupChain(opts = {}) {
   const versionDir = join(root, 'dsh-onto', 'workspace', 'packages', 'aml-analysis', '1.0.0')
   mkdirSync(join(versionDir, '..'), { recursive: true })
   cpSync(AML_SRC, versionDir, { recursive: true })
+  copyRepoKnowledge(join(root, 'dsh-onto', 'knowledge'))
   derivePackage(versionDir)
 
   const services = new Map()

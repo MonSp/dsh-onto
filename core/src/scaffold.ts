@@ -140,11 +140,11 @@ export function generatePlugin(input: GeneratePluginInput): GeneratePluginResult
     __SOURCE_ID__: sourceId ?? '',
     __DATA_MODE__: datasetMode ? 'dataset' : 'connector',
     __SUBTITLE_ZH__: datasetMode
-      ? '选场景 → 运行数据（JSON）内联运行 → 候选与证据；与 Agent run_scenario(dataset) 同源'
-      : '选场景 → sourceId 取数运行 → 候选与证据；与 Agent run_scenario 同源',
+      ? '选场景 → 填运行数据（JSON）探索运行 → 查看候选与证据（与 Agent 对话内联数据同一运行链路）'
+      : '选场景 → 选择受控数据源取数 → 查看候选与证据（与 Agent 对话同一运行链路）',
     __SUBTITLE_EN__: datasetMode
-      ? 'Pick scenario → run with inline dataset JSON → candidates & evidence; same path as Agent run_scenario(dataset)'
-      : 'Pick scenario → sourceId fetch → candidates & evidence; same path as Agent run_scenario',
+      ? 'Pick scenario → run with inline dataset JSON → candidates & evidence (same path as Agent run_scenario dataset)'
+      : 'Pick scenario → fetch from a managed source → candidates & evidence (same path as Agent run_scenario)',
     __SCENARIO_ID__: input.scenarioId,
     __ENV_API_URL__: `DSH_${tag}_API_URL`,
     __ENV_API_KIND__: `DSH_${tag}_API_KIND`,
@@ -157,8 +157,8 @@ export function generatePlugin(input: GeneratePluginInput): GeneratePluginResult
     __PROFILE_NAME__: input.profileName ?? `dsh-${slug}`,
     __PANEL_ZH__: `${meta.domain} 运行`,
     __PANEL_EN__: `${meta.domain} Run`,
-    __TITLE_ZH__: `${scenario.name} 最小运行页`,
-    __TITLE_EN__: `${input.scenarioId} Minimal Run Page`,
+    __TITLE_ZH__: `${scenario.name} · 运行页`,
+    __TITLE_EN__: `${input.scenarioId} · Run page`,
     __DOMAIN__: meta.domain,
     __DOMAIN_LOWER__: meta.domain.toLowerCase(),
     __SCOPE_TYPES__: scopeTypes.join(','),
@@ -191,6 +191,36 @@ export function generatePlugin(input: GeneratePluginInput): GeneratePluginResult
     // .ps1 落盘加 BOM（文档口径 `powershell -File` 可直接跑）。
     writeFileSync(target, rel.endsWith('.ps1') ? '\uFEFF' + replaced : replaced, 'utf8')
     files.push(rel)
+  }
+
+  // P1 批二（报告 §6 D1）：ui-kit 源拷入生成物 `src/client/ui/`——生成插件自包含，
+  // 不依赖仓库路径。kit 权威副本在 workbench/src（workbench 构建受 rootDir 约束不能外引）；
+  // 落位 ui/ 目录后 import 路径按相对层级改写（index/helpers 进 ui/：'./react'、'./types'
+  // 升一级；'./helpers'、'./i18n' 与 index 同目录不动）。kit 源无 __TOKEN__ 占位，不做替换。
+  const kitSrc = resolve(here, '..', '..', 'workbench', 'src')
+  const kitFiles: Array<[string, string, Array<[string, string]>]> = [
+    ['ui-kit/tokens.ts', 'src/client/ui/tokens.ts', []],
+    ['client/ui.ts', 'src/client/ui/index.ts', [
+      ["from './react'", "from '../react'"],
+      ["from './types'", "from '../types'"],
+    ]],
+    ['client/helpers.ts', 'src/client/ui/helpers.ts', [
+      ["from './types'", "from '../types'"],
+    ]],
+    ['client/i18n.ts', 'src/client/ui/i18n.ts', []],
+  ]
+  for (const [rel, dest, fixes] of kitFiles) {
+    const srcPath = join(kitSrc, ...rel.split('/'))
+    if (!existsSync(srcPath)) throw new Error(`ui-kit 源缺失: ${srcPath}（kit 权威副本在 workbench/src）`)
+    let kitText = readFileSync(srcPath, 'utf8')
+    for (const [from, to] of fixes) {
+      if (!kitText.includes(from)) throw new Error(`kit import 改写锚缺失（${rel}）: ${from}`)
+      kitText = kitText.split(from).join(to)
+    }
+    const kitTarget = join(outDir, ...dest.split('/'))
+    mkdirSync(dirname(kitTarget), { recursive: true })
+    writeFileSync(kitTarget, kitText, 'utf8')
+    files.push(dest)
   }
 
   // 冻结映射契约（生成物内不写转换逻辑；运行走 createMappedDataConnector + core 纯转换）

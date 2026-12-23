@@ -1,7 +1,7 @@
 {
   "package": "med-safety",
   "version": "1.0.0",
-  "generatedAt": "2026-12-01T07:04:47.629Z",
+  "generatedAt": "2026-12-23T03:21:58.425Z",
   "errors": [],
   "warnings": [
     {
@@ -48,6 +48,12 @@
     }
   ],
   "info": [
+    {
+      "level": "info",
+      "code": "KNOWLEDGE_REF",
+      "where": "package.yaml",
+      "message": "知识绑定 kver:k-1 → k-1（default，digest 3936fde1989d…，状态 ISSUED）；双解析（先包内后 K）：包内 9 / K 补齐 0 / 一致 9 / 冲突 0"
+    },
     {
       "level": "info",
       "code": "COVERAGE",

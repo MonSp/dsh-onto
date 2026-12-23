@@ -6,6 +6,7 @@
  */
 import { h, useState, useEffect, Component } from './react'
 import type { ReactNode } from './types'
+import { fmtNum } from './ui/helpers'
 import {
   bindPointer,
   buildDefaultReportSurface,
@@ -23,7 +24,8 @@ import {
   type ReportWhen,
   type RunReport,
 } from '@dsh-onto/core/report'
-import { diffViewOf, type RunDiffView } from '@dsh-onto/core/diffview'
+import { diffCandidatePresence, diffHeadlineOf, diffViewOf, type RunDiffView } from '@dsh-onto/core/diffview'
+import { UI_MAP } from '../uimap'
 
 type T = (key: string) => string
 
@@ -41,9 +43,9 @@ const EVIDENCE_STATE_KEY: Record<string, string> = {
 
 /** 证据态前缀标签：缺失（旧记录）/null=缺省 → [未标注] 显式；未知态如实回显词面，不装懂。 */
 export function evidenceStateTag(t: T, state: string | null | undefined): string {
-  if (state === undefined || state === null || state === '') return `[${t('evUnmarked')}]`
+  if (state === undefined || state === null || state === '') return t('evUnmarked')
   const key = EVIDENCE_STATE_KEY[state]
-  return key === undefined ? `[${state}]` : `[${t(key)}]`
+  return key === undefined ? String(state) : t(key)
 }
 
 /**
@@ -52,9 +54,13 @@ export function evidenceStateTag(t: T, state: string | null | undefined): string
  */
 export function evidenceStatesCell(t: T, states: readonly (string | null | undefined)[] | null | undefined): string {
   if (states === undefined || states === null) return '—'
-  return states
-    .map((s) => (s === undefined || s === null || s === '' ? t('evUnmarked') : (EVIDENCE_STATE_KEY[s] === undefined ? String(s) : t(EVIDENCE_STATE_KEY[s]))))
-    .join('|') || t('evUnmarked')
+  const counts = new Map<string, number>()
+  for (const s of states) {
+    const label = s === undefined || s === null || s === '' ? t('evUnmarked') : (EVIDENCE_STATE_KEY[s] === undefined ? String(s) : t(EVIDENCE_STATE_KEY[s]))
+    counts.set(label, (counts.get(label) ?? 0) + 1)
+  }
+  const parts = [...counts.entries()].map(([label, n]) => (n > 1 ? `${label}×${n}` : label))
+  return parts.join('、') || t('evUnmarked')
 }
 
 export interface ToolResultContentBlock {
@@ -126,8 +132,17 @@ function parseMeta(meta: unknown): ReportMeta | null {
   return { runRef: { runId }, surface: m.surface, surfaceSource: String(m.surfaceSource ?? '') }
 }
 
+/** 对象引用 → 业务可读标签（对象名 · 实例号）；原始引用保留在 title/技术详情。 */
+function friendlyObjectRef(ref: string): string {
+  const at = ref.indexOf(':')
+  if (at <= 0) return ref
+  const name = UI_MAP.objects[ref.slice(0, at)]?.name
+  return name === undefined || name === '' ? ref : `${name} · ${ref.slice(at + 1)}`
+}
+
 function fmtValue(v: unknown): string {
   if (v === null || v === undefined) return '—'
+  if (typeof v === 'number') return fmtNum(v)
   if (typeof v === 'boolean') return v ? 'true' : 'false'
   if (Array.isArray(v)) {
     return v
@@ -136,6 +151,54 @@ function fmtValue(v: unknown): string {
   }
   if (typeof v === 'object') return JSON.stringify(v)
   return String(v)
+}
+
+/** 图表轴标签截断（P3 A1）：放宽到 12 字上限（原 7 字），按码点截断防劈代理对；完整文本保留在 <title> tooltip。 */
+function chartLabel(s: string, max = 12): string {
+  const cps = Array.from(s)
+  return cps.length > max ? `${cps.slice(0, max - 1).join('')}…` : s
+}
+
+/** Unicode Emoji_Presentation 的 BMP 区间（默认 emoji 表现字符；astral 段另由 cp>=0x10000 覆盖）。 */
+const BMP_EMOJI_RANGES: ReadonlyArray<readonly [number, number]> = [
+  [0x231a, 0x231b], [0x23e9, 0x23ec], [0x23f0, 0x23f0], [0x23f3, 0x23f3],
+  [0x25fd, 0x25fe], [0x2614, 0x2615], [0x2648, 0x2653], [0x267f, 0x267f],
+  [0x2693, 0x2693], [0x26a1, 0x26a1], [0x26aa, 0x26ab], [0x26bd, 0x26be],
+  [0x26c4, 0x26c5], [0x26ce, 0x26ce], [0x26d4, 0x26d4], [0x26ea, 0x26ea],
+  [0x26f2, 0x26f3], [0x26f5, 0x26f5], [0x26fa, 0x26fa], [0x26fd, 0x26fd],
+  [0x2705, 0x2705], [0x270a, 0x270b], [0x2728, 0x2728], [0x274c, 0x274c],
+  [0x274e, 0x274e], [0x2753, 0x2755], [0x2757, 0x2757], [0x2795, 0x2797],
+  [0x27b0, 0x27b0], [0x27bf, 0x27bf], [0x2b1b, 0x2b1c], [0x2b50, 0x2b50],
+  [0x2b55, 0x2b55], [0x3030, 0x3030], [0x303d, 0x303d], [0x3297, 0x3297],
+  [0x3299, 0x3299],
+]
+
+/** 9px 字号标签估宽（按字形分档的保守上界：astral + BMP emoji 实测≈12.36px 取 13、宽字形 W/M/@、大写、小写、数字、CJK/全角），用于按标签长度定列宽。 */
+function chartTextW(s: string): number {
+  let w = 0
+  for (const ch of s) {
+    const cp = ch.codePointAt(0) ?? 0
+    if (cp >= 0x10000) w += 13
+    else if (BMP_EMOJI_RANGES.some(([a, b]) => cp >= a && cp <= b)) w += 13
+    else if (cp >= 0x2e80) w += 10
+    else if (cp >= 0x2000) w += 9.5
+    else if (cp >= 0x80) w += 7
+    else if (ch === 'W' || ch === 'M' || ch === '@') w += 9
+    else if (ch === 'm' || ch === 'w') w += 8
+    else if (cp >= 0x41 && cp <= 0x5a) w += 7
+    else if (ch === '%' || ch === '&' || ch === '+' || ch === '~') w += 7.5
+    else if (cp >= 0x61 && cp <= 0x7a) w += 5.5
+    else if (cp >= 0x30 && cp <= 0x39) w += 5.5
+    else w += 6
+  }
+  return w
+}
+
+/** 列宽 = 最长截断标签估宽 + 间隙（不小于 min，最终仍受总宽下限 120 兜底）。 */
+function chartColW(labels: string[], min: number, gap: number): number {
+  let max = 0
+  for (const l of labels) max = Math.max(max, chartTextW(chartLabel(l)))
+  return Math.max(min, max + gap)
 }
 
 function listItems(v: unknown): unknown[] {
@@ -147,6 +210,15 @@ function filterNum(v: unknown): number | null {
   const n =
     typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN
   return Number.isFinite(n) ? n : null
+}
+
+/** 表格 eq/ne 原始值比较：数值字段按数值同型命中（fmtValue 仅展示，格式化变化不影响筛选）；其余回退旧格式化口径。 */
+function filterEq(v: unknown, target: unknown): boolean {
+  const nt = filterNum(target)
+  if (typeof v === 'number' && nt !== null) return v === nt
+  const a = typeof v === 'number' ? String(v) : fmtValue(v)
+  const b = typeof target === 'number' ? String(target) : fmtValue(target)
+  return a === b
 }
 
 /** 表格单元格按列类型渲染（report-extras S2.2）：bar/badge/delta/num/text。 */
@@ -238,11 +310,17 @@ function renderListBlock(items: unknown[], t: T): ReactNode {
   )
 }
 
+function ruleNameOf(id: string): string {
+  const names = (UI_MAP as { ruleNames?: Record<string, string> }).ruleNames
+  const n = names?.[id]
+  return n === undefined || n === '' ? id : n
+}
+
 function ReportTable(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
   const { node, ctx } = props
   const t = ctx.t
   const p = (node.props ?? {}) as Record<string, unknown>
-  const columns = Array.isArray(p.columns)
+  let columns = Array.isArray(p.columns)
     ? (p.columns as Array<Record<string, unknown>>).filter(
         (c) => c !== null && typeof c === 'object' && typeof c.field === 'string',
       )
@@ -265,9 +343,9 @@ function ReportTable(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
       const s = fmtValue(v)
       switch (filter.op) {
         case 'eq':
-          return fmtValue(filter.value) === s
+          return filterEq(v, filter.value)
         case 'ne':
-          return fmtValue(filter.value) !== s
+          return !filterEq(v, filter.value)
         case 'gte':
         case 'lte': {
           // 可空判空族：null/空白串/布尔不可判定 → 不满足（堵 Number(null)=0 当 0 分）
@@ -293,6 +371,15 @@ function ReportTable(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
   if (extQ !== '') {
     rows = rows.filter((r) => JSON.stringify(r).toLowerCase().includes(extQ))
   }
+  // 候选表虚拟补列：存量 surface 未声明 riskLevel 时按行数据补一列（与图同源，可排序）
+  if (
+    columns.length > 0
+    && rows.length > 0
+    && Object.prototype.hasOwnProperty.call(rows[0], 'riskScore')
+    && !columns.some((c) => String(c.field) === 'riskLevel')
+  ) {
+    columns = [...columns.slice(0, 3), { field: 'riskLevel', header: t('riskLevel') }, ...columns.slice(3)]
+  }
   if (sort !== null) {
     const dir = sort.dir === 'desc' ? -1 : 1
     rows = [...rows].sort((a, b) => {
@@ -317,7 +404,10 @@ function ReportTable(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
     const mdCell = (v: string) =>
       v.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r\n?|\n/g, ' ')
     const heads = columns.map((c) => String(c.header ?? c.field))
-    const body = rows.map((r) => columns.map((c) => fmtValue(r[String(c.field)])))
+    const body = rows.map((r) => columns.map((c) => {
+      const v = r[String(c.field)]
+      return fmtValue(String(c.field) === 'objectRef' && typeof v === 'string' ? friendlyObjectRef(v) : v)
+    }))
     const text =
       fmt === 'md'
         ? [
@@ -416,9 +506,27 @@ function ReportTable(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
                     'td',
                     {
                       key: String(c.field),
-                      className: `txri-mono${c.type === 'num' || c.type === 'bar' ? ' txri-num' : ''}`,
+                      className: String(c.field) === 'objectRef'
+                        ? 'txri-strong'
+                        : String(c.field) === 'candidateId'
+                          ? 'txri-note'
+                          : `txri-mono${c.type === 'num' || c.type === 'bar' ? ' txri-num' : ''}`,
                     },
-                    renderCell(r[String(c.field)], c.type),
+                    String(c.field) === 'hitRuleIds' && Array.isArray(r['hitRuleIds'])
+                      ? h('span', {
+                          title: (r['hitRuleIds'] as string[]).join(' / '),
+                        }, (r['hitRuleIds'] as string[]).length > 0 ? (r['hitRuleIds'] as string[]).map(ruleNameOf).join('、') : '—')
+                      : String(c.field) === 'riskLevel' && typeof r['riskLevel'] === 'string' && r['riskLevel'] !== ''
+                      ? h('span', {
+                          className: `tag ${r['riskLevel'] === t('gradeValHigh') || r['riskLevel'] === 'high'
+                            ? 'err'
+                            : r['riskLevel'] === t('gradeValMid') || r['riskLevel'] === 'medium'
+                              ? 'warn'
+                              : 'ok'}`,
+                        }, String(r['riskLevel']))
+                      : renderCell(String(c.field) === 'objectRef' && typeof r[String(c.field)] === 'string'
+                        ? friendlyObjectRef(String(r[String(c.field)]))
+                        : r[String(c.field)], c.type),
                   ),
                 ),
               ),
@@ -662,10 +770,13 @@ function renderNode(node: SurfaceNode, ctx: RenderCtx, key: string | number): Re
 
 function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
   const { node, ctx } = props
+  const t = ctx.t
   const p = (node.props ?? {}) as Record<string, unknown>
   const kind = String(p.kind ?? 'bars')
   const height = typeof p.height === 'number' ? p.height : 160
-  const title = props.node.props?.title !== undefined ? h('strong', null, String(props.node.props.title)) : null
+  const titleText = props.node.props?.title !== undefined ? h('strong', null, String(props.node.props.title)) : null
+  const gradeNote = kind === 'bars' && p.mode !== 'grouped' ? h('p', { className: 'txri-note' }, t('chartGradeLegend')) : null
+  const title = titleText !== null || gradeNote !== null ? h('div', null, titleText, gradeNote) : null
   const palette = Array.isArray(p.palette) ? (p.palette as unknown[]).filter((c): c is string => typeof c === 'string') : []
   const strokeOf = (i: number) => (palette.length > 0 ? palette[i % palette.length] : 'currentColor')
   const opacityOf = (i: number) => (palette.length > 0 ? 1 : [1, 0.72, 0.5, 0.34, 0.22, 0.14][i % 6])
@@ -737,7 +848,8 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
     const max = Math.max(...vals, 0)
     const min = Math.min(...vals, 0)
     const span = max - min || 1
-    const w = Math.max(rows.length * 28, 120)
+    const colW = chartColW(rows.map((r) => r.label), 28, 8)
+    const w = Math.max(rows.length * colW, 120)
     const groupW = w / rows.length
     const barW = Math.min(16, (groupW - 8) / Math.max(valueFields.length, 1))
     return h(
@@ -758,7 +870,7 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
                 ? null
                 : h('rect', {
                     key: vi,
-                    x: ri * groupW + 4 + vi * barW,
+                    x: ri * groupW + Math.max(0, (groupW - r.values.length * barW) / 2) + vi * barW,
                     y: height - 18 - Math.max(2, ((v - min) / span) * (height - 28)),
                     width: barW - 1,
                     height: Math.max(2, ((v - min) / span) * (height - 28)),
@@ -774,7 +886,7 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
               fill: 'currentColor',
               'text-anchor': 'middle',
               opacity: 0.7,
-            }, r.label.length > 8 ? `${r.label.slice(0, 7)}…` : r.label),
+            }, chartLabel(r.label)),
           ),
         ),
       ),
@@ -899,7 +1011,7 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
 
   if (kind === 'line') {
     const w = Math.max(points.length * 28, 120)
-    const pad = 12
+    const pad = 18
     const x = (i: number) => (points.length === 1 ? w / 2 : pad + (i * (w - pad * 2)) / (points.length - 1))
     const y = (v: number) => height - pad - ((v - min) / span) * (height - pad * 2)
     // 断线分段：缺断点两侧不连线（不补 0）
@@ -948,11 +1060,27 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
 
   // bars（vertical / horizontal）
   const horizontal = p.horizontal === true
-  const labelOf = (s: string) => (s.length > 8 ? `${s.slice(0, 7)}…` : s)
   if (horizontal) {
-    const w = 240
+    const hLabels = points.map((pt) => chartLabel(pt.label))
+    const hMax = Math.max(0, ...hLabels.map((l) => chartTextW(l)))
+    const labelArea = Math.max(116, Math.ceil(hMax + 10))
+    const w = Math.max(300, labelArea + 184)
     const rowH = 22
     const h2 = Math.max(points.length * rowH, 60, height)
+    const th = ctx.report.summary.reviewGate?.threshold
+    const hasTh = th !== undefined && th !== null && Number.isFinite(th)
+    const thX = hasTh ? labelArea + ((th - min) / span) * (w - labelArea - 48) : null
+    const gradeOf = (v: number): string =>
+      hasTh
+        ? (v >= (th as number) ? t('chartGradeHigh') : v >= (th as number) * 0.6 ? t('chartGradeMid') : t('chartGradeLow'))
+        : ''
+    const colorOf = (v: number, i: number): string =>
+      palette.length > 0
+        ? strokeOf(i)
+        : gradeOf(v) === t('chartGradeHigh') ? '#c92a2a'
+          : gradeOf(v) === t('chartGradeMid') ? '#b25e09'
+            : gradeOf(v) === t('chartGradeLow') ? '#0f8a55'
+              : strokeOf(i)
     return h(
       'div',
       { className: 'txri-chart' },
@@ -960,28 +1088,42 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
       h(
         'svg',
         { viewBox: `0 0 ${w} ${h2}`, width: '100%', height: h2, role: 'img' },
+        thX !== null
+          ? h(
+              'g',
+              null,
+              h('line', { x1: thX, y1: 0, x2: thX, y2: h2, stroke: '#b25e09', strokeWidth: 1, strokeDasharray: '4 3' }),
+              h('text', {
+                x: thX > w * 0.6 ? thX - 3 : thX + 3, y: 11, 'font-size': 8.5, fill: '#b25e09',
+                'text-anchor': thX > w * 0.6 ? 'end' : 'start',
+                style: { paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 2.5, strokeLinejoin: 'round' },
+              }, t('chartThreshold').replace('{v}', fmtValue(th))),
+            )
+          : null,
         ...points.map((pt, i) =>
           h(
             'g',
             { key: i },
             h('title', null, `${pt.label} · ${fmtValue(pt.value)}`),
-            h('text', { x: 0, y: i * rowH + 13, 'font-size': 9, fill: 'currentColor' }, labelOf(pt.label)),
+            h('text', { x: 0, y: i * rowH + 13, 'font-size': 9, fill: 'currentColor' }, hLabels[i]),
             h('rect', {
-              x: 64,
+              x: labelArea,
               y: i * rowH + 4,
-              width: Math.max(2, ((pt.value - min) / span) * (w - 110)),
+              width: Math.max(2, ((pt.value - min) / span) * (w - labelArea - 48)),
               height: 12,
               rx: 2,
-              fill: strokeOf(i),
-              fillOpacity: opacityOf(i),
+              fill: colorOf(pt.value, i),
+              fillOpacity: palette.length > 0 ? opacityOf(i) : 0.9,
             }),
-            h('text', { x: w - 2, y: i * rowH + 13, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'end' }, fmtValue(pt.value)),
+            h('text', { x: w - 2, y: i * rowH + 13, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'end' },
+              `${fmtValue(pt.value)}${gradeOf(pt.value) !== '' ? ` ${gradeOf(pt.value)}` : ''}`),
           ),
         ),
       ),
     )
   }
-  const w = Math.max(points.length * 28, 120)
+  const colW = chartColW(points.map((pt) => pt.label), 28, 8)
+  const w = Math.max(points.length * colW, 120)
   const barW = 16
   return h(
     'div',
@@ -990,18 +1132,69 @@ function ChartBox(props: { node: SurfaceNode; ctx: RenderCtx }): ReactNode {
     h(
       'svg',
       { viewBox: `0 0 ${w} ${height}`, width: '100%', height, role: 'img' },
-      ...points.map((pt, i) => {
-        const cx = (i + 0.5) * (w / points.length)
-        const bh = Math.max(2, ((pt.value - min) / span) * (height - 28))
-        return h(
-          'g',
-          { key: i },
-          h('title', null, `${pt.label} · ${fmtValue(pt.value)}`),
-          h('rect', { x: cx - barW / 2, y: height - 18 - bh, width: barW, height: bh, rx: 2, fill: strokeOf(i), fillOpacity: palette.length > 0 ? 1 : 0.75 }),
-          h('text', { x: cx, y: height - 22 - bh, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle' }, fmtValue(pt.value)),
-          h('text', { x: cx, y: height - 5, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle', opacity: 0.7 }, labelOf(pt.label)),
-        )
-      }),
+      ...(() => {
+        const threshold = ctx.report.summary.reviewGate?.threshold
+        const thNode = threshold === undefined || threshold === null || !Number.isFinite(threshold)
+          ? null
+          : (() => {
+              const thY = height - 18 - ((threshold - min) / span) * (height - 34)
+              return h(
+                'g',
+                null,
+                h('line', { x1: 0, y1: thY, x2: w, y2: thY, stroke: '#b25e09', strokeWidth: 1, strokeDasharray: '4 3' }),
+                h('text', {
+                  x: 2, y: Math.max(12, thY - 10), 'font-size': 8.5, fill: '#b25e09', 'text-anchor': 'start',
+                  style: { paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 2.5, strokeLinejoin: 'round' },
+                }, t('chartThreshold').replace('{v}', fmtValue(threshold))),
+              )
+            })()
+        const gradeOf = (v: number): string =>
+          threshold !== undefined && threshold !== null && Number.isFinite(threshold)
+            ? (v >= threshold ? t('chartGradeHigh') : v >= threshold * 0.6 ? t('chartGradeMid') : t('chartGradeLow'))
+            : ''
+        const colorOf = (v: number, i: number): string =>
+          palette.length > 0
+            ? strokeOf(i)
+            : gradeOf(v) === t('chartGradeHigh') ? '#c92a2a'
+              : gradeOf(v) === t('chartGradeMid') ? '#b25e09'
+                : gradeOf(v) === t('chartGradeLow') ? '#0f8a55'
+                  : strokeOf(i)
+        return [
+          thNode,
+          ...points.map((pt, i) => {
+            const cx = (i + 0.5) * (w / points.length)
+            const bh = Math.max(2, ((pt.value - min) / span) * (height - 34))
+            return h(
+              'g',
+              { key: i },
+              h('title', null, `${pt.label} · ${fmtValue(pt.value)} · ${gradeOf(pt.value)}`),
+              h('rect', { x: cx - barW / 2, y: height - 18 - bh, width: barW, height: bh, rx: 2, fill: colorOf(pt.value, i), fillOpacity: palette.length > 0 ? 1 : 0.9 }),
+              (() => {
+                const barTop = height - 18 - bh
+                const baseY = barTop - 4
+                const label = `${fmtValue(pt.value)} ${gradeOf(pt.value)}`
+                const halo = { paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 3, strokeLinejoin: 'round' }
+                // 值标签贴近阈值线时移到柱右侧（同在柱顶高度、避开虚线穿字）；其余统一柱顶上方 4px
+                const thYv = threshold !== undefined && threshold !== null && Number.isFinite(threshold)
+                  ? height - 18 - ((threshold - min) / span) * (height - 34)
+                  : null
+                const near = thYv !== null && thYv > baseY - 12 && thYv < baseY + 2
+                if (near) {
+                  return h('text', {
+                    x: cx + barW / 2 + 4, y: barTop + 2, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'start',
+                    style: halo,
+                  }, label)
+                }
+                return h('text', {
+                  x: cx, y: baseY, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle',
+                  style: halo,
+                }, label)
+              })(),
+              h('text', { x: cx, y: height - 5, 'font-size': 9, fill: 'currentColor', 'text-anchor': 'middle', opacity: 0.7 }, chartLabel(pt.label)),
+            )
+          }),
+        ]
+      })(),
     ),
   )
 }
@@ -1055,24 +1248,38 @@ function TabsBox(props: { node: SurfaceNode; ctx: RenderCtx; key?: string | numb
   )
 }
 
-/** 对比面（report-export-compare S2.3）：摘要 → 评测槽 → delta 表（增删 chips + 证据态）→ 排除增删清单。 */
+function Tag(props: { text: string; tone?: 'ok' | 'warn' | 'err' }): ReactNode {
+  return h('span', { className: `tag ${props.tone ?? ''}` }, props.text)
+}
+
+/** 对比面（report-export-compare S2.3）：结论句 + 评测指标 → 候选变化表 → 排除项变化。 */
 function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
   const { diff, t } = props
-  const chips = (d: RunDiffView['deltas'][number]) => {
-    const added = d.hitRuleIdsAdded.map((r) => `+${r}`)
-    const removed = d.hitRuleIdsRemoved.map((r) => `-${r}`)
-    return [...added, ...removed].join(' ')
-  }
+  const hl = diffHeadlineOf(diff)
+  const signed = (v: number): string => `${v > 0 ? '+' : ''}${fmtValue(v)}`
   // 评测槽（数字链路透出）：steps/token/accuracy 两侧对照，缺如「—」不补 0
   // 准确率两义分列：无判定（accuracy=null）→「—」；已判定但全缺数（rate=null）→「全部缺数(N)」
-  const evalLine = (f: RunDiffView['head']['evalA']): string => {
+  const evalPart = (f: RunDiffView['head']['evalA']): string => {
     const acc = f.accuracy === null
       ? '—'
       : f.accuracy.rate === null
         ? `${t('accAllMissing')}(${f.accuracy.cannotAnswer})`
         : `${(f.accuracy.rate * 100).toFixed(1)}% (${f.accuracy.satisfied}/${f.accuracy.answered})`
-    return `steps ${f.steps ?? '—'} · tokens ${f.tokens ?? '—'} · acc ${acc}`
+    return t('cmpEvalLine')
+      .replace('{steps}', String(f.steps ?? '—'))
+      .replace('{tokens}', String(f.tokens ?? '—'))
+      .replace('{acc}', acc)
   }
+  const evalEmpty =
+    diff.head.evalA.steps === null && diff.head.evalA.tokens === null && diff.head.evalA.accuracy === null
+    && diff.head.evalB.steps === null && diff.head.evalB.tokens === null && diff.head.evalB.accuracy === null
+  const presenceText = (p: ReturnType<typeof diffCandidatePresence>): string =>
+    p === 'both' ? t('cmpBoth') : p === 'onlyA' ? t('cmpOnlyA') : t('cmpOnlyB')
+  const auditTag = (passed: boolean, side: 'A' | 'B'): ReactNode =>
+    h(Tag, {
+      text: side === 'A' ? (passed ? t('cmpAuditA') : t('cmpAuditAFail')) : (passed ? t('cmpAuditB') : t('cmpAuditBFail')),
+      tone: passed ? 'ok' : 'err',
+    })
   return h(
     'div',
     { className: 'txri-gov' },
@@ -1081,24 +1288,34 @@ function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
       { className: 'txri-bar' },
       h(
         'span',
-        { className: 'txri-note txri-mono' },
-        `${diff.head.runIdA} (${diff.head.packageA.name}@${diff.head.packageA.version})`
-          + ` → ${diff.head.runIdB} (${diff.head.packageB.name}@${diff.head.packageB.version})`,
+        { className: 'txri-note' },
+        `${t('cmpCompareLabel')}: A ${diff.head.runIdA}（${diff.head.packageA.name}@${diff.head.packageA.version}） → B ${diff.head.runIdB}（${diff.head.packageB.name}@${diff.head.packageB.version}）`,
       ),
-      h('span', { className: `tag ${diff.head.auditPassedA ? 'ok' : 'err'}` }, `A·${t('audit')}`),
-      h('span', { className: `tag ${diff.head.auditPassedB ? 'ok' : 'err'}` }, `B·${t('audit')}`),
-      diff.head.sameDataset ? null : h('span', { className: 'tag warn' }, t('diffDataset')),
-      h('span', { className: 'tag ok' }, t('humanReview')),
+      auditTag(diff.head.auditPassedA, 'A'),
+      auditTag(diff.head.auditPassedB, 'B'),
+      h(Tag, {
+        text: diff.head.sameDataset ? t('cmpSameDataset') : t('cmpDifferentDataset'),
+        tone: diff.head.sameDataset ? 'ok' : 'warn',
+      }),
+      h(Tag, { text: t('humanReview'), tone: 'warn' }),
     ),
     h(
-      'p',
-      { className: 'txri-note' },
-      `Δ ${diff.summary.deltaCount} · +${diff.summary.addedCount} / -${diff.summary.removedCount}`
-        + ` · max|Δ| ${diff.summary.maxAbsDelta === null ? '—' : fmtValue(diff.summary.maxAbsDelta)}`,
+      'div',
+      { className: 'txri-cmp-summary', 'data-e2e': 'compare-summary' },
+      h('p', { className: 'txri-cmp-lead', 'data-e2e': 'compare-conclusion' }, t('cmpCandidates')
+        .replace('{a}', String(hl.candidatesA))
+        .replace('{b}', String(hl.candidatesB))
+        .replace('{both}', String(hl.both))
+        .replace('{onlyA}', String(hl.onlyA))
+        .replace('{onlyB}', String(hl.onlyB))),
+      h('p', { className: 'txri-note' }, `${t('cmpRules').replace('{added}', String(hl.addedRules)).replace('{removed}', String(hl.removedRules))}`
+        + ' · '
+        + (hl.maxDelta === null
+          ? t('cmpNoMaxDelta')
+          : t('cmpMaxDelta').replace('{id}', hl.maxDelta.candidateId).replace('{delta}', signed(hl.maxDelta.delta)))),
     ),
-    // 评测槽（断链④）：accuracy/steps/token 随对比面上墙
-    h('p', { className: 'txri-note txri-mono', 'data-e2e': 'diff-eval' },
-      `A [${evalLine(diff.head.evalA)}] → B [${evalLine(diff.head.evalB)}]`),
+    h('p', { className: 'txri-note', 'data-e2e': 'diff-eval' },
+      evalEmpty ? t('cmpEvalEmpty') : `A：${evalPart(diff.head.evalA)} → B：${evalPart(diff.head.evalB)}`),
     diff.deltas.length === 0
       ? h('p', { className: 'txri-note' }, t('noCandidates'))
       : h(
@@ -1110,31 +1327,38 @@ function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
             h(
               'tr',
               null,
-              h('th', null, 'candidateId'),
-              h('th', null, 'A'),
-              h('th', null, 'B'),
-              h('th', null, 'Δ'),
-              h('th', null, t('hitRules')),
-              h('th', null, 'evidenceStates'),
+              h('th', null, t('cmpCandidateCol')),
+              h('th', null, t('cmpAScoreCol')),
+              h('th', null, t('cmpBScoreCol')),
+              h('th', null, t('cmpDeltaCol')),
+              h('th', null, t('cmpStatusCol')),
+              h('th', null, t('cmpRulesCol')),
+              h('th', null, t('cmpEvidenceCol')),
             ),
           ),
           h(
             'tbody',
             null,
-            ...diff.deltas.map((d) =>
-              h(
+            ...diff.deltas.map((d) => {
+              const presence = diffCandidatePresence(d)
+              const ruleChanges = [
+                ...d.hitRuleIdsAdded.map((r) => h('div', { key: `a-${r}`, className: 'txri-rule-added', title: r }, t('cmpRuleAddedChip').replace('{rule}', ruleNameOf(r)))),
+                ...d.hitRuleIdsRemoved.map((r) => h('div', { key: `r-${r}`, className: 'txri-rule-removed', title: r }, t('cmpRuleRemovedChip').replace('{rule}', ruleNameOf(r)))),
+              ]
+              return h(
                 'tr',
                 { key: d.candidateId },
                 h('td', { className: 'txri-mono' }, d.candidateId),
-                h('td', { className: 'txri-num' }, fmtValue(d.riskScoreA)),
-                h('td', { className: 'txri-num' }, fmtValue(d.riskScoreB)),
-                h('td', { className: 'txri-num' }, renderCell(d.riskScoreDelta, 'delta')),
-                h('td', { className: 'txri-mono' }, chips(d) || '—'),
+                h('td', { className: 'txri-num' }, d.riskScoreA === null ? t('cmpScoreMissing') : fmtValue(d.riskScoreA)),
+                h('td', { className: 'txri-num' }, d.riskScoreB === null ? t('cmpScoreMissing') : fmtValue(d.riskScoreB)),
+                h('td', { className: 'txri-num' }, d.riskScoreDelta === null ? '—' : signed(d.riskScoreDelta)),
+                h('td', null, h(Tag, { text: presenceText(presence), tone: presence === 'both' ? 'ok' : 'warn' })),
+                h('td', null, ruleChanges.length > 0 ? ruleChanges : h('span', { className: 'txri-note' }, t('cmpRuleNone'))),
                 // 六证据态（断链④）：两侧证据链证据态对照（本地化；缺席侧 —，未标注显式）
-                h('td', { className: 'txri-mono' },
-                  `${evidenceStatesCell(t, d.evidenceStatesA)} → ${evidenceStatesCell(t, d.evidenceStatesB)}`),
-              ),
-            ),
+                h('td', { className: 'txri-note' },
+                  `A: ${evidenceStatesCell(t, d.evidenceStatesA)} → B: ${evidenceStatesCell(t, d.evidenceStatesB)}`),
+              )
+            }),
           ),
         ),
     diff.excludedAdded.length === 0 && diff.excludedRemoved.length === 0
@@ -1143,12 +1367,16 @@ function CompareBox(props: { diff: RunDiffView; t: T }): ReactNode {
           'div',
           { className: 'txri-note' },
           diff.excludedAdded.length > 0
-            ? h('div', null, `+excluded: ${diff.excludedAdded.map((x) => `${x.candidateId}(${x.ruleId})`).join(', ')}`)
+            ? h('div', null, t('cmpExcludedAdded').replace('{items}', diff.excludedAdded.map((x) => `${x.candidateId}（${ruleNameOf(x.ruleId)}）`).join('、')))
             : null,
           diff.excludedRemoved.length > 0
-            ? h('div', null, `-excluded: ${diff.excludedRemoved.map((x) => `${x.candidateId}(${x.ruleId})`).join(', ')}`)
+            ? h('div', null, t('cmpExcludedRemoved').replace('{items}', diff.excludedRemoved.map((x) => `${x.candidateId}（${ruleNameOf(x.ruleId)}）`).join('、')))
             : null,
         ),
+    !diff.head.auditPassedA || !diff.head.auditPassedB
+      ? h('p', { className: 'txri-note', 'data-e2e': 'compare-audit-warn' }, t('cmpAuditWarnNote'))
+      : null,
+    h('p', { className: 'txri-note', 'data-e2e': 'compare-legend' }, t('cmpLegend')),
   )
 }
 
@@ -1193,9 +1421,9 @@ export function reportTextSummary(report: RunReport, t: T): ReactNode {
     [
       `${report.runRef.runId} · ${report.runRef.package.name}@${report.runRef.package.version}`
         + ` · ${t('candidates')} ${report.summary.candidateCount}`
-        + ` · ${t('riskScore')} ${report.summary.maxRiskScore === null ? '—' : report.summary.maxRiskScore}`,
+        + ` · ${t('riskScore')} ${report.summary.maxRiskScore === null ? '—' : fmtNum(report.summary.maxRiskScore)}`,
       ...report.candidates.map(
-        (c) => `- ${c.candidateId} ${c.riskScore} [${c.hitRuleIds.join(',')}]`,
+        (c) => `- ${c.candidateId} ${fmtNum(c.riskScore)} [${c.hitRuleIds.join(',')}]`,
       ),
     ].join('\n'),
   )

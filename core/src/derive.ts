@@ -22,6 +22,7 @@ import type {
   OntologyPackage,
 } from './types.js'
 import { dumpYaml, loadYaml } from './yamlio.js'
+import { resolveKnowledgeBinding } from './knowledge-ref.js'
 
 /** 派生文件相对路径（相对版本目录）。 */
 export const DERIVED_FILES = {
@@ -316,6 +317,16 @@ export function derivePackage(versionDir: string): DerivedManifest {
   )
 
   const meta = readPackageMeta(versionDir)
+  const kres = meta.knowledgeRef !== undefined ? resolveKnowledgeBinding(versionDir, meta) : null
+  // manifest 只记快照指纹四元组，不记签发态——K 送审/签发不触碰已派生 B（否则状态跃迁误报 DERIVED_DRIFT）
+  const knowledgeRef = kres !== null && kres.ok
+    ? {
+        version: kres.binding.version,
+        kver: kres.binding.kver,
+        namespace: kres.binding.namespace,
+        contentDigest: kres.binding.contentDigest,
+      }
+    : undefined
   const manifest: DerivedManifest = {
     kind: 'DerivedManifest',
     package: meta.name,
@@ -323,6 +334,7 @@ export function derivePackage(versionDir: string): DerivedManifest {
     domain: meta.domain,
     ...(meta.tenant ? { tenant: meta.tenant } : {}),
     ...(meta.dataSources && meta.dataSources.length > 0 ? { dataSources: meta.dataSources } : {}),
+    ...(knowledgeRef !== undefined ? { knowledgeRef } : {}),
     generatedAt: new Date().toISOString(),
     sourceDigest: sourceDigestOf(sources),
     sources,

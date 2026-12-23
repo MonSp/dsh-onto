@@ -46,6 +46,9 @@ export const ONTOOL_NAMES: ReadonlySet<string> = new Set([
   'abstract_experience',
   'upload_knowledge_source',
   'list_drafts',
+  // 三层本体 K 层（ontology-three-layer P1）：K 版本时间线只读发现面
+  'list_k_versions',
+  'get_k_version',
   // T1 机器辅助构建入口（dev 面）：数据探查（probe/映射建议/覆盖度；draft 只入 pending）+ 原料解析
   'explore_source_data',
   'parse_knowledge_source',

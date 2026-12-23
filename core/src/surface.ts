@@ -837,6 +837,7 @@ export function buildDefaultReportSurface(opts: { title?: string; surfaceId?: st
           props: {
             kind: 'bars',
             title: '风险分布',
+            horizontal: true,
             rowsBind: '/candidates',
             labelField: 'candidateId',
             valueField: 'riskScore',
@@ -851,6 +852,7 @@ export function buildDefaultReportSurface(opts: { title?: string; surfaceId?: st
               { field: 'candidateId', header: '候选' },
               { field: 'objectRef', header: '对象' },
               { field: 'riskScore', header: '风险分', align: 'right' },
+              { field: 'riskLevel', header: '风险级' },
               { field: 'hitRuleIds', header: '命中规则' },
             ],
             expandField: 'evidenceChains',

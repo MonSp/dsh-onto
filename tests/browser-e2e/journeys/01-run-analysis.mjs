@@ -25,7 +25,7 @@ export default {
         ${PANEL_JS}
         await panel.getByRole('button', { name: '正式（受控数据源）', exact: true }).click()
         await page.waitForTimeout(300)
-        await panel.getByRole('button', { name: '运行', exact: true }).first().click()
+        await panel.getByRole('button', { name: '开始运行', exact: true }).first().click()
         // 等运行结束（busy 清除）或结果/错误落屏，最长 120s
         for (let i = 0; i < 60; i++) {
           await page.waitForTimeout(2000)
@@ -41,6 +41,9 @@ export default {
     const text = await panelText(c)
     c.expect('跑完能看到 runId', /runId:\s*\S+/.test(text), text.slice(0, 500))
     c.expect('能看到数据依据（dataTrust）', text.includes('数据依据'), '')
+    c.expect('数据状态为已核实（dataStatus=verified）', text.includes('已核实') && text.includes('数据校验') && text.includes('符合'), text.slice(0, 500))
+    c.expect('正式通道风险结论可用（风险分非 0 且命中规则可见中文规则名）',
+      text.includes('0.94') && text.includes('满溢风险'), text.slice(0, 700))
     c.expect('审计结论以标签呈现（通过/未过）', text.includes('审计') && (text.includes('通过') || text.includes('未过')), '')
     c.expect('「必须人审」上墙（humanReviewRequired=true）', text.includes('humanReviewRequired=true'), '')
     c.expect('结论不是定性断语（禁语零命中）', scanForbidden(text).length === 0, scanForbidden(text).join(','))
@@ -56,7 +59,7 @@ export default {
           objects: [{ id: 'BIN-01', type: 'OBJ-WST-BIN', attrs: { fillLevel: 0.95 } }],
           relations: [], behaviors: [], candidates: [],
         }))
-        await panel.getByRole('button', { name: '运行', exact: true }).first().click()
+        await panel.getByRole('button', { name: '开始运行', exact: true }).first().click()
         await page.waitForTimeout(5000)
         for (let i = 0; i < 30; i++) {
           const t = await panel.innerText()

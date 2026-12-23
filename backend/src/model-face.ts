@@ -22,7 +22,7 @@ import {
 } from '@dsh-onto/core'
 
 /** 画布修订号：草案队列 + 包源文件的最新 mtime（毫秒），刷新信号用。 */
-export function graphRevision(knowledgeRoot: string, versionDir: string): number {
+function graphRevision(knowledgeRoot: string, versionDir: string): number {
   let rev = 0
   const bump = (p: string): void => {
     try {
@@ -56,7 +56,7 @@ export function buildGraphForTool(input: {
  * L1–L5 能力清单（list_capabilities / 会话可发现「这个包能干什么」）。
  * 有 manifest 时按 layer 标注分组（P4）；无派生时 derived=false，仍给出 O 层可预览的能力面。
  */
-export function buildCapabilities(pkg: OntologyPackage, manifest: DerivedManifest | null): Record<string, unknown> {
+function buildCapabilities(pkg: OntologyPackage, manifest: DerivedManifest | null): Record<string, unknown> {
   const filesOf = (layer: 'L2' | 'L3' | 'L4'): string[] => [
     ...(manifest?.sources.filter((e) => e.layer === layer).map((e) => e.path) ?? []),
     ...(manifest?.derived.filter((e) => e.layer === layer).map((e) => e.path) ?? []),

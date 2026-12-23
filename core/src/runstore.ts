@@ -13,12 +13,14 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isInsideDir, isSafeRelPath, PackageStoreError } from './store.js'
+import { isInsideDir, isSafeRelPath, readPackageMeta, PackageStoreError } from './store.js'
 import { readManifest } from './derive.js'
+import { resolveKnowledgeBinding } from './knowledge-ref.js'
 import { diffViewOf, type RunDiffView } from './diffview.js'
 import { buildRunReport } from './report.js'
 import type {
   EvidenceState,
+  InstanceBind,
   MappingEvidenceInput,
   MappingReceipt,
   RuntimeDataset,
@@ -82,6 +84,8 @@ export interface RunRecord {
    * 消费面按非 formal fail-closed（与 scenario 缺省 explore 的生效口径一致）。
    */
   analysisMode?: 'formal' | 'explore'
+  /** 三层实例绑定（ontology-three-layer P3）：B（包+派生源指纹）/ K（kver）/ 数据三层显式声明。旧记录缺省不落键。 */
+  instanceBind?: InstanceBind
   /** 掩蔽前完整结果（core/wire/CLI 人审面口径）。 */
   result: ScenarioRunResult
   savedAt: string
@@ -626,6 +630,8 @@ export function buildRunRecord(input: {
   eval?: EvalAttachment
   /** 实际生效的分析模式（P0-2 可处置门/模式门）；未传不落键（= 非 formal fail-closed）。 */
   analysisMode?: 'formal' | 'explore'
+  /** 版本目录（三层实例绑定推导用；提供时落 RunRecord.instanceBind）。 */
+  versionDir?: string
   result: ScenarioRunResult
   redlines: readonly string[]
   savedAt?: string
@@ -639,6 +645,8 @@ export function buildRunRecord(input: {
   const inputDigest = prep !== undefined ? datasetDigest(inputDs) : undefined
   const savedAt = input.savedAt ?? new Date().toISOString()
   const mappingReceipt = buildMappingReceipt(input.mappingEvidence, inputDs, effDigest, savedAt)
+  const instanceBind =
+    input.versionDir !== undefined ? buildInstanceBind(input.versionDir, effDigest) : undefined
   return {
     ...(input.accessBinding === undefined ? {} : { accessBinding: input.accessBinding }),
     runId: result.runId,
@@ -661,8 +669,37 @@ export function buildRunRecord(input: {
     ...(input.ablation === undefined ? {} : { ablation: input.ablation }),
     ...(input.eval === undefined ? {} : { eval: input.eval }),
     ...(input.analysisMode === undefined ? {} : { analysisMode: input.analysisMode }),
+    ...(instanceBind === undefined ? {} : { instanceBind }),
     result,
     savedAt,
+  }
+}
+
+/**
+ * 三层实例绑定推导（ontology-three-layer P3）：B（包@版本 + 派生 manifest sourceDigest）、
+ * K（knowledgeRef 解析到的 k-<seq>；未绑定 null；K 暂不可解析时记录原始引用）、数据指纹。
+ * 读取失败（未派生/目录不可读）返回 undefined——旧路径零回归，不虚构绑定。
+ */
+export function buildInstanceBind(versionDir: string, datasetDigestValue: string): InstanceBind | undefined {
+  try {
+    const meta = readPackageMeta(versionDir)
+    const manifest = readManifest(versionDir)
+    const kres = meta.knowledgeRef !== undefined ? resolveKnowledgeBinding(versionDir, meta) : null
+    return {
+      businessOntology: {
+        package: `${meta.name}@${meta.version}`,
+        manifestDigest: manifest?.sourceDigest ?? null,
+      },
+      knowledgeVersion:
+        kres !== null && kres.ok
+          ? kres.binding.kver
+          : meta.knowledgeRef !== undefined
+            ? meta.knowledgeRef.version
+            : null,
+      datasetDigest: datasetDigestValue,
+    }
+  } catch {
+    return undefined
   }
 }
 
@@ -927,6 +964,8 @@ export interface RunExportManifest {
     packageSourceDigest?: string
   }
   humanReviewRequired: true
+  /** 三层实例绑定（P3 归层声明）：审计包随行声明本次判定绑定的 B/K/数据三层（旧记录缺省不落键）。 */
+  instanceBind?: InstanceBind
   /** 分层责任 → 可指认技术证据（合同语言同构本地 docs/design/raas-responsibility-clause.zh.md，不入库）。 */
   responsibility: {
     process: { owner: 'platform'; evidence: string[] }
@@ -1066,6 +1105,7 @@ export function exportAuditPackage(
       ...packageSourceDigestOf(root, record),
     },
     humanReviewRequired: true,
+    ...(record.instanceBind === undefined ? {} : { instanceBind: record.instanceBind }),
     responsibility: RESPONSIBILITY,
     verifiability: VERIFIABILITY,
   }
@@ -1146,6 +1186,9 @@ export interface RunDiff {
   /** 消融标记（吸收清单 P0-2）：对照双方的消融轴/变体（缺省 = 基线）。 */
   ablationA?: AblationTag
   ablationB?: AblationTag
+  /** 三层实例绑定（P3 对比面读绑定）：哪一侧的 B/K/数据绑定（旧记录缺省不落键）。 */
+  instanceBindA?: InstanceBind
+  instanceBindB?: InstanceBind
   /** 评测槽（断链④ 数字链路透出）：步数/token/评测元数据/金标判定 accuracy（缺字段 null）。 */
   evalA: RunEvalFace
   evalB: RunEvalFace
@@ -1282,6 +1325,8 @@ export function compareRunRecords(a: RunRecord, b: RunRecord, ledger: readonly E
     ...(b.trial === undefined ? {} : { trialB: { draftIds: b.trial.draftIds } }),
     ...(a.ablation === undefined ? {} : { ablationA: a.ablation }),
     ...(b.ablation === undefined ? {} : { ablationB: b.ablation }),
+    ...(a.instanceBind === undefined ? {} : { instanceBindA: a.instanceBind }),
+    ...(b.instanceBind === undefined ? {} : { instanceBindB: b.instanceBind }),
     evalA: evalFaceOf(a, ledger),
     evalB: evalFaceOf(b, ledger),
     humanReviewRequired: true,

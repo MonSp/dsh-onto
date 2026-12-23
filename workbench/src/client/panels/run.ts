@@ -1,8 +1,9 @@
 import { h, useState, useEffect, useCallback, useMemo, useRef } from '../react'
 import type { ReactNode } from '../types'
 import type { Ctx } from '../types'
-import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView } from '../ui'
-import { unwrap, errText, fmt } from '../helpers'
+import { Tag, Row, Card, ErrorBanner, OkBanner, Loading, Field, PipelineView, TimeCell, IdCell, Button, Stat, Input, Select, Textarea, Radio, EmptyState, Table, InlineAlert, Drawer } from '../ui'
+import { unwrap, errText, fmt, fmtNum } from '../helpers'
+import { C } from '../../ui-kit/tokens'
 
 /* ═══════════════════════════════════════════════════════════════
  * 场景运行
@@ -24,7 +25,20 @@ function evLabel(t: (k: string) => string, s: string | null | undefined): string
  *（显式「未标注」）两义分列，不合并。 */
 function evStatesCell(t: (k: string) => string, states: readonly (string | null | undefined)[] | null | undefined): string {
   if (states === undefined || states === null) return '—'
-  return states.map((s) => evLabel(t, s)).join('|') || t('evUnmarked')
+  const counts = new Map<string, number>()
+  for (const s of states) {
+    const label = evLabel(t, s)
+    counts.set(label, (counts.get(label) ?? 0) + 1)
+  }
+  const parts = [...counts.entries()].map(([label, n]) => (n > 1 ? `${label}×${n}` : label))
+  return parts.join('、') || t('evUnmarked')
+}
+
+/** 空数据集判定（W7a）：objects/relations/behaviors/candidates 均空/缺省（含空对象/空骨架/非对象）→ 不发空跑。 */
+function isEmptyDataset(v: unknown): boolean {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return true
+  const d = v as Record<string, unknown>
+  return ['objects', 'relations', 'behaviors', 'candidates'].every((k) => !Array.isArray(d[k]) || (d[k] as unknown[]).length === 0)
 }
 
 export function RunPanel(props: {
@@ -76,6 +90,29 @@ export function RunPanel(props: {
   // 金标判定（数字链路 Web 面）：机械判定 + 读取审计 + 台账留痕；判定不作认定（人审照走复核面）
   const [goldenId, setGoldenId] = useState('')
   const [judgeOut, setJudgeOut] = useState<Record<string, unknown> | null>(null)
+  // P2 批三 W7a：数据来源三入口（文件 / 数据源 / 高级 JSON）+ 受控数据源登记 + 候选证据链折叠
+  const [inputMode, setInputMode] = useState<'file' | 'source' | 'json'>('file')
+  const [fileDataset, setFileDataset] = useState<unknown>(null)
+  const [fileErr, setFileErr] = useState('')
+  const [fileName, setFileName] = useState('')
+  // 文件读取代次 + 载入标志（清理批-5/6）：代次防连选/卸载竞态；loaded 区分「未选文件」与
+  // 「已选但内容为 JSON null」——后者按空数据集如实提示，不再误判为未载入
+  const [fileLoaded, setFileLoaded] = useState(false)
+  const fileGen = useRef(0)
+  useEffect(() => () => {
+    fileGen.current++
+  }, [])
+  const [sources, setSources] = useState<Array<{ sourceId: string; sourceKind?: string }>>([])
+  const [sourceId, setSourceId] = useState('')
+  const [sourceErr, setSourceErr] = useState('')
+  const [sourcesLoaded, setSourcesLoaded] = useState(false)
+  const [openEv, setOpenEv] = useState<Record<string, boolean>>({})
+  // P2 批四 W7b：运行记录过滤/分页 + 详情抽屉（绑定 A 列 run：摘要/导出审计/治理链/金标判定）
+  const [runScope, setRunScope] = useState<'current' | 'all'>('current')
+  const [runScenarioFilter, setRunScenarioFilter] = useState('ALL')
+  const [runQuery, setRunQuery] = useState('')
+  const [runPage, setRunPage] = useState(1)
+  const [detailOpen, setDetailOpen] = useState(false)
   const api = apis.remote['ontoRuntime']
 
   const loadRuns = () => {
@@ -111,6 +148,53 @@ export function RunPanel(props: {
     loadRuns()
   }, [apis])
 
+  // W7a：受控数据源登记列表（只读；受管未激活包被 assertActive 拒 → sourceErr 显式上墙）
+  useEffect(() => {
+    if (!api || !selected) return
+    let alive = true
+    setSources([])
+    setSourceId('')
+    setSourceErr('')
+    setSourcesLoaded(false)
+    void (async () => {
+      try {
+        const out = unwrap<{ sources: Array<{ sourceId: string; sourceKind?: string }> }>(
+          await api.listSourceConfigs({ name: selected.name, version: selected.version }),
+        )
+        const list = Array.isArray(out.sources) ? out.sources : []
+        if (!alive) return
+        setSources(list)
+        setSourceId((cur) => (list.some((s) => s.sourceId === cur) ? cur : list[0]?.sourceId ?? ''))
+        setSourcesLoaded(true)
+      } catch (e) {
+        if (!alive) return
+        setSourceErr(errText(e))
+        setSourcesLoaded(true)
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [apis, selected])
+
+  // W7b：切包重置记录筛选（scope 当前包/全部 + 场景 + runId）/分页/详情抽屉（防跨包残筛选/残抽屉）
+  useEffect(() => {
+    setRunScope('current')
+    setRunPage(1)
+    setRunScenarioFilter('ALL')
+    setRunQuery('')
+    setDetailOpen(false)
+  }, [selected])
+
+  // W7b nit：刷新后场景筛选值若已不在选项内（runs 变化）→ 复位 ALL（防 Select 显示空白）
+  useEffect(() => {
+    if (runScenarioFilter === 'ALL') return
+    if (!runs.some((r) => r.scenarioId === runScenarioFilter)) {
+      setRunScenarioFilter('ALL')
+      setRunPage(1)
+    }
+  }, [runs, runScenarioFilter])
+
   if (!selected) return h('div', { className: 'ow-card' }, h('p', { className: 'ow-note' }, t('none')))
   const res = (viewHid ? history.find((x) => x.hid === viewHid)?.result : result) as {
     humanReviewRequired?: boolean
@@ -131,6 +215,132 @@ export function RunPanel(props: {
       passed: boolean
     }
   } | null
+  const resCands = res?.candidates ?? []
+  const resAuditChecks = res?.audit?.checks ?? []
+
+  const onPickFile = (file: File | null): void => {
+    const gen = ++fileGen.current
+    setFileErr('')
+    setFileDataset(null)
+    setFileLoaded(false)
+    setFileName(file ? file.name : '')
+    setAnswerability(null) // 换文件即清旧预检报告（清理批-7：数据面已变，旧结论不得驻留）
+    if (!file) return
+    void (async () => {
+      try {
+        const text = await file.text()
+        if (gen !== fileGen.current) return
+        setFileDataset(JSON.parse(text) as unknown)
+        setFileLoaded(true)
+      } catch (e) {
+        if (gen !== fileGen.current) return
+        setFileErr(errText(e))
+      }
+    })()
+  }
+
+  const jsonText = datasetText.trim()
+  const jsonParse = (() => {
+    if (inputMode !== 'json' || jsonText === '') return { ok: true, value: null as unknown }
+    try {
+      return { ok: true, value: JSON.parse(datasetText) as unknown }
+    } catch {
+      return { ok: false, value: null as unknown }
+    }
+  })()
+  // 运行前数据准入（W7a）：未填/空数据集/解析失败/数据源未就绪 → 不发空跑（InlineAlert 提示 + 运行禁用）
+  const dataBlockReason: string | null =
+    inputMode === 'file'
+      ? fileErr !== ''
+        ? `${t('runFileParseErr')}: ${fileErr}`
+        : !fileLoaded
+          ? t('runNoFile')
+          : isEmptyDataset(fileDataset)
+            ? t('runEmptyDataset')
+            : null
+      : inputMode === 'source'
+        ? sourceErr !== ''
+          ? sourceErr
+          : !sourcesLoaded
+            ? t('loading')
+            : sources.length === 0
+              ? t('runNoSourceRegistered')
+              : sourceId === ''
+                ? t('runNeedSource')
+                : null
+        : jsonText === ''
+          ? t('runNeedData')
+          : !jsonParse.ok
+            ? t('errInvalidJson')
+            : isEmptyDataset(jsonParse.value)
+              ? t('runEmptyDataset')
+              : null
+  const dataAlertTone: 'warn' | 'err' =
+    (inputMode === 'file' && fileErr !== '') || (inputMode === 'json' && !jsonParse.ok && jsonText !== '')
+      ? 'err'
+      : 'warn'
+
+  // W7b：运行记录过滤（当前包/全部 + 场景 + runId 搜索）+ 分页（每页 10 条；listRuns 一次取全，客户端过滤分页）
+  const RUN_PAGE_SIZE = 10
+  const selARun = runs.find((r) => r.runId === selA) ?? null
+  const scenarioOptions = Array.from(new Set(runs.map((r) => r.scenarioId))).sort()
+  const runKeyword = runQuery.trim().toLowerCase()
+  const scopedRuns = runs.filter((r) =>
+    (runScope === 'all' || (r.package.name === selected.name && r.package.version === selected.version))
+    && (runScenarioFilter === 'ALL' || r.scenarioId === runScenarioFilter)
+    && (runKeyword === '' || r.runId.toLowerCase().includes(runKeyword)))
+  const runTotalPages = Math.max(1, Math.ceil(scopedRuns.length / RUN_PAGE_SIZE))
+  const runSafePage = Math.min(Math.max(1, runPage), runTotalPages)
+  const pagedRuns = scopedRuns.slice((runSafePage - 1) * RUN_PAGE_SIZE, runSafePage * RUN_PAGE_SIZE)
+
+  const doCompare = (): void => {
+    void (async () => {
+      setBusy('compare')
+      setError('')
+      setDiff(null)
+      try {
+        const out = unwrap<{ diff: Record<string, unknown> }>(
+          await api!.compareRuns({ runIdA: selA, runIdB: selB }),
+        )
+        setDiff(out.diff)
+      } catch (e) {
+        setError(errText(e))
+      } finally {
+        setBusy('')
+      }
+    })()
+  }
+  const doExportAudit = (runId: string): void => {
+    void (async () => {
+      setBusy('export')
+      setError('')
+      try {
+        const out = unwrap<{ locator: string; manifestLocator: string; chainLocator?: string }>(
+          await api!.exportAudit({ runId }),
+        )
+        setExportInfo([out.locator, out.chainLocator, out.manifestLocator].filter(Boolean).join(' + '))
+      } catch (e) {
+        setError(errText(e))
+      } finally {
+        setBusy('')
+      }
+    })()
+  }
+  const doReviewChain = (runId: string): void => {
+    void (async () => {
+      setBusy('chain')
+      setError('')
+      try {
+        const out = unwrap<Record<string, unknown>>(await api!.reviewChain({ runId }))
+        setChain(out)
+        setChainRunId(runId)
+      } catch (e) {
+        setError(errText(e))
+      } finally {
+        setBusy('')
+      }
+    })()
+  }
 
   return h(
     'div',
@@ -143,12 +353,12 @@ export function RunPanel(props: {
     trialDraftIds && trialDraftIds.length > 0
       ? h(
           'div',
-          { className: 'ow-note', style: { border: '1px solid #c7d2fe', background: '#eef2ff', padding: '8px 10px', borderRadius: 6 } },
+          { className: 'ow-note', style: { border: `1px solid ${C.fillStrong}`, background: C.fill, padding: '8px 10px', borderRadius: 6 } },
           `${t('trialBanner')}（${trialDraftIds.length}）`,
-          h(
-            'button',
+          h(Button,
             {
-              className: 'ow-btn ghost',
+              kind: 'ghost',
+              'aria-label': t('close'),
               style: { marginLeft: 8 },
               onClick: () => {
                 setInfo('')
@@ -162,28 +372,33 @@ export function RunPanel(props: {
     h(
       Row,
       { label: t('scenario') },
-      h('select', {
-        className: 'ow-sel',
+      h(Select, {
+        'aria-label': t('scenario'),
         value: scenarioId,
         onChange: (e: { target: { value: string } }) => setScenarioId(e.target.value),
       }, ...scenarios.map((s) => h('option', { key: s.id, value: s.id }, `${s.name} (${s.id})`))),
-      h(
-        'button',
+      h(Button,
         {
-          className: 'ow-btn',
-          disabled: !!busy || !scenarioId,
+          kind: 'default',
+          disabled: !!busy || !scenarioId || dataBlockReason !== null,
           onClick: () =>
             void (async () => {
+              if (dataBlockReason !== null) {
+                setError(dataBlockReason)
+                return
+              }
               setBusy('run')
               setError('')
               try {
-                const dataset = JSON.parse(datasetText) as unknown
                 const out = unwrap<{ result: Record<string, unknown>; trialNotes?: string[] }>(
                   await api!.runScenario({
                     name: selected.name,
                     version: selected.version,
                     scenarioId,
-                    dataset,
+                    // W7a：数据来源三入口——数据源走正式通道 sourceId；文件/高级 JSON 走内联 dataset（互斥）
+                    ...(inputMode === 'source'
+                      ? { sourceId }
+                      : { dataset: inputMode === 'file' ? fileDataset : (JSON.parse(datasetText) as unknown) }),
                     // 零概念上手环（P2）：试算草案临时带入（不写包、不改正式版）
                     ...(trialDraftIds && trialDraftIds.length > 0 ? { trialDraftIds } : {}),
                     // 答前可答性准入闸（P0-1）：勾选后缺数不进 pipeline
@@ -210,17 +425,18 @@ export function RunPanel(props: {
         busy === 'run' ? t('busy') : t('runBtn'),
       ),
       // 答前可答性预检（P0-1）：只读预检出缺口与建议动作，可答再进 pipeline
-      h(
-        'button',
+      // W7a：数据源模式禁用并提示（checkAnswerable 不接受 sourceId）；内联数据集（文件/高级 JSON）可用
+      h(Button,
         {
-          className: 'ow-btn ghost',
-          disabled: !!busy || !scenarioId,
+          kind: 'ghost',
+          disabled: !!busy || !scenarioId || inputMode === 'source' || dataBlockReason !== null,
+          title: inputMode === 'source' ? t('runAnswerabilitySourceHint') : undefined,
           onClick: () =>
             void (async () => {
               setBusy('answerability')
               setError('')
               try {
-                const dataset = JSON.parse(datasetText) as unknown
+                const dataset = inputMode === 'file' ? fileDataset : (JSON.parse(datasetText) as unknown)
                 setAnswerability(unwrap<NonNullable<typeof answerability>>(
                   await api!.checkAnswerable({
                     name: selected.name,
@@ -238,6 +454,9 @@ export function RunPanel(props: {
         },
         busy === 'answerability' ? t('busy') : t('answerabilityBtn'),
       ),
+      inputMode === 'source'
+        ? h('span', { className: 'ow-note' }, t('runAnswerabilitySourceHint'))
+        : null,
       h(
         'label',
         { className: 'ow-note', style: { display: 'inline-flex', gap: 6, alignItems: 'center' } },
@@ -249,13 +468,97 @@ export function RunPanel(props: {
         t('enforceAnswerability'),
       ),
     ),
-    h('div', { className: 'ow-label' }, t('dataset')),
-    h('textarea', {
-      className: 'ow-textarea',
-      style: { minHeight: 140 },
-      value: datasetText,
-      onChange: (e: { target: { value: string } }) => setDatasetText(e.target.value),
-    }),
+    // P2 批三 W7a：数据来源三入口（文件 / 数据源 / 高级 JSON）——原裸 JSON textarea 收进「高级 JSON」
+    h(
+      'div',
+      { className: 'ow-row' },
+      h('span', { className: 'ow-label' }, t('dataset')),
+      ...([
+        ['file', 'runModeFile'],
+        ['source', 'runModeSource'],
+        ['json', 'runModeJson'],
+      ] as const).map(([m, k]) =>
+        h(Button, {
+          key: m,
+          kind: inputMode === m ? 'primary' : 'ghost',
+          'aria-pressed': inputMode === m,
+          onClick: () => {
+            setInputMode(m)
+            setAnswerability(null)
+          },
+        }, t(k)),
+      ),
+    ),
+    inputMode === 'file'
+      ? h(
+          'div',
+          null,
+          h(Input, {
+            type: 'file',
+            accept: '.json',
+            'aria-label': t('runPickFile'),
+            style: { flex: 'none', minWidth: 260 },
+            onChange: (e: { target: { files: FileList | null } }) => {
+              const f = e.target.files && e.target.files.length > 0 ? e.target.files[0] : null
+              onPickFile(f)
+            },
+          }),
+          fileName !== '' ? h('p', { className: 'ow-note' }, fileName) : null,
+        )
+      : null,
+    inputMode === 'source'
+      ? h(
+          'div',
+          null,
+          sourceErr !== ''
+            ? h(InlineAlert, { tone: 'err' }, sourceErr)
+            : !sourcesLoaded
+              ? h(Loading, { text: t('loading') })
+              : sources.length === 0
+                ? h(EmptyState, { text: t('runNoSourceRegistered') })
+                : h(
+                    'div',
+                    { className: 'ow-row' },
+                    h('span', { className: 'ow-label' }, t('srcSource')),
+                    h(Select, {
+                      className: 'ow-ctx-sel',
+                      'aria-label': t('srcSource'),
+                      value: sourceId,
+                      onChange: (e: { target: { value: string } }) => setSourceId(e.target.value),
+                    }, ...sources.map((s) => h('option', { key: s.sourceId, value: s.sourceId }, `${s.sourceId}${s.sourceKind ? `（${s.sourceKind}）` : ''}`))),
+                  ),
+        )
+      : null,
+    inputMode === 'json'
+      ? h(
+          'div',
+          null,
+          h(
+            'div',
+            { className: 'ow-row' },
+            h(Button, {
+              kind: 'ghost',
+              onClick: () => {
+                setDatasetText('{\n  "objects": [],\n  "relations": [],\n  "behaviors": [],\n  "candidates": []\n}')
+                setAnswerability(null) // 编辑 JSON 文本即清旧预检报告（清理批-7）
+              },
+            }, t('runSkeletonBtn')),
+            h('span', { className: 'ow-note' }, t('runSkeletonHint')),
+          ),
+          h(Textarea, {
+            'aria-label': t('dataset'),
+            style: { minHeight: 140 },
+            value: datasetText,
+            onChange: (e: { target: { value: string } }) => {
+              setDatasetText(e.target.value)
+              setAnswerability(null) // 编辑 JSON 文本即清旧预检报告（清理批-7）
+            },
+          }),
+        )
+      : null,
+    inputMode !== 'source' && dataBlockReason !== null
+      ? h(InlineAlert, { tone: dataAlertTone }, dataBlockReason)
+      : null,
     // 可答性预检报告（P0-1）：coverage + 缺口表（含可执行建议动作），可答再进 pipeline
     answerability
       ? h(
@@ -269,26 +572,29 @@ export function RunPanel(props: {
               text: answerability.answerable ? t('answerable') : t('notAnswerable'),
               tone: answerability.answerable ? 'ok' : 'warn',
             }),
-            h('span', { className: 'ow-stat' },
-              `${t('coverage')}: ${fmt(answerability.coverage)}（${answerability.satisfied}/${answerability.checked}，threshold ${answerability.threshold}）`),
+            h(Stat, {},
+              `${t('coverage')}: ${fmt(answerability.coverage)}（${answerability.satisfied}/${answerability.checked}，threshold ${fmtNum(answerability.threshold, 3)}）`),
           ),
           answerability.requiredInputs.length > 0
             ? h('p', { className: 'ow-note' }, `${t('requiredInputs')}: ${answerability.requiredInputs.join('、')}`)
             : null,
           answerability.gaps.length > 0
-            ? h(
-                'table',
-                { className: 'ow-table' },
-                h('thead', null, h('tr', null,
-                  h('th', null, 'kind'), h('th', null, 'name'), h('th', null, t('gaps')), h('th', null, t('suggestedAction')))),
-                h('tbody', null, ...answerability.gaps.map((g, i) => {
+            ? h(Table, {
+                columns: [
+                  { key: 'kind', label: 'kind', renderer: (r) => String(r['kind'] ?? '') },
+                  { key: 'name', label: t('name'), renderer: (r) => String(r['name'] ?? '') },
+                  { key: 'detail', label: t('gaps'), renderer: (r) => String(r['detail'] ?? '') },
+                  { key: 'action', label: t('suggestedAction'), renderer: (r) => String(r['action'] ?? '') },
+                ],
+                rows: answerability.gaps.map((g) => {
                   const action = g.suggestedAction === 'clarify' ? t('actionClarify')
                     : g.suggestedAction === 'query-objects' ? t('actionQuery')
                     : g.suggestedAction === 'switch-scenario' ? t('actionSwitch')
                     : g.suggestedAction
-                  return h('tr', { key: `ag-${i}` }, h('td', null, g.kind), h('td', null, g.name), h('td', null, g.detail), h('td', null, action))
-                })),
-              )
+                  return { kind: g.kind, name: g.name, detail: g.detail, action }
+                }),
+                rowKey: (_, i) => `ag-${i}`,
+              })
             : null,
         )
       : null,
@@ -298,10 +604,11 @@ export function RunPanel(props: {
           { label: t('runHistory') },
           ...history.map((x) => {
             const isCurrent = viewHid ? viewHid === x.hid : x === history[0]
-            return h('button', {
+            return h(Button, {
               key: x.hid,
-              className: 'ow-btn ghost',
-              style: isCurrent ? { outline: '2px solid var(--dsw-alias-brand,#3b6fd4)' } : undefined,
+              kind: 'ghost',
+              'aria-pressed': isCurrent,
+              style: isCurrent ? { outline: `2px solid ${C.brand}` } : undefined,
               disabled: !!busy,
               onClick: () => setViewHid(x.hid === viewHid ? '' : x.hid),
             }, x.label)
@@ -324,225 +631,296 @@ export function RunPanel(props: {
               text: `${t('forbidden')}: ${res.audit?.forbiddenPhraseHits?.length ?? 0}`,
               tone: (res.audit?.forbiddenPhraseHits?.length ?? 0) === 0 ? 'ok' : 'err',
             }),
-            h('span', { className: 'ow-stat' }, `review≤${String(res.reviewGate?.threshold ?? '')}: ${(res.reviewGate?.requireReviewFor ?? []).join(', ') || '—'}`),
+            // token 清洗（W7a）：原机器 token（reviewGate）→ 人话（zh/en 走 locale；阈值与候选列表不丢）
+            h(Stat, {}, `${t('reviewGateLabel')} ${String(res.reviewGate?.threshold ?? '—')}${t('reviewGateSuffix')}${(res.reviewGate?.requireReviewFor ?? []).join(', ') || '—'}`),
           ),
-          h(
-            'table',
-            { className: 'ow-table' },
-            h('thead', null, h('tr', null,
-              h('th', null, t('chainCandidateId')), h('th', null, t('riskScore')), h('th', null, t('hits')),
-              h('th', null, t('evidenceChains')), h('th', null, t('pending')), h('th', null, t('narrative'))),
-            ),
-            h(
-              'tbody',
-              null,
-              ...(res.candidates ?? []).map((c) =>
-                h(
-                  'tr',
-                  { key: c.candidateId },
-                  h('td', null, c.candidateId),
-                  h('td', null, h(Tag, { text: fmt(c.riskScore), tone: c.riskScore >= 0.75 ? 'err' : undefined })),
-                  h('td', { className: 'ow-mono' }, (c.hitRuleIds ?? []).join('\n') || '—'),
-                  h('td', { className: 'ow-mono' }, (c.evidenceChains ?? []).map((e) => {
-                    // 六证据态上墙（断链显式化）：每条证据链标证据态；缺标显式「未标注」不裸显
-                    const s = (e as { evidenceState?: string }).evidenceState
-                    return `[${evLabel(t, s)}] ${e.ruleId}: ${e.evidence}`
-                  }).join('\n') || '—'),
-                  h('td', { className: 'ow-mono' }, (c.pendingChecks ?? []).map((p) => p.note).join('\n') || '—'),
-                  h('td', { className: 'ow-mono' }, (c.narrative ?? []).map((n, i) => {
-                    const states = (c as { narrativeStates?: string[] }).narrativeStates
-                    return `[${evLabel(t, states?.[i])}] ${n}`
-                  }).join('\n')),
-                ),
-              ),
-            ),
-          ),
+          // 候选结果卡（W7a）：每候选一张卡；证据链折叠展开；空候选 → EmptyState（不渲染空表头）
+          ...(resCands.length > 0
+            ? resCands.map((c) => {
+                const hits = c.hitRuleIds ?? []
+                const chains = c.evidenceChains ?? []
+                const pchecks = c.pendingChecks ?? []
+                const narr = c.narrative ?? []
+                const nStates = (c as { narrativeStates?: string[] }).narrativeStates
+                const evOpen = !!openEv[c.candidateId]
+                return h(
+                  Card,
+                  { key: c.candidateId, title: c.candidateId },
+                  h(
+                    'div',
+                    { className: 'ow-row' },
+                    h(Tag, { text: `${t('riskScore')}: ${fmtNum(c.riskScore)}`, tone: c.riskScore >= 0.75 ? 'err' : undefined }),
+                    c.pendingVerification ? h(Tag, { text: t('pendingVerification'), tone: 'warn' }) : null,
+                  ),
+                  h(
+                    'div',
+                    { className: 'ow-row' },
+                    h('span', { className: 'ow-label' }, t('hits')),
+                    ...(hits.length > 0
+                      ? hits.map((r) => h(Tag, { key: r, text: r }))
+                      : [h('span', { key: 'none', className: 'ow-note' }, '—')]),
+                  ),
+                  h(
+                    Button,
+                    {
+                      kind: 'ghost',
+                      'aria-expanded': evOpen,
+                      onClick: () => setOpenEv((m) => ({ ...m, [c.candidateId]: !m[c.candidateId] })),
+                    },
+                    `${t('evidenceChains')} (${chains.length})`,
+                  ),
+                  evOpen
+                    ? chains.length > 0
+                      ? h(
+                          'div',
+                          { className: 'ow-mono' },
+                          ...chains.map((e, k) => {
+                            // 六证据态上墙（断链显式化）：每条证据链标证据态；缺标显式「未标注」不裸显
+                            const s = (e as { evidenceState?: string }).evidenceState
+                            return h('div', { key: k }, `[${evLabel(t, s)}] ${e.ruleId}: ${e.evidence}`)
+                          }),
+                        )
+                      : h('p', { className: 'ow-note' }, '—')
+                    : null,
+                  pchecks.length > 0
+                    ? h(
+                        'div',
+                        null,
+                        h('div', { className: 'ow-label' }, t('pending')),
+                        ...pchecks.map((p, k) => h('p', { key: k, className: 'ow-note' }, p.note)),
+                      )
+                    : null,
+                  h(
+                    'div',
+                    null,
+                    h('div', { className: 'ow-label' }, t('narrative')),
+                    ...(narr.length > 0
+                      ? narr.map((n, k) => h('p', { key: k, className: 'ow-note' }, `[${evLabel(t, nStates?.[k])}] ${n}`))
+                      : [h('p', { key: 'none', className: 'ow-note' }, '—')]),
+                  ),
+                )
+              })
+            : [h(EmptyState, { key: 'empty-cands', text: t('noCandidates') })]),
           (res.excluded ?? []).length > 0
             ? h('p', { className: 'ow-note' }, `${t('excluded')}: ${(res.excluded ?? []).map((x) => `${cand(x)}←${x.ruleId}`).join(', ')}`)
             : null,
-          h(
-            'table',
-            { className: 'ow-table' },
-            h('thead', null, h('tr', null, h('th', null, t('audit')), h('th', null, t('status')), h('th', null, t('info')))),
-            h(
-              'tbody',
-              null,
-              ...(res.audit?.checks ?? []).map((a) =>
-                h(
-                  'tr',
-                  { key: a.check },
-                  h('td', null, a.check),
-                  h('td', null, h(Tag, { text: a.closed ? t('passed') : t('failed'), tone: a.closed ? 'ok' : 'err' })),
-                  h('td', { className: 'ow-mono' }, a.detail),
-                ),
-              ),
-            ),
-          ),
+          h(Table, {
+            columns: [
+              { key: 'check', label: t('audit'), renderer: (_, i) => resAuditChecks[i].check },
+              {
+                key: 'status',
+                label: t('status'),
+                renderer: (_, i) => h(Tag, { text: resAuditChecks[i].closed ? t('passed') : t('failed'), tone: resAuditChecks[i].closed ? 'ok' : 'err' }),
+              },
+              { key: 'detail', label: t('info'), className: 'ow-mono', renderer: (_, i) => resAuditChecks[i].detail },
+            ],
+            rows: resAuditChecks.map((a) => ({ ...a })),
+            rowKey: (_, i) => resAuditChecks[i].check,
+            emptyRow: false,
+          }),
         )
       : null,
-    // 持久运行记录（S2.5）：列表 + 两轮对比 + 审计导出（只读薄视图）。
+    // 持久运行记录（S2.5 / W7b）：过滤（当前包/全部 + 场景 + runId 搜索）+ 分页 + 两轮对比 + 详情抽屉
     h('h4', { className: 'ow-h2' }, t('runRecords')),
     h(
       'div',
       { className: 'ow-row' },
+      h(Button, {
+        kind: runScope === 'current' ? 'primary' : 'ghost',
+        'aria-pressed': runScope === 'current',
+        onClick: () => {
+          setRunScope('current')
+          setRunPage(1)
+        },
+      }, t('runScopeCurrent')),
+      h(Button, {
+        kind: runScope === 'all' ? 'primary' : 'ghost',
+        'aria-pressed': runScope === 'all',
+        onClick: () => {
+          setRunScope('all')
+          setRunPage(1)
+        },
+      }, t('runScopeAll')),
+      // 场景筛选：显式设置非默认样式类 className（避免新增默认 Select 动 J7 的 select 选择器全局下标）
+      h(Select, {
+        className: 'ow-ctx-sel',
+        'aria-label': t('runFilterScenario'),
+        value: runScenarioFilter,
+        onChange: (e: { target: { value: string } }) => {
+          setRunScenarioFilter(e.target.value)
+          setRunPage(1)
+        },
+      },
+        h('option', { key: 'ALL', value: 'ALL' }, t('runFilterAllScenarios')),
+        ...scenarioOptions.map((sid) => h('option', { key: sid, value: sid }, sid)),
+      ),
+      h(Input, {
+        placeholder: t('runSearchPh'),
+        'aria-label': t('runSearchPh'),
+        value: runQuery,
+        onChange: (e: { target: { value: string } }) => {
+          setRunQuery(e.target.value)
+          setRunPage(1)
+        },
+      }),
       h('span', { className: 'ow-note' }, t('selHint')),
-      h(
-        'button',
+    ),
+    h(
+      'div',
+      { className: 'ow-row' },
+      h(Button,
         {
-          className: 'ow-btn',
+          kind: selA && selB && selA !== selB ? 'primary' : 'default',
           disabled: !!busy || !selA || !selB || selA === selB,
-          onClick: () =>
-            void (async () => {
-              setBusy('compare')
-              setError('')
-              setDiff(null)
-              try {
-                const out = unwrap<{ diff: Record<string, unknown> }>(
-                  await api!.compareRuns({ runIdA: selA, runIdB: selB }),
-                )
-                setDiff(out.diff)
-              } catch (e) {
-                setError(errText(e))
-              } finally {
-                setBusy('')
-              }
-            })(),
+          onClick: doCompare,
         },
         busy === 'compare' ? t('busy') : t('compareBtn'),
       ),
-      h('button', { className: 'ow-btn ghost', disabled: !!busy, onClick: () => loadRuns() }, t('refresh')),
-    ),
-    runs.length > 0
-      ? h(
-          'table',
-          { className: 'ow-table' },
-          h(
-            'thead',
-            null,
-            h('tr', null,
-              h('th', null, 'A'), h('th', null, 'B'), h('th', null, 'runId'), h('th', null, t('scenario')),
-              h('th', null, t('name')), h('th', null, t('digest')), h('th', null, t('audit')),
-              h('th', null, t('savedAt')), h('th', null, t('actions'))),
-          ),
-          h(
-            'tbody',
-            null,
-            ...runs.map((r) =>
-              h(
-                'tr',
-                { key: r.runId },
-                h('td', null, h('input', {
-                  type: 'radio', name: 'onto-run-a', checked: selA === r.runId,
-                  onChange: () => setSelA(r.runId),
-                })),
-                h('td', null, h('input', {
-                  type: 'radio', name: 'onto-run-b', checked: selB === r.runId,
-                  onChange: () => setSelB(r.runId),
-                })),
-                h('td', { className: 'ow-mono' }, r.runId),
-                h('td', null, r.scenarioId),
-                h('td', null, `${r.package.name}@${r.package.version}`),
-                h('td', { className: 'ow-mono' }, r.datasetDigest),
-                h('td', null, h(Tag, {
-                  text: r.auditPassed ? t('passed') : t('failed'),
-                  tone: r.auditPassed ? 'ok' : 'err',
-                })),
-                h('td', null, r.savedAt),
-                h('td', null, h(
-                  'button',
-                  {
-                    className: 'ow-btn ghost',
-                    disabled: !!busy,
-                    onClick: () =>
-                      void (async () => {
-                        setBusy('export')
-                        setError('')
-                        try {
-                          const out = unwrap<{ locator: string; manifestLocator: string; chainLocator?: string }>(
-                            await api!.exportAudit({ runId: r.runId }),
-                          )
-                          setExportInfo(
-                            [out.locator, out.chainLocator, out.manifestLocator].filter(Boolean).join(' + '),
-                          )
-                        } catch (e) {
-                          setError(errText(e))
-                        } finally {
-                          setBusy('')
-                        }
-                      })(),
-                  },
-                  t('exportAuditBtn'),
-                ), h(
-                  'button',
-                  {
-                    className: 'ow-btn ghost',
-                    disabled: !!busy,
-                    onClick: () =>
-                      void (async () => {
-                        setBusy('chain')
-                        setError('')
-                        try {
-                          const out = unwrap<Record<string, unknown>>(
-                            await api!.reviewChain({ runId: r.runId }),
-                          )
-                          setChain(out)
-                          setChainRunId(r.runId)
-                        } catch (e) {
-                          setError(errText(e))
-                        } finally {
-                          setBusy('')
-                        }
-                      })(),
-                  },
-                  t('reviewChainBtn'),
-                )),
-              ),
-            ),
-          ),
-        )
-      : h('p', { className: 'ow-note' }, t('empty')),
-    exportInfo
-      ? h('p', { className: 'ow-note ow-mono' }, `${t('locator')}: ${exportInfo}`)
-      : null,
-    // 金标判定（数字链路 Web 面）：作用于 A 列 run；同金标同版本幂等不灌水 accuracy
-    // 署名 = 宿主身份（wire 面 requireAuditHostId 绑定，不收自称/冒名）——无署名输入框
-    h('h4', { className: 'ow-h2' }, t('goldenJudge')),
-    h(
-      'div',
-      { className: 'ow-row', 'data-e2e': 'golden-judge-form' },
-      h('span', { className: 'ow-note' }, t('goldenJudgeHint')),
-      h('input', {
-        className: 'ow-in', placeholder: t('goldenId'), value: goldenId,
-        style: { maxWidth: '180px' },
-        onChange: (e: { target: { value: string } }) => setGoldenId(e.target.value),
-      }),
-      h('span', { className: 'ow-note', 'data-e2e': 'golden-judge-by' }, t('judgeByHost')),
-      h('button', {
-        className: 'ow-btn primary', 'data-e2e': 'golden-judge-btn',
-        disabled: !!busy || !selA || goldenId.trim() === '',
-        onClick: () =>
-          void (async () => {
-            setBusy('judge')
-            setError('')
+      h(Button,
+        {
+          kind: 'ghost',
+          'data-e2e': 'run-detail-open',
+          disabled: !!busy || selARun === null,
+          onClick: () => {
+            setChain(null)
+            setChainRunId('')
+            setExportInfo('')
             setJudgeOut(null)
-            try {
-              const out = unwrap<{
-                result: { verdict: string; satisfied: boolean | null; expectation: string; reason: string; humanReviewRequired: boolean }
-                goldenSha256: string
-                skipped?: string
-              }>(await api!.judgeGolden({ runId: selA, goldenId: goldenId.trim() }))
-              setJudgeOut({ runId: selA, ...out })
-            } catch (e) {
-              setError(errText(e))
-            } finally {
-              setBusy('')
-            }
-          })(),
-      }, busy === 'judge' ? t('busy') : t('judgeBtn')),
+            setDetailOpen(true)
+          },
+        },
+        t('runDetailBtn'),
+      ),
+      h(Button, { kind: 'ghost', disabled: !!busy, onClick: () => loadRuns() }, t('refresh')),
+      h('span', { className: 'ow-note' }, `${t('runPagePrefix')} ${runSafePage} / ${runTotalPages}${t('runPageSuffix')} · ${t('runTotalLabel')} ${scopedRuns.length}${t('ovRunsUnit')}`),
+      h(Button, { kind: 'ghost', disabled: runSafePage <= 1, onClick: () => setRunPage(runSafePage - 1) }, t('runPrevPage')),
+      h(Button, { kind: 'ghost', disabled: runSafePage >= runTotalPages, onClick: () => setRunPage(runSafePage + 1) }, t('runNextPage')),
     ),
-    ...judgeView(),
-    ...diffView(),
-    ...chainView(),
+    // 对比结果前置（选 A/B 并点击对比后首屏可见）
+    diffView(),
+    runs.length === 0
+      ? h(EmptyState, { text: t('empty') })
+      : scopedRuns.length === 0
+        ? h(EmptyState, { text: t('runFilterEmpty') })
+        : h(Table, {
+            columns: [
+              {
+                key: 'runA',
+                label: 'A',
+                renderer: (_, i) => h('input', {
+                  type: 'checkbox', name: 'onto-run-a', 'aria-label': `A ${pagedRuns[i].runId}`, checked: selA === pagedRuns[i].runId,
+                  onChange: () => setSelA(pagedRuns[i].runId),
+                }),
+              },
+              {
+                key: 'runB',
+                label: 'B',
+                renderer: (_, i) => h('input', {
+                  type: 'checkbox', name: 'onto-run-b', 'aria-label': `B ${pagedRuns[i].runId}`, checked: selB === pagedRuns[i].runId,
+                  onChange: () => setSelB(pagedRuns[i].runId),
+                }),
+              },
+              { key: 'runId', label: 'runId', className: 'ow-mono', renderer: (_, i) => h('span', { className: 'ow-mono', title: pagedRuns[i].runId }, pagedRuns[i].runId.length > 14 ? `${pagedRuns[i].runId.slice(0, 13)}…` : pagedRuns[i].runId) },
+              { key: 'scenario', label: t('scenario'), renderer: (_, i) => pagedRuns[i].scenarioId },
+              { key: 'name', label: t('pkgVersionCol'), renderer: (_, i) => `${pagedRuns[i].package.name}@${pagedRuns[i].package.version}` },
+              { key: 'digest', label: t('digest'), className: 'ow-mono', renderer: (_, i) => h('span', { className: 'ow-mono', title: pagedRuns[i].datasetDigest }, pagedRuns[i].datasetDigest.slice(0, 8)) },
+              {
+                key: 'audit',
+                label: t('audit'),
+                renderer: (_, i) => h(Tag, {
+                  text: pagedRuns[i].auditPassed ? t('passed') : t('failed'),
+                  tone: pagedRuns[i].auditPassed ? 'ok' : 'err',
+                }),
+              },
+              { key: 'savedAt', label: t('savedAt'), renderer: (_, i) => h(TimeCell, { value: pagedRuns[i].savedAt }) },
+            ],
+            rows: pagedRuns.map((r) => ({ ...r })),
+            rowKey: (_, i) => pagedRuns[i].runId,
+          }),
+    // 详情抽屉（W7b）：绑定 A 列 run——摘要 + 导出审计 + 治理链 + 金标判定（锚原样迁入）
+    h(Drawer, {
+      open: detailOpen && selARun !== null,
+      onClose: () => setDetailOpen(false),
+      title: t('runDetailTitle'),
+      side: 'right',
+    },
+      selARun
+        ? h(
+            'div',
+            { key: selARun.runId, style: { display: 'flex', flexDirection: 'column', gap: 12 } },
+            // 摘要
+            h(
+              'div',
+              { className: 'ow-row' },
+              h('span', { className: 'ow-label' }, 'runId'),
+              h(IdCell, { value: selARun.runId }),
+              h(Tag, { text: selARun.auditPassed ? t('passed') : t('failed'), tone: selARun.auditPassed ? 'ok' : 'err' }),
+              h('span', { className: 'ow-note' }, selARun.scenarioId),
+              h('span', { className: 'ow-note ow-mono' }, `${selARun.package.name}@${selARun.package.version}`),
+            ),
+            h(
+              'div',
+              { className: 'ow-row' },
+              h('span', { className: 'ow-label' }, t('digest')),
+              h(IdCell, { value: selARun.datasetDigest }),
+              h('span', { className: 'ow-label' }, t('savedAt')),
+              h(TimeCell, { value: selARun.savedAt }),
+            ),
+            // 导出审计（locator 显示在抽屉内）
+            h(
+              'div',
+              { className: 'ow-row' },
+              h(Button, { kind: 'ghost', disabled: !!busy, onClick: () => doExportAudit(selARun.runId) }, t('exportAuditBtn')),
+              exportInfo ? h('span', { className: 'ow-note ow-mono' }, `${t('locator')}: ${exportInfo}`) : null,
+            ),
+            // 治理链（reviewChain + chainView）
+            h(
+              'div',
+              { className: 'ow-row' },
+              h(Button, { kind: 'ghost', disabled: !!busy, onClick: () => doReviewChain(selARun.runId) }, t('reviewChainBtn')),
+            ),
+            ...chainView(),
+            // 金标判定（数字链路 Web 面）：作用于 A 列 run；同金标同版本幂等不灌水 accuracy
+            // 署名 = 宿主身份（wire 面 requireAuditHostId 绑定，不收自称/冒名）——无署名输入框
+            h('h4', { className: 'ow-h2' }, t('goldenJudge')),
+            h(
+              'div',
+              { className: 'ow-row', 'data-e2e': 'golden-judge-form' },
+              h('span', { className: 'ow-note' }, t('goldenJudgeHint')),
+              h(Input, {
+                'aria-label': t('goldenId'),
+                placeholder: t('goldenId'), value: goldenId,
+                style: { maxWidth: '180px' },
+                onChange: (e: { target: { value: string } }) => setGoldenId(e.target.value),
+              }),
+              h('span', { className: 'ow-note', 'data-e2e': 'golden-judge-by' }, t('judgeByHost')),
+              h(Button, {
+                kind: 'primary', 'data-e2e': 'golden-judge-btn',
+                disabled: !!busy || !selA || goldenId.trim() === '',
+                onClick: () =>
+                  void (async () => {
+                    setBusy('judge')
+                    setError('')
+                    setJudgeOut(null)
+                    try {
+                      const out = unwrap<{
+                        result: { verdict: string; satisfied: boolean | null; expectation: string; reason: string; humanReviewRequired: boolean }
+                        goldenSha256: string
+                        skipped?: string
+                      }>(await api!.judgeGolden({ runId: selA, goldenId: goldenId.trim() }))
+                      setJudgeOut({ runId: selA, ...out })
+                    } catch (e) {
+                      setError(errText(e))
+                    } finally {
+                      setBusy('')
+                    }
+                  })(),
+              }, busy === 'judge' ? t('busy') : t('judgeBtn')),
+            ),
+            ...judgeView(),
+          )
+        : null,
+    ),
   )
 
   /** 金标判定回执（人审口径：humanReviewRequired 恒上墙；skipped=同金标同版本幂等不灌水）。 */
@@ -609,61 +987,70 @@ export function RunPanel(props: {
       h('p', { className: 'ow-note ow-mono' }, chainRunId),
       empty ? h('p', { className: 'ow-note' }, t('chainEmpty')) : null,
       c.decisions.length > 0
-        ? h('table', { className: 'ow-table' },
-            h('thead', null, h('tr', null,
-              h('th', null, t('chainDecision')), h('th', null, t('chainDecisionId')), h('th', null, t('chainReason')),
-              h('th', null, t('chainCandidates')), h('th', null, t('chainReviewer')), h('th', null, t('chainSnapshot')))),
-            h('tbody', null, ...c.decisions.map((d) =>
-              h('tr', { key: d.decisionId },
-                h('td', null, h(Tag, { text: d.decision, tone: d.decision === 'approved' ? 'ok' : d.decision === 'returned' ? 'warn' : 'err' })),
-                h('td', { className: 'ow-mono' }, d.decisionId),
-                h('td', null, d.reason ?? '—'),
-                h('td', { className: 'ow-mono' }, d.candidateIds.join(', ')),
-                h('td', { className: 'ow-mono' }, d.reviewer),
-                h('td', { className: 'ow-mono' }, `${d.snapshotDigest.slice(0, 8)} / ${d.ruleFingerprint.slice(0, 8)}`),
-              ))))
+        ? h(Table, {
+            columns: [
+              {
+                key: 'decision',
+                label: t('chainDecision'),
+                renderer: (_, i) => h(Tag, { text: c.decisions[i].decision, tone: c.decisions[i].decision === 'approved' ? 'ok' : c.decisions[i].decision === 'returned' ? 'warn' : 'err' }),
+              },
+              { key: 'decisionId', label: t('chainDecisionId'), className: 'ow-mono', renderer: (_, i) => c.decisions[i].decisionId },
+              { key: 'reason', label: t('chainReason'), renderer: (_, i) => c.decisions[i].reason ?? '—' },
+              { key: 'candidates', label: t('chainCandidates'), className: 'ow-mono', renderer: (_, i) => c.decisions[i].candidateIds.join(', ') },
+              { key: 'reviewer', label: t('chainReviewer'), className: 'ow-mono', renderer: (_, i) => c.decisions[i].reviewer },
+              { key: 'snapshot', label: t('chainSnapshot'), className: 'ow-mono', renderer: (_, i) => `${c.decisions[i].snapshotDigest.slice(0, 8)} / ${c.decisions[i].ruleFingerprint.slice(0, 8)}` },
+            ],
+            rows: c.decisions.map((d) => ({ ...d })),
+            rowKey: (_, i) => c.decisions[i].decisionId,
+          })
         : null,
       c.proposals.length > 0
-        ? h('table', { className: 'ow-table' },
-            h('thead', null, h('tr', null,
-              h('th', null, t('chainProposal')), h('th', null, t('chainDecisionId')), h('th', null, t('chainCandidateId')),
-              h('th', null, t('chainOperation')), h('th', null, t('chainBehObject')), h('th', null, t('chainStatus')))),
-            h('tbody', null, ...c.proposals.map((p) =>
-              h('tr', { key: p.proposalId },
-                h('td', { className: 'ow-mono' }, p.proposalId),
-                h('td', { className: 'ow-mono' }, p.decisionId),
-                h('td', { className: 'ow-mono' }, p.candidateId),
-                h('td', { className: 'ow-mono' }, p.operationId),
-                h('td', { className: 'ow-mono' }, `${p.behaviorId} → ${p.objectRef}`),
-                h('td', null, h(Tag, {
-                  text: p.status,
-                  tone: p.status === 'consumed' ? 'ok' : p.status === 'pending' ? 'warn' : undefined,
-                })),
-              ))))
+        ? h(Table, {
+            columns: [
+              { key: 'proposalId', label: t('chainProposal'), className: 'ow-mono', renderer: (_, i) => c.proposals[i].proposalId },
+              { key: 'decisionId', label: t('chainDecisionId'), className: 'ow-mono', renderer: (_, i) => c.proposals[i].decisionId },
+              { key: 'candidateId', label: t('chainCandidateId'), className: 'ow-mono', renderer: (_, i) => c.proposals[i].candidateId },
+              { key: 'operationId', label: t('chainOperation'), className: 'ow-mono', renderer: (_, i) => c.proposals[i].operationId },
+              { key: 'behObj', label: t('chainBehObject'), className: 'ow-mono', renderer: (_, i) => `${c.proposals[i].behaviorId} → ${c.proposals[i].objectRef}` },
+              {
+                key: 'status',
+                label: t('chainStatus'),
+                renderer: (_, i) => h(Tag, {
+                  text: c.proposals[i].status,
+                  tone: c.proposals[i].status === 'consumed' ? 'ok' : c.proposals[i].status === 'pending' ? 'warn' : undefined,
+                }),
+              },
+            ],
+            rows: c.proposals.map((p) => ({ ...p })),
+            rowKey: (_, i) => c.proposals[i].proposalId,
+          })
         : null,
       c.actions.length > 0
-        ? h('table', { className: 'ow-table' },
-            h('thead', null, h('tr', null,
-              h('th', null, t('chainAction')), h('th', null, t('chainProposalId')), h('th', null, t('chainStatus')),
-              h('th', null, t('chainBehObject')), h('th', null, t('chainExternalRef')), h('th', null, t('chainApproval')))),
-            h('tbody', null, ...c.actions.map((a) =>
-              h('tr', { key: a.actionId },
-                h('td', { className: 'ow-mono' }, a.actionId),
-                h('td', { className: 'ow-mono' }, a.proposalId ?? '—'),
-                h('td', null, h(Tag, {
-                  text: a.status,
-                  tone: a.status === 'succeeded' ? 'ok' : a.status === 'executing' ? 'warn' : 'err',
-                })),
-                h('td', { className: 'ow-mono' }, `${a.behaviorId} → ${a.objectRef}`),
-                h('td', { className: 'ow-mono' }, a.externalRef ?? '—'),
-                h('td', { className: 'ow-mono' }, a.approvalDigest ? a.approvalDigest.slice(0, 12) : '—'),
-              ))))
+        ? h(Table, {
+            columns: [
+              { key: 'actionId', label: t('chainAction'), className: 'ow-mono', renderer: (_, i) => c.actions[i].actionId },
+              { key: 'proposalId', label: t('chainProposalId'), className: 'ow-mono', renderer: (_, i) => c.actions[i].proposalId ?? '—' },
+              {
+                key: 'status',
+                label: t('chainStatus'),
+                renderer: (_, i) => h(Tag, {
+                  text: c.actions[i].status,
+                  tone: c.actions[i].status === 'succeeded' ? 'ok' : c.actions[i].status === 'executing' ? 'warn' : 'err',
+                }),
+              },
+              { key: 'behObj', label: t('chainBehObject'), className: 'ow-mono', renderer: (_, i) => `${c.actions[i].behaviorId} → ${c.actions[i].objectRef}` },
+              { key: 'externalRef', label: t('chainExternalRef'), className: 'ow-mono', renderer: (_, i) => c.actions[i].externalRef ?? '—' },
+              { key: 'approval', label: t('chainApproval'), className: 'ow-mono', renderer: (_, i) => (c.actions[i].approvalDigest ? c.actions[i].approvalDigest.slice(0, 12) : '—') },
+            ],
+            rows: c.actions.map((a) => ({ ...a })),
+            rowKey: (_, i) => c.actions[i].actionId,
+          })
         : null,
     ].filter(Boolean) as ReactNode[]
   }
 
-  function diffView(): ReactNode[] {
-    if (!diff) return []
+  function diffView(): ReactNode {
+    if (!diff) return null
     const d = diff as unknown as {
       runIdA: string
       runIdB: string
@@ -688,6 +1075,30 @@ export function RunPanel(props: {
       excludedAdded: Array<{ candidateId: string; ruleId: string }>
       excludedRemoved: Array<{ candidateId: string; ruleId: string }>
     }
+    // 对比结论摘要（与业务页同一口径）：候选共有/仅 A/仅 B、规则增删、最大分数变化
+    let candidatesA = 0
+    let candidatesB = 0
+    let both = 0
+    let onlyA = 0
+    let onlyB = 0
+    let addedRules = 0
+    let removedRules = 0
+    let maxDelta: { id: string; delta: number } | null = null
+    for (const c of d.candidates) {
+      if (c.riskScoreA !== null) candidatesA++
+      if (c.riskScoreB !== null) candidatesB++
+      if (c.riskScoreA !== null && c.riskScoreB !== null) both++
+      else if (c.riskScoreA !== null) onlyA++
+      else onlyB++
+      addedRules += c.hitRuleIdsAdded.length
+      removedRules += c.hitRuleIdsRemoved.length
+      if (c.riskScoreDelta !== null && (maxDelta === null || Math.abs(c.riskScoreDelta) > Math.abs(maxDelta.delta))) {
+        maxDelta = { id: c.candidateId, delta: c.riskScoreDelta }
+      }
+    }
+    const signed = (v: number): string => `${v > 0 ? '+' : ''}${fmt(v)}`
+    const presenceOf = (c: { riskScoreA: number | null; riskScoreB: number | null }): 'both' | 'onlyA' | 'onlyB' =>
+      c.riskScoreA !== null && c.riskScoreB !== null ? 'both' : c.riskScoreA !== null ? 'onlyA' : 'onlyB'
     // 评测槽行（数字链路真数）：steps/tokens/accuracy 两侧对照，缺如「—」。
     // 数字出处随行（防虚报对账）：measured=实测/self-reported=自报/mixed=混合，无数字不落。
     // 准确率两义分列：无判定（accuracy=null）→「—」；已判定但全缺数（rate=null）→「全部缺数(N)」
@@ -697,61 +1108,142 @@ export function RunPanel(props: {
         : a.rate === null
           ? `${t('accAllMissing')}(${a.cannotAnswer})`
           : `${(a.rate * 100).toFixed(1)}% (${a.satisfied}/${a.answered})`
-    const evalLine = (f: { steps: number | null; tokens: number | null; accuracy: { satisfied: number; answered: number; cannotAnswer: number; rate: number | null } | null; source?: string | null }): string =>
-      `steps ${f.steps ?? '—'} · tokens ${f.tokens ?? '—'} · acc ${accPart(f.accuracy)}`
+    const evalPart = (f: { steps: number | null; tokens: number | null; accuracy: { satisfied: number; answered: number; cannotAnswer: number; rate: number | null } | null; source?: string | null }): string =>
+      t('cmpEvalLine')
+        .replace('{steps}', String(f.steps ?? '—'))
+        .replace('{tokens}', String(f.tokens ?? '—'))
+        .replace('{acc}', accPart(f.accuracy))
       + (f.source == null ? '' : ` · ${t('evalSrc')}${f.source === 'measured' ? t('srcMeasured') : f.source === 'mixed' ? t('srcMixed') : t('srcSelf')}`)
-    return [
-      h('h4', { className: 'ow-h2' }, t('diffTitle')),
+    const evalEmpty =
+      d.evalA.steps === null && d.evalA.tokens === null && d.evalA.accuracy === null
+      && d.evalB.steps === null && d.evalB.tokens === null && d.evalB.accuracy === null
+    return h(
+      Card,
+      { title: t('runCompareTitle') },
+      // 对比视图头：保留原 diffTitle 文案（B 相对 A）+ 关闭按钮
       h(
         'div',
         { className: 'ow-row' },
-        h(Tag, { text: `${d.runIdA} → ${d.runIdB}` }),
-        h(Tag, {
-          text: `${t('sameDataset')}: ${d.sameDataset ? t('passed') : t('failed')}`,
-          tone: d.sameDataset ? 'ok' : 'err',
-        }),
-        h(Tag, { text: `A ${d.auditPassedA ? t('passed') : t('failed')}`, tone: d.auditPassedA ? 'ok' : 'err' }),
-        h(Tag, { text: `B ${d.auditPassedB ? t('passed') : t('failed')}`, tone: d.auditPassedB ? 'ok' : 'err' }),
+        h('span', { className: 'ow-note' }, t('diffTitle')),
+        h(Button, { kind: 'ghost', onClick: () => setDiff(null) }, t('runClose')),
+      ),
+      h(
+        'div',
+        { className: 'ow-row' },
+        h(Tag, { text: `${t('cmpCompareLabel')}: ${d.runIdA} → ${d.runIdB}` }),
+        h(Tag, { text: d.sameDataset ? t('cmpSameDataset') : t('cmpDifferentDataset'), tone: d.sameDataset ? 'ok' : 'warn' }),
+        h(Tag, { text: d.auditPassedA ? t('cmpAuditA') : t('cmpAuditAFail'), tone: d.auditPassedA ? 'ok' : 'err' }),
+        h(Tag, { text: d.auditPassedB ? t('cmpAuditB') : t('cmpAuditBFail'), tone: d.auditPassedB ? 'ok' : 'err' }),
         h(Tag, { text: t('humanReview'), tone: 'warn' }),
       ),
-      // 评测槽（断链④）：accuracy/steps/token 随对比面上墙
-      h('p', { className: 'ow-note ow-mono', 'data-e2e': 'diff-eval' },
-        `A [${evalLine(d.evalA)}] → B [${evalLine(d.evalB)}]`),
       h(
-        'table',
-        { className: 'ow-table' },
-        h('thead', null, h('tr', null,
-          h('th', null, t('chainCandidateId')), h('th', null, t('scoreAB')), h('th', null, t('hits')), h('th', null, t('pending')),
-          h('th', null, t('evidenceStates')))),
+        'div',
+        { className: 'ow-cmp-summary', 'data-e2e': 'compare-summary' },
         h(
-          'tbody',
-          null,
-          ...d.candidates.map((c) =>
-            h(
-              'tr',
-              { key: c.candidateId },
-              h('td', null, c.candidateId),
-              h('td', { className: 'ow-mono' },
-                `${c.riskScoreA === null ? '—' : fmt(c.riskScoreA)} → ${c.riskScoreB === null ? '—' : fmt(c.riskScoreB)}${c.riskScoreDelta === null ? '' : ` (Δ=${fmt(c.riskScoreDelta)})`}`),
-              h('td', { className: 'ow-mono' },
-                [...c.hitRuleIdsAdded.map((x) => `+${x}`), ...c.hitRuleIdsRemoved.map((x) => `-${x}`)].join('\n') || '—'),
-              h('td', { className: 'ow-mono' },
-                [...c.pendingChecksAdded.map((x) => `+${x}`), ...c.pendingChecksRemoved.map((x) => `-${x}`)].join('\n') || '—'),
-              // 六证据态（断链④）：两侧证据链证据态对照（本地化；缺席侧 —，未标注显式）
-              h('td', { className: 'ow-mono' },
-                `${evStatesCell(t, c.evidenceStatesA)} → ${evStatesCell(t, c.evidenceStatesB)}`),
-            ),
-          ),
+          'p',
+          { className: 'ow-cmp-lead', 'data-e2e': 'compare-conclusion' },
+          t('cmpCandidates')
+            .replace('{a}', String(candidatesA))
+            .replace('{b}', String(candidatesB))
+            .replace('{both}', String(both))
+            .replace('{onlyA}', String(onlyA))
+            .replace('{onlyB}', String(onlyB)),
+        ),
+        h(
+          'p',
+          { className: 'ow-note' },
+          `${t('cmpRules').replace('{added}', String(addedRules)).replace('{removed}', String(removedRules))}`
+            + ' · '
+            + (maxDelta === null
+              ? t('cmpNoMaxDelta')
+              : t('cmpMaxDelta').replace('{id}', maxDelta.id).replace('{delta}', signed(maxDelta.delta))),
         ),
       ),
+      // 评测槽（断链④）：accuracy/steps/token 随对比面上墙
+      h('p', { className: 'ow-note', 'data-e2e': 'diff-eval' },
+        evalEmpty ? t('cmpEvalEmpty') : `A：${evalPart(d.evalA)} → B：${evalPart(d.evalB)}`),
+      h('div', { className: 'ow-cmp-scroll' },
+      h(Table, {
+        columns: [
+          { key: 'candidateId', label: t('cmpCandidateCol'), renderer: (_, i) => h('span', { className: 'ow-mono' }, d.candidates[i].candidateId) },
+          {
+            key: 'scoreA',
+            label: t('cmpAScoreCol'),
+            className: 'ow-num',
+            renderer: (_, i) => {
+              const c = d.candidates[i]
+              return c.riskScoreA === null ? t('cmpScoreMissing') : fmt(c.riskScoreA)
+            },
+          },
+          {
+            key: 'scoreB',
+            label: t('cmpBScoreCol'),
+            className: 'ow-num',
+            renderer: (_, i) => {
+              const c = d.candidates[i]
+              return c.riskScoreB === null ? t('cmpScoreMissing') : fmt(c.riskScoreB)
+            },
+          },
+          {
+            key: 'delta',
+            label: t('cmpDeltaCol'),
+            className: 'ow-num',
+            renderer: (_, i) => {
+              const c = d.candidates[i]
+              return c.riskScoreDelta === null ? '—' : signed(c.riskScoreDelta)
+            },
+          },
+          {
+            key: 'status',
+            label: t('cmpStatusCol'),
+            renderer: (_, i) => {
+              const p = presenceOf(d.candidates[i])
+              return h(Tag, {
+                text: p === 'both' ? t('cmpBoth') : p === 'onlyA' ? t('cmpOnlyA') : t('cmpOnlyB'),
+                tone: p === 'both' ? 'ok' : 'warn',
+              })
+            },
+          },
+          {
+            key: 'hits',
+            label: t('cmpRulesCol'),
+            renderer: (_, i) => {
+              const c = d.candidates[i]
+              const lines = [
+                ...c.hitRuleIdsAdded.map((x) => h('div', { key: `a-${x}`, className: 'ow-rule-added' }, t('cmpRuleAddedChip').replace('{rule}', x))),
+                ...c.hitRuleIdsRemoved.map((x) => h('div', { key: `r-${x}`, className: 'ow-rule-removed' }, t('cmpRuleRemovedChip').replace('{rule}', x))),
+              ]
+              return lines.length > 0 ? lines : h('span', { className: 'ow-note' }, t('cmpRuleNone'))
+            },
+          },
+          {
+            key: 'evidenceStates',
+            label: t('cmpEvidenceCol'),
+            renderer: (_, i) => h('span', { className: 'ow-note' },
+              `A: ${evStatesCell(t, d.candidates[i].evidenceStatesA)} → B: ${evStatesCell(t, d.candidates[i].evidenceStatesB)}`),
+          },
+        ],
+        rows: d.candidates.map((c) => ({ ...c })),
+        rowKey: (_, i) => d.candidates[i].candidateId,
+        emptyRow: false,
+      }),
       d.excludedAdded.length + d.excludedRemoved.length > 0
-        ? h('p', { className: 'ow-note' },
-            `${t('excluded')}: ${[
-              ...d.excludedAdded.map((x) => `+${x.candidateId}←${x.ruleId}`),
-              ...d.excludedRemoved.map((x) => `-${x.candidateId}←${x.ruleId}`),
-            ].join(', ')}`)
+        ? h('div', { className: 'ow-note' },
+            d.excludedAdded.length > 0
+              ? h('div', null, t('cmpExcludedAdded').replace('{items}', d.excludedAdded.map((x) => `${x.candidateId}（${x.ruleId}）`).join('、')))
+              : null,
+            d.excludedRemoved.length > 0
+              ? h('div', null, t('cmpExcludedRemoved').replace('{items}', d.excludedRemoved.map((x) => `${x.candidateId}（${x.ruleId}）`).join('、')))
+              : null,
+          )
         : null,
-    ]
+      ),
+      !d.auditPassedA || !d.auditPassedB
+        ? h('p', { className: 'ow-note', 'data-e2e': 'compare-audit-warn' }, t('cmpAuditWarnNote'))
+        : null,
+      h('p', { className: 'ow-note' }, t('cmpScoreScopeNote')),
+      h('p', { className: 'ow-note', 'data-e2e': 'compare-legend' }, t('cmpLegend')),
+    )
   }
 
   function cand(x: { candidateId: string }): string {

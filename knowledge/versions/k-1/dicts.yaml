@@ -1,0 +1,131 @@
+kind: KnowledgeDicts
+dicts:
+  - id: dict-acct-type
+    name: 账户类型
+    values:
+      - basic
+      - general
+      - settlement
+      - cross-border
+  - id: dict-channel
+    name: 交易渠道
+    values:
+      - counter
+      - atm
+      - mobile
+      - online-bank
+      - third-party
+  - id: dict-cust-type
+    name: 客户类型
+    values:
+      - personal
+      - corporate
+  - id: dict-txn-type
+    name: 交易类型
+    values:
+      - transfer
+      - withdraw
+      - deposit
+      - xborder-remittance
+      - pos
+      - online
+  - id: dict-drug-category
+    name: 药品类别
+    values:
+      - antibiotic
+      - analgesic
+      - anticoagulant
+      - sedative
+      - other
+  - id: dict-order-status
+    name: 医嘱状态
+    values:
+      - draft
+      - active
+      - stopped
+      - completed
+  - id: dict-tax-doc-type
+    name: 出口单证类型
+    values:
+      - 出口货物报关单
+      - 提单
+      - 装箱单
+      - 出口合同
+      - 代理出口证明
+      - 其他
+  - id: dict-tax-industry
+    name: 行业分类
+    values:
+      - 农林牧渔业
+      - 采矿业
+      - 制造业
+      - 电力热力燃气及水生产和供应业
+      - 建筑业
+      - 批发和零售业
+      - 交通运输仓储和邮政业
+      - 住宿和餐饮业
+      - 信息传输软件和信息技术服务业
+      - 金融业
+      - 房地产业
+      - 租赁和商务服务业
+      - 其他
+  - id: dict-tax-invoice-type
+    name: 发票类型
+    values:
+      - 增值税专用发票
+      - 增值税普通发票
+      - 电子发票
+      - 出口发票
+      - 其他
+  - id: dict-tax-match-type
+    name: 匹配类型
+    values:
+      - 正常匹配
+      - 金额差异
+      - 时间差异
+      - 无对应
+      - 资金回流
+  - id: dict-tax-return-type
+    name: 申报类型
+    values:
+      - 增值税申报
+      - 企业所得税申报
+      - 出口退税申报
+      - 附加税费申报
+  - id: dict-tax-taxpayer-type
+    name: 纳税人类型
+    values:
+      - 企业
+      - 个体工商户
+      - 自然人
+      - 其他
+  - id: dict-wst-waste-type
+    name: 废物类型
+    values:
+      - kitchen
+      - recyclable
+      - hazardous
+      - general
+      - organic
+    labels:
+      kitchen: 厨余垃圾
+      recyclable: 可回收物
+      hazardous: 危险废物
+      general: 一般垃圾
+      organic: 园林有机垃圾
+  - id: dict-wst-zone
+    name: 桶位区域
+    values:
+      - canteen
+      - dorm
+      - lab
+      - teaching
+      - office
+      - sport
+    labels:
+      canteen: 食堂区
+      dorm: 宿舍区
+      lab: 实验区
+      teaching: 教学区
+      office: 办公区
+      sport: 运动区

@@ -20,16 +20,38 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const DEFAULT_PORT = 3912
 
-const SNAPSHOT = JSON.parse(
+const BASE_SNAPSHOT = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'data', 'snapshot.json'), 'utf8'),
 )
 
+/** 时间字段整体平移（相对偏移保持不变），让快照业务时间始终落在 72h 时效门内。 */
+function shiftIso(value, delta) {
+  if (typeof value !== 'string') return value
+  const ms = Date.parse(value)
+  return Number.isFinite(ms) ? new Date(ms + delta).toISOString() : value
+}
+
+/** 以当前时刻为基准重定快照时间：snapshot.json 保持稳定模板，避免夹具随时间腐烂。 */
+function snapshotAtNow() {
+  const delta = Date.now() - Date.parse(BASE_SNAPSHOT.snapshotAt)
+  return {
+    ...BASE_SNAPSHOT,
+    snapshotAt: shiftIso(BASE_SNAPSHOT.snapshotAt, delta),
+    bins: BASE_SNAPSHOT.bins.map((b) => ({
+      ...b,
+      lastEmptiedAt: shiftIso(b.lastEmptiedAt, delta),
+      mixEvents: (b.mixEvents ?? []).map((e) => ({ ...e, at: shiftIso(e.at, delta) })),
+    })),
+    dumps: BASE_SNAPSHOT.dumps.map((d) => ({ ...d, at: shiftIso(d.at, delta) })),
+  }
+}
+
 function counts() {
   return {
-    bins: SNAPSHOT.bins.length,
-    routes: SNAPSHOT.routes.length,
-    dumps: SNAPSHOT.dumps.length,
-    alerts: SNAPSHOT.alerts.length,
+    bins: BASE_SNAPSHOT.bins.length,
+    routes: BASE_SNAPSHOT.routes.length,
+    dumps: BASE_SNAPSHOT.dumps.length,
+    alerts: BASE_SNAPSHOT.alerts.length,
   }
 }
 
@@ -66,8 +88,8 @@ export function createWstApiServer() {
     }
 
     if (path === '/api/v1/bin-snapshot') {
-      // 完整快照直出：顶层多数组，无集合信封
-      sendJson(res, 200, SNAPSHOT)
+      // 完整快照直出：顶层多数组，无集合信封；业务时间按请求时刻重定（时效门不腐烂）
+      sendJson(res, 200, snapshotAtNow())
       return
     }
 

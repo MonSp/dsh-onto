@@ -1,0 +1,251 @@
+kind: KnowledgeRelations
+relations:
+  - id: REL-AML-HOLDS
+    name: 持卡
+    from: OBJ-AML-CUSTOMER
+    to: OBJ-AML-ACCOUNT
+    attributes:
+      - name: since
+        type: date
+  - id: REL-AML-OUTBOUND
+    name: 转出
+    from: OBJ-AML-ACCOUNT
+    to: OBJ-AML-TXN
+    attributes:
+      - name: role
+        type: string
+  - id: REL-AML-INBOUND
+    name: 转入
+    from: OBJ-AML-TXN
+    to: OBJ-AML-ACCOUNT
+    attributes:
+      - name: role
+        type: string
+  - id: REL-AML-CONTROLS
+    name: 控制
+    from: OBJ-AML-CUSTOMER
+    to: OBJ-AML-ACCOUNT
+    attributes:
+      - name: controlType
+        type: string
+  - id: REL-AML-BENEFITS
+    name: 受益
+    from: OBJ-AML-BENEFICIARY
+    to: OBJ-AML-ACCOUNT
+    attributes:
+      - name: benefRatio
+        type: float
+  - id: REL-AML-SAME-DEVICE
+    name: 同设备
+    from: OBJ-AML-CUSTOMER
+    to: OBJ-AML-CUSTOMER
+    attributes:
+      - name: deviceId
+        type: string
+        required: true
+  - id: REL-AML-SAME-ADDR
+    name: 同地址
+    from: OBJ-AML-CUSTOMER
+    to: OBJ-AML-CUSTOMER
+    attributes:
+      - name: addr
+        type: string
+        required: true
+  - id: REL-AML-PAID-TO
+    name: 交易流向商户
+    from: OBJ-AML-TXN
+    to: OBJ-AML-MERCHANT
+    attributes:
+      - name: settleAt
+        type: date
+  - id: REL-AML-HIT
+    name: 名单命中
+    from: OBJ-AML-LIST-HIT
+    to: OBJ-AML-CUSTOMER
+    attributes:
+      - name: matchedBy
+        type: string
+  - id: REL-MED-PRESCRIBES
+    name: 开立
+    from: OBJ-MED-DEPT
+    to: OBJ-MED-ORDER
+    attributes:
+      - name: at
+        type: date
+  - id: REL-MED-CONTAINS
+    name: 医嘱包含药品
+    from: OBJ-MED-ORDER
+    to: OBJ-MED-DRUG
+    attributes:
+      - name: dose
+        type: float
+  - id: REL-MED-TREATS
+    name: 作用于患者
+    from: OBJ-MED-ORDER
+    to: OBJ-MED-PATIENT
+    attributes:
+      - name: course
+        type: string
+  - id: REL-TAX-OWNS-ACCOUNT
+    name: 纳税人持有账户
+    from: OBJ-TAX-TAXPAYER
+    to: OBJ-TAX-BANK-ACCOUNT
+    attributes:
+      - name: since
+        type: date
+      - name: role
+        type: string
+  - id: REL-TAX-FLOW-FROM
+    name: 流水付款账户
+    from: OBJ-TAX-BANK-FLOW
+    to: OBJ-TAX-BANK-ACCOUNT
+    attributes:
+      - name: role
+        type: string
+  - id: REL-TAX-FLOW-TO
+    name: 流水收款账户
+    from: OBJ-TAX-BANK-FLOW
+    to: OBJ-TAX-BANK-ACCOUNT
+    attributes:
+      - name: role
+        type: string
+  - id: REL-TAX-ISSUES-INVOICE
+    name: 销方开票
+    from: OBJ-TAX-TAXPAYER
+    to: OBJ-TAX-INVOICE
+    attributes:
+      - name: role
+        type: string
+  - id: REL-TAX-RECEIVES-INVOICE
+    name: 购方受票
+    from: OBJ-TAX-TAXPAYER
+    to: OBJ-TAX-INVOICE
+    attributes:
+      - name: role
+        type: string
+  - id: REL-TAX-INVOICE-HAS-LINE
+    name: 发票含明细
+    from: OBJ-TAX-INVOICE
+    to: OBJ-TAX-INVOICE-LINE
+    attributes: []
+  - id: REL-TAX-LINE-GOODS
+    name: 明细对应货物
+    from: OBJ-TAX-INVOICE-LINE
+    to: OBJ-TAX-GOODS
+    attributes:
+      - name: matchType
+        type: enum
+        enumValuesRef: dict-tax-match-type
+  - id: REL-TAX-SUPPLY
+    name: 上下游购销关系
+    from: OBJ-TAX-TAXPAYER
+    to: OBJ-TAX-TAXPAYER
+    attributes:
+      - name: direction
+        type: string
+      - name: amount
+        type: float
+      - name: goodsCode
+        type: string
+      - name: period
+        type: string
+      - name: source
+        type: string
+  - id: REL-TAX-RELATED-PARTY
+    name: 关联关系
+    from: OBJ-TAX-TAXPAYER
+    to: OBJ-TAX-TAXPAYER
+    attributes:
+      - name: relationType
+        type: string
+      - name: shareRatio
+        type: float
+      - name: controlFlag
+        type: bool
+      - name: since
+        type: date
+  - id: REL-TAX-FILES-RETURN
+    name: 纳税人申报
+    from: OBJ-TAX-TAXPAYER
+    to: OBJ-TAX-TAX-RETURN
+    attributes:
+      - name: role
+        type: string
+  - id: REL-TAX-RETURN-INVOICE
+    name: 票表比对
+    from: OBJ-TAX-TAX-RETURN
+    to: OBJ-TAX-INVOICE
+    attributes:
+      - name: matchType
+        type: enum
+        enumValuesRef: dict-tax-match-type
+      - name: diffAmount
+        type: float
+  - id: REL-TAX-FLOW-INVOICE
+    name: 票款对应
+    from: OBJ-TAX-BANK-FLOW
+    to: OBJ-TAX-INVOICE
+    attributes:
+      - name: matchType
+        type: enum
+        enumValuesRef: dict-tax-match-type
+      - name: amount
+        type: float
+      - name: lagDays
+        type: int
+  - id: REL-TAX-FLOW-TAXPAY
+    name: 缴税流水
+    from: OBJ-TAX-BANK-FLOW
+    to: OBJ-TAX-TAX-RETURN
+    attributes:
+      - name: taxType
+        type: string
+      - name: amount
+        type: float
+  - id: REL-TAX-EXPORT-DOC-OWNER
+    name: 单证出口方
+    from: OBJ-TAX-EXPORT-DOC
+    to: OBJ-TAX-TAXPAYER
+    attributes:
+      - name: role
+        type: string
+  - id: REL-TAX-EXPORT-DOC-GOODS
+    name: 单证对应货物
+    from: OBJ-TAX-EXPORT-DOC
+    to: OBJ-TAX-GOODS
+    attributes:
+      - name: matchType
+        type: enum
+        enumValuesRef: dict-tax-match-type
+  - id: REL-TAX-FX-RECEIPT-DOC
+    name: 收汇对应报关单
+    from: OBJ-TAX-FX-RECEIPT
+    to: OBJ-TAX-EXPORT-DOC
+    attributes:
+      - name: matchType
+        type: enum
+        enumValuesRef: dict-tax-match-type
+      - name: diffAmount
+        type: float
+  - id: REL-TAX-FX-RECEIPT-ACCOUNT
+    name: 收汇入账
+    from: OBJ-TAX-FX-RECEIPT
+    to: OBJ-TAX-BANK-ACCOUNT
+    attributes:
+      - name: role
+        type: string
+  - id: REL-TAX-BENCHMARK-MATCH
+    name: 行业基准匹配
+    from: OBJ-TAX-TAXPAYER
+    to: OBJ-TAX-INDUSTRY-BENCHMARK
+    attributes:
+      - name: period
+        type: string
+      - name: deviation
+        type: float
+  - id: REL-WST-COVERS
+    name: 路线覆盖桶位
+    from: OBJ-WST-ROUTE
+    to: OBJ-WST-BIN
+    attributes: []
+    description: 清运路线对垃圾桶的覆盖关系（来源 routes.covers 数组外键）

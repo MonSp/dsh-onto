@@ -20,7 +20,7 @@
 浏览器 ── dsh Web UI（未改动）
             │  slots: main / sidebar.panellist
             ▼
-  @dsh-onto/workbench（Web UI bundle：包管理|建模|知识库|校验派生|场景运行）
+  @dsh-onto/workbench（Web UI bundle：概览|建模|验证与签发|运行与复核|知识与经验；专家视图可切回原九 tab）
             │  ctx.remote.dsh-onto{Workspace,Model,Validate,Derive,Knowledge,Runtime}
             ▼
   dsh Host（profile=dsh-onto = web 模板 + @dsh-onto/backend + @dsh-onto/workbench）
@@ -33,7 +33,8 @@
 - **deepseek-harness 只读**：以官方扩展点接入（`dsh.bundle.patch` 注册 bundle、`dsh.client` 进启动图、
   `TypertRemoteService` + `@Remote` 自建 wire），不改 harness 一行代码。
 - **core 可独立运行**：CLI 与单元测试（`node --test`）不依赖浏览器与 dsh。
-- 业务本体包是**一等交付物**：YAML 目录树，可导出/导入 JSON 归档，跨部署搬运。
+- 业务本体包是**一等交付物**：YAML 目录树，可导出/导入 JSON 归档，跨部署搬运
+  （绑定 `knowledgeRef` 的包随归档携带其 K 快照与索引，导入即自包含，不依赖源端 `knowledge/`）。
 
 ## 3. 核心概念
 
@@ -70,11 +71,108 @@ DRAFT → IN_REVIEW → ISSUED
 - **签发 = 人审通过**。`issuedBy` 必须是人工身份（agent/llm 被拒）；ISSUED 后源文件只读。
 - 要改：**fork 出新版本**（DRAFT），禁止直接改已签发内容；issueRecord 记录版本沿革。
 
+### 3.4 三层本体（K / B / I，ontology-three-layer）
+
+在包内 O1/O2/O3 之上，按**归属判据**把本体收敛为三层（术语冻结）：
+
+| 中文 | 英文 | 层 | 回答 |
+|---|---|---|---|
+| 知识本体 | Knowledge Ontology | K | 业务世界里有什么、怎么关联、叫什么（对象/关系/术语/值域字典） |
+| 业务本体 | Business Ontology | B | 对象能做什么、怎么判断、解决什么问题（行为/规则/模板/场景/绑定；现行包） |
+| 实例本体 / 运行本体 | Instance / Run Ontology | I | 哪次运行、谁决定、执行了什么、证据是什么（运行记录/审计/经验；现行 runstore/audit/experience） |
+
+**K 层（P1 已落地 `core/src/kstore.ts`）**：
+
+- **每租户一份、统一命名空间**：租户单元 = dsh profile 工作区；不分包，ID 语法沿用
+  `<TYPE>-<TAG>-<NAME>` / `dict-<slug>`，TAG 为知识域标签（租户内唯一，`TERM` 为术语新增类型前缀）。
+- **要素**：ObjectType / RelationType / Attribute / Dictionary / **Term（TERM：概念、别名/同义词、领域口语映射）**。
+- **时间线版本（只追加不改写）**：每次人审批准物化产出新的不可变快照
+  `knowledge/versions/k-<seq>/`（`manifest.yaml` + `objects.yaml` / `relations.yaml` / `terms.yaml` / `dicts.yaml`），
+  历史版本永久可引用；引用语法 `kver:<seq|digest>`；manifest 记源文件 sha256 与 `contentDigest`，篡改即 `K_VERSION_DRIFT`。
+- **K 治理（复用签发状态机）**：`DRAFT → IN_REVIEW → ISSUED`；`issuedBy` 必须人工（agent/llm 拒）；
+  ISSUED 成为 `index.yaml.activeVersion` 且不可变，改 = 新物化版本（父指针 `parent`）。
+- **签发态被消费端强制（PR#55 收口①）**：绑定 `knowledgeRef` 的包签发前，其 K 版本必须可解析且已 ISSUED——
+  `validate` 报 warn `KNOWLEDGE_REF_UNISSUED`（迁移期不阻断校验/派生/运行），
+  `store.transition` 签发硬门拒（未签发 `KNOWLEDGE_REF_UNISSUED`、K 不可解析 `KNOWLEDGE_REF_UNRESOLVED`，fail-closed）；
+  K 签发态**不进**派生 manifest（送审/签发不触碰已派生 B，无需重派生）。
+- **TAG 注册**：`knowledge/index.yaml` 登记知识域标签；未登记 TAG 的草案拒入队列 / 拒物化。
+- **K 草案人审队列**：`core/src/kstore.ts` 持 `knowledge/queue/candidates.json`，语义同 `knowledge.ts`
+  （pending/approved/merged/rejected、forcedReview、conclusionLike 拦截、幂等键 `TAG+层+targetKind+name`）；
+  **物化目标为 K**（approved 草案逐条应用+快照校验，失败进 skipped，不产生空版本）。
+- **归属分道**：知识要素（ObjectType/RelationType/Attribute/Dictionary/Term）物化到 K；
+  业务要素（行为/规则/模板/场景/红线/绑定）仍走业务包物化通道（迁移期兼容，见设计文档 §7 P1–P4）。
+- **接口面**：CLI `k`（`k tag register` / `k draft` / `k queue` / `k review` / `k preview` / `k materialize` /
+  `k versions` / `k show` / `k transition` / `k index`）；wire `ontoKnowledge.k*`；
+  agent 只读工具 `list_k_versions` / `get_k_version`。
+
+```
+<dataRoot>/knowledge/
+  index.yaml                # namespace / TAG 注册表 / activeVersion 指针 / nextSeq
+  versions/k-<seq>/         # 不可变快照（manifest.yaml + objects/relations/terms/dicts.yaml）
+  queue/candidates.json     # K 草案人审队列
+  sources/ skeletons/ queue.json   # 现行知识管线（原料/骨架/包草案队列）共存
+```
+
+**B 层引用化（P2 已落地 `core/src/knowledge-ref.ts` + `loadPackage` 解析切换）**：
+
+- **绑定**：`package.yaml` 新增 `knowledgeRef: { version: "kver:<seq|digest>", namespace?: <租户> }`；
+  解析器反推 `<dataRoot>/knowledge`（`workspace/knowledge` 或 host profile `dataDir/knowledge`），
+  校验快照四源文件指纹 + `contentDigest` + 命名空间；解析失败回退包内 O1（回滚策略，不中断旧路径）。
+- **双解析兼容（先包内后 K）**：`loadPackage` 统一合并 O1（对象/关系/字典；包内同 ID 优先，K 补齐缺失 ID）；
+  派生、校验、画布图谱、特征投影、源映射、插件脚手架、uimap、场景执行与运行时的 `loadPackage` 全同源消费合并模型。
+- **双算比对**：同 ID 两边都有时比对内容摘要——一致计 `identical`，不一致计 `conflicts`；`validate` 报
+  `KNOWLEDGE_DUAL_CONFLICT`（包内优先；请收敛到 K 或移除包内副本）；`info KNOWLEDGE_REF` 回显绑定与双算计数；
+  K 解析失败报 `KNOWLEDGE_REF_INVALID` / `KNOWLEDGE_REF_UNRESOLVED` / `K_VERSION_DRIFT`。
+- **跨层指纹**：`derived/manifest.yaml` 增 `knowledgeRef`（kver / namespace / contentDigest）；
+  `loadgate` 校验 K 快照漂移/缺失即 `DERIVED_DRIFT`（K 新版本不触碰已绑定 B 的派生结果——快照语义；
+  回退派生后 K 出现须重派生）。
+- **保存不回写**：`savePackage` 只写包内本地 O1 源文件（含本地修改/新增）；未改动的 K 派生元素不烘进包源
+  （wire JSON 往返同样过滤；被改动的 K 元素作为本地覆盖落盘，交双算校验上墙冲突）。
+- **归档随行（PR#55 收口②）**：`exportVersion` 对绑定包随行携带绑定 K 版本快照 + 索引（`archive.knowledge`）；
+  `importVersion` 在目标缺该 K 版本时落盘（已存在不覆盖——快照不可变，差异交 validate/loadgate 上墙），
+  目标无索引时按随行索引落盘（`activeVersion` 指向不存在版本则置空）；随行形状非法
+  （非 `k-<seq>` 版本 / 文件名越白名单）整体拒收，不留半写状态。
+- **入口**：`package create --knowledge-ref <kver:…> [--knowledge-namespace NS]`；CLI `validate` / `derive` /
+  `gate` 与 wire `ontoWorkspace`/`ontoModel` 自动走跨层解析。
+
+I 层显式绑定（`RunRecord.instanceBind`）按设计 P3 实施；K 层与 B 引用化均为纯新增，删除 `knowledgeRef` 即回到现状。
+
+**I 层显式化（P3 已落地 `core/src/runstore.ts` / `experience.ts` / `diffview.ts` / `review-metrics.ts`）**：
+
+- **实例绑定**：`RunRecord.instanceBind = { businessOntology: { package, manifestDigest }, knowledgeVersion, datasetDigest }`
+  ——由 `buildRunRecord({ versionDir })` 落库；`manifestDigest` 取派生 manifest 的 `sourceDigest`
+  （同源同指纹，跨重复派生稳定）；`knowledgeVersion` 为 `knowledgeRef` 解析到的 `k-<seq>`
+  （未绑定 null；K 暂不可解析时记录原始引用）；`datasetDigest` 与 `RunRecord.datasetDigest` 同值回指。
+- **归层声明（audit/experience 属 I 层）**：审计包导出 `RunExportManifest.instanceBind` 与归档本体、
+  经验卡 `ExperienceNote.instanceBind` 随行携带三层绑定，可回指其运行的本体快照。
+- **消费面**：`compareRunRecords` / `RunDiffView.head` 透出 `instanceBindA` / `instanceBindB` 与
+  `sameKnowledgeVersion`（两侧都有绑定才判，任一缺省为 null，不虚构 true）；
+  `review-metrics` 形状升 **v2**，`versions[].knowledgeRef` 透出包的 K 绑定（未绑定包无此键）。
+- **兼容**：旧 RunRecord / 经验卡 / 审计包缺省不落键（零回归）；`buildRunRecord` 不传 `versionDir`
+  不产生绑定；`DISPATCH_RECHECK_FAILED` 批准窗口校验与 `ruleFingerprint`/`snapshotDigest` 语义全部继承。
+
+**存量迁移（P4 已落地 `migrate-k` CLI + 仓库根 `knowledge/`）**：
+
+- **迁移工具**：`dsh-onto migrate-k --dir <versionDir> [--root <ws>] [--tag <TAG>] [--by <who>] [--dry-run]`——
+  包内字典/对象/关系逐条与 K 快照比对：缺失 → create 提案、不一致 → update 对齐提案、一致 → 跳过；
+  全部**只入 K 草案队列走人审**（`k review` + `k materialize`），不直写 K；幂等（同键就地更新），`--dry-run` 零写入。
+- **红线（ISSUED 改须 fork）**：DRAFT 包（aml/med）原地绑定 `knowledgeRef`；ISSUED 包先 fork 再迁移
+  （tax-risk 1.0.0 → **1.1.0**、wst-ops 1.2.0 → **1.3.0**，均为 DRAFT 迁移候选，签发仍是独立人工步骤）。
+- **仓库根产物**：`knowledge/index.yaml` + `knowledge/versions/k-1/`（67 条提案物化：22 对象 / 31 关系 / 14 字典）
+  + `queue/candidates.json`（迁移溯源，入库）。四个绑定包双算零冲突、校验 0 error、加载门禁绿。
+- **引用闭包（多域 K 收口）**：合并视图 = 包内 O1 ∪（包内容引用 ∩ K 的传递闭包）——租户 K 是共享命名空间，
+  包视图不倾倒未被引用的跨域知识（画布/工具契约/计量覆盖不串域）。
+- **拷贝纪律**：带 `knowledgeRef` 的包拷到临时/profile 工作区必须同时拷 `knowledge/`
+  （`copyRepoKnowledge` 助手；E2E/`setup-profile`/`m4-seed`/生成插件 `seed-release` 均已接线），否则解析回退并按
+  `KNOWLEDGE_REF_UNRESOLVED` / `DERIVED_DRIFT` 上墙。
+- **externalRefs 兼容开关（双写期）**：未绑定 K 的存量包保持现状；绑定 K 后 `externalRefs` 进入只读兼容期
+  （validate 报 `EXTERNAL_REFS_DEPRECATED` warn），K 迁移完成后废弃（设计 §9.6）。
+
 ## 4. 包目录与文件要素
 
 ```
 packages/<name>/<version>/
-  package.yaml                  # 名称、版本、域、状态、签发记录、externalRefs
+  package.yaml                  # 名称、版本、域、状态、签发记录、externalRefs、knowledgeRef（P2；O1 可外置 K 快照）
   o1-objects/
     object-types.yaml           # { kind: O1ObjectTypes, objects: [...] }
     relation-types.yaml         # { kind: O1RelationTypes, relations: [...] }
@@ -178,7 +276,7 @@ scenario:
 （`DERIVED_DRIFT`）。派生物被手改 → 拒绝；重新派生 → 恢复。ISSUED 包派生后把 manifest 的 sha256
 记入签发记录（库外锚点），防「改派生物 + 改 manifest」双改。
 
-> §7/§8 原文摘录见 `docs/spec-7-8-excerpt.zh.md`。
+> §7/§8 原文摘录见 `docs/design/spec-7-8-excerpt.zh.md`（本地文件，不入库）。
 
 ## 7. 规则引擎
 
@@ -264,4 +362,4 @@ scenario:
 | `core/src/graph.ts` | 图谱构建（画布数据源）与 issue 节点定位；场景 refs 入图（缺省=全部）；规则可选 `featureSources` 画 feature→O1 边 | `tests/graph.test.mjs` |
 | `core/src/cli.ts` | `dsh-onto package/validate/derive/gate/run/runs/knowledge` | — |
 | `backend/` | dsh-onto* wire 服务 + agent 工具/skill 面（`run_scenario` 等 17 工具、SKL provider） | `tests/agent-*.test.mjs` `tests/model-face.test.mjs` |
-| `workbench/` | Web UI 五 tab | — |
+| `workbench/` | Web UI 五段任务流（+ 专家视图九 tab） | — |

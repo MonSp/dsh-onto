@@ -8,7 +8,7 @@
  * @module @dsh-onto/core/diffview
  */
 import type { AblationTag, RunDiff, RunDiffCandidate, RunEvalFace } from './runstore.js'
-import type { EvidenceState } from './types.js'
+import type { EvidenceState, InstanceBind } from './types.js'
 
 /**
  * delta 行（视图形）：六证据态缺席侧不落键（null=缺省，report 投影同口径）；
@@ -33,6 +33,11 @@ export interface RunDiffView {
     /** 消融标记（吸收清单 P0-2）：缺省 = 基线（不落键）。 */
     ablationA?: AblationTag
     ablationB?: AblationTag
+    /** 三层实例绑定（P3 对比面读绑定）：两侧绑定随 head 透出（旧记录缺省不落键）。 */
+    instanceBindA?: InstanceBind
+    instanceBindB?: InstanceBind
+    /** K 层绑定是否一致：两侧都有绑定才判；任一缺省为 null（不虚构 true）。 */
+    sameKnowledgeVersion: boolean | null
     /** 评测槽（断链④ 数字链路透出）：步数/token/评测元数据/金标判定 accuracy（缺字段 null）。 */
     evalA: RunEvalFace
     evalB: RunEvalFace
@@ -48,6 +53,61 @@ export interface RunDiffView {
     /** 无双侧齐备 delta 时为 null（不展示为 0）。 */
     maxAbsDelta: number | null
     humanReviewRequired: true
+  }
+}
+
+/** 候选在两轮中的出现态（both=两轮都有；onlyA=仅 A；onlyB=仅 B）。 */
+export type DiffCandidatePresence = 'both' | 'onlyA' | 'onlyB'
+export function diffCandidatePresence(c: { riskScoreA: number | null; riskScoreB: number | null }): DiffCandidatePresence {
+  if (c.riskScoreA !== null && c.riskScoreB !== null) return 'both'
+  if (c.riskScoreA !== null) return 'onlyA'
+  return 'onlyB'
+}
+
+/** 对比结论摘要（纯函数）：候选增删/共有、规则命中增删、排除增删、最大分数变化。 */
+export interface DiffHeadline {
+  candidatesA: number
+  candidatesB: number
+  both: number
+  onlyA: number
+  onlyB: number
+  deltaCount: number
+  addedRules: number
+  removedRules: number
+  excludedAdded: number
+  excludedRemoved: number
+  maxDelta: { candidateId: string; delta: number } | null
+}
+export function diffHeadlineOf(view: RunDiffView): DiffHeadline {
+  let candidatesA = 0
+  let candidatesB = 0
+  let both = 0
+  let onlyA = 0
+  let onlyB = 0
+  let maxDelta: { candidateId: string; delta: number } | null = null
+  for (const d of view.deltas) {
+    const p = diffCandidatePresence(d)
+    if (d.riskScoreA !== null) candidatesA++
+    if (d.riskScoreB !== null) candidatesB++
+    if (p === 'both') both++
+    else if (p === 'onlyA') onlyA++
+    else onlyB++
+    if (d.riskScoreDelta !== null && (maxDelta === null || Math.abs(d.riskScoreDelta) > Math.abs(maxDelta.delta))) {
+      maxDelta = { candidateId: d.candidateId, delta: d.riskScoreDelta }
+    }
+  }
+  return {
+    candidatesA,
+    candidatesB,
+    both,
+    onlyA,
+    onlyB,
+    deltaCount: view.summary.deltaCount,
+    addedRules: view.summary.addedCount,
+    removedRules: view.summary.removedCount,
+    excludedAdded: view.excludedAdded.length,
+    excludedRemoved: view.excludedRemoved.length,
+    maxDelta,
   }
 }
 
@@ -68,6 +128,15 @@ export const DIFF_FIELD_REFS = [
   'head.ablationA.variant',
   'head.ablationB.axis',
   'head.ablationB.variant',
+  'head.instanceBindA.businessOntology.package',
+  'head.instanceBindA.businessOntology.manifestDigest',
+  'head.instanceBindA.knowledgeVersion',
+  'head.instanceBindA.datasetDigest',
+  'head.instanceBindB.businessOntology.package',
+  'head.instanceBindB.businessOntology.manifestDigest',
+  'head.instanceBindB.knowledgeVersion',
+  'head.instanceBindB.datasetDigest',
+  'head.sameKnowledgeVersion',
   'head.evalA.steps',
   'head.evalA.tokens',
   'head.evalA.evalMetaDigest',
@@ -130,6 +199,12 @@ export function diffViewOf(diff: RunDiff): RunDiffView {
       auditPassedB: diff.auditPassedB,
       ...(diff.ablationA === undefined ? {} : { ablationA: diff.ablationA }),
       ...(diff.ablationB === undefined ? {} : { ablationB: diff.ablationB }),
+      ...(diff.instanceBindA === undefined ? {} : { instanceBindA: diff.instanceBindA }),
+      ...(diff.instanceBindB === undefined ? {} : { instanceBindB: diff.instanceBindB }),
+      sameKnowledgeVersion:
+        diff.instanceBindA !== undefined && diff.instanceBindB !== undefined
+          ? diff.instanceBindA.knowledgeVersion === diff.instanceBindB.knowledgeVersion
+          : null,
       evalA: { ...diff.evalA },
       evalB: { ...diff.evalB },
     },

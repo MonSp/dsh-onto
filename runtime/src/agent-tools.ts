@@ -19,6 +19,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import {
   DeepSeekLlm,
   HeuristicLlm,
+  KStore,
   KnowledgeStore,
   PackageStoreError,
   PackageWorkspace,
@@ -86,6 +87,7 @@ import {
   type ExperienceOutcome,
   type FeatureRecipe,
   type KnowledgeSourceRecord,
+  type KnowledgeVersionManifest,
   type ModelGraph,
   type OntologyPackage,
   type RunArchive,
@@ -520,6 +522,64 @@ export function requireExistingPackage(
     throw new AgentToolError('NOT_FOUND', `包不存在: ${packageId}`)
   }
   return name
+}
+
+/* ── 三层本体 K 层（ontology-three-layer P1）：只读发现面 ────────────────── */
+
+/** K 版本时间线摘要（工具面投影；不倾倒快照内容）。 */
+export function kVersionSummary(
+  manifest: KnowledgeVersionManifest,
+  activeVersion: string | null,
+): Record<string, unknown> {
+  return {
+    kver: manifest.kver,
+    seq: manifest.seq,
+    status: manifest.status,
+    active: manifest.kver === activeVersion,
+    parent: manifest.parent,
+    createdAt: manifest.createdAt,
+    ...(manifest.createdBy !== undefined ? { createdBy: manifest.createdBy } : {}),
+    ...(manifest.issuedAt !== undefined ? { issuedAt: manifest.issuedAt } : {}),
+    ...(manifest.issuedBy !== undefined ? { issuedBy: manifest.issuedBy } : {}),
+    contentDigest: manifest.contentDigest,
+    appliedDrafts: manifest.appliedDrafts ?? [],
+  }
+}
+
+export function listKVersionsForTool(k: KStore): Record<string, unknown> {
+  const index = k.loadIndex()
+  return {
+    namespace: index.namespace,
+    activeVersion: index.activeVersion,
+    tags: index.tags.map((t) => t.tag),
+    versions: k.listVersions().map((m) => kVersionSummary(m, index.activeVersion)),
+  }
+}
+
+export function getKVersionForTool(k: KStore, args: { version?: unknown }): Record<string, unknown> {
+  const index = k.loadIndex()
+  const versions = k.listVersions()
+  const explicit = typeof args.version === 'string' ? args.version.trim() : ''
+  const ref =
+    explicit !== ''
+      ? explicit
+      : index.activeVersion ?? (versions.length > 0 ? versions[versions.length - 1].kver : '')
+  if (ref === '') throw new AgentToolError('NOT_FOUND', '尚无 K 版本（知识本体为空）')
+  const { manifest, snapshot } = k.getVersion(ref)
+  return {
+    manifest,
+    active: manifest.kver === index.activeVersion,
+    counts: {
+      objects: snapshot.objects.length,
+      relations: snapshot.relations.length,
+      dicts: snapshot.dicts.length,
+      terms: snapshot.terms.length,
+    },
+    objects: snapshot.objects.map((o) => ({ id: o.id, name: o.name, attributes: o.attributes.length })),
+    relations: snapshot.relations.map((r) => ({ id: r.id, name: r.name, from: r.from, to: r.to })),
+    dicts: snapshot.dicts.map((d) => ({ id: d.id, name: d.name, values: d.values.length })),
+    terms: snapshot.terms.map((t) => ({ id: t.id, name: t.name, aliases: t.aliases ?? [] })),
+  }
 }
 
 /* ── D3：对话建包 / 骨架落盘（人审契约同族） ───────────────────────────── */
@@ -1488,6 +1548,7 @@ export function runScenarioBatch(input: {
         inputDataset: dataset,
         result,
         redlines: phrases,
+        versionDir,
         accessBinding: input.accessBinding,
       })
       saveRunRecord(ws.root, rec)
@@ -2746,6 +2807,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
     },
   })
   const knowledge = new KnowledgeStore(dataDir)
+  const kStore = new KStore(dataDir)
   // 短语清单持久后端（S2.1）：跨进程 recall 回读 RunRecord.redlines。
   configurePhraseStore((runId) => loadRunRedlines(ws.root, runId))
 
@@ -3346,6 +3408,83 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
       }),
     }))
 
+  reg('dev', () => defineTool({
+    name: 'list_k_versions',
+    description:
+      '列出知识本体 K 层版本时间线（kver/状态/父版本/活跃版本/TAG 注册/产出草案）。只读——'
+      + '「知识本体有哪些版本、活跃版本是哪个」发现入口。',
+    parameters: {},
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: true,
+        properties: {
+          namespace: { type: 'string', required: true },
+          activeVersion: { type: 'string' },
+          tags: { type: 'array', required: true, items: { type: 'string' } },
+          versions: { type: 'array', required: true, items: { type: 'json' } },
+        },
+      },
+      render: (_args, value) => {
+        const v = value as {
+          namespace: string
+          activeVersion?: string | null
+          tags: string[]
+          versions: Array<Record<string, unknown>>
+        }
+        const lines = [
+          `K 命名空间 ${v.namespace} · 活跃版本 ${v.activeVersion ?? '（无）'} · TAG ${v.tags.length > 0 ? v.tags.join('/') : '（未登记）'}`,
+        ]
+        if (v.versions.length === 0) lines.push('（尚无 K 版本）')
+        for (const m of v.versions) {
+          lines.push(
+            `- ${String(m.kver)} · ${String(m.status)}${m.active === true ? ' · 活跃' : ''}`
+            + ` · 父 ${String(m.parent ?? '—')} · ${String(m.createdAt)}`
+            + `${typeof m.issuedBy === 'string' ? ` · 签发 ${m.issuedBy}` : ''}`,
+          )
+        }
+        return textBlock(lines.join('\n'))
+      },
+    },
+    execute: toolExecute(() => toolOut(listKVersionsForTool(kStore))),
+  }))
+
+  reg('dev', () => defineTool({
+    name: 'get_k_version',
+    description:
+      '查看某个 K 版本（缺省活跃版本或最新版本）的清单与要素摘要：对象/关系/字典/术语清单与计数。只读。',
+    parameters: {
+      version: {
+        type: 'string',
+        description: '可选：K 版本引用（k-<seq> / kver:<seq|digest>）；缺省活跃版本或最新版本',
+      },
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true, properties: {} },
+      render: (_args, value) => {
+        const v = value as {
+          manifest: { kver: string; status: string; contentDigest: string }
+          active: boolean
+          counts: { objects: number; relations: number; dicts: number; terms: number }
+          objects: Array<{ id: string; name: string; attributes: number }>
+          relations: Array<{ id: string; name: string }>
+          dicts: Array<{ id: string; name: string }>
+          terms: Array<{ id: string; name: string }>
+        }
+        const lines = [
+          `K 版本 ${v.manifest.kver}（${v.manifest.status}${v.active ? ' · 活跃' : ''}）· digest ${v.manifest.contentDigest.slice(0, 12)}`,
+          `对象 ${v.counts.objects} · 关系 ${v.counts.relations} · 字典 ${v.counts.dicts} · 术语 ${v.counts.terms}`,
+        ]
+        for (const o of v.objects) lines.push(`- OBJ ${o.id}「${o.name}」属性 ${o.attributes}`)
+        for (const r of v.relations) lines.push(`- REL ${r.id}「${r.name}」`)
+        for (const d of v.dicts) lines.push(`- DICT ${d.id}「${d.name}」`)
+        for (const t of v.terms) lines.push(`- TERM ${t.id}「${t.name}」`)
+        return textBlock(lines.join('\n'))
+      },
+    },
+    execute: toolExecute((args: { version?: unknown }) => toolOut(getKVersionForTool(kStore, args))),
+  }))
+
   if (detail) {
     reg('dev', () => defineTool({
       name: 'get_package',
@@ -3815,6 +3954,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             inputDataset: dataset,
             result,
             redlines: phrases,
+            versionDir,
             accessBinding: identity && runAccessBinding(identity),
             // P0-2：实际生效的分析模式随 RunRecord 落库（可处置门/模式门判据）
             analysisMode,

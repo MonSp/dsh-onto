@@ -8,6 +8,8 @@
  *   INSTANCE_SCHEMA：实例属性类型/必填、关系端点类型匹配
  *   FEATURE_RECOMPUTED：featureSources 声明特征与对象事实一致（可复算）
  * 不闭合 → 打回重算或降级为「待核实点」。审计链带时间戳，可回放。
+ * 三层本体归层（ontology-three-layer P3）：审计闭合与留痕属实例本体（I）——
+ * 审计随 RunRecord 落库，导出审计包 manifest 随行携带 instanceBind（B/K/数据三层绑定）。
  */
 import type {
   AuditCheckEntry,
@@ -229,7 +231,7 @@ export function runAudit(input: AuditInput): AuditOutcome {
         blocking: false,
         detail: ok
           ? provenance === 'connector'
-            ? '可信取数接口供数'
+            ? '受控数据源供数'
             : '工作区数据文件（未经源系统对账）'
           : '内联数据未经可信取数核验——分数仅在该数据集内自洽，不得视为业务事实',
         ts: ts(),

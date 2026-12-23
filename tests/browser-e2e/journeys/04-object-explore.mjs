@@ -38,6 +38,12 @@ export default {
     await c.step('用户用「特征投影」调试候选特征投影（issue #33 缺口2 双入口对称）', async () => {
       const r = await c.program(`
         ${PANEL_JS}
+        const adv = panel.locator('details[data-e2e="project-adv"]')
+        if (await adv.count()) {
+          const el = adv.first()
+          if (!(await el.evaluate((x) => x.open))) await el.locator('summary').click()
+          await page.waitForTimeout(150)
+        }
         const btn = panel.locator('button[data-e2e="project-features"]')
         await btn.waitFor({ timeout: 10000 })
         await btn.click()
@@ -53,7 +59,7 @@ export default {
 
     const textP = await panelText(c)
     c.expect('投影调试卡可见（统计/投影特征键/派生配方/事实覆盖）',
-      textP.includes('特征投影调试') && textP.includes('投影特征键')
+      textP.includes('特征投影') && textP.includes('投影特征键')
         && textP.includes('派生配方') && textP.includes('事实覆盖'), textP.slice(-300))
     c.expect('投影卡零 attrs 正文泄漏之外无禁语', scanForbidden(textP).length === 0, scanForbidden(textP).join(','))
 
@@ -98,7 +104,7 @@ export default {
           if (switched) break
         }
         const t = await panel.innerText()
-        const prefilled = await panel.locator('input[type="text"]').nth(1).inputValue().catch(() => '')
+        const prefilled = await panel.locator('select[data-e2e="action-object"]').inputValue().catch(() => '')
         return { switched, prefilled, tabTitle: t.slice(0, 100) }
       `, { fatal: false, timeoutMs: 60000 })
       await c.shot('act-from-object')

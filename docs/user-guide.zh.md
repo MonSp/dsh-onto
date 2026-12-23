@@ -51,7 +51,7 @@
 
 **① 工作台 UI**（AML profile）
 
-侧栏「dsh-onto」→ **包管理 · 建模 · 知识库 · 校验派生 · 场景运行 · 经验**（右栏常驻本体图谱）。
+侧栏「dsh-onto」→ 五段任务流 **概览 · 建模 · 验证与签发 · 运行与复核 · 知识与经验**（右栏常驻本体图谱；左轨底部「专家视图」开关可切回原九项导航）。
 
 **② 知识库管线（推荐起步）**
 
@@ -297,7 +297,7 @@ Progress/Timeline/Tabs + Chart bars/line/donut 多系列、when 条件显隐、�
 | 插件 | `apps/aml` | `apps/tax` |
 | 数据 | mock / ext-api | `mock-services/tax-api` + `SRC-TAX-CORE` |
 | profile | `dsh-onto` | `dsh-tax` |
-| 验收 | 五 tab + agent `run_scenario` | 页面 + Agent 同 ruleId；`dump-tax-config` |
+| 验收 | 五段任务流（专家视图九 tab）+ agent `run_scenario` | 页面 + Agent 同 ruleId；`dump-tax-config` |
 | 文档 | architecture / ops-manual | **plugin-authoring** + 本指南 |
 
 **建议顺序：** ① 用 AML workbench 理解 O1/O2/O3 与人审 → ② 跟 TAX 指南走冷启动 → ③ 复制 TAX 模板接你的域。

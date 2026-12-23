@@ -84,14 +84,103 @@ export default {
     })
 
     const text0 = await bodyText(c)
-    c.expect('工作台导航在场（包管理/建模/知识库/校验派生/场景运行）',
-      ['包管理', '建模', '知识库', '校验派生', '场景运行'].every((t) => text0.includes(t)), text0.slice(0, 300))
+    // P2 C1 任务流 IA：默认 5 段导航（概览/建模/验证与签发/运行与复核/知识与经验）
+    c.expect('工作台五段导航在场（概览/建模/验证与签发/运行与复核/知识与经验）',
+      ['概览', '建模', '验证与签发', '运行与复核', '知识与经验'].every((t) => text0.includes(t)), text0.slice(0, 300))
+
+    // K 治理面（PR#55 收口③）：非专家模式「知识与经验」→「知识本体」子页签——
+    // 版本时间线（状态如实三态 + 操作列随状态）+ K 草案队列（全 merged → 无物化按钮）。
+    // 断言状态无关：k-1 已人工签发（ISSUED）或夹具仍 DRAFT 两态均须成立（种子按仓库状态刷新）。
+    const sK = await c.step('用户切「知识与经验」→「知识本体」子页签：K 版本时间线 + 草案队列入场', async () => {
+      const r = await c.program(`
+        await page.getByRole('button', { name: /知识与经验/ }).first().click()
+        await page.waitForTimeout(700)
+        const sub = page.locator('.ow-tab', { hasText: '知识本体' })
+        if ((await sub.count()) === 0) {
+          return { error: '知识本体子页签不在场', body: (await page.locator('body').innerText()).slice(0, 600) }
+        }
+        await sub.first().click()
+        const panel = page.locator('[data-e2e="k-ontology"]')
+        let present = 0
+        for (let i = 0; i < 30; i++) {
+          await page.waitForTimeout(500)
+          present = await panel.count()
+          if (present > 0) break
+        }
+        const body = present > 0 ? await panel.first().innerText() : (await page.locator('body').innerText())
+        // 版本时间线 = 面板第一张表；草案队列 = data-e2e=k-queue 内的表
+        const vTable = panel.locator('table').first()
+        const vRows = present > 0 ? await vTable.locator('tbody tr').count() : 0
+        const vText = vRows > 0 ? await vTable.innerText() : ''
+        const rows = await page.locator('[data-e2e="k-queue"] table tbody tr').count()
+        return { present, rows, vRows, vText: vText.slice(0, 1200), body: body.slice(0, 4000) }
+      `, { fatal: true, timeoutMs: 60000 })
+      await c.shot('k-ontology')
+      return r
+    })
+    if (sK?.error) {
+      c.expect(`K 治理面失败（错误/子页签缺失不跳过）：${sK.error}`, false, String(sK.body ?? '').slice(0, 300))
+    } else {
+      const kb = String(sK?.body ?? '')
+      const vt = String(sK?.vText ?? '')
+      c.expect('知识本体面板在场（data-e2e=k-ontology）',
+        (sK?.present ?? 0) > 0, JSON.stringify({ present: sK?.present, rows: sK?.rows }))
+      c.expect('K 版本时间线渲染 k-1（状态如实三态之一；操作列随状态：草稿→送审 / 评审中→签发 / 已签发→—）',
+        Number(sK?.vRows ?? 0) > 0 && vt.includes('k-1')
+        && ['草稿', '评审中', '已签发'].some((s) => vt.includes(s))
+        && (vt.includes('草稿') ? vt.includes('送审') : vt.includes('评审中') ? vt.includes('签发') : vt.includes('—')),
+        vt.slice(0, 400))
+      c.expect('K 草案队列入场（标题在场 + 行 > 0；全 merged → 无「物化新版本」按钮）',
+        kb.includes('K 草案队列（人审）') && Number(sK?.rows ?? 0) > 0 && !kb.includes('物化新版本'),
+        JSON.stringify({ rows: sK?.rows }))
+      c.expect('K 面零禁语', scanForbidden(kb).length === 0, scanForbidden(kb).join(','))
+    }
+
+    // P2 C1：点左轨底部「专家视图」开关 → 切回原 9 项导航（后续步骤沿用原 9 项按钮可及名，零改动）
+    const expert = await c.step('用户点左轨底部「专家视图」开关 → 切回原 9 项专家导航', async () => {
+      const r = await c.program(`
+        const toggle = page.locator('[data-e2e="expert-toggle"]')
+        const present = await toggle.count()
+        const pressedBefore = present > 0 ? await toggle.first().getAttribute('aria-pressed') : null
+        if (present > 0) {
+          await toggle.first().click()
+          await page.waitForTimeout(800)
+        }
+        const navText = present > 0 ? await page.locator('.ow-nav').first().innerText() : ''
+        return { present, pressedBefore, navText }
+      `, { fatal: true, timeoutMs: 60000 })
+      await c.shot('expert-nav')
+      return r
+    })
+    c.expect('专家视图开关在场（左轨底部，aria-pressed 切换）',
+      (expert?.present ?? 0) > 0 && expert?.pressedBefore === 'false', JSON.stringify(expert ?? {}))
+    c.expect('专家视图 9 项导航在场（包管理/建模/知识库/校验派生/审核计量/场景运行/审计复核/接入/经验）',
+      ['包管理', '建模', '知识库', '校验派生', '审核计量', '场景运行', '审计复核', '接入', '经验']
+        .every((t) => String(expert?.navText ?? '').includes(t)),
+      String(expert?.navText ?? '').slice(0, 300))
 
     // 选包：建模/场景运行面板都要 selected 包——优先选 DRAFT 行（盖章按钮才可用；ISSUED 只读）
     const sel = await c.step('用户在「包管理」选一个业务包（优先 DRAFT——ISSUED 只读）', async () => {
       const r = await c.program(`
         await page.getByRole('button', { name: /包管理/ }).first().click()
-        await page.waitForTimeout(1500)
+        // P1 批二（PM 已批准）：固定 waitForTimeout(1500) → 三态条件轮询（上限 10s）。
+        // 三态终止：① 可选行>0（数据就绪，立即停）②「包列表：」错误横幅（加载失败，立即停）
+        // ③ 空态占位（持续至 10s 上限才停——占位行在 listVersions 在途时即同步渲染，
+        //    过早停止会把「慢加载」误判为「真无包」，反而制造跳过误报；到上限后交由
+        //    下方空态守卫按原判据裁决）。新 bundle 首跳 >1.5s 的偶发误报由 ① 的
+        //    10s 窗口消除；空态守卫判据（rows/selectable/emptyRow/listErr）与红线断言零改动。
+        const _t0 = Date.now()
+        for (;;) {
+          const _rs = page.locator('table tr')
+          const _rn = await _rs.count()
+          let _sel = 0
+          for (let _i = 0; _i < _rn; _i++) {
+            if (await _rs.nth(_i).getByRole('button', { name: '选择', exact: true }).count()) { _sel++; break }
+          }
+          const _err = await page.locator('[role="alert"]:has-text("包列表：")').count()
+          if (_sel > 0 || _err > 0 || Date.now() - _t0 >= 10000) break
+          await page.waitForTimeout(250)
+        }
         const rows = page.locator('table tr')
         const n = await rows.count()
         let pickedDraft = false
@@ -99,7 +188,7 @@ export default {
         // 先找 DRAFT 行（盖章按钮才可用；ISSUED 只读走禁用分支）
         for (let i = 0; i < n && !picked; i++) {
           const txt = await rows.nth(i).innerText().catch(() => '')
-          if (!txt.includes('DRAFT')) continue
+          if (!txt.includes('草稿') && !txt.includes('DRAFT')) continue
           const btn = rows.nth(i).getByRole('button', { name: '选择', exact: true })
           if (await btn.count()) {
             await btn.first().click()
@@ -144,34 +233,38 @@ export default {
       c.expect('包管理版本表可见且可选包', (sel?.rows ?? 0) > 0 && sel?.picked === true, JSON.stringify(sel ?? {}))
     }
 
-    const s3form = await c.step('用户切「场景运行」，核对金标判定入口的诚实禁用口径', async () => {
-      // 空态守卫：未选中包 → 场景运行面不渲染判定表单（run 面板 selected 缺席即回占位卡），
-      // 不再裸 waitFor 超时误红；选了包仍必须出表单（缺席=真回归，fatal 不变）
-      if (sel?.picked !== true) return { skipped: '未选中包——场景运行面不渲染判定表单（诚实跳过）' }
+    const s3form = await c.step('用户切「场景运行」，核对未选 A 列 run 时详情入口的诚实禁用口径', async () => {
+      // 空态守卫：未选中包 → 场景运行面不渲染详情入口（run 面板 selected 缺席即回占位卡），
+      // 不再裸 waitFor 超时误红；选了包仍必须出入口（缺席=真回归，fatal 不变）
+      if (sel?.picked !== true) return { skipped: '未选中包——场景运行面不渲染详情入口（诚实跳过）' }
       const r = await c.program(`
         await page.getByRole('button', { name: /场景运行/ }).first().click()
         await page.waitForTimeout(1500)
-        const form = page.locator('[data-e2e="golden-judge-form"]')
-        await form.waitFor({ timeout: 15000 })
-        const btn = page.locator('[data-e2e="golden-judge-btn"]')
-        await btn.waitFor({ timeout: 5000 })
-        // 空值/未选 run → 按钮诚实禁用（假入口不留）
-        const disabledEmpty = await btn.isDisabled()
+        const opener = page.locator('[data-e2e="run-detail-open"]')
+        await opener.waitFor({ timeout: 15000 })
+        // 未选 A 列 run → 详情入口诚实禁用（假入口不留）；判定表单在抽屉内尚未打开
+        const disabledEmpty = await opener.isDisabled()
         return { disabledEmpty }
       `, { fatal: true, timeoutMs: 60000 })
-      await c.shot('golden-form')
+      await c.shot('run-detail-locked')
       return r
     })
-    const s3 = await c.step('用户选 A 列 run、填金标 ID 发起一次金标判定（署名=宿主身份自动绑定）', async () => {
+    const s3 = await c.step('用户选 A 列 run、打开详情抽屉、填金标 ID 发起一次金标判定（署名=宿主身份自动绑定）', async () => {
       // 空态守卫：未选中包 → 面板未渲染无 run 列（诚实跳过，不冒充「暂无运行记录」）
       if (sel?.picked !== true) return { skipped: '未选中包——场景运行面未渲染，无 run 列（诚实跳过）', rn: 0 }
       const r = await c.program(`
         const radios = page.locator('input[name="onto-run-a"]')
         const rn = await radios.count()
-        if (rn === 0) return { skipped: '工作区暂无运行记录', rn }
+        if (rn === 0) return { skipped: '工作区当前页暂无运行记录', rn }
         await radios.first().click()
         await page.waitForTimeout(300)
+        const opener = page.locator('[data-e2e="run-detail-open"]')
+        await opener.waitFor({ timeout: 5000 })
+        const openerEnabled = !(await opener.isDisabled())
+        await opener.click()
         const form = page.locator('[data-e2e="golden-judge-form"]')
+        await form.waitFor({ timeout: 10000 })
+        const formVisible = await form.isVisible().catch(() => false)
         const inputs = form.locator('input')
         await inputs.nth(0).fill(${JSON.stringify(env.goldenId ?? '')})
         const byNote = await page.locator('[data-e2e="golden-judge-by"]').count()
@@ -184,7 +277,16 @@ export default {
         const outText = outCount > 0
           ? await out.first().innerText()
           : (await page.locator('body').innerText()).slice(-600)
-        return { rn, enabled, byNote, outCount, outText: String(outText).slice(0, 500) }
+        const bodyOpen = await page.locator('body').innerText()
+        const hasGoldenLabel = String(bodyOpen).includes('金标判定')
+        // 金标面（详情抽屉）全量文本：关闭前捕获，用于禁语红线扫描（含 golden-judge-out 回执）
+        const drawerEl = page.locator('.ow-drawer')
+        const drawerText = (await drawerEl.count()) > 0 ? await drawerEl.first().innerText() : bodyOpen
+        // 关闭详情抽屉（回到主区，后续步骤可继续点导航）
+        const closeBtn = page.locator('.ow-drawer-head button').first()
+        if (await closeBtn.count()) { await closeBtn.click(); await page.waitForTimeout(400) }
+        const drawerClosed = (await page.locator('.ow-drawer-mask').count()) === 0
+        return { rn, openerEnabled, formVisible, enabled, byNote, outCount, outText: String(outText).slice(0, 500), hasGoldenLabel, drawerText: String(drawerText).slice(0, 4000), drawerClosed }
       `, { fatal: true, timeoutMs: 60000 })
       await c.shot('golden-judged')
       return r
@@ -193,21 +295,24 @@ export default {
     const text1 = await bodyText(c)
     // 空态守卫：表单面未渲染（未选包）→ 入口断言诚实跳过；渲染了就必须在场（原严格断言）
     if (s3form?.skipped) {
-      c.expect('（未选中包——场景运行面未渲染判定表单，入口断言诚实跳过）', true, '')
+      c.expect('（未选中包——场景运行面未渲染详情入口，入口断言诚实跳过）', true, '')
     } else {
-      c.expect('金标判定入口在场（golden-judge-form + 判定按钮）', text1.includes('金标判定'), text1.slice(0, 300))
-      // NIT-1 补断言：disabledEmpty 此前只探测未消费——空值/未选 run 的诚实禁用必须真锁定
-      c.expect('空值/未选 run → 判定按钮诚实禁用（假入口不留）',
+      // NIT-1 补断言：disabledEmpty 此前只探测未消费——未选 A 列 run 的诚实禁用必须真锁定
+      c.expect('未选 A 列 run → 详情入口诚实禁用（假入口不留）',
         s3form?.disabledEmpty === true, JSON.stringify(s3form ?? {}))
     }
     if (s3?.skipped) {
       c.expect(`（金标判定诚实跳过：${s3.skipped}——入口验证到禁用闸为止，不伪造判定）`, true, '')
     } else {
+      c.expect('金标判定入口在场（详情抽屉内 golden-judge-form + 判定按钮）', s3?.hasGoldenLabel === true, JSON.stringify(s3 ?? {}).slice(0, 300))
+      c.expect('选 A 列 run 后详情入口启用 → 抽屉打开（golden-judge-form 可见）且可关闭',
+        s3?.openerEnabled === true && s3?.formVisible === true && s3?.drawerClosed === true,
+        JSON.stringify({ openerEnabled: s3?.openerEnabled, formVisible: s3?.formVisible, drawerClosed: s3?.drawerClosed }))
       c.expect('填金标后判定按钮启用（必填闸成对：空禁用/满可用；署名=宿主身份无输入框）',
         s3?.enabled === true && (s3?.byNote ?? 0) > 0, JSON.stringify(s3 ?? {}))
       c.expect('判定回执上墙（golden-judge-out：判定词 + sha256 金标指纹）',
         (s3?.outCount ?? 0) > 0 && String(s3?.outText ?? '').includes('sha256='), String(s3?.outText ?? '').slice(0, 300))
-      c.expect('判定回执明示人审口径（判定不作认定）', String(s3?.outText ?? '').includes('需人工复核'), '')
+      c.expect('判定回执明示人审口径（判定不作认定）', String(s3?.outText ?? '').includes('须人工复核'), '')
       c.expect('判定词在判定词表内（answered/cannot_answer 或幂等 already-judged）',
         /answered|cannot_answer|already-judged/.test(String(s3?.outText ?? '')), '')
       // 金标读取审计署名 = 宿主身份（host:* fail-closed，不收自称/冒名）：golden-access.jsonl 核验
@@ -220,6 +325,8 @@ export default {
       } catch { /* 读取失败如实 null */ }
       c.expect('金标读取审计署名 = 宿主身份（host:*，不收自称/冒名）',
         typeof accessBy === 'string' && accessBy.startsWith('host:'), String(accessBy))
+      // 禁语红线覆盖金标面（详情抽屉打开态全文，含 golden-judge-out 判定回执）
+      c.expect('金标面（详情抽屉）无禁语', scanForbidden(String(s3?.drawerText ?? '')).length === 0, scanForbidden(String(s3?.drawerText ?? '')).join(','))
     }
     // 红线无条件（NIT-2 更名如实：s3form 跳过时未入金标面，text1 是当前面全文——
     // 断言扫的始终是 bodyText 全文，名字不再冒充「金标面」专属）
@@ -258,6 +365,35 @@ export default {
       await c.shot('certify-form')
       return r
     })
+
+    const s4b = await c.step('用户在清单视图点「删除」→ 确认框含元素标识与影响提示 → 取消零写入', async () => {
+      if (s4?.skipped || s4?.readOnly === true || sel?.picked !== true) {
+        return { skipped: '建模清单不可写/未选包——删除确认面诚实跳过' }
+      }
+      const r = await c.program(`
+        const del = page.getByRole('button', { name: '删除', exact: true })
+        const dn = await del.count()
+        if (dn === 0) return { skipped: '清单未见删除按钮' }
+        await del.first().click()
+        await page.waitForTimeout(400)
+        const dlg = page.locator('.ow-confirm[role="alertdialog"]')
+        const msg = (await dlg.first().innerText().catch(() => '')) || ''
+        const cancel = dlg.getByRole('button', { name: '取消', exact: true })
+        if (await cancel.count()) await cancel.first().click()
+        await page.waitForTimeout(300)
+        return { dn, msg: msg.slice(0, 400), gone: (await dlg.count()) === 0 }
+      `, { fatal: true, timeoutMs: 30000 })
+      await c.shot('delete-confirm')
+      return r
+    })
+    if (s4b?.skipped) {
+      c.expect(`（删除确认面诚实跳过：${s4b.skipped}）`, true, '')
+    } else {
+      c.expect('删除确认框含元素标识与影响提示（标题「确认删除 ID？」+ 影响 + 「名」）',
+        typeof s4b?.msg === 'string' && /确认删除「.+」（\S+）？/.test(s4b.msg) && s4b.msg.includes('影响：'),
+        String(s4b?.msg ?? '').slice(0, 300))
+      c.expect('取消删除不落库（确认框收起）', s4b?.gone === true, JSON.stringify(s4b ?? {}))
+    }
 
     const s5 = await c.step('用户切「场景运行」选 A/B 两轮对比，核对评测槽与证据态列', async () => {
       const r = await c.program(`
@@ -304,8 +440,8 @@ export default {
     if (s5?.skipped) {
       c.expect('（工作区运行记录不足两轮——对比面诚实跳过，不伪造对比）', true, '')
     } else {
-      c.expect('两轮对比评测槽上墙（diff-eval：steps/token/acc，缺如 — 不补 0）',
-        (s5?.diffEvalCount ?? 0) > 0 && String(s5?.diffText ?? '').includes('steps'), JSON.stringify(s5 ?? {}))
+      c.expect('两轮对比评测槽上墙（diff-eval：步数/Token/判定准确率或暂无数据，缺如 — 不补 0）',
+        (s5?.diffEvalCount ?? 0) > 0 && /(步数|评测指标)/.test(String(s5?.diffText ?? '')), JSON.stringify(s5 ?? {}))
       c.expect('对比面六证据态对照上墙（证据态 A→B，缺席侧 —）', text2.includes('证据态'), text2.slice(-300))
     }
     // ── #9 审核计量 tab（真实交互：渲染 + 刷新重载 + 与 CLI 同源对照 + 零 JS 报错）──
@@ -316,24 +452,39 @@ export default {
         page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()) })
         await page.getByRole('button', { name: /审核计量/ }).first().click()
         await page.getByText('版本计量', { exact: true }).first().waitFor({ timeout: 15000 })
+        const openSummary = async () => {
+          const d = page.locator('[data-e2e="metrics-summary"]')
+          if (await d.count()) {
+            const el = d.first()
+            if (!(await el.evaluate((x) => x.open))) await el.locator('summary').click()
+            await page.waitForTimeout(200)
+          }
+        }
+        await openSummary()
+        const genOf = async () => page.evaluate(() => {
+          const el = document.querySelector('[data-e2e="metrics-generated"]')
+          return el ? String(el.getAttribute('title') || '') : ''
+        })
         let t1 = ''
         let gen1 = null
-        // 首屏生成时间轮询（≤10s，替代固定预等）
+        // 首屏生成时间轮询（≤10s）：展示为本地时间，title 保留 ISO 原值
         for (let i = 0; i < 34 && gen1 === null; i++) {
           await page.waitForTimeout(300)
           t1 = await page.locator('body').innerText()
-          const m = t1.match(/生成时间: ([0-9T:.Z-]+)/)
-          gen1 = m ? m[1] : null
+          const g = await genOf()
+          gen1 = g !== '' ? g : null
         }
         await page.getByRole('button', { name: '刷新', exact: true }).first().click()
+        await page.waitForTimeout(500)
+        await openSummary()
         let t2 = ''
         let gen2 = null
         // 刷新后轮询生成时间相对 gen1 变化（≤10s，替代固定等待）
         for (let i = 0; i < 34; i++) {
           await page.waitForTimeout(300)
           t2 = await page.locator('body').innerText()
-          const m = t2.match(/生成时间: ([0-9T:.Z-]+)/)
-          gen2 = m ? m[1] : null
+          const g = await genOf()
+          gen2 = g !== '' ? g : null
           if (gen2 !== null && (gen1 === null || gen2 !== gen1)) break
         }
         return { gen1, gen2, errs, text: t2 || t1 }
@@ -345,8 +496,8 @@ export default {
       c.expect(`（审核计量面诚实跳过：${s6.skipped}）`, true, '')
     } else {
       const mt = String(s6?.text ?? '')
-      c.expect('审核计量 tab 渲染关键区块（形状版本 1 + 摘要 + 版本计量 + 草案人审 + 口径缺口）',
-        ['审核计量', '形状版本 1', '摘要', '版本计量', '草案人审', '口径缺口'].every((x) => mt.includes(x)),
+      c.expect('审核计量 tab 渲染关键区块（统计口径 v1 + 摘要 + 版本计量 + 草案人审 + 口径缺口）',
+        ['审核计量', '统计口径 v1', '摘要', '版本计量', '草案人审', '口径缺口'].every((x) => mt.includes(x)),
         mt.slice(0, 300))
       c.expect(
         `审核计量 CLI 同源对照可用（core/dist/cli.js review-metrics）且 summary 行逐行一致（${cliSummaryLines} 行，同数据目录）`,
@@ -361,7 +512,7 @@ export default {
           && mt.includes('包数: ' + cliTotals.packages)
           && mt.includes('版本数: ' + cliTotals.versions)
           && mt.includes('签发条目: ' + cliTotals.issueEntries)
-          && mt.includes('total=' + cliTotals.drafts?.total),
+          && mt.includes('草案合计 ' + cliTotals.drafts?.total),
         cliTotals === null
           ? (cliMetricsError || 'cliMetrics=null')
           : `pkgs=${cliTotals.packages} vers=${cliTotals.versions} issueEntries=${cliTotals.issueEntries} drafts=${cliTotals.drafts?.total}`,
@@ -424,7 +575,7 @@ export default {
         if (wstOpts.length === 0) {
           return { skipped: 'profile 工作区无 wst-ops 版本（' + opts.slice(0, 3).join(',') + '…）' }
         }
-        const seedPick = 'wst-ops@1.1.0'
+        const seedPick = 'wst-ops@1.2.0'
         const pick = wstOpts.includes(seedPick)
           ? seedPick
           : wstOpts.slice().sort((a, b) => {
@@ -498,9 +649,9 @@ export default {
     } else {
       const st = String(s7?.text ?? '')
       const picked = s7?.pick ?? '—'
-      c.expect(`探查建议 / 属性覆盖区块渲染（选中 ${picked}：取数来源 data:inline + 覆盖表 OBJ-WST-BIN 6/6/0、OBJ-WST-ROUTE 4/4/0）`,
-        st.includes('探查建议 / 属性覆盖') && st.includes('取数来源: data:inline') && st.includes('OBJ-WST-BIN') && st.includes('OBJ-WST-ROUTE')
-        && st.includes('6 / 6 / 0') && st.includes('4 / 4 / 0'),
+      c.expect(`探查建议 / 属性覆盖区块渲染（选中 ${picked}：取数来源 data:inline + 覆盖表 OBJ-WST-BIN 8/8/0、OBJ-WST-ROUTE 4/4/0）`,
+        st.includes('探查建议 / 属性覆盖') && st.includes('取数来源: 内联样本数据') && st.includes('OBJ-WST-BIN') && st.includes('OBJ-WST-ROUTE')
+        && st.includes('8 / 8 / 0') && st.includes('4 / 4 / 0'),
         st.slice(0, 300))
       c.expect(`探查口径提示上墙（选中 ${picked}：既有映射不重复建议 bins/routes + 未匹配 dumps + 空样本 alerts）`,
         st.includes('已由既有对象源映射覆盖的集合（未重复建议）：bins, routes') && st.includes('未匹配到对象类型的集合：dumps')
@@ -508,6 +659,44 @@ export default {
         st.slice(-400))
       c.expect('接入探查面零 JS 报错（pageerror + console.error）', (s7?.errs ?? []).length === 0, JSON.stringify((s7?.errs ?? []).slice(0, 3)))
       c.expect('接入探查面无禁语', scanForbidden(st).length === 0, scanForbidden(st).join(','))
+    }
+
+    const s8 = await c.step('用户切到 ISSUED 包（wst-ops@1.2.0）→ 建模只读提示 + 画布白话图例（只读）', async () => {
+      const r = await c.program(`
+        const sel = page.locator('select[data-e2e="pkg-ctx-select"]')
+        const opts = await sel.locator('option').evaluateAll((os) => os.map((o) => o.value))
+        if (!opts.includes('wst-ops@1.2.0')) return { skipped: '工作区无 wst-ops@1.2.0（合法空工作区）' }
+        await sel.selectOption('wst-ops@1.2.0')
+        await page.waitForTimeout(600)
+        await page.getByRole('button', { name: /建模/ }).first().click()
+        let nodes = 0
+        for (let i = 0; i < 20; i++) {
+          await page.waitForTimeout(500)
+          nodes = await page.locator('.ogc-node').count()
+          if (nodes > 0) break
+        }
+        const adv = page.locator('details[data-e2e="edge-legend-adv"]')
+        if (await adv.count()) {
+          const el = adv.first()
+          if (!(await el.evaluate((x) => x.open))) await el.locator('summary').click()
+          await page.waitForTimeout(200)
+        }
+        const body = await page.locator('body').innerText()
+        return { nodes, body: body.slice(0, 4000) }
+      `, { fatal: true, timeoutMs: 60000 })
+      await c.shot('issued-readonly-canvas')
+      return r
+    })
+    if (s8?.skipped) {
+      c.expect(`（ISSUED 只读面诚实跳过：${s8.skipped}）`, true, '')
+    } else {
+      c.expect('已签发只读提示上墙（已签发只读 · 修改需复制新版本 + 禁用入口说明）',
+        String(s8?.body ?? '').includes('已签发只读') && String(s8?.body ?? '').includes('已禁用'),
+        String(s8?.body ?? '').slice(0, 300))
+      c.expect('画布与白话图例渲染（图谱节点 > 0 + 简洁图例 + 折叠边类型白话可展开）',
+        Number(s8?.nodes ?? 0) > 0 && String(s8?.body ?? '').includes('图例：O1=对象/关系') && String(s8?.body ?? '').includes('anchor=行为锚定对象'),
+        JSON.stringify({ nodes: s8?.nodes }))
+      c.expect('ISSUED 只读面无禁语', scanForbidden(String(s8?.body ?? '')).length === 0, scanForbidden(String(s8?.body ?? '')).join(','))
     }
 
     c.expect('治理面无禁语', scanForbidden(text2).length === 0, scanForbidden(text2).join(','))

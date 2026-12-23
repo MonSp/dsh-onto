@@ -78,8 +78,9 @@ kept on a short leash (drafting only, never scoring, never issuing verdicts).
 
 ## Features
 
-- **Packages** — create / import / export / version fork / human issue (`DRAFT → IN_REVIEW →
-  ISSUED`; ISSUED is read-only) · `dsh-onto package *` · Web
+- **Packages** — create / import / export (archives of K-bound packages carry the bound K
+  snapshot — self-contained on import) / version fork / human issue (`DRAFT → IN_REVIEW →
+  ISSUED`; ISSUED is read-only; a bound package requires its K issued first) · `dsh-onto package *` · Web
 - **Conversational modeling** — one sentence → skeleton → sliced drafts → human review →
   materialize behind the I6 skeleton gate · main chat · Web
 - **Knowledge pipeline** — 6 source types → LLM parsing → candidate queue → human approval ·
@@ -164,7 +165,7 @@ dsh-onto/
               backend and business plugins depend on it — never the reverse)
   backend/    @dsh-onto/backend — dsh bundle: development wires (model/knowledge/issue/release)
               + assembly shell over @dsh-onto/runtime (onto* landing point; 406 tests)
-  workbench/  @dsh-onto/workbench — dsh bundle: Web UI (seven tabs + persistent right-rail ontology graph)
+  workbench/  @dsh-onto/workbench — dsh bundle: Web UI (five task-flow segments + expert view toggle + persistent right-rail ontology graph)
   apps/       business plugins as separate dsh bundles:
                 aml/  @dsh-aml/app  — governance workbench (review queue, actions)
                 tax/  @dsh-tax/app  — RUN-only minimal run page + Agent same path
@@ -205,8 +206,10 @@ dsh-onto\scripts\dump-config.ps1
 dsh-onto\scripts\dev-web.ps1
 ```
 
-The workbench exposes seven tabs: **Packages · Modeling · Knowledge · Validate & Derive ·
-Scenarios · Access · Experience** (plus a persistent **Ontology graph** in the right rail).
+The workbench exposes five task-flow segments: **Overview · Modeling · Verify & Issue ·
+Run & Review · Knowledge & Experience** (plus a persistent **Ontology graph** in the right rail).
+The bottom **Expert view** toggle restores the original nine tabs: **Packages · Modeling · Knowledge ·
+Validate & Derive · Review Metrics · Scenarios · Audit Review · Access · Experience**.
 
 ### Second sample: TAX business plugin (RUN-only)
 

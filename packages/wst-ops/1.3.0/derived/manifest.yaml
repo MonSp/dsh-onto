@@ -1,0 +1,61 @@
+kind: DerivedManifest
+package: wst-ops
+version: 1.3.0
+domain: WST
+knowledgeRef:
+  version: kver:k-1
+  kver: k-1
+  namespace: default
+  contentDigest: 3936fde1989d54fa2384abffbe84e5556610e9ca1df4ccea512a6e9c42fc6dd7
+generatedAt: 2026-12-22T07:11:03.855Z
+sourceDigest: eb38dca119b67c5f247ea459c6cfcb299a905e45179e4a0abbd9f5aedcc6bda6
+sources:
+  - path: package.yaml
+    sha256: 651e355063761ba91b49f32126e26c845f7e360693d02dc65af5209f81769aaa
+  - path: o1-objects/object-types.yaml
+    sha256: a722d147fa99f3c148df373f2f6492584ee733a1b5c0c28dcc8888435f4da216
+  - path: o1-objects/relation-types.yaml
+    sha256: ba05ac7dbaa8e61ab01bf88b1092f5191f27e330962038095de7ccb695ce2029
+  - path: o1-objects/dictionaries/dict-wst-waste-type.yaml
+    sha256: 057ab0cb106afaebb0b9df69a84701b7fb706ff194df2b7f7fda24c34997a3bd
+  - path: o1-objects/dictionaries/dict-wst-zone.yaml
+    sha256: 62728c4e6f287b8b1081d1acee6e553254804ff1d44c421b181b3122c40ac250
+  - path: o2-behavior-rules/behavior-types.yaml
+    sha256: 9c0bfc00e32ada4653512d57622ff3f4ff496995573ff767a0c8c6d49e662c61
+  - path: o2-behavior-rules/rules/score-rules.yaml
+    sha256: 7a65c96f7719b1678b5889a79ccc8896951f519c5f6743a246bc4a46c7147983
+  - path: o2-behavior-rules/rules/exclusion-rules.yaml
+    sha256: 86068c0e356aab07b570c454486c2c256825ad7da8ff7e76212b111bb1a1cc2b
+  - path: o2-behavior-rules/skill-templates/SKL-WST-HAZARD-MIX-NARRATIVE.yaml
+    sha256: 3c2595a2766dc8f9411040b4954e6d1e2f6a5b2aab55cb52f9f5c923b88cdfb7
+    layer: L3
+  - path: o3-scenarios/SCN-WST-HAZARD-MIX.yaml
+    sha256: 5d322b56cfbbb562cd849c3a64c853d58459e3f6e40406630e52c35f2e0d0a55
+  - path: bindings/field-maps.yaml
+    sha256: 02fd93955240d5080db74bb44a2fdb752e46a89a9ad9f2e80e2fbd6df32e6d9c
+    layer: L2
+  - path: bindings/api-sources.yaml
+    sha256: 00901a2dc3d3e358642524b17a81581568e366468c752cf9c38eb1d498dc0bbe
+    layer: L2
+  - path: bindings/source-maps.yaml
+    sha256: b5618ed1fdfaef2a695bdb0d11fa8ef54244a9f79a6bf021317ea8a90e5498f8
+    layer: L2
+  - path: fixtures/replay-SCN-WST-HAZARD-MIX.expected.json
+    sha256: 72ab765d36a674119c3d151f5ffe03c8e7d3ad5faa056710de7160a8744a3b2d
+  - path: fixtures/replay-SCN-WST-HAZARD-MIX.json
+    sha256: 011b2efbfee83eebd15c0d351e897f903824ce3bbbb99c7c56187d7ff99801a9
+derived:
+  - path: derived/tool-contracts/tool-contracts.yaml
+    sha256: c96400b6a24cae2fabbf9cf0aa036d15a55680950e20214a04891f476858c2ca
+    layer: L2
+  - path: derived/rule-engine-config/rule-engine-config.yaml
+    sha256: 5fb3ef9af98550e193fb9754fd1e8c523adef29f4a57b6f46508986e56f5666a
+  - path: derived/agent-duties.yaml
+    sha256: 2789e19ba230bf380c93868ba7264f40277dc6d84429c6cb7af650f0db27a524
+    layer: L4
+  - path: derived/audit-checks.yaml
+    sha256: d30b45e90a249b0779f6360ea8dc9101cef107d6bc4214d077fa6a38ab11693f
+    layer: L4
+  - path: derived/scenario-orchestration.yaml
+    sha256: 1b595bd7c505102e60881263bbb9123fc1fa3de7a9336fe85ceedc5a7c8c9f88
+    layer: L4

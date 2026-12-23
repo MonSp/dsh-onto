@@ -16,6 +16,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import type {
   DraftCandidate,
   IssueRecordEntry,
+  KnowledgeRef,
   OntologyPackage,
   PackageStatus,
   QualityReport,
@@ -29,8 +30,9 @@ import {
 } from './validate.js'
 
 /** 形状版本：后续消费方（报表页/面板）判兼容用；字段只增不改语义时递增。
- * 结果里 `generatedAt` 是唯一时变字段——快照对比/缓存对账须排除它，其余字段应逐字相等。 */
-export const REVIEW_METRICS_SHAPE_VERSION = 1
+ * 结果里 `generatedAt` 是唯一时变字段——快照对比/缓存对账须排除它，其余字段应逐字相等。
+ * v2（ontology-three-layer P3）：versions[].knowledgeRef 透出包的 K 绑定（未绑定包无此键）。 */
+export const REVIEW_METRICS_SHAPE_VERSION = 2
 
 /** 口径缺口（恒定如实上墙）：计量覆盖不到、且数据里没有一等状态的事实。 */
 export const REVIEW_METRICS_GAPS: readonly string[] = [
@@ -258,6 +260,8 @@ export interface VersionReviewMetrics {
   issue: IssueMetrics | null
   certification: CertificationMetrics | null
   quality: QualityMetrics
+  /** K 层绑定（P3 读绑定）：package.yaml knowledgeRef（未绑定包无此键）。 */
+  knowledgeRef?: KnowledgeRef
 }
 
 export interface ReviewMetricsTotals {
@@ -329,6 +333,9 @@ export function buildReviewMetrics(input: ReviewMetricsInput): ReviewMetricsResu
       issue,
       certification,
       quality: qualityMetrics(v.quality),
+      ...(v.pkg !== null && v.pkg.meta.knowledgeRef !== undefined
+        ? { knowledgeRef: v.pkg.meta.knowledgeRef }
+        : {}),
     }
   })
 
@@ -403,27 +410,28 @@ export function buildReviewMetrics(input: ReviewMetricsInput): ReviewMetricsResu
 function buildSummary(t: ReviewMetricsTotals): string[] {
   const lines: string[] = []
   lines.push(
-    `版本 ${t.versions} 个（包 ${t.packages} 个）：ISSUED ${t.issuedVersions} / `
-    + `IN_REVIEW ${t.inReviewVersions} / DRAFT ${t.draftVersions}`,
+    `版本 ${t.versions} 个（包 ${t.packages} 个）：已签发 ${t.issuedVersions} / `
+    + `评审中 ${t.inReviewVersions} / 草稿 ${t.draftVersions}`,
   )
-  lines.push(`签发条目 ${t.issueEntries} 条（issueRecord 累计，含 fork 历史沿革）`)
+  lines.push(`签发条目 ${t.issueEntries} 条（签发记录累计，含派生历史沿革）`)
   const c = t.certification
   lines.push(
-    `元素认证四面：certified ${c.certified} / stale ${c.stale} / none ${c.none}（共 ${c.total}）`,
+    `元素认证：已认证 ${c.certified} / 失效 ${c.stale} / 未认证 ${c.none}（共 ${c.total}）`,
   )
   const d = t.drafts
+  const fmtRate = (v: number | null): string => (v === null ? '暂无（无决定）' : `${Math.round(v * 1000) / 10}%`)
   lines.push(
-    `草案人审 ${d.total} 条：approved ${d.approved} / merged ${d.merged} / rejected ${d.rejected} / `
-    + `pending ${d.pending}；通过率 ${d.approvalRate === null ? 'n/a（无决定）' : d.approvalRate}`
-    + `，驳回率 ${d.rejectionRate === null ? 'n/a（无决定）' : d.rejectionRate}`,
+    `草案人审 ${d.total} 条：通过 ${d.approved} / 并入 ${d.merged} / 驳回 ${d.rejected} / `
+    + `待审 ${d.pending}；直接通过率 ${fmtRate(d.approvalRate)}`
+    + `，驳回率 ${fmtRate(d.rejectionRate)}`,
   )
   const q = t.quality
   lines.push(
-    `质量报告 ${q.reports} 份（missing ${q.missing} / unreadable ${q.unreadable}）：`
-    + `min/avg/max = ${q.min ?? 'n/a'} / ${q.avg ?? 'n/a'} / ${q.max ?? 'n/a'}；`
-    + `passed ${q.passed} / failed ${q.failed}`,
+    `质量报告 ${q.reports} 份（缺失 ${q.missing} / 不可读 ${q.unreadable}）：`
+    + `最低 / 平均 / 最高 = ${q.min ?? '暂无'} / ${q.avg ?? '暂无'} / ${q.max ?? '暂无'}；`
+    + `通过 ${q.passed} / 未通过 ${q.failed}`,
   )
-  lines.push(`口径缺口 ${REVIEW_METRICS_GAPS.length} 条见 gaps 字段（缺一等状态不虚构）`)
+  lines.push(`口径缺口 ${REVIEW_METRICS_GAPS.length} 条（缺数如实标注，详见下方说明，不虚构）`)
   return lines
 }
 

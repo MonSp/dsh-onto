@@ -21,6 +21,14 @@ export const OUT_DIR = join(REPO_ROOT, 'tests', 'browser-e2e', '.out')
 
 const PATH_PREFIX = `D:\\nvm\\v24.22.1;${join(HARNESS_DIR, 'node_modules', '.bin')}`
 
+/** 宿主冷启动等待上限（默认 120s；可用环境变量 DSH_E2E_START_TIMEOUT_MS 覆盖，非法值回退默认）。 */
+export const START_TIMEOUT_MS = (() => {
+  const raw = process.env.DSH_E2E_START_TIMEOUT_MS
+  if (raw === undefined || raw.trim() === '') return 120000
+  const n = Number(raw)
+  return Number.isFinite(n) && n > 0 ? n : 120000
+})()
+
 function sh(cmd, args, opts = {}) {
   // .CMD/.BAT 不能裸 spawn（Windows）——经 cmd /c 执行
   const isCmd = /\.(cmd|bat)$/i.test(cmd)
@@ -101,7 +109,8 @@ export function readToken(logFile) {
  * pipe 会在父进程退出后 EPIPE 把宿主拖死），等待监听并解析 token。
  * 返回 { pid, token, url, logFile }。
  */
-export async function startHost({ profile, port, env = {}, logStem }) {
+export async function startHost({ profile, port, env = {}, logStem, timeoutMs }) {
+  const limit = timeoutMs ?? START_TIMEOUT_MS
   const logDir = OUT_DIR
   mkdirSync(logDir, { recursive: true })
   const logFile = join(logDir, `${logStem ?? `host-${port}`}.out.log`)
@@ -121,14 +130,23 @@ export async function startHost({ profile, port, env = {}, logStem }) {
   child.unref()
 
   const t0 = Date.now()
-  while (Date.now() - t0 < 40000) {
+  while (Date.now() - t0 < limit) {
     const token = readToken(logFile)
     if (token && findHostPid(port) !== null) {
       return { pid: child.pid, token, url: `http://127.0.0.1:${port}/?token=${token}`, logFile }
     }
     await new Promise((r) => setTimeout(r, 400))
   }
-  throw new Error(`宿主启动超时（${profile}@${port}）：${logFile}`)
+  // 超时回收：尽力终止已启动的 detached 子进程并等待端口释放（失败不掩盖原超时错误）
+  try {
+    if (typeof child.pid === 'number') {
+      sh('taskkill', ['/PID', String(child.pid), '/F', '/T'])
+      await waitPortFree(port, 5000)
+    }
+  } catch {
+    /* 回收失败不掩盖原超时错误 */
+  }
+  throw new Error(`宿主启动超时（${profile}@${port}，${limit}ms）：${logFile}`)
 }
 
 /** mock 依赖（wst-api 只读 mock）在位检查。 */
@@ -146,14 +164,14 @@ export async function checkMock(baseUrl) {
  * 最后同步发布线（deploy.ps1 步骤 4 同款：seed-release import + 条件激活）。
  * --force 覆盖生成物；.env / node_modules / deploy 日志不在生成集，不受影响。
  *
- * 生成源 = 发布线最新已签发包 wst-ops@1.1.0（含动作契约/字典 labels/控件映射——
+ * 生成源 = 发布线最新已签发包 wst-ops@1.2.0（含动作契约/字典 labels/控件映射——
  * 勿退回 packages/wst/1.0.0（wst-ops@1.0.0）：那会把 OMF 新面从生成物里回退掉）。
  * 发布线必须跟版：strict release 闸「新运行只绑活动版本」——生成物钉 1.1.0 而活动版
  * 停在旧版时整链 RELEASE_VERSION_NOT_ACTIVE（血泪教训：只重生成不跟版 = 全链红）。
  */
 export function regeneratePlugin({ outDir, scenarioId, sourceId, fixture }) {
   mkdirSync(outDir, { recursive: true })
-  const srcDir = join(REPO_ROOT, 'packages', 'wst-ops', '1.1.0')
+  const srcDir = join(REPO_ROOT, 'packages', 'wst-ops', '1.2.0')
   const args = [
     join(REPO_ROOT, 'core', 'dist', 'cli.js'),
     'plugin', 'generate',
@@ -242,21 +260,71 @@ export function seedGolden(root, golden) {
 export function seedWorkbenchState(root) {
   const packages = [
     { name: 'aml', version: '1.0.0' },
-    { name: 'wst-ops', version: '1.1.0' },
+    { name: 'wst-ops', version: '1.2.0' },
   ]
   const seededPackages = []
   for (const { name, version } of packages) {
     const pkgSrc = join(REPO_ROOT, 'packages', name, version)
     const pkgDst = join(root, 'packages', name, version)
-    if (!existsSync(join(pkgDst, 'package.yaml'))) {
+    const srcMeta = readFileSync(join(pkgSrc, 'package.yaml'), 'utf8')
+    const srcBound = srcMeta.includes('knowledgeRef')
+    let dstMeta = ''
+    try {
+      dstMeta = readFileSync(join(pkgDst, 'package.yaml'), 'utf8')
+    } catch {
+      /* 缺失 → 走拷贝 */
+    }
+    // 缺则拷；源已绑定 knowledgeRef 而 profile 副本未绑定（P4 迁移前的旧种子）→ 刷新，
+    // 保证 E2E 走迁移后「包 + K」绑定链（否则回退包内解析，测不到 K 路径）
+    if (dstMeta === '' || (srcBound && !dstMeta.includes('knowledgeRef'))) {
       mkdirSync(dirname(pkgDst), { recursive: true })
       // dereference：仓库包内若混入链接，落成实体拷贝（种子不带链进 profile）
-      cpSync(pkgSrc, pkgDst, { recursive: true, dereference: true })
+      cpSync(pkgSrc, pkgDst, { recursive: true, dereference: true, force: true })
       seededPackages.push(`${name}@${version}`)
     }
   }
+  // K 层随包（P4 迁移）：aml@1.0.0 绑定 knowledgeRef——profile 数据面须带 K
+  //（dataDir = workspace 上一级；host 布局 dataDir/knowledge），否则门禁/校验按回退上墙
+  const kSrc = join(REPO_ROOT, 'knowledge')
+  const kDst = join(root, '..', 'knowledge')
+  const kSrcManifest = join(kSrc, 'versions', 'k-1', 'manifest.yaml')
+  const kDstManifest = join(kDst, 'versions', 'k-1', 'manifest.yaml')
+  const textSame = (a, b) => {
+    try {
+      return readFileSync(a, 'utf8') === readFileSync(b, 'utf8')
+    } catch {
+      return false
+    }
+  }
+  // 守卫看 k-1 是否落位：backend 启动会建**空** index（KStore 构造副作用）——只查 index.yaml 会漏拷（R45 B02 根因）。
+  // 另：仓库 K 状态演进（如 k-1 人工签发 DRAFT→ISSUED）→ profile 快照/索引须随仓库刷新，
+  // 否则种子工作区永远停在旧签发态，E2E 测不到发布线真实状态（K 快照不可变，整目录换新即可）。
+  const kMissing = existsSync(kSrcManifest) && !existsSync(kDstManifest)
+  const kStale = existsSync(kSrcManifest) && existsSync(kDstManifest)
+    && (!textSame(kSrcManifest, kDstManifest) || !textSame(join(kSrc, 'index.yaml'), join(kDst, 'index.yaml')))
+  if (kMissing || kStale) {
+    mkdirSync(kDst, { recursive: true })
+    for (const n of readdirSync(kSrc)) cpSync(join(kSrc, n), join(kDst, n), { recursive: true, force: true })
+  }
+  // 派生自愈 + 质量报告刷新（R45 B02 / R46 B01 根因）：cpSync 镜像不删除残留 extra 文件
+  //（如历史 source map init 留下的空 bindings/source-maps.yaml）→ manifest 缺列即 DERIVED_DRIFT；
+  // 先 derive 让 manifest 对齐实际源，再 validate 写新鲜 quality-report——校验页（live summary）
+  // 与计量页（读持久文件）同口径；绑定包 derive 同时记录 knowledgeRef 跨层指纹（K 已在上方拷入）。
+  for (const { name, version } of packages) {
+    const pkgDst = join(root, 'packages', name, version)
+    if (!existsSync(join(pkgDst, 'package.yaml'))) continue
+    const d = sh(NODE_EXE, [join(REPO_ROOT, 'core', 'dist', 'cli.js'), 'derive', pkgDst], { cwd: REPO_ROOT })
+    if (d.status !== 0) {
+      console.warn(`seed derive failed: ${name}@${version} (status ${d.status})`)
+      continue
+    }
+    const v = sh(NODE_EXE, [join(REPO_ROOT, 'core', 'dist', 'cli.js'), 'validate', pkgDst], { cwd: REPO_ROOT })
+    if (v.status !== 0 && v.status !== 2) {
+      console.warn(`seed validate failed: ${name}@${version} (status ${v.status})`)
+    }
+  }
   const packageSeeded = seededPackages.includes('aml@1.0.0')
-  const wstPackageSeeded = seededPackages.includes('wst-ops@1.1.0')
+  const wstPackageSeeded = seededPackages.includes('wst-ops@1.2.0')
   const runsDir = join(root, 'runs')
   mkdirSync(runsDir, { recursive: true })
   const countRuns = () => readdirSync(runsDir).filter((f) => /^run-[A-Za-z0-9][A-Za-z0-9_-]*\.json$/.test(f)).length

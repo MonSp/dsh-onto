@@ -5,7 +5,7 @@
  * ───────────────────────────────────────────────────────────────────────── */
 import { h, useState, useEffect } from '../react'
 import type { Ctx } from '../types'
-import { Tag, ErrorBanner } from '../ui'
+import { Tag, ErrorBanner, TimeCell, confirmDialog, Button, Input, Select, EmptyState, Table } from '../ui'
 import { unwrap, errText } from '../helpers'
 
 interface ReleaseView {
@@ -78,10 +78,13 @@ export function ReleasePanel(props: {
     })()
   }
 
-  const publish = () => {
+  const publish = async () => {
     const hasSource = pubSourceId.trim() !== ''
     const target = `${pubName.trim()}@${pubVersion.trim()}`
-    if (!window.confirm(`${t('relConfirmPublish')}\n${target}${hasSource ? ` · ${pubSourceId.trim()}` : ''}`)) return
+    // P1 ②：window.confirm → ConfirmDialog（文案原样）
+    if (!(await confirmDialog({
+      message: `${t('relConfirmPublish')}\n${target}${hasSource ? ` · ${pubSourceId.trim()}` : ''}`,
+    }))) return
     act(
       'publish',
       () =>
@@ -101,6 +104,7 @@ export function ReleasePanel(props: {
     )
   }
 
+  const hist = view?.history ?? []
   return h(
     'div',
     { className: 'ow-card' },
@@ -111,32 +115,32 @@ export function ReleasePanel(props: {
     h(
       'div',
       { className: 'ow-row' },
-      h('button', { className: 'ow-btn ghost', disabled: !!busy, onClick: () => load() }, t('refresh')),
+      h(Button, { kind: 'ghost', disabled: !!busy, onClick: () => load() }, t('refresh')),
     ),
     h(
       'div',
       { className: 'ow-row' },
-      h('input', {
-        className: 'ow-in',
+      h(Input, {
+        'aria-label': t('name'),
         placeholder: t('name'),
         value: pubName,
         onChange: (e: { target: { value: string } }) => setPubName(e.target.value),
       }),
-      h('input', {
-        className: 'ow-in',
+      h(Input, {
+        'aria-label': t('version'),
         placeholder: t('version'),
         value: pubVersion,
         onChange: (e: { target: { value: string } }) => setPubVersion(e.target.value),
       }),
-      h('input', {
-        className: 'ow-in',
+      h(Input, {
+        'aria-label': t('relSourceId'),
         placeholder: t('relSourceId'),
         value: pubSourceId,
         onChange: (e: { target: { value: string } }) => setPubSourceId(e.target.value),
       }),
       pubSourceId.trim() !== ''
-        ? h('select', {
-            className: 'ow-sel',
+        ? h(Select, {
+            'aria-label': t('relSourceKind'),
             value: pubSourceKind,
             onChange: (e: { target: { value: string } }) =>
               setPubSourceKind(e.target.value as 'simulated' | 'formal'),
@@ -145,8 +149,8 @@ export function ReleasePanel(props: {
             h('option', { value: 'formal' }, 'formal'))
         : null,
       pubSourceId.trim() !== ''
-        ? h('input', {
-            className: 'ow-in',
+        ? h(Input, {
+            'aria-label': t('relBaseUrl'),
             placeholder: t('relBaseUrl'),
             value: pubBaseUrl,
             onChange: (e: { target: { value: string } }) => setPubBaseUrl(e.target.value),
@@ -159,8 +163,8 @@ export function ReleasePanel(props: {
           onChange: (e: { target: { checked: boolean } }) => setPubReplay(e.target.checked),
         }),
         t('relCheckReplay')),
-      h('button', {
-        className: 'ow-btn',
+      h(Button, {
+        kind: 'default',
         disabled: !!busy || !pubName.trim() || !pubVersion.trim()
           || (pubSourceId.trim() !== '' && !pubBaseUrl.trim()),
         onClick: () => publish(),
@@ -168,85 +172,82 @@ export function ReleasePanel(props: {
     ),
     h('p', { className: 'ow-note' }, t('relPublishModes')),
     view && view.packages.length > 0
-      ? h(
-          'table',
-          { className: 'ow-table' },
-          h(
-            'thead',
-            null,
-            h('tr', null,
-              h('th', null, t('name')), h('th', null, t('relActive')),
-              h('th', null, t('version')), h('th', null, t('status')),
-              h('th', null, t('actions'))),
-          ),
-          h(
-            'tbody',
-            null,
-            ...view.packages.flatMap((p) =>
-              p.versions.map((v, i) =>
-                h(
-                  'tr',
-                  { key: `${p.name}@${v.version}` },
-                  i === 0 ? h('td', { className: 'ow-mono', rowSpan: p.versions.length }, p.name) : null,
+      ? h(Table, {
+          columns: [
+            { key: 'name', label: t('name') },
+            { key: 'active', label: t('relActive') },
+            { key: 'version', label: t('version') },
+            { key: 'status', label: t('status') },
+            { key: 'actions', label: t('actions') },
+          ],
+          // rowSpan 合并单元 + 条件 td 需逐格控制 td 属性 → 走 Table 的 children 手动行通道
+          children: view.packages.flatMap((p) =>
+            p.versions.map((v, i) =>
+              h(
+                'tr',
+                { key: `${p.name}@${v.version}` },
+                i === 0 ? h('td', { className: 'ow-mono', rowSpan: p.versions.length }, p.name) : null,
+                i === 0
+                  ? h('td', { rowSpan: p.versions.length },
+                      p.activeVersion ? h(Tag, { text: p.activeVersion, tone: 'ok' }) : '—')
+                  : null,
+                h('td', { className: 'ow-mono' }, v.version),
+                h('td', null,
+                  h(Tag, { text: v.status, tone: v.status === 'ISSUED' ? 'ok' : 'warn' }),
+                  v.hasManifest ? h(Tag, { text: t('relManaged'), tone: 'ok' }) : null),
+                h('td', null,
+                  h(Button, {
+                    kind: 'ghost',
+                    disabled: !!busy || !v.hasManifest || p.activeVersion === v.version,
+                    onClick: async () => {
+                      if (!(await confirmDialog({ message: `${t('relConfirmActivate')}\n${p.name}@${v.version}` }))) return
+                      act('activate', () => api!.activateRelease({ name: p.name, version: v.version }), t('relActivated'))
+                    },
+                  }, t('relActivateBtn')),
+                  // 回滚作用于包级活动指针（非本行版本）——只在首行渲染一次，确认框写明语义
                   i === 0
-                    ? h('td', { rowSpan: p.versions.length },
-                        p.activeVersion ? h(Tag, { text: p.activeVersion, tone: 'ok' }) : '—')
-                    : null,
-                  h('td', { className: 'ow-mono' }, v.version),
-                  h('td', null,
-                    h(Tag, { text: v.status, tone: v.status === 'ISSUED' ? 'ok' : 'warn' }),
-                    v.hasManifest ? h(Tag, { text: t('relManaged'), tone: 'ok' }) : null),
-                  h('td', null,
-                    h('button', {
-                      className: 'ow-btn ghost',
-                      disabled: !!busy || !v.hasManifest || p.activeVersion === v.version,
-                      onClick: () => {
-                        if (!window.confirm(`${t('relConfirmActivate')}\n${p.name}@${v.version}`)) return
-                        act('activate', () => api!.activateRelease({ name: p.name, version: v.version }), t('relActivated'))
-                      },
-                    }, t('relActivateBtn')),
-                    // 回滚作用于包级活动指针（非本行版本）——只在首行渲染一次，确认框写明语义
-                    i === 0
-                      ? h('button', {
-                          className: 'ow-btn ghost',
-                          disabled: !!busy || p.activeVersion === null,
-                          onClick: () => {
-                            if (!window.confirm(`${t('relConfirmRollback')}\n${p.name}（${t('relActive')}: ${p.activeVersion ?? '—'}）`)) return
-                            act('rollback', () => api!.rollbackRelease({ name: p.name }), (res) => {
-                              const r = res as { rolledBackTo: string; previous: string | null }
-                              return `${t('relRolledBack')}: ${p.name} ${r.previous ?? '—'} → ${r.rolledBackTo} · humanReviewRequired=true`
-                            })
-                          },
-                        }, t('relRollbackBtn'))
-                      : null),
-                ),
+                    ? h(Button, {
+                        kind: 'ghost',
+                        disabled: !!busy || p.activeVersion === null,
+                        onClick: async () => {
+                          if (!(await confirmDialog({
+                            message: `${t('relConfirmRollback')}\n${p.name}（${t('relActive')}: ${p.activeVersion ?? '—'}）`,
+                            danger: true,
+                          }))) return
+                          act('rollback', () => api!.rollbackRelease({ name: p.name }), (res) => {
+                            const r = res as { rolledBackTo: string; previous: string | null }
+                            return `${t('relRolledBack')}: ${p.name} ${r.previous ?? '—'} → ${r.rolledBackTo} · ${t('humanReview')}`
+                          })
+                        },
+                      }, t('relRollbackBtn'))
+                    : null),
               ),
             ),
           ),
-        )
-      : h('p', { className: 'ow-note' }, t('empty')),
-    view && view.history.length > 0
+        })
+      : h(EmptyState, { text: t('empty') }),
+    hist.length > 0
       ? h(
           'div',
           null,
           h('h4', { className: 'ow-h2' }, t('relHistory')),
-          h(
-            'table',
-            { className: 'ow-table' },
-            h('thead', null, h('tr', null,
-              h('th', null, t('relAction')), h('th', null, t('name')),
-              h('th', null, t('relFrom')), h('th', null, t('relTo')),
-              h('th', null, t('savedAt')), h('th', null, t('relBy')))),
-            h('tbody', null,
-              ...view.history.slice(0, 12).map((hst, i) =>
-                h('tr', { key: i },
-                  h('td', null, hst.action),
-                  h('td', { className: 'ow-mono' }, `${hst.package.name}@${hst.package.version}`),
-                  h('td', { className: 'ow-mono' }, hst.from ?? '—'),
-                  h('td', { className: 'ow-mono' }, hst.to ?? '—'),
-                  h('td', null, hst.at.slice(0, 19).replace('T', ' ')),
-                  h('td', { className: 'ow-mono' }, hst.by)))),
-          ),
+          h(Table, {
+            columns: [
+              { key: 'action', label: t('relAction') },
+              { key: 'name', label: t('name'), className: 'ow-mono' },
+              { key: 'from', label: t('relFrom'), className: 'ow-mono' },
+              { key: 'to', label: t('relTo'), className: 'ow-mono' },
+              { key: 'savedAt', label: t('savedAt'), renderer: (_, i) => h(TimeCell, { value: hist[i].at }) },
+              { key: 'by', label: t('relBy'), className: 'ow-mono' },
+            ],
+            rows: hist.slice(0, 12).map((hst) => ({
+              action: hst.action,
+              name: `${hst.package.name}@${hst.package.version}`,
+              from: hst.from ?? '—',
+              to: hst.to ?? '—',
+              by: hst.by,
+            })),
+          }),
         )
       : null,
     h('p', { className: 'ow-note' }, t('humanReview')),

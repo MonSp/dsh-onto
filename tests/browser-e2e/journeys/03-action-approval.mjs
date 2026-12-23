@@ -83,14 +83,16 @@ export default {
         const candOpts = await candSel.locator('option').count()
         if (candOpts === 0) return { fatal: '候选下拉为空', decOpts, candOpts }
         await candSel.selectOption({ index: 0 })
-        // 行为 / 对象（面板内文本框，勿打到外壳搜索框）——行为填上即派生出控件表单
-        const inputs = panel.locator('input[type="text"]')
-        await inputs.nth(0).fill('BHV-WST-MIX')
-        await inputs.nth(1).fill('OBJ-WST-BIN:BIN-01')
+        // 行为 / 对象：中文名下拉（值仍为稳定 ID）——选择行为即派生出控件表单
+        await panel.locator('select[data-e2e="action-behavior"]').selectOption('BHV-WST-MIX')
+        await panel.locator('select[data-e2e="action-object"]').selectOption('OBJ-WST-BIN:BIN-01')
         // ⑤⑥ OMF §8.3 控件映射（断链⑪）：五控件全谱在场（ref→POPUP_SELECT、date→DATEPICKER、
         // float→NUMBER、bool→CHECKBOX、widget:textarea→TEXTAREA）
         const form = panel.locator('[data-e2e="uimap-form"]')
         await form.waitFor({ timeout: 5000 })
+        // 原始载荷收进高级折叠区：先展开再写入
+        const adv = panel.locator('details.txri-json-adv')
+        if (await adv.count()) { if (!(await adv.first().evaluate((el) => el.open))) await adv.locator('summary').first().click() }
         const controls = {
           popup: await form.locator('input[list]').count(),
           date: await form.locator('input[type="date"]').count(),
@@ -105,7 +107,7 @@ export default {
         await form.locator('input[type="date"]').first().fill('2026-12-31')
         await form.locator('input[type="number"]').first().fill('500')
         await form.locator('input[type="checkbox"]').first().check()
-        await form.locator('textarea').first().fill('browser-e2e 混投处置')
+        await form.locator('textarea').first().fill('混投整改处置单：桶位满溢与混投复核通过')
         const payloadMirror = await panel.locator('textarea.txri-mono').first().inputValue()
         const payloadSynced = payloadMirror.includes('binRef') && payloadMirror.includes('dueDate')
         // 真弹窗选择器（POPUP_SELECT 升级）：「选择」按钮弹浮层，点候选项写回字段；
@@ -133,7 +135,7 @@ export default {
         }
         // ⑥ 审批双按钮（断链⑪）：「保存草稿」（本地、不进审批链）+「立提案」（提交入口）
         const draftBtn = panel.locator('button[data-e2e="save-draft"]')
-        const createBtn = panel.getByRole('button', { name: '立提案', exact: true })
+        const createBtn = panel.getByRole('button', { name: '提交提案', exact: true })
         const buttons = { draft: await draftBtn.count(), submit: await createBtn.count() }
         if (buttons.draft > 0) {
           await draftBtn.click()
@@ -177,8 +179,20 @@ export default {
       `, { fatal: true, timeoutMs: 45000 })
       await c.shot('approval-card')
     })
+    await c.step('用户展开批准卡技术详情，核对挑战号与上下文摘要', async () => {
+      await c.program(`
+        ${PANEL_JS}
+        const d = panel.locator('[data-e2e="approval-tech"]')
+        if (await d.count()) {
+          const el = d.first()
+          if (!(await el.evaluate((x) => x.open))) await el.locator('summary').click()
+          await page.waitForTimeout(150)
+        }
+        return { ok: true }
+      `, { fatal: true, timeoutMs: 30000 })
+    })
 
-    // —— B1 回归：批准卡必须回显挑战与上下文摘要 ——
+    // —— B1 回归：批准卡必须回显挑战与上下文摘要（技术详情内） ——
     const cardText = await panelText(c)
     c.expect('批准卡显示「上下文摘要」并带 64 位摘要值',
       cardText.includes('上下文摘要') && /[0-9a-f]{32,}/i.test(cardText), cardText.slice(0, 500))
@@ -215,7 +229,7 @@ export default {
     const s6 = await c.step('用户再立一笔提案（审批后篡改场景：提案 → 打开批准卡）', async () => {
       const r = await c.program(`
         ${PANEL_JS}
-        const createBtn = panel.getByRole('button', { name: '立提案', exact: true })
+        const createBtn = panel.getByRole('button', { name: '提交提案', exact: true })
         await createBtn.waitFor({ timeout: 10000 })
         for (let i = 0; i < 20 && await createBtn.isDisabled(); i++) await page.waitForTimeout(300)
         const runId = await panel.locator('select').first().inputValue()
@@ -257,6 +271,8 @@ export default {
         tamper = { file: runFile, original: readFileSync(runFile, 'utf8') }
         const rec = JSON.parse(tamper.original)
         rec.datasetDigest = 'tampered-e2e-snapshot-digest'
+        // prep 运行带 inputDigest 双摘要（scenario-prep S2.4）：篡改须同步改双摘要（模拟运行台账被换）
+        if ('inputDigest' in rec) rec.inputDigest = 'tampered-e2e-snapshot-digest'
         writeFileSync(runFile, JSON.stringify(rec, null, 2), 'utf8')
       }
     }
@@ -267,6 +283,12 @@ export default {
           ${PANEL_JS}
           await panel.getByRole('button', { name: '确认执行', exact: true }).click()
           await page.waitForTimeout(4500)
+          const tech = panel.locator('[data-e2e="execute-denied-tech"]')
+          if (await tech.count()) {
+            const el = tech.first()
+            if (!(await el.evaluate((x) => x.open))) await el.locator('summary').click()
+            await page.waitForTimeout(150)
+          }
           const t = await panel.innerText()
           const err = (await panel.locator('.txri-err').first().innerText().catch(() => '')) || ''
           return {
@@ -311,7 +333,7 @@ export default {
     try {
       if (!existsSync(insuffFile)) {
         saveRunRecord(wsRoot, buildRunRecord({
-          package: { name: 'wst-ops', version: '1.1.0' },
+          package: { name: 'wst-ops', version: '1.2.0' },
           dataset: { objects: [], relations: [], candidates: [] },
           result: {
             scenarioId: 'SCN-WST-HAZARD-MIX',
@@ -320,16 +342,18 @@ export default {
             candidates: [{
               candidateId: 'CAND-001',
               objectRef: 'OBJ-WST-BIN:BIN-01',
-              riskScore: 10,
+              riskScore: 0.3,
               hitRuleIds: [],
               evidenceChains: [],
               narrative: [],
-              pendingChecks: [],
-              pendingVerification: false,
+              pendingChecks: [
+                { missing: ['fillRatio', 'mixCount', 'hazardFlag'], note: '数据超时效且必需特征缺依据（fillRatio、mixCount、hazardFlag）——待补数后重跑' },
+              ],
+              pendingVerification: true,
             }],
             excluded: [],
             humanReviewRequired: true,
-            reviewGate: { threshold: 60, required: true, requireReviewFor: [] },
+            reviewGate: { threshold: 0.45, required: true, requireReviewFor: [] },
             ruleHitLog: [],
             audit: { checks: [], forbiddenPhraseHits: [], passed: true },
             dataStatus: 'insufficient',
@@ -367,30 +391,27 @@ export default {
           if (await cb.count() === 0) return { fatal: '复核表单未渲染（无候选勾选框）' }
           await cb.check()
           const reason = panel.locator('input[data-e2e="review-reason"]')
-          if (await reason.count()) await reason.fill('browser-e2e：缺依据运行不应可批准')
+          if (await reason.count()) await reason.fill('缺依据运行不可批准，退回补数后重跑')
           const approveBtn = panel.getByRole('button', { name: '批准', exact: true })
-          if (await approveBtn.count()) { await approveBtn.first().click(); await page.waitForTimeout(200) }
+          const approveDisabled = (await approveBtn.count()) > 0 && await approveBtn.first().isDisabled()
           const submit = panel.locator('button[data-e2e="submit-review"]')
-          const disabledOnApprove = await submit.isDisabled()
-          const tApprove = await panel.innerText().catch(() => '')
-          const noteShown = tApprove.includes('依据不足待补数')
+          const returnBtn = panel.getByRole('button', { name: '退回', exact: true })
+          if (await returnBtn.count()) { await returnBtn.first().click(); await page.waitForTimeout(200) }
+          const enabledOnReturn = !(await submit.isDisabled())
+          const tBlocked = await panel.innerText().catch(() => '')
+          const noteShown = tBlocked.includes('数据依据不足：该运行不可批准处置')
           const rejectBtn = panel.getByRole('button', { name: '驳回', exact: true })
           if (await rejectBtn.count()) { await rejectBtn.first().click(); await page.waitForTimeout(200) }
           const enabledOnReject = !(await submit.isDisabled())
-          const tReject = await panel.innerText()
-          const noteHidden = !tReject.includes('依据不足待补数')
-          // 切回批准（不提交，零写入）
-          if (await approveBtn.count()) { await approveBtn.first().click(); await page.waitForTimeout(200) }
-          const stillDisabled = await submit.isDisabled()
-          return { disabledOnApprove, noteShown, enabledOnReject, noteHidden, stillDisabled, submitted: /已提交/.test(tApprove) }
+          return { approveDisabled, enabledOnReturn, enabledOnReject, noteShown, submitted: /已提交/.test(tBlocked) }
         `, { fatal: true, timeoutMs: 45000 })
         await c.shot('insufficient-approve-blocked')
         return r
       })
-      c.expect('insufficient 运行：勾选候选+填理由后「批准」提交按钮仍禁用', ins?.disabledOnApprove === true, JSON.stringify(ins ?? {}))
-      c.expect('insufficient 运行：禁用原因如实上墙（依据不足待补数）', ins?.noteShown === true, JSON.stringify(ins ?? {}))
-      c.expect('insufficient 运行：切「驳回」提交恢复可用、原因提示撤下（驳回/退回不受限）',
-        ins?.enabledOnReject === true && ins?.noteHidden === true, JSON.stringify(ins ?? {}))
+      c.expect('insufficient 运行：阻断态「批准」按钮真正禁用（不可选为主决定）', ins?.approveDisabled === true, JSON.stringify(ins ?? {}))
+      c.expect('insufficient 运行：禁用原因如实上墙（数据依据不足：该运行不可批准处置）', ins?.noteShown === true, JSON.stringify(ins ?? {}))
+      c.expect('insufficient 运行：退回/驳回仍可用（不受限）',
+        ins?.enabledOnReturn === true && ins?.enabledOnReject === true, JSON.stringify(ins ?? {}))
       c.expect('insufficient 运行：未落任何批准（面板无已提交回执）', ins?.submitted === false, JSON.stringify(ins ?? {}))
     } finally {
       if (seededInsuff) rmSync(insuffFile, { force: true })
@@ -421,19 +442,20 @@ export default {
         const candOpts = await selects.nth(2).locator('option').count()
         if (candOpts === 0) return { fatal: '候选下拉为空', candOpts }
         await selects.nth(2).selectOption({ index: 0 })
-        const inputs = panel.locator('input[type="text"]')
-        await inputs.nth(0).fill('BHV-WST-MIX')
-        await inputs.nth(1).fill('OBJ-WST-BIN:BIN-01')
+        await panel.locator('select[data-e2e="action-behavior"]').selectOption('BHV-WST-MIX')
+        await panel.locator('select[data-e2e="action-object"]').selectOption('OBJ-WST-BIN:BIN-01')
         const form = panel.locator('[data-e2e="uimap-form"]')
         await form.waitFor({ timeout: 5000 })
-        // 载荷事实源合一（同 S3）：默认载荷含非契约键 amount → 先清空再经控件写字段
+        const adv = panel.locator('details.txri-json-adv')
+        if (await adv.count()) { if (!(await adv.first().evaluate((el) => el.open))) await adv.locator('summary').first().click() }
+        // 载荷事实源合一（同 S3）：先清空再经控件写字段
         await panel.locator('textarea.txri-mono').first().fill('{}')
         await form.locator('input[list]').first().fill('OBJ-WST-BIN:BIN-01')
         await form.locator('input[type="date"]').first().fill('2026-12-31')
         await form.locator('input[type="number"]').first().fill('500')
         await form.locator('input[type="checkbox"]').first().check()
-        await form.locator('textarea').first().fill('browser-e2e 缺提案负断言取证提案')
-        const createBtn = panel.getByRole('button', { name: '立提案', exact: true })
+        await form.locator('textarea').first().fill('整改处置单（待批准后执行）')
+        const createBtn = panel.getByRole('button', { name: '提交提案', exact: true })
         await createBtn.waitFor({ timeout: 10000 })
         for (let i = 0; i < 20 && await createBtn.isDisabled(); i++) await page.waitForTimeout(300)
         if (await createBtn.isDisabled()) return { fatal: '立提案按钮持续禁用' }

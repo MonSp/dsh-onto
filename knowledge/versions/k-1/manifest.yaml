@@ -1,0 +1,98 @@
+kind: KnowledgeVersionManifest
+kver: k-1
+seq: 1
+namespace: default
+status: ISSUED
+createdAt: 2026-12-22T07:10:30.989Z
+createdBy: 验收主持人（人工代办）
+parent: null
+contentDigest: 3936fde1989d54fa2384abffbe84e5556610e9ca1df4ccea512a6e9c42fc6dd7
+sources:
+  - path: objects.yaml
+    sha256: 7f754efc1e3eba31e275ed02da41e9fd141f24d2206857bee8d5d687470db954
+  - path: relations.yaml
+    sha256: 17ea85252e571e88f1da7fa03dc8c9e769676ab74f10f164d90aade63ac8d1db
+  - path: terms.yaml
+    sha256: ab8aa7ad73a0a14832d6dd80f3f23f744f61c57a00179d36f857af536127676a
+  - path: dicts.yaml
+    sha256: 0180833828abd2ac26499769ad4b19094282eac39bbb87eea9d3daaecded0640
+transitions:
+  - from: DRAFT
+    to: IN_REVIEW
+    at: 2026-12-23T03:21:43.240Z
+  - from: IN_REVIEW
+    to: ISSUED
+    at: 2026-12-23T03:21:43.428Z
+    by: 验收主持人（人工代办）
+    note: PR#55 收口（用户指示签发）
+appliedDrafts:
+  - kd-7787549f619ab28b1424b70d76e2009c
+  - kd-e95928fcc08210c43a63929d6342b6f3
+  - kd-e0532422aaace35cfa7a314eb3de3e40
+  - kd-327926e898a187d2b6ccc7c5d547f699
+  - kd-8f5c80ec71641d855ec22f57c4d4d6fe
+  - kd-3f44b7e7b24d788fd275ebe9a8ef4896
+  - kd-08cc9790bfa61b51cc8198e162460587
+  - kd-62752ecae3b79b8e6d2ac52258e2e1d1
+  - kd-87a3bf24d4efb6cf2bce004c8be3c960
+  - kd-65c2366ac23fe4b7322f8179a0b41528
+  - kd-e120ed23eff71cda0dde0f899145f94f
+  - kd-66e91b6707d86e141c3a833c11bf5a4f
+  - kd-c95d3f933bafb5868baf722f3c6d5484
+  - kd-65db9dcf246f63b93292f52b4e31543b
+  - kd-726215581fcf3fa85bb349fe5a7d8a81
+  - kd-7e7d85fb46b1ccf6540e0c94a23f48bb
+  - kd-10b22d683e014e04b64fe0f522ac1828
+  - kd-6e1b25d926d8eb403db581fa2a71a314
+  - kd-d175e103c6e7b30d2466f34a8c492262
+  - kd-cfac11d091bf59eee5713706dacc2cf5
+  - kd-50cdfdfe4213f8c1f65df0d4346041f2
+  - kd-5dd99c96bb2d7743793b298e61f39e01
+  - kd-e77527a5a6283a6f9658bd9887e964e0
+  - kd-2aed92513a0505a135c6d71e493311d3
+  - kd-04c0aba6fe836410bf0a610be5bc9bf7
+  - kd-d6469a3a953edaa936c1e6992da8057e
+  - kd-445ecbd07a77fefc96d192eddd119c64
+  - kd-815dbb24868ec95826d8d9fb02cfc543
+  - kd-d68fcd1e647fe97a3bf4ed3a2493416f
+  - kd-f714bcb013c17c00f3a364e36d2bf87b
+  - kd-a4a74643614e624256c4d0901f08dfed
+  - kd-be00ed429f5b1ac9c445024fa4037d70
+  - kd-b8cca6240fadd1b18e7d31330751cab1
+  - kd-01f1a2f37a359af8c01dd1968c86b95a
+  - kd-a1e41299c86a5881c58055fe0aa15399
+  - kd-dbf8cec6593ddc87965a0f81f479c513
+  - kd-5b5e8210f7b35f66f5bdec65cf255480
+  - kd-aeb70d81152fe0f761df64de3268c250
+  - kd-f66620421e06daf95353825e2b097e64
+  - kd-b2e0a9b7cf0ba0e0f60a5f82c7a34d94
+  - kd-e8a3d743d11a5a5b01be20f5363b5bc2
+  - kd-ededff6299cc9bee41c19e625e4bd816
+  - kd-451b89fa48ae2d5b8960bdc490285e08
+  - kd-0c6fc020db11875c64ca247143e2e2a4
+  - kd-4f24f7df001ee993823dcbf878dac81f
+  - kd-e5b4e01d31d714dfd4b42f46d124ba57
+  - kd-3d6b62e9f2a0cb0c273241943ff4436d
+  - kd-ede8fe0cd64311364d478e71fa73328a
+  - kd-b0216a6f71c378692ba2a741a4b8a450
+  - kd-bf5e356a0c088a53aa383799391adb04
+  - kd-d7cba284cd617d0ced3dcefa1afdebc7
+  - kd-c3b6eb2f9a13448b4ab673a2cd37dc6c
+  - kd-2cd8aac3c8bc429dfa29f62f74304eea
+  - kd-03ed9170c0b28e184a2640dd685cc700
+  - kd-27def5925a39f72c5dcca5cbc234f4d1
+  - kd-53a661b028a4bc12809fe7843cdfe100
+  - kd-4dfa58979b8af0ba6c9ae95f2653a781
+  - kd-82a6b5e93a8354f2d8944735dae8656d
+  - kd-e2d6f2b8d19e7168305b79eddd6c528b
+  - kd-e220d0998d3c1613ea59eaa1ae2c996e
+  - kd-168bacd0130ad64364b9775bce8ceb9b
+  - kd-eae336725822d586c2daef3df04dbbda
+  - kd-bf32ea0fa2fafa7ef1db1e5f20cbdd3f
+  - kd-c0adfa06ea5fcfddb3e96754ff8568d8
+  - kd-b1b652718f9ddffcfc5d74a57d98ee71
+  - kd-dc1f82c7864cd5077788be6dd932ecca
+  - kd-3cbd3dbb9b4a43970ac3ff7dbd866b12
+issuedAt: 2026-12-23T03:21:43.428Z
+issuedBy: 验收主持人（人工代办）
+note: PR#55 收口（用户指示签发）

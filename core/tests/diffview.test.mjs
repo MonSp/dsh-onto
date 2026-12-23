@@ -6,6 +6,8 @@ import {
   buildRunDiffView,
   buildRunRecord,
   diffViewOf,
+  diffHeadlineOf,
+  diffCandidatePresence,
   isDiffFieldRef,
 } from '../dist/index.js'
 
@@ -81,6 +83,14 @@ test('buildRunDiffView：并集 delta、缺席侧 null 不补 0、增删与摘�
   assert.equal(view.summary.removedCount, 1)
   assert.ok(Math.abs((view.summary.maxAbsDelta ?? 0) - 0.2) < 1e-9)
   assert.equal(view.summary.humanReviewRequired, true)
+  const hl = diffHeadlineOf(view)
+  assert.deepEqual(
+    { a: hl.candidatesA, b: hl.candidatesB, both: hl.both, onlyA: hl.onlyA, onlyB: hl.onlyB },
+    { a: 2, b: 2, both: 1, onlyA: 1, onlyB: 1 },
+  )
+  assert.equal(diffCandidatePresence(byId.C2), 'onlyA')
+  assert.equal(diffCandidatePresence(byId.C3), 'onlyB')
+  assert.equal(hl.maxDelta?.candidateId, 'C1')
 })
 
 test('diffViewOf：全单侧时 maxAbsDelta 为 null（不展示为 0）', () => {

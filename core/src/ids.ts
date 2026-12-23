@@ -21,6 +21,8 @@ export const ID_TYPES = [
   'SM',
   'AGT',
   'AUD',
+  // 三层本体 K 层（ontology-three-layer P1）：术语为正式知识要素
+  'TERM',
 ] as const
 
 export type IdType = (typeof ID_TYPES)[number]
@@ -122,6 +124,11 @@ function recordId(prefix: string, seed: string): string {
 /** 生成候选记录 ID（知识库运行时用；非 Schema ID）。 */
 export function draftCandidateId(seed: string): string {
   return recordId('dc', seed)
+}
+
+/** 生成 K 层草案候选记录 ID（knowledge/queue/candidates.json 用；非 Schema ID）。 */
+export function kDraftCandidateId(seed: string): string {
+  return recordId('kd', seed)
 }
 
 /** 生成知识原料记录 ID。 */

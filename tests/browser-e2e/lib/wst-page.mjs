@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+
 /**
  * 生成业务页（WST）公共操作层：打开面板、切页签、跑场景、读文本。
  * 选择器以中文标签为准（locale zh）；标签变更会在此集中暴露。
@@ -70,6 +72,19 @@ export async function bodyText(c) {
   const v = await c.program(`return await page.evaluate(() => document.body.innerText || '')`)
   if (typeof v === 'string') return v
   if (v == null) return ''
+  // 大体量文本（>约 16KB）被 Tabbit 落盘为 artifact：读回文件内容（JSON 字符串或 {value}）
+  const artifactPath = typeof v?.path === 'string' ? v.path : typeof v?.nextAction?.path === 'string' ? v.nextAction.path : null
+  if (artifactPath !== null) {
+    try {
+      const raw = readFileSync(artifactPath, 'utf8')
+      try {
+        const parsed = JSON.parse(raw)
+        if (typeof parsed === 'string') return parsed
+        if (typeof parsed?.value === 'string') return parsed.value
+      } catch { /* 非 JSON：原样返回文本 */ }
+      return raw
+    } catch { /* 读取失败回退 JSON 描述 */ }
+  }
   return typeof v?.value === 'string' ? v.value : JSON.stringify(v)
 }
 

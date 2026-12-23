@@ -4,6 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { copyRepoKnowledge } from '../../core/tests/helpers.mjs'
 import { Context } from '@deepseek-ai/cordis'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import {
@@ -23,6 +24,7 @@ function fixture() {
   const versionDir = join(dir, 'dsh-onto', 'workspace', 'packages', 'aml-analysis', '1.0.0')
   mkdirSync(join(versionDir, '..'), { recursive: true })
   cpSync(join(repo, 'packages', 'aml', '1.0.0'), versionDir, { recursive: true })
+  copyRepoKnowledge(join(dir, 'dsh-onto', 'knowledge'))
   derivePackage(versionDir)
   const root = { get: key => key === 'profileContext' ? { dir } : undefined }
   const tools = new Map()

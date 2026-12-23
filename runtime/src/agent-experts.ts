@@ -566,6 +566,7 @@ export function registerExpertTools(
             inputDataset: dataset,
             result,
             redlines: phrases,
+            versionDir,
             accessBinding: identity && runAccessBinding(identity),
           })
           saveRunRecord(ws.root, rec)

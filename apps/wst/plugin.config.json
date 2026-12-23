@@ -1,7 +1,7 @@
 {
   "packageName": "wst-ops",
-  "packageVersion": "1.1.0",
-  "packageDir": "../../packages/wst-ops/1.1.0",
+  "packageVersion": "1.2.0",
+  "packageDir": "../../packages/wst-ops/1.2.0",
   "scenarioId": "SCN-WST-HAZARD-MIX",
   "dataMode": "connector",
   "sourceId": "SRC-WST-CORE",
@@ -34,7 +34,41 @@
       "collection": "bins",
       "objectType": "OBJ-WST-BIN",
       "idTemplate": "<binId>",
-      "timeField": "lastEmptiedAt"
+      "timeField": "lastEmptiedAt",
+      "fields": [
+        {
+          "source": "binId",
+          "target": "binId"
+        },
+        {
+          "source": "binNo",
+          "target": "binNo"
+        },
+        {
+          "source": "zone",
+          "target": "zone"
+        },
+        {
+          "source": "wasteType",
+          "target": "wasteType"
+        },
+        {
+          "source": "fillLevel",
+          "target": "fillLevel"
+        },
+        {
+          "source": "fillLevel",
+          "target": "fillRatio"
+        },
+        {
+          "source": "hazardFlag",
+          "target": "hazardFlag"
+        },
+        {
+          "source": "lastEmptiedAt",
+          "target": "lastEmptiedAt"
+        }
+      ]
     },
     {
       "id": "SM-WST-ROUTE",

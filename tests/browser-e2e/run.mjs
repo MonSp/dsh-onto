@@ -187,9 +187,9 @@ async function main() {
       const seededSet = new Set(Array.isArray(seeded.seededPackages) ? seeded.seededPackages : [])
       if (!Array.isArray(seeded.seededPackages)) {
         if (seeded.packageSeeded) seededSet.add('aml@1.0.0')
-        if (seeded.wstPackageSeeded) seededSet.add('wst-ops@1.1.0')
+        if (seeded.wstPackageSeeded) seededSet.add('wst-ops@1.2.0')
       }
-      const packageStatus = ['aml@1.0.0', 'wst-ops@1.1.0']
+      const packageStatus = ['aml@1.0.0', 'wst-ops@1.2.0']
         .map((pkg) => `${pkg} ${seededSet.has(pkg) ? '已种入' : '已存在'}`)
         .join(' / ')
       console.log(`工作区状态种子：包 ${packageStatus} · 新增运行 ${seeded.runsSeeded} 轮`)
@@ -202,7 +202,7 @@ async function main() {
   // Tabbit 任务跨次复用会带上一实例的冻结/残留状态（项目记忆：长会话冻结、90s 过期落 about:blank）——
   // 每次运行用全新任务名，开跑前顺手收尾可能残留的同前缀任务。
   const TASK = `dsh-onto-e2e-${Date.now().toString(36)}`
-  try { finishTask('dsh-onto-browser-e2e') } catch { /* 历史残留任务收尾失败无妨 */ }
+  try { finishTask('dsh-onto-browser-e2e', { discard: true }) } catch { /* P1 批三：残留任务收尾同 --discard 机制（残留标签占死连接池，根因同 finally 段）；失败无妨 */ }
   const results = []
   try {
     const diag = diagnose()
@@ -220,7 +220,9 @@ async function main() {
       results.push({ id: j.id, title: j.title, userIntents: j.userIntents, steps: c.steps, expects: c.expects })
     }
   } finally {
-    try { finishTask(TASK) } catch { /* 释放失败不掩盖结果 */ }
+    // P1 批二（PM 已批准）：收尾关闭本任务标签（--discard）——残留标签累积会占死
+    // 浏览器对宿主的连接池，导致后续会话请求全部挂起（curl 直测服务端健康的真故障根因）。
+    try { finishTask(TASK, { discard: true }) } catch { /* 释放失败不掩盖结果 */ }
     if (args.stopHost) {
       await stopHost(HOST_PORT)
       if (needWb) await stopHost(WB_PORT)

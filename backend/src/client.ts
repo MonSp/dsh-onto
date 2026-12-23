@@ -144,6 +144,16 @@ window.__ModuleLoader__.load({
       desc('ontoKnowledge', 'previewMaterialize', true, 'KPV', 'Dry-run materialize: show what would be written.'),
       desc('ontoKnowledge', 'materialize', true, 'KMZ', 'Materialize approved candidates into the package.'),
       desc('ontoKnowledge', 'saveSkeleton', true, 'KSK', 'Save/confirm the modeling skeleton (I6 gate).'),
+      // ontoKnowledge K 层（ontology-three-layer P1：版本时间线 / TAG / K 治理 / 草案物化）
+      desc('ontoKnowledge', 'kIndex', false, 'KIX', 'Knowledge ontology (K) index: namespace, tags, active version + version timeline.'),
+      desc('ontoKnowledge', 'kRegisterTag', true, 'KRT', 'Register a knowledge domain TAG (tenant-wide unique).'),
+      desc('ontoKnowledge', 'kListVersions', false, 'KLV', 'List K versions (append-only timeline).'),
+      desc('ontoKnowledge', 'kGetVersion', true, 'KGV', 'Get one K version snapshot + manifest (drift-checked).'),
+      desc('ontoKnowledge', 'kTransition', true, 'KTR', 'K version governance transition (DRAFT → IN_REVIEW → ISSUED; issue is human-only).'),
+      desc('ontoKnowledge', 'kListCandidates', true, 'KQY', 'List K draft candidates (queue).'),
+      desc('ontoKnowledge', 'kAddDraft', true, 'KAD', 'Add a K draft candidate (pending only).'),
+      desc('ontoKnowledge', 'kReviewCandidate', true, 'KRV', 'Human review a K draft: approve / reject / merge.'),
+      desc('ontoKnowledge', 'kMaterialize', true, 'KMK', 'Materialize approved K drafts into a new immutable K version.'),
       // ontoRuntime
       desc('ontoRuntime', 'listSourceConfigs', true, 'RSC', 'List managed source configs for a package (summary).'),
       desc('ontoRuntime', 'listScenarios', true, 'RTS', 'List scenario cards.'),
