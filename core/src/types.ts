@@ -70,6 +70,8 @@ export interface OntoAttribute {
   widget?: 'textarea'
   /** 属性级内置规则（只依赖本属性值 `value` 或同对象属性；再往上走对象不变性/O2 规则）。 */
   refRules?: AttrRule[]
+  /** 来源锚点引用（类型判定指引 §五）：指向已登记 K 来源锚点（SRC-*）；命中校验见 kstore。 */
+  sourceRef?: string
 }
 
 export interface O1ObjectType {
@@ -88,6 +90,11 @@ export interface O1ObjectType {
   /** 显式同源声明（P2 版本 diff 配对）：本元素在对方版本中的来源元素 id（fork/改名留痕）。
    * 无声明不推定同源（TYPE-TAG 同构非同源证据）；配对语义见 diffview.pairVersionElements。 */
   lineageOf?: string
+  /** B→K 链接（类型判定指引 §一）：指向 K 知识实体（KOBJ-*）。绑定包经此链接参与双算比对；
+   * 无链接且与 K 同 id 的旧包维持同 id 配对（k-1 时代兼容）。 */
+  knowledgeRef?: string
+  /** 来源锚点引用（类型判定指引 §五）：指向已登记 K 来源锚点（SRC-*）。 */
+  sourceRef?: string
 }
 
 export interface O1RelationType {
@@ -97,6 +104,10 @@ export interface O1RelationType {
   to: string
   attributes?: OntoAttribute[]
   description?: string
+  /** B→K 链接（类型判定指引 §一）：指向 K 知识关系（R-*）。语义同 O1ObjectType.knowledgeRef。 */
+  knowledgeRef?: string
+  /** 来源锚点引用（类型判定指引 §五）：指向已登记 K 来源锚点（SRC-*）。 */
+  sourceRef?: string
 }
 
 export interface O1Dictionary {
@@ -265,6 +276,8 @@ export type PipelineStepType =
   | 'SKILL_RUN'
   | 'AUDIT_CHECK'
   | 'HUMAN_REVIEW'
+  // O4 分析计划查询步（类型判定指引；调用 O5 查询）。O3 卡存量不用此值。
+  | 'QUERY'
 
 export interface O3PipelineStep {
   stepId: string
@@ -303,6 +316,16 @@ export interface O3ScenarioCard {
    * 缺省 = 全部行为（向后兼容）；显式数组 = 限定范围，元素须闭合。
    */
   behaviorRefs?: string[]
+  /**
+   * O4 分析计划引用（类型判定指引）：场景卡不内嵌流程步骤，经 flowRefs 指向
+   * `o4-analysis-plans/` 计划；load 期有命中的 flowRef 时内存 pipeline = 计划步骤
+   * （消费点统一读 pipeline），保存时命中计划的场景不回写 pipeline。
+   */
+  flowRefs?: string[]
+  /** O5 查询引用（指引 o5-queries/）；包内闭合由 validate 校验。 */
+  queryRefs?: string[]
+  /** 平台角色编码引用（由平台角色权限体系解释，本体包不定义主体）。 */
+  roleRefs?: string[]
   /** 本场景 before-scoring 步执行的排除规则范围；缺省 = 全部，显式数组须闭合。 */
   exclusionRefs?: string[]
   /**
@@ -341,6 +364,106 @@ export interface O3ScenarioPrep {
   }
   /** 打分前执行 projectFeatures + 包级 featureRecipes；默认 false（零回归）。 */
   features?: boolean
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * O4 分析计划 / O5 查询 / O6 行为（类型判定指引 ontology-modeling-type-guide §一）
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+/** O4 步骤类型 = O3 六槽 + QUERY（查询步调用 O5）。 */
+export type O4StepType = PipelineStepType | 'QUERY'
+
+export interface O4PlanStep {
+  stepId: string
+  stepType: O4StepType
+  /** RULE_EVALUATE 专属：before-scoring = 排除段。 */
+  order?: 'before-scoring'
+  skillRefs?: string[]
+  label?: string
+  /** QUERY 步引用的 O5 查询 id（包内闭合由 validate 校验）。 */
+  queryRefs?: string[]
+  /** BEHAVIOR_CALL 步引用的行为 id（O6 BEHAVIOR-* ∪ 旧 BHV-* 双轨；闭合由 validate 校验）。 */
+  behaviorRefs?: string[]
+  /** 步骤引用的 O2 规则 id（score/exclusion/derate；闭合由 validate 校验）。 */
+  ruleRefs?: string[]
+  /** 前置步 stepId；DAG 闭合无环、≤20 步由 validate 校验。 */
+  dependsOn?: string[]
+}
+
+/** O4 分析计划（指引 §一 o4-analysis-plans/）：端到端协同流与步骤编排；
+ * 经 sceneRef 绑定唯一 O3 场景入口，步骤调用 O5/O6/O2，可标记人工复核。 */
+export interface O4AnalysisPlan {
+  /** PLAN-<TAG>-<NAME>。 */
+  id: string
+  name: string
+  /** 绑定的 O3 场景入口 id（SCN-*，唯一）。 */
+  sceneRef: string
+  steps: O4PlanStep[]
+}
+
+/** O5 聚合声明：一对多来源必须显式声明（none/group-by/count）。 */
+export type O5Aggregation = 'none' | 'group-by' | 'count'
+
+export interface O5Join {
+  /** 关联路径上的来源对象 id（O1 对象）。 */
+  objectId: string
+  /** 关联类型（受支持集合由 validate 白名单校验）。 */
+  type: string
+  /** 关联条件（属性引用对，如 OBJ-A.key=OBJ-B.key）。 */
+  on: string
+}
+
+/** O5 查询与报表（指引 §一 o5-queries/）：跨对象查询、统计与固定报表；
+ * 不引用规则、权限与流程；与 O6 的 QUERY 行为配对。 */
+export interface O5Query {
+  /** QUERY-<TAG>-<NAME>。 */
+  id: string
+  name: string
+  sourceObjects: string[]
+  joins?: O5Join[]
+  parameters?: { name: string; type: string; required?: boolean }[]
+  conditions?: string[]
+  /** 结果列（对象闭合由 validate 校验）。 */
+  resultColumns: { objectRef: string; attr: string; as?: string }[]
+  aggregation?: O5Aggregation
+}
+
+export type O6Capability = 'READ' | 'WRITE'
+export type O6FailureSemantics = 'ABORT' | 'COMPENSATE' | 'MANUAL'
+
+export interface O6SyncTrigger {
+  /** 下游行为 id；必须作用于其他对象，补偿行为禁止出现在任何联动链（validate 校验）。 */
+  behaviorRef: string
+  /** 联动条件外置引用 O2 规则。 */
+  ruleRef?: string
+}
+
+/** O6 行为模型（指引 §一 o6-behaviors/）：业务系统发起的受控动作，
+ * 一次行为 = 前置条件 → 工具执行 → 后置条件 → syncTriggers 联动 → 按失败语义处置；
+ * 已发生的事实事件归 O1 对象与关系，不写入行为。 */
+export interface O6Behavior {
+  /** BEHAVIOR-<TAG>-<NAME>，动宾短语命名。 */
+  id: string
+  name: string
+  capability: O6Capability
+  /** 发起行为的聚合根（O1 对象 id）。 */
+  ownerEntity: string
+  /** 行为作用的聚合根（O1 对象 id）。 */
+  objectEntity: string
+  inputObjectTypes: string[]
+  outputs?: string[]
+  preconditions?: string[]
+  postconditions?: string[]
+  failureSemantics: O6FailureSemantics
+  /** failureSemantics=COMPENSATE 时必填且指向存在的行为。 */
+  compensateBehaviorRef?: string
+  syncTriggers?: O6SyncTrigger[]
+  /** 联动/判定条件外置引用 O2 规则。 */
+  ruleRef?: string
+  toolSkillSlug?: string
+  toolActionCode?: string
+  /** 关联 K 知识行为（领域语义 ↔ 可执行契约）。 */
+  knowledgeBehaviorRef?: string
 }
 
 /** RunRecord 人审面对账用的 prep 摘要（S2.4；不进模型面）。 */
@@ -607,10 +730,20 @@ export interface OntologyPackage {
   relations: O1RelationType[]
   dictionaries: O1Dictionary[]
   behaviors: O2BehaviorType[]
+  /** O6 行为模型（类型判定指引 o6-behaviors/）：业务系统受控动作；与 O2 旧 behavior-types 并存至迁移波次收口。 */
+  o6Behaviors: O6Behavior[]
   scoreRules: O2ScoreRule[]
   exclusionRules: O2ExclusionRule[]
+  /** O2 降权规则 DERATE（类型判定指引批 4）：命中按 derateFactor 连乘降权；缺省 []。 */
+  derateRules: O2DerateRule[]
   skillTemplates: O2SkillTemplate[]
   scenarios: O3ScenarioCard[]
+  /** O4 分析计划（类型判定指引 o4-analysis-plans/；经场景 flowRefs 绑定，缺省 []）。 */
+  analysisPlans: O4AnalysisPlan[]
+  /** O5 查询与报表（类型判定指引 o5-queries/；场景 queryRefs 与 O4 QUERY 步引用，缺省 []）。 */
+  queries: O5Query[]
+  /** O2 处置阈值与特征缩放（类型判定指引 feature-scaling.yaml）；文件缺省不落键。 */
+  featureScaling?: FeatureScaling
   fieldMaps: O1FieldMap[]
   apiSources: O1ApiSource[]
   /** 源映射（bindings/source-maps.yaml）：配置驱动取数的转换契约（api-to-plugin S2.1）。 */
@@ -620,6 +753,29 @@ export interface OntologyPackage {
    * 仅当场景 prep.features=true 时由执行层注入 now 后执行 deriveFeatures；包内禁写 now。
    */
   featureRecipes?: FeatureRecipe[]
+}
+
+/** O2 降权规则（类型判定指引 ruleType=DERATE）：只判断计算，不改变对象状态。 */
+export interface O2DerateRule {
+  id: string
+  name: string
+  /** 降权因子，0 < derateFactor ≤ 1（命中连乘；1 = 未降权）。 */
+  derateFactor: number
+  condition: string
+  featureSources?: Record<string, string>
+  evidenceTemplate?: string
+  description?: string
+  /** 元素级认证（P0-3）：与其它 O2 元素同口径。 */
+  certification?: ElementCertification
+}
+
+/** O2 处置阈值与特征缩放（类型判定指引 feature-scaling.yaml）：
+ * 0 ≤ reviewThreshold < highRiskThreshold ≤ 1。 */
+export interface FeatureScaling {
+  disposition: {
+    reviewThreshold: number
+    highRiskThreshold: number
+  }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -1086,7 +1242,9 @@ export interface KnowledgeSourceRecord {
 
 export type DraftStatus = 'pending' | 'approved' | 'merged' | 'rejected'
 
-/** 草案目标类型全集（唯一事实源；类型与运行时校验共用，防双源漂移）。 */
+/** 草案目标类型全集（唯一事实源；类型与运行时校验共用，防双源漂移）。
+ * 类型判定指引（ontology-modeling-type-guide）：起草协议覆盖知识层与 O1/O2/O3/BINDING/AGENT_ASSET；
+ * O4/O5/O6 在业务本体源码维护，不进草案全集。 */
 export const DRAFT_TARGET_KINDS = [
   'ObjectType',
   'RelationType',
@@ -1102,6 +1260,10 @@ export const DRAFT_TARGET_KINDS = [
   'FieldMap',
   'ApiSource',
   'SourceMap',
+  // K 层三新要素（指引 §一：来源锚点/知识规则/知识行为）
+  'KnowledgeSource',
+  'KnowledgeRule',
+  'KnowledgeBehavior',
 ] as const
 
 export type DraftTargetKind = (typeof DRAFT_TARGET_KINDS)[number]
@@ -1110,9 +1272,61 @@ export type DraftTargetKind = (typeof DRAFT_TARGET_KINDS)[number]
  * 三层本体——知识本体层（K 层，ontology-three-layer P1）
  * ═══════════════════════════════════════════════════════════════════════════ */
 
-/** K 层要素 kind（与 DraftTargetKind 同名的子集；知识域归属判据见设计文档）。 */
-export const K_TARGET_KINDS = ['ObjectType', 'RelationType', 'Attribute', 'Dictionary', 'Term'] as const
+/** K 层要素 kind（与 DraftTargetKind 同名的子集；知识域归属判据见设计文档）。
+ * +三新要素（指引 §一 knowledge/{sources,rules,behaviors}）。 */
+export const K_TARGET_KINDS = [
+  'ObjectType',
+  'RelationType',
+  'Attribute',
+  'Dictionary',
+  'Term',
+  'KnowledgeSource',
+  'KnowledgeRule',
+  'KnowledgeBehavior',
+] as const
 export type KTargetKind = (typeof K_TARGET_KINDS)[number]
+
+/** K 来源锚点（指引 §一 knowledge/sources/）：数据表、接口、文档、提示词等来源凭证；
+ * 实体/属性/关系/规则/行为经 sourceRef 指向已登记锚点。 */
+export interface KnowledgeSource {
+  /** SRC-<TAG>-<NAME>（与包 bindings SRC- 前缀共用语法，双轨并存至批 5 收口）。 */
+  id: string
+  name: string
+  /** 来源形态：数据表 / 接口 / 文档 / 提示词。 */
+  sourceKind: 'TABLE' | 'API' | 'DOCUMENT' | 'PROMPT'
+  /** 表名、接口路径或文档定位（凭证指向，非连接配置）。 */
+  location?: string
+  note?: string
+}
+
+/** K 知识规则（指引 §一 knowledge/rules/ → O2 规则模型的领域判定）：只判断计算，不改变对象状态。 */
+export interface KnowledgeRule {
+  /** RULE-<TAG>-<NAME>。 */
+  id: string
+  name: string
+  ruleType: 'SCORING' | 'EXCLUSION' | 'DERATE'
+  inputParams: string[]
+  /** 指向已登记 K 聚合根（批 5 迁移后为 KOBJ-*）。 */
+  entityRefs: string[]
+  /** 必填，命中已登记来源锚点。 */
+  sourceRef: string
+  description?: string
+}
+
+/** K 知识行为（指引 §一 knowledge/behaviors/ → O6 行为模型的领域语义）：
+ * 描述业务系统动作的领域语义，不登记已发生的事实事件。 */
+export interface KnowledgeBehavior {
+  /** BEHAVIOR-<TAG>-<NAME>，动宾短语命名。 */
+  id: string
+  name: string
+  ownerEntity: string
+  objectEntity: string
+  /** 必填，命中已登记来源锚点。 */
+  sourceRef: string
+  preconditions?: string[]
+  postconditions?: string[]
+  description?: string
+}
 
 /** K 版本治理状态（复用签发状态机：DRAFT → IN_REVIEW → ISSUED；ISSUED 后不可变）。 */
 export type KnowledgeVersionStatus = 'DRAFT' | 'IN_REVIEW' | 'ISSUED'
@@ -1185,6 +1399,10 @@ export interface KnowledgeSnapshot {
   relations: O1RelationType[]
   terms: KnowledgeTerm[]
   dicts: O1Dictionary[]
+  /** 指引 §一三新要素（批 1）：来源锚点 / 知识规则 / 知识行为。 */
+  sources: KnowledgeSource[]
+  rules: KnowledgeRule[]
+  behaviors: KnowledgeBehavior[]
 }
 
 export interface KnowledgeVersionView {
@@ -1199,7 +1417,22 @@ export const K_VERSION_FILES = {
   relations: 'relations.yaml',
   terms: 'terms.yaml',
   dicts: 'dicts.yaml',
+  // 指引 §一三新要素（批 1）：新版本写全 7 源；旧版本（k-1 时代 4 源）按 manifest.sources 声明校验
+  sources: 'sources.yaml',
+  rules: 'rules.yaml',
+  behaviors: 'behaviors.yaml',
 } as const
+
+/** K 版本源文件全集（KStore 与 knowledge-ref 共用，防双源漂移）。 */
+export const K_SOURCE_FILES = [
+  K_VERSION_FILES.objects,
+  K_VERSION_FILES.relations,
+  K_VERSION_FILES.terms,
+  K_VERSION_FILES.dicts,
+  K_VERSION_FILES.sources,
+  K_VERSION_FILES.rules,
+  K_VERSION_FILES.behaviors,
+] as const
 
 /** B 层 → K 层绑定（ontology-three-layer P2）：package.yaml 的 knowledgeRef。 */
 export interface KnowledgeRef {
@@ -1234,6 +1467,9 @@ export interface KnowledgeDualReport {
   fromKnowledge: { objects: string[]; relations: string[]; dictionaries: string[] }
   identical: string[]
   conflicts: KnowledgeDualConflict[]
+  /** 批 5：经元素级 knowledgeRef 链接配对的 K 元素（id 不同，链接即消费；不做全文摘要比对——
+   * B 侧允许派生特征扩展，比对语义待后续按字段域细化）。 */
+  linked?: string[]
 }
 
 /** K 绑定解析结果（P2 双解析兼容：失败时调用方回退包内解析，不中断旧路径）。 */

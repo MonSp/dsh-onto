@@ -23,6 +23,14 @@ export const ID_TYPES = [
   'AUD',
   // 三层本体 K 层（ontology-three-layer P1）：术语为正式知识要素
   'TERM',
+  // 类型判定指引（ontology-modeling-type-guide）全量统一：
+  // K 层对象/关系改 KOBJ/R（批 5 迁移存量），行为 BHV→BEHAVIOR，O4/O5 新层 PLAN/QUERY。
+  // 旧 OBJ/REL/BHV 永久保留解析——ISSUED 旧版本包不可变、须持续可加载。
+  'KOBJ',
+  'R',
+  'BEHAVIOR',
+  'PLAN',
+  'QUERY',
 ] as const
 
 export type IdType = (typeof ID_TYPES)[number]

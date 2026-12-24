@@ -390,10 +390,14 @@ function collectDefinedIds(pkg: OntologyPackage): {
   for (const r of pkg.relations) add(r.id, 'o1-objects/relation-types.yaml')
   for (const d of pkg.dictionaries) add(d.id, `o1-objects/dictionaries/${d.id}.yaml`)
   for (const b of pkg.behaviors) add(b.id, 'o2-behavior-rules/behavior-types.yaml')
+  for (const b of pkg.o6Behaviors ?? []) add(b.id, `o6-behaviors/${b.id}.yaml`)
   for (const r of pkg.scoreRules) add(r.id, 'o2-behavior-rules/rules/score-rules.yaml')
   for (const r of pkg.exclusionRules) add(r.id, 'o2-behavior-rules/rules/exclusion-rules.yaml')
+  for (const r of pkg.derateRules ?? []) add(r.id, 'o2-behavior-rules/rules/derate-rules.yaml')
   for (const s of pkg.skillTemplates) add(s.id, `o2-behavior-rules/skill-templates/${s.id}.yaml`)
   for (const s of pkg.scenarios) add(s.id, `o3-scenarios/${s.id}.yaml`)
+  for (const p of pkg.analysisPlans ?? []) add(p.id, `o4-analysis-plans/${p.id}.yaml`)
+  for (const q of pkg.queries ?? []) add(q.id, `o5-queries/${q.id}.yaml`)
   for (const f of pkg.fieldMaps) add(f.id, 'bindings/field-maps.yaml')
   for (const s of pkg.apiSources) add(s.id, 'bindings/api-sources.yaml')
   for (const m of pkg.sourceMaps ?? []) add(m.id, 'bindings/source-maps.yaml')
@@ -468,7 +472,8 @@ export function validatePackage(
         message:
           `知识绑定 ${kres.binding.version} → ${kres.binding.kver}（${kres.binding.namespace}，digest ${kres.binding.contentDigest.slice(0, 12)}…，`
           + `状态 ${kres.binding.status ?? '未知'}）；`
-          + `双解析（先包内后 K）：包内 ${localCount} / K 补齐 ${fromKCount} / 一致 ${dual.identical.length} / 冲突 ${dual.conflicts.length}`,
+          + `双解析（先包内后 K）：包内 ${localCount} / K 补齐 ${fromKCount} / 一致 ${dual.identical.length} / 冲突 ${dual.conflicts.length}`
+          + (dual.linked !== undefined && dual.linked.length > 0 ? ` / 链接 ${dual.linked.length}` : ''),
       })
       // K 签发态上墙（三层本体收口）：未签发 K 可开发/校验/派生，但签发本包前必须先签 K——
       // 与 store.ts transition 的 KNOWLEDGE_REF_UNISSUED 硬门同口径（此处 warn 不阻断迁移期）。
@@ -488,6 +493,41 @@ export function validatePackage(
             + `（package ${c.packageDigest.slice(0, 8)} ≠ knowledge ${c.knowledgeDigest.slice(0, 8)}）`
             + '——包内优先；请收敛到 K 或移除包内副本',
         )
+      }
+      // 元素级 knowledgeRef（批 5 指引 §一）：语法 KOBJ/R + 命中 K 快照
+      const kIdSet = new Set([
+        ...kres.snapshot.objects.map((o) => o.id),
+        ...kres.snapshot.relations.map((r) => r.id),
+      ])
+      for (const o of pkg.objects) {
+        if (o.knowledgeRef === undefined) continue
+        if (parseIdType(o.knowledgeRef) !== 'KOBJ') {
+          err('REF_UNCLOSED', `OBJ ${o.id}`, `knowledgeRef 须为 KOBJ-*: ${o.knowledgeRef}`)
+        } else if (!kIdSet.has(o.knowledgeRef)) {
+          err('REF_UNCLOSED', `OBJ ${o.id}`, `knowledgeRef 未命中 K 快照: ${o.knowledgeRef}`)
+        }
+      }
+      for (const r of pkg.relations) {
+        if (r.knowledgeRef === undefined) continue
+        if (parseIdType(r.knowledgeRef) !== 'R') {
+          err('REF_UNCLOSED', `REL ${r.id}`, `knowledgeRef 须为 R-*: ${r.knowledgeRef}`)
+        } else if (!kIdSet.has(r.knowledgeRef)) {
+          err('REF_UNCLOSED', `REL ${r.id}`, `knowledgeRef 未命中 K 快照: ${r.knowledgeRef}`)
+        }
+      }
+    }
+  }
+
+  // 评审 P1：未绑定 K 的包不得挂元素级 knowledgeRef（此前未绑分支静默放行悬空链接）
+  if (pkg.meta.knowledgeRef === undefined) {
+    for (const o of pkg.objects) {
+      if (o.knowledgeRef !== undefined) {
+        err('REF_UNCLOSED', `OBJ ${o.id}`, `元素 knowledgeRef 需要 package.yaml knowledgeRef 绑定: ${o.knowledgeRef}`)
+      }
+    }
+    for (const r of pkg.relations) {
+      if (r.knowledgeRef !== undefined) {
+        err('REF_UNCLOSED', `REL ${r.id}`, `元素 knowledgeRef 需要 package.yaml knowledgeRef 绑定: ${r.knowledgeRef}`)
       }
     }
   }
@@ -801,15 +841,318 @@ export function validatePackage(
   for (const r of pkg.scoreRules) {
     if (r.featureSources) warnCondFeatures(r.id, r.expression, r.featureSources, warn, 'expression')
   }
+  /* O5 查询集（前置声明：O4 QUERY 步与场景 queryRefs 闭合共用） */
+  const queries = pkg.queries ?? []
+  const queryIds = new Set(queries.map((q) => q.id))
+
+  /* ── O4 分析计划（类型判定指引 o4-analysis-plans/） ───────────────────── */
+  const plans = pkg.analysisPlans ?? []
+  const planSceneSeen = new Map<string, string>()
+  const O4_STEP_TYPES = new Set([
+    'DATA_INGEST',
+    'QUERY',
+    'BEHAVIOR_CALL',
+    'RULE_EVALUATE',
+    'SKILL_RUN',
+    'AUDIT_CHECK',
+    'HUMAN_REVIEW',
+  ])
+  for (const plan of plans) {
+    const where = `PLAN ${String(plan.id ?? '')}`
+    if (typeof plan.id !== 'string' || parseIdType(plan.id) !== 'PLAN') {
+      err('ID_INVALID', where, `计划 id 须为 PLAN-<TAG>-<NAME>: ${String(plan.id)}`)
+    }
+    if (typeof plan.name !== 'string' || plan.name.trim() === '') {
+      err('PLAN_INVALID', where, 'name 须为非空字符串')
+    }
+    if (typeof plan.sceneRef !== 'string' || !pkg.scenarios.some((s) => s.id === plan.sceneRef)) {
+      err('REF_UNCLOSED', where, `sceneRef 引用未闭合（须指向包内 O3 场景入口）: ${String(plan.sceneRef)}`)
+    } else {
+      const prev = planSceneSeen.get(plan.sceneRef)
+      if (prev !== undefined) {
+        err('PLAN_INVALID', where, `sceneRef ${plan.sceneRef} 被 ${prev} 与 ${plan.id} 重复绑定（一场景至多一计划）`)
+      } else {
+        planSceneSeen.set(plan.sceneRef, plan.id)
+      }
+    }
+    if (!Array.isArray(plan.steps) || plan.steps.length === 0) {
+      err('PLAN_INVALID', where, 'steps 须为非空数组')
+      continue
+    }
+    if (plan.steps.length > 20) {
+      err('PLAN_INVALID', where, `步骤数 ${plan.steps.length} 超过上限 20`)
+    }
+    const stepIds = new Set<string>()
+    for (const st of plan.steps) {
+      if (typeof st?.stepId !== 'string' || st.stepId === '') {
+        err('PLAN_INVALID', where, 'step.stepId 须为非空字符串')
+        continue
+      }
+      if (stepIds.has(st.stepId)) err('PLAN_INVALID', where, `stepId 重复: ${st.stepId}`)
+      stepIds.add(st.stepId)
+      if (!O4_STEP_TYPES.has(st.stepType)) {
+        err('PLAN_INVALID', where, `stepType 非法: ${String(st.stepType)}（${st.stepId}）`)
+      }
+      if (st.stepType === 'QUERY' || (st.queryRefs !== undefined && st.queryRefs.length > 0)) {
+        if (st.stepType === 'QUERY' && (!Array.isArray(st.queryRefs) || st.queryRefs.length === 0)) {
+          err('PLAN_INVALID', where, `QUERY 步须声明非空 queryRefs（${st.stepId}）`)
+        }
+        for (const qid of st.queryRefs ?? []) {
+          if (!queryIds.has(qid)) err('REF_UNCLOSED', where, `QUERY 步 queryRefs 引用未闭合: ${String(qid)}`)
+        }
+      }
+      // 步骤调用的行为/规则引用闭合（指引 §五「步骤调用 O5 查询、O6 行为与 O2 规则」，评审 P2 补齐）
+      for (const bref of st.behaviorRefs ?? []) {
+        if (!pkg.behaviors.some((b) => b.id === bref) && !(pkg.o6Behaviors ?? []).some((b) => b.id === bref)) {
+          err('REF_UNCLOSED', where, `步骤 behaviorRefs 引用未闭合: ${String(bref)}`)
+        }
+      }
+      for (const rref of st.ruleRefs ?? []) {
+        if (
+          !pkg.scoreRules.some((r) => r.id === rref)
+          && !pkg.exclusionRules.some((r) => r.id === rref)
+          && !(pkg.derateRules ?? []).some((r) => r.id === rref)
+        ) {
+          err('REF_UNCLOSED', where, `步骤 ruleRefs 引用未闭合: ${String(rref)}`)
+        }
+      }
+    }
+    // dependsOn 闭合 + 无环（Kahn 拓扑）
+    const indeg = new Map<string, number>([...stepIds].map((id) => [id, 0]))
+    const outs = new Map<string, string[]>([...stepIds].map((id) => [id, []]))
+    for (const st of plan.steps) {
+      if (typeof st?.stepId !== 'string' || !stepIds.has(st.stepId)) continue
+      for (const dep of st.dependsOn ?? []) {
+        if (!stepIds.has(dep)) {
+          err('REF_UNCLOSED', where, `dependsOn 引用未闭合: ${st.stepId} → ${String(dep)}`)
+          continue
+        }
+        outs.get(dep)?.push(st.stepId)
+        indeg.set(st.stepId, (indeg.get(st.stepId) ?? 0) + 1)
+      }
+    }
+    const queue = [...stepIds].filter((id) => (indeg.get(id) ?? 0) === 0)
+    let seen = 0
+    while (queue.length > 0) {
+      const id = queue.pop() as string
+      seen += 1
+      for (const next of outs.get(id) ?? []) {
+        const d = (indeg.get(next) ?? 0) - 1
+        indeg.set(next, d)
+        if (d === 0) queue.push(next)
+      }
+    }
+    if (seen < stepIds.size) err('PLAN_INVALID', where, 'dependsOn 存在环（步骤依赖须为 DAG）')
+  }
+
+  /* ── O5 查询与报表（类型判定指引 o5-queries/） ────────────────────────── */
+  const O5_JOIN_TYPES = new Set(['ONE_TO_ONE', 'ONE_TO_MANY', 'MANY_TO_ONE', 'MANY_TO_MANY'])
+  const isObjectRef = (id: unknown): boolean => typeof id === 'string' && pkg.objects.some((o) => o.id === id)
+  for (const q of queries) {
+    const where = `QUERY ${String(q.id ?? '')}`
+    if (typeof q.id !== 'string' || parseIdType(q.id) !== 'QUERY') {
+      err('ID_INVALID', where, `查询 id 须为 QUERY-<TAG>-<NAME>: ${String(q.id)}`)
+    }
+    if (typeof q.name !== 'string' || q.name.trim() === '') {
+      err('QUERY_INVALID', where, 'name 须为非空字符串')
+    }
+    if (!Array.isArray(q.sourceObjects) || q.sourceObjects.length === 0) {
+      err('QUERY_INVALID', where, 'sourceObjects 须为非空数组')
+    } else {
+      for (const s of q.sourceObjects) {
+        if (!isObjectRef(s)) err('REF_UNCLOSED', where, `sourceObjects 引用未闭合: ${String(s)}`)
+      }
+    }
+    let multiSource = false
+    for (const j of q.joins ?? []) {
+      if (!isObjectRef(j?.objectId)) err('REF_UNCLOSED', where, `joins.objectId 引用未闭合: ${String(j?.objectId)}`)
+      if (!O5_JOIN_TYPES.has(j?.type)) err('QUERY_INVALID', where, `joins.type 非法（受支持集合）: ${String(j?.type)}`)
+      if (typeof j?.on !== 'string' || j.on.trim() === '') err('QUERY_INVALID', where, 'joins.on 须为非空关联条件')
+      if (j?.type === 'ONE_TO_MANY' || j?.type === 'MANY_TO_MANY') multiSource = true
+    }
+    for (const p of q.parameters ?? []) {
+      if (typeof p?.name !== 'string' || p.name === '' || typeof p.type !== 'string' || p.type === '') {
+        err('QUERY_INVALID', where, 'parameters 须为 {name,type} 非空')
+      }
+    }
+    if (q.conditions !== undefined && (!Array.isArray(q.conditions) || q.conditions.some((c) => typeof c !== 'string'))) {
+      err('QUERY_INVALID', where, 'conditions 须为字符串数组')
+    }
+    if (!Array.isArray(q.resultColumns) || q.resultColumns.length === 0) {
+      err('QUERY_INVALID', where, 'resultColumns 须为非空数组')
+    } else {
+      for (const c of q.resultColumns) {
+        if (!isObjectRef(c?.objectRef)) err('REF_UNCLOSED', where, `resultColumns.objectRef 引用未闭合: ${String(c?.objectRef)}`)
+        if (typeof c?.attr !== 'string' || c.attr === '') err('QUERY_INVALID', where, 'resultColumns.attr 须为非空')
+      }
+    }
+    if (q.aggregation !== undefined && q.aggregation !== 'none' && q.aggregation !== 'group-by' && q.aggregation !== 'count') {
+      err('QUERY_INVALID', where, `aggregation 须为 none|group-by|count: ${String(q.aggregation)}`)
+    }
+    if (multiSource && q.aggregation === undefined) {
+      err('QUERY_INVALID', where, '一对多来源（ONE_TO_MANY/MANY_TO_MANY）须显式声明 aggregation（none/group-by/count）')
+    }
+  }
+
+  /* ── O2 DERATE 降权规则 + feature-scaling 处置阈值（类型判定指引批 4） ── */
+  for (const r of pkg.derateRules ?? []) {
+    const where = `RULE ${String(r.id ?? '')}`
+    if (typeof r.id !== 'string' || parseIdType(r.id) !== 'RULE') {
+      err('ID_INVALID', where, `规则 id 须为 RULE-<TAG>-<NAME>: ${String(r.id)}`)
+    }
+    if (typeof r.name !== 'string' || r.name.trim() === '') err('RULE_INVALID', where, 'name 须为非空字符串')
+    if (typeof r.derateFactor !== 'number' || !Number.isFinite(r.derateFactor) || r.derateFactor <= 0 || r.derateFactor > 1) {
+      err('RULE_INVALID', where, `derateFactor 须为 0 < f ≤ 1: ${String(r.derateFactor)}`)
+    }
+    if (typeof r.condition !== 'string' || r.condition.trim() === '') {
+      err('RULE_INVALID', where, 'condition 须为非空字符串')
+    } else {
+      // 评审 P1：与打分/排除同口径的表达式语法闸（坏语法运行时被吞成不匹配）
+      const condErr = validateExpression(r.condition)
+      if (condErr !== null) err('EXPR_INVALID', where, `降权条件语法错误: ${condErr}`)
+    }
+    warnCondFeatures(r.id, r.condition, r.featureSources, warn, 'condition')
+  }
+  const fs = pkg.featureScaling
+  if (fs === undefined) {
+    warn(
+      'FEATURE_SCALING_MISSING',
+      'o2-behavior-rules/feature-scaling.yaml',
+      '缺 feature-scaling.yaml（指引要求声明 disposition.reviewThreshold/highRiskThreshold）——迁移波次补',
+    )
+  } else {
+    const d = fs.disposition as { reviewThreshold?: unknown; highRiskThreshold?: unknown } | undefined
+    const rt = d?.reviewThreshold
+    const ht = d?.highRiskThreshold
+    if (typeof rt !== 'number' || !Number.isFinite(rt) || typeof ht !== 'number' || !Number.isFinite(ht)) {
+      err('FEATURE_SCALING_INVALID', 'o2-behavior-rules/feature-scaling.yaml', 'disposition.reviewThreshold/highRiskThreshold 须为数值')
+    } else if (!(0 <= rt && rt < ht && ht <= 1)) {
+      err(
+        'FEATURE_SCALING_INVALID',
+        'o2-behavior-rules/feature-scaling.yaml',
+        `须满足 0 ≤ reviewThreshold < highRiskThreshold ≤ 1（现 ${rt} / ${ht}）`,
+      )
+    }
+  }
+
+  /* ── O6 行为模型（类型判定指引 o6-behaviors/） ────────────────────────── */
+  const o6List = pkg.o6Behaviors ?? []
+  const o6ById = new Map(o6List.map((b) => [b.id, b]))
+  const o6Ids = new Set(o6ById.keys())
+  for (const b of o6List) {
+    const where = `BEHAVIOR ${String(b.id ?? '')}`
+    if (typeof b.id !== 'string' || parseIdType(b.id) !== 'BEHAVIOR') {
+      err('ID_INVALID', where, `行为 id 须为 BEHAVIOR-<TAG>-<NAME>: ${String(b.id)}`)
+    }
+    if (typeof b.name !== 'string' || b.name.trim() === '') {
+      err('BEHAVIOR_INVALID', where, 'name 须为非空字符串（动宾短语）')
+    }
+    if (b.capability !== 'READ' && b.capability !== 'WRITE') {
+      err('BEHAVIOR_INVALID', where, `capability 须为 READ|WRITE: ${String(b.capability)}`)
+    }
+    for (const end of ['ownerEntity', 'objectEntity'] as const) {
+      const v = b[end]
+      if (typeof v !== 'string' || !pkg.objects.some((o) => o.id === v)) {
+        err('REF_UNCLOSED', where, `${end} 引用未闭合（须指向 O1 对象）: ${String(v)}`)
+      }
+    }
+    if (!Array.isArray(b.inputObjectTypes) || b.inputObjectTypes.length === 0) {
+      err('BEHAVIOR_INVALID', where, 'inputObjectTypes 须为非空数组')
+    } else {
+      for (const t of b.inputObjectTypes) {
+        if (typeof t !== 'string' || !pkg.objects.some((o) => o.id === t)) {
+          err('REF_UNCLOSED', where, `inputObjectTypes 引用未闭合: ${String(t)}`)
+        }
+      }
+    }
+    if (b.failureSemantics !== 'ABORT' && b.failureSemantics !== 'COMPENSATE' && b.failureSemantics !== 'MANUAL') {
+      err('BEHAVIOR_INVALID', where, `failureSemantics 须为 ABORT|COMPENSATE|MANUAL: ${String(b.failureSemantics)}`)
+    }
+    if (b.failureSemantics === 'COMPENSATE') {
+      const cb = b.compensateBehaviorRef
+      if (typeof cb !== 'string' || cb === '') {
+        err('BEHAVIOR_INVALID', where, 'failureSemantics=COMPENSATE 时必须声明 compensateBehaviorRef')
+      } else if (!o6Ids.has(cb)) {
+        err('REF_UNCLOSED', where, `compensateBehaviorRef 引用未闭合: ${cb}`)
+      }
+    }
+    if (b.ruleRef !== undefined
+      && !pkg.scoreRules.some((r) => r.id === b.ruleRef)
+      && !pkg.exclusionRules.some((r) => r.id === b.ruleRef)
+      && !(pkg.derateRules ?? []).some((r) => r.id === b.ruleRef)) {
+      err('REF_UNCLOSED', where, `ruleRef 引用未闭合（须指向 O2 规则）: ${String(b.ruleRef)}`)
+    }
+    for (const t of b.syncTriggers ?? []) {
+      const down = typeof t?.behaviorRef === 'string' ? o6ById.get(t.behaviorRef) : undefined
+      if (!down) {
+        err('REF_UNCLOSED', where, `syncTriggers.behaviorRef 引用未闭合: ${String(t?.behaviorRef)}`)
+        continue
+      }
+      if (down.objectEntity === b.objectEntity) {
+        err('BEHAVIOR_INVALID', where, `syncTriggers 下游 ${down.id} 须作用于其他对象（联动跨对象约束）`)
+      }
+      if (t.ruleRef !== undefined
+        && !pkg.scoreRules.some((r) => r.id === t.ruleRef)
+        && !pkg.exclusionRules.some((r) => r.id === t.ruleRef)
+        && !(pkg.derateRules ?? []).some((r) => r.id === t.ruleRef)) {
+        err('REF_UNCLOSED', where, `syncTriggers.ruleRef 引用未闭合: ${String(t.ruleRef)}`)
+      }
+    }
+    if (b.knowledgeBehaviorRef !== undefined && (typeof b.knowledgeBehaviorRef !== 'string' || b.knowledgeBehaviorRef === '')) {
+      err('BEHAVIOR_INVALID', where, 'knowledgeBehaviorRef 须为非空字符串')
+    }
+    // 评审 P2：与旧行为标签口径一致——场景未声明 behaviorRefs（缺省=全部）即承载，不算孤儿
+    if (!pkg.scenarios.some((s) => s.behaviorRefs === undefined || s.behaviorRefs.includes(b.id))) {
+      warn('ORPHAN_BEHAVIOR', where, `O6 行为未被任何场景 behaviorRefs 承载: ${b.id}——补接线或删除`)
+    }
+  }
+  // 补偿行为禁止出现在任何 syncTriggers 联动链上（指引 §五）
+  const syncTargets = new Set(
+    o6List
+      .flatMap((b) => (b.syncTriggers ?? []).map((t) => t?.behaviorRef))
+      .filter((x): x is string => typeof x === 'string'),
+  )
+  const compensateTargets = new Set(o6List.map((b) => b.compensateBehaviorRef).filter((x): x is string => typeof x === 'string' && x !== ''))
+  for (const id of syncTargets) {
+    if (compensateTargets.has(id)) {
+      err('BEHAVIOR_INVALID', `BEHAVIOR ${id}`, `补偿行为 ${id} 禁止出现在任何 syncTriggers 联动链上`)
+    }
+  }
+
   for (const sc of pkg.scenarios) {
     for (const step of sc.pipeline) {
       for (const skillId of step.skillRefs ?? []) {
         if (!resolved(skillId)) err('REF_UNCLOSED', `SCN ${sc.id}`, `skillRefs 引用未闭合: ${skillId}`)
       }
     }
+    // O4/O5/平台角色引用位（类型判定指引）：flowRefs 须命中计划且 sceneRef 与本卡一致
+    if (sc.flowRefs !== undefined) {
+      if (sc.flowRefs.length === 0) {
+        err('REF_UNCLOSED', `SCN ${sc.id}`, 'flowRefs 显式空数组非法（无计划请省略键）')
+      }
+      for (const fid of sc.flowRefs) {
+        const plan = plans.find((p) => p.id === fid)
+        if (!plan) {
+          err('REF_UNCLOSED', `SCN ${sc.id}`, `flowRefs 引用未闭合: ${fid}`)
+        } else if (plan.sceneRef !== sc.id) {
+          err('REF_UNCLOSED', `SCN ${sc.id}`, `flowRefs 指向的计划 ${fid} 的 sceneRef=${String(plan.sceneRef)} 与本卡不一致`)
+        }
+      }
+    }
+    if (sc.queryRefs !== undefined) {
+      if (sc.queryRefs.length === 0) {
+        err('REF_UNCLOSED', `SCN ${sc.id}`, 'queryRefs 显式空数组非法（无查询请省略键）')
+      }
+      for (const qid of sc.queryRefs) {
+        if (!queryIds.has(qid)) err('REF_UNCLOSED', `SCN ${sc.id}`, `queryRefs 引用未闭合: ${qid}`)
+      }
+    }
+    if (sc.roleRefs !== undefined && sc.roleRefs.some((r) => typeof r !== 'string' || r.trim() === '')) {
+      err('SCN_INVALID', `SCN ${sc.id}`, 'roleRefs 须为非空平台角色编码数组')
+    }
     // behaviorRefs/exclusionRefs（v1.1 引用位）：缺省 = 全部；显式数组须指向同类型元素
     for (const bhvId of sc.behaviorRefs ?? []) {
-      if (!pkg.behaviors.some((b) => b.id === bhvId)) {
+      if (!pkg.behaviors.some((b) => b.id === bhvId) && !(pkg.o6Behaviors ?? []).some((b) => b.id === bhvId)) {
         err('REF_UNCLOSED', `SCN ${sc.id}`, `behaviorRefs 引用未闭合: ${bhvId}`)
       }
     }
