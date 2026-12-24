@@ -1,0 +1,36 @@
+{
+  "package": "wst-ops",
+  "version": "1.3.0",
+  "generatedAt": "2026-12-23T13:41:23.916Z",
+  "errors": [],
+  "warnings": [
+    {
+      "level": "warn",
+      "code": "KNOWLEDGE_REF_UNISSUED",
+      "where": "package.yaml knowledgeRef",
+      "message": "绑定的 K 版本 k-2 尚未签发（DRAFT）：可校验/派生/运行，但签发本包前须先完成 K 签发（CLI k transition / 工作台知识本体治理面）"
+    },
+    {
+      "level": "warn",
+      "code": "FEATURE_SCALING_MISSING",
+      "where": "o2-behavior-rules/feature-scaling.yaml",
+      "message": "缺 feature-scaling.yaml（指引要求声明 disposition.reviewThreshold/highRiskThreshold）——迁移波次补"
+    }
+  ],
+  "info": [
+    {
+      "level": "info",
+      "code": "KNOWLEDGE_REF",
+      "where": "package.yaml",
+      "message": "知识绑定 kver:k-2 → k-2（default，digest c1291ccad886…，状态 DRAFT）；双解析（先包内后 K）：包内 5 / K 补齐 0 / 一致 2 / 冲突 0 / 链接 3"
+    },
+    {
+      "level": "info",
+      "code": "COVERAGE",
+      "where": "package",
+      "message": "对象 2 / 关系 1 / 字典 2 / 行为 2 / 打分规则 3 / 排除规则 2 / 方法论模板 1 / 场景 1 / 字段映射 0 / 数据源 1 / 源映射 6"
+    }
+  ],
+  "score": 96,
+  "passed": true
+}

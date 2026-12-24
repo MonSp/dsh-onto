@@ -35,6 +35,7 @@ objects:
       - 非正常
       - 注销
       - 吊销
+    knowledgeRef: KOBJ-TAX-TAXPAYER
   - id: OBJ-TAX-INVOICE
     name: 发票
     idRule: <invoice_code>:<invoice_no>
@@ -71,6 +72,7 @@ objects:
       - 正常
       - 作废
       - 红冲
+    knowledgeRef: KOBJ-TAX-INVOICE
   - id: OBJ-TAX-INVOICE-LINE
     name: 发票明细
     idRule: <invoice_code>:<invoice_no>:<line_no>
@@ -98,6 +100,7 @@ objects:
         type: float
       - name: taxRate
         type: float
+    knowledgeRef: KOBJ-TAX-INVOICE-LINE
   - id: OBJ-TAX-GOODS
     name: 货物
     idRule: <goods_code>
@@ -116,6 +119,7 @@ objects:
         type: bool
       - name: exportRebateRate
         type: float
+    knowledgeRef: KOBJ-TAX-GOODS
   - id: OBJ-TAX-TAX-RETURN
     name: 申报表
     idRule: <taxpayer_tin>:<return_type>:<period>
@@ -148,6 +152,7 @@ objects:
         type: date
       - name: status
         type: string
+    knowledgeRef: KOBJ-TAX-TAX-RETURN
   - id: OBJ-TAX-BANK-ACCOUNT
     name: 银行账户
     idRule: <bank_code>:<acct_no>
@@ -169,6 +174,7 @@ objects:
       - name: ownerTin
         type: string
         required: true
+    knowledgeRef: KOBJ-TAX-BANK-ACCOUNT
   - id: OBJ-TAX-BANK-FLOW
     name: 银行流水
     idRule: <bank_code>:<flow_no>
@@ -200,6 +206,7 @@ objects:
         type: string
       - name: purpose
         type: string
+    knowledgeRef: KOBJ-TAX-BANK-FLOW
   - id: OBJ-TAX-EXPORT-DOC
     name: 出口单证
     idRule: <doc_type>:<doc_no>
@@ -233,6 +240,7 @@ objects:
         type: string
       - name: status
         type: string
+    knowledgeRef: KOBJ-TAX-EXPORT-DOC
   - id: OBJ-TAX-FX-RECEIPT
     name: 收汇凭证
     idRule: <receipt_no>
@@ -256,6 +264,7 @@ objects:
         type: string
       - name: verifiedStatus
         type: string
+    knowledgeRef: KOBJ-TAX-FX-RECEIPT
   - id: OBJ-TAX-INDUSTRY-BENCHMARK
     name: 行业税负基准
     idRule: <industry_code>:<tax_type>:<period>:<region_code>
@@ -282,3 +291,4 @@ objects:
         type: float
       - name: sampleSize
         type: int
+    knowledgeRef: KOBJ-TAX-INDUSTRY-BENCHMARK

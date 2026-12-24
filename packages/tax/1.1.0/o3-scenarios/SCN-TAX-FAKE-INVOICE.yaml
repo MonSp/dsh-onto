@@ -29,31 +29,6 @@ scenario:
       - evidenceChains
       - pendingChecks
       - excluded
-  pipeline:
-    - label: 归一纳税人、发票、流水与购销关系
-      stepId: s1
-      stepType: DATA_INGEST
-    - label: 装载登记、开票、受票、作废、申报、缴税、转账、回流、购销行为
-      stepId: s2
-      stepType: BEHAVIOR_CALL
-    - label: 排除段：白名单/红冲已处理/三流一致
-      order: before-scoring
-      stepId: s3
-      stepType: RULE_EVALUATE
-    - label: 打分段：公共 4 条 + 虚开带 3 条
-      stepId: s4
-      stepType: RULE_EVALUATE
-    - label: 票货资金回流叙述
-      skillRefs:
-        - SKL-TAX-FAKE-INVOICE-NARRATIVE
-      stepId: s5
-      stepType: SKILL_RUN
-    - label: 三层闭合审计
-      stepId: s6
-      stepType: AUDIT_CHECK
-    - label: 人工复核（含排除件）
-      stepId: s7
-      stepType: HUMAN_REVIEW
   behaviorRefs:
     - BHV-TAX-REGISTER-TAXPAYER
     - BHV-TAX-ISSUE-INVOICE
@@ -76,6 +51,8 @@ scenario:
     - RULE-TAX-SCORE-INVOICE-GOODS
     - RULE-TAX-SCORE-FUND-LOOP
     - RULE-TAX-SCORE-RELATED-LOOP
+  flowRefs:
+    - PLAN-TAX-FAKE-INVOICE
   output_contract:
     mustInclude:
       - candidateList

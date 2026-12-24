@@ -9,6 +9,6 @@ template:
     RULE-MED-SCORE-DOSE: 0.2
     RULE-MED-SCORE-DUP: 0.2
   steps:
-    - "医嘱 {orderNo} 聚集以下事实："
-    - "命中规则：{ruleIds}"
-  outputTemplate: "风险提示（非结论，仅供药师/医师复核）：风险分 {riskScore}，命中 {hitCount} 条规则。"
+    - 医嘱 {orderNo} 聚集以下事实：
+    - 命中规则：{ruleIds}
+  outputTemplate: 风险提示（非结论，仅供药师/医师复核）：风险分 {riskScore}，命中 {hitCount} 条规则。

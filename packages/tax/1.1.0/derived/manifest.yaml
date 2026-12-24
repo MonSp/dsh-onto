@@ -3,19 +3,19 @@ package: tax-risk
 version: 1.1.0
 domain: TAX
 knowledgeRef:
-  version: kver:k-1
-  kver: k-1
+  version: kver:k-2
+  kver: k-2
   namespace: default
-  contentDigest: 3936fde1989d54fa2384abffbe84e5556610e9ca1df4ccea512a6e9c42fc6dd7
-generatedAt: 2026-12-22T07:11:03.618Z
-sourceDigest: d8fcd9ac5d36df71770aa8d653cb8fdeae2f4b698eb8d5448fa50a662ded4dd8
+  contentDigest: c1291ccad88672b3bfecf86c867051b00de20dd5bc1ed9a8420b63fdc1211812
+generatedAt: 2026-12-23T13:41:19.860Z
+sourceDigest: e302fd98bd1ebb150a51b1270b963f5c2184b60f5776f01702bf2aa7f027ffe3
 sources:
   - path: package.yaml
-    sha256: e59450fec4b8eda534b34fa0047cf6fe709dd2bf8fb7db340ff68d210fa917fd
+    sha256: 98c65f60a11b2e80a3350cdee51be3554ce29af1da6c8bc3ec39b9e9fc42f9ae
   - path: o1-objects/object-types.yaml
-    sha256: e6fd120c3ecfc5ca6201003e06bdaa3958ff0d711fcf6b14563fd162aaf1fd88
+    sha256: 9f05d54012e97cf4e914a0fc2e100ab7baa2043531cd0221df2ef084a794ba6f
   - path: o1-objects/relation-types.yaml
-    sha256: 7daca08d10caeccad8105cad46d7021e251f96b244006a0eca8e6ab60b1de0d5
+    sha256: 04fd0bd7a580b0dae8d8e4ad344a548d75ee4adf3b261f316605da3fb8e136c0
   - path: o1-objects/dictionaries/dict-tax-doc-type.yaml
     sha256: d93cee4916dbf4d576922117bb63f1f78aa8749211d136108571d9cce68a28d2
   - path: o1-objects/dictionaries/dict-tax-industry.yaml
@@ -44,16 +44,25 @@ sources:
     sha256: 2444fae6548d4f7946cf1abe372c5945bd4857e913818cb0e81a2ec4088b528d
     layer: L3
   - path: o3-scenarios/SCN-TAX-BURDEN-ANOMALY.yaml
-    sha256: 025dba9d81af9d4aa83d9b609ea4b48febab98d28f52fa119f8664820973b5fe
+    sha256: 9972262f8232d42fbc18e33dd6a11192850064f00662c5fc9448dc3aa1f546eb
   - path: o3-scenarios/SCN-TAX-EXPORT-REFUND.yaml
-    sha256: b958341e3abb5bbfe2a9380ffb6f7411f9c23e5dacf0cab4bf6e851a713931c4
+    sha256: 180aee368bac0423474ce7c042dbfb93c670f623ce78be37dd06a6320250aff3
   - path: o3-scenarios/SCN-TAX-FAKE-INVOICE.yaml
-    sha256: 71dcb9d8dcd090641facb0f4b3ec500134ef580bdc0c04504fabb19dacc9fcba
+    sha256: c8070a9fa6106fd91c98cbbe544177415c36cfdae19c41bda65a27a6ff5db764
+  - path: o4-analysis-plans/PLAN-TAX-BURDEN-ANOMALY.yaml
+    sha256: 57118e18d79b219899dd840f364291f8425accdfb86be685e7cd045cff3075c4
+  - path: o4-analysis-plans/PLAN-TAX-EXPORT-REFUND.yaml
+    sha256: 3aaed705795d6fba87e155b5e09afd6315161d6e940e228beaa37de3fe7dc4d3
+  - path: o4-analysis-plans/PLAN-TAX-FAKE-INVOICE.yaml
+    sha256: 11753e0d03ea1d9a63933253597e43059df33685468b12474a6642ca2d069ff4
   - path: bindings/field-maps.yaml
-    sha256: 0540e358f61e9a1718d00da5db7b39fedc078238e195ff5bd84dbc0ae5b6bc2d
+    sha256: f21d51a0773930ac658ac6c0c1362211fba2d4a962e8bcbbaff37e1157abc26c
     layer: L2
   - path: bindings/api-sources.yaml
-    sha256: 5e95450c233a9ed5044629a91862ae63ae2b958bf1b3d17b2ed691089051a9c3
+    sha256: 353214ba81e0863663b2cc87ef6102cfc16796a15a105d9e02f76273227c6db1
+    layer: L2
+  - path: bindings/source-maps.yaml
+    sha256: 1620f1c83aa0b2dcd7b3443185533b34cf7d1ebc9e0f37e0177127828fe4ea68
     layer: L2
 derived:
   - path: derived/tool-contracts/tool-contracts.yaml

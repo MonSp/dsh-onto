@@ -24,11 +24,11 @@ issueRecord:
     note: 盲测整改：补 featureSources/featureRecipes/prep.features，正式通道可出可用结论
     manifestDigest: 3c3bfb779705b3e0db3dd12cf64350a9ba6769e6888efc81fa25ed9f3421712c
 externalRefs: []
+knowledgeRef:
+  version: kver:k-2
 featureRecipes:
   - name: mixCount
     kind: count
     source: behaviors
     filter:
       type: BHV-WST-MIX
-knowledgeRef:
-  version: kver:k-1

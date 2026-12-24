@@ -3,42 +3,44 @@ package: wst-ops
 version: 1.3.0
 domain: WST
 knowledgeRef:
-  version: kver:k-1
-  kver: k-1
+  version: kver:k-2
+  kver: k-2
   namespace: default
-  contentDigest: 3936fde1989d54fa2384abffbe84e5556610e9ca1df4ccea512a6e9c42fc6dd7
-generatedAt: 2026-12-22T07:11:03.855Z
-sourceDigest: eb38dca119b67c5f247ea459c6cfcb299a905e45179e4a0abbd9f5aedcc6bda6
+  contentDigest: c1291ccad88672b3bfecf86c867051b00de20dd5bc1ed9a8420b63fdc1211812
+generatedAt: 2026-12-23T13:41:20.087Z
+sourceDigest: f4af8475683f83c869a71b3f4f5f8f3278e49dce8466a29a92389fdd0717ad35
 sources:
   - path: package.yaml
-    sha256: 651e355063761ba91b49f32126e26c845f7e360693d02dc65af5209f81769aaa
+    sha256: db2aec1fd9be912eb1162be5f49327014babbfda6d0e1b4cadf28311f88decad
   - path: o1-objects/object-types.yaml
-    sha256: a722d147fa99f3c148df373f2f6492584ee733a1b5c0c28dcc8888435f4da216
+    sha256: f6bda3ed1aa6ca0fa8bb61681cd11855cef383cac1aaaf5a5a29a045e0f0ab11
   - path: o1-objects/relation-types.yaml
-    sha256: ba05ac7dbaa8e61ab01bf88b1092f5191f27e330962038095de7ccb695ce2029
+    sha256: fb495494f00601286bf89a9b672e7837f3bf992dfba09ec32841d02632667e5e
   - path: o1-objects/dictionaries/dict-wst-waste-type.yaml
     sha256: 057ab0cb106afaebb0b9df69a84701b7fb706ff194df2b7f7fda24c34997a3bd
   - path: o1-objects/dictionaries/dict-wst-zone.yaml
     sha256: 62728c4e6f287b8b1081d1acee6e553254804ff1d44c421b181b3122c40ac250
   - path: o2-behavior-rules/behavior-types.yaml
-    sha256: 9c0bfc00e32ada4653512d57622ff3f4ff496995573ff767a0c8c6d49e662c61
+    sha256: 326301fe7231c93f00197154da9a3a62085e0751c6c1fcb2ac9a331599a74c9a
   - path: o2-behavior-rules/rules/score-rules.yaml
-    sha256: 7a65c96f7719b1678b5889a79ccc8896951f519c5f6743a246bc4a46c7147983
+    sha256: 2aa3781d123073929b82ab5a4b8386b5ff42864e0d650db9b2c2688f70ef0146
   - path: o2-behavior-rules/rules/exclusion-rules.yaml
     sha256: 86068c0e356aab07b570c454486c2c256825ad7da8ff7e76212b111bb1a1cc2b
   - path: o2-behavior-rules/skill-templates/SKL-WST-HAZARD-MIX-NARRATIVE.yaml
-    sha256: 3c2595a2766dc8f9411040b4954e6d1e2f6a5b2aab55cb52f9f5c923b88cdfb7
+    sha256: 454195acfbca32d0e381b0007cec83bb47759d73ff26a09448dacc4fe9eb801f
     layer: L3
   - path: o3-scenarios/SCN-WST-HAZARD-MIX.yaml
-    sha256: 5d322b56cfbbb562cd849c3a64c853d58459e3f6e40406630e52c35f2e0d0a55
+    sha256: 4dd201abe31dd984b76263c87a82644c4c3afbbe8b91e6c21a21e1357f73158f
+  - path: o4-analysis-plans/PLAN-WST-HAZARD-MIX.yaml
+    sha256: bd946f8603f76e5a08a423492411c60f667a1e0835017becadfa3d45da8a9fbc
   - path: bindings/field-maps.yaml
     sha256: 02fd93955240d5080db74bb44a2fdb752e46a89a9ad9f2e80e2fbd6df32e6d9c
     layer: L2
   - path: bindings/api-sources.yaml
-    sha256: 00901a2dc3d3e358642524b17a81581568e366468c752cf9c38eb1d498dc0bbe
+    sha256: 7468e0a90529fa8b0e6434ec7a3586bf8d6907d7579b11de0ec1a0f76c33b4e1
     layer: L2
   - path: bindings/source-maps.yaml
-    sha256: b5618ed1fdfaef2a695bdb0d11fa8ef54244a9f79a6bf021317ea8a90e5498f8
+    sha256: f7510c04fdf1c7fad4df21132057d1f20abaae766b5e5363da9eb5a28dd87a89
     layer: L2
   - path: fixtures/replay-SCN-WST-HAZARD-MIX.expected.json
     sha256: 72ab765d36a674119c3d151f5ffe03c8e7d3ad5faa056710de7160a8744a3b2d
