@@ -42,11 +42,11 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 > 如 `["self-hosted","linux"]`）或手动触发 workflow_dispatch 时填 `full_matrix_runner` 输入；
 > 浏览器 E2E 不入 CI，按第 9 步本地执行。
 
-1. `core`：`pnpm run build` + `node --test tests/*.test.mjs`（500 项验收测试全绿）。
+1. `core`：`pnpm run build` + `node --test tests/*.test.mjs`（540 项验收测试全绿）。
 2. `backend` / `workbench`：`pnpm install`（依赖变化时）+ `pnpm run build` +
    `node --check dist/index.js dist/client.js`；backend 另跑 `pnpm run test`
-   （agent 工具/技能纯函数，419 项全绿，含 attack-surface 不变量表与声明漂移对账
-   ——防线改动必须全表重放）。`runtime` 另跑 `node --test tests/*.test.mjs`（141 项全绿）。
+   （agent 工具/技能纯函数，420 项全绿，含 attack-surface 不变量表与声明漂移对账
+   ——防线改动必须全表重放）。`runtime` 另跑 `node --test tests/*.test.mjs`（142 项全绿）。
 3. `scripts/dump-config.ps1` — 硬断言 `@dsh-onto/backend`、`@dsh-onto/workbench` 均在组合结果中。
 4. `scripts/dev-web.ps1` 启动 → 浏览器冒烟（可 Tabbit）：侧栏「dsh-onto」→ 五段任务流
    （概览/建模/验证与签发/运行与复核/知识与经验；左轨底部「专家视图」开关可切回原九个 tab：
@@ -85,12 +85,16 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 
 ## 核心模块地图（core/src/）
 
+> 类型判定与分层边界见 `docs/design/ontology-modeling-type-guide.md`（本地 only 不入库）：
+> K 知识层六要素 + 业务包 O1–O6；批 0–5 已落地（ID 双轨 KOBJ/R/BEHAVIOR/PLAN/QUERY、
+> O4 计划 load 期解析、O6 行为模型、O5 查询、DERATE/feature-scaling、K k-2 迁移 + 元素级 knowledgeRef 链接配对）。
+
 | 文件 | 职责 |
 |---|---|
-| `types.ts` | O1/O2/O3 模型类型、运行时、知识库草案 |
-| `ids.ts` | ID 语法 `<TYPE>-<TAG>-<NAME>` / `dict-<slug>` / `OBJ.attr` |
-| `store.ts` | 包存储 + 签发状态机（DRAFT→IN_REVIEW→ISSUED；绑定包签发前 K 须已签发，否则 `KNOWLEDGE_REF_UNISSUED`/`KNOWLEDGE_REF_UNRESOLVED` 拒签）+ 导入导出（绑定包归档随行 K 快照 `archive.knowledge`，导入缺则落盘、已存在不覆盖） |
-| `validate.ts` | 校验全规则（引用闭合/权重/字典/事件/属性）+ 质量分 + 元素级认证（P0-3：certifyElement/CERT_STALE/ISSUE_GATE_CERT）+ 认证三态聚合（certificationRollup：certified/partial/pending，可见性感知徽章） |
+| `types.ts` | O1/O2/O3/O4/O5/O6 模型类型（O4AnalysisPlan/O5Query/O6Behavior/O2DerateRule/FeatureScaling）、K 三新要素（KnowledgeSource/KnowledgeRule/KnowledgeBehavior）、运行时、知识库草案 |
+| `ids.ts` | ID 语法 `<TYPE>-<TAG>-<NAME>` / `dict-<slug>` / `OBJ.attr`；新前缀 KOBJ/R/BEHAVIOR/PLAN/QUERY 与旧 OBJ/REL/BHV 双轨（ISSUED 旧版本须持续可加载） |
+| `store.ts` | 包存储 + 签发状态机（DRAFT→IN_REVIEW→ISSUED；绑定包签发前 K 须已签发，否则 `KNOWLEDGE_REF_UNISSUED`/`KNOWLEDGE_REF_UNRESOLVED` 拒签）+ 导入导出（绑定包归档随行 K 快照 `archive.knowledge`，导入缺则落盘、已存在不覆盖）+ O4/O5/O6 新层目录读写（`o4-analysis-plans/`、`o5-queries/`、`o6-behaviors/`、`derate-rules.yaml`、`feature-scaling.yaml` 非空才写保存量指纹零漂移）+ 场景卡 flowRefs 命中计划时 load 期以计划步骤覆盖内存 pipeline、保存不回写卡 |
+| `validate.ts` | 校验全规则（引用闭合/权重/字典/事件/属性）+ 质量分 + 元素级认证（P0-3：certifyElement/CERT_STALE/ISSUE_GATE_CERT）+ 认证三态聚合（certificationRollup：certified/partial/pending，可见性感知徽章）+ O4（sceneRef 唯一/步骤 DAG 无环 ≤20/QUERY 步）/O5（来源与结果列闭合/关联白名单/一对多显式 aggregation）/O6（失败语义/补偿禁上联动链/跨对象联动）/DERATE（0<f≤1）/feature-scaling（0≤review<high≤1，缺失 warn）/元素级 knowledgeRef 语法与 K 命中 |
 | `derive.ts` / `loadgate.ts` | 派生链 + manifest 指纹 + DERIVED_DRIFT 门禁 |
 | `rules.ts` | 表达式求值（无 eval）+ 排除→打分 |
 | `scenario.ts` / `audit.ts` | 六槽位派发 + 三层闭合审计 + 禁语扫描；答前可答性闸 / 消融轴覆盖 / 草稿元素声明 / 六证据态口径（吸收清单 P0 + P2） |
@@ -99,8 +103,8 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 | `runstore.ts` | RunRecord 运行留痕（runs/ 落盘 + phrase 持久后端）+ 两轮对比 + 审计归档 + 消融标记/消融表（P0-2：steps/tokens/evalMetaDigest 列）+ 评测数据面（EvalMetrics/Golden 金标带外留痕/judgeAnswer 缺数非错答）+ 三层实例绑定 instanceBind（P3：buildRunRecord(versionDir) 落 B/K/数据绑定，审计包 manifest 随行声明） |
 | `experience.ts` | TaskSignature/ExperienceNote 结构检索 + 差异表 + 人审回填 + 抽象巩固/压缩（经验闭环）+ 经验裁决（supersedes/contradicts/refines/unrelated，contradicts 严格限互斥对恒 needsHuman）+ instanceBind 归层声明（P3：经验卡随 RunRecord 携带三层绑定） |
 | `knowledge.ts` / `llm.ts` | 七类原料解析（含 DOCUMENT 文档类、CONVERSATION 对话轮次）、人审队列、物化（含修改/接线与权重归一）、对话草案与骨架门（I6）；HeuristicLlm / DeepSeekLlm |
-| `kstore.ts` | 知识本体层（K，ontology-three-layer P1）：`knowledge/versions/k-<seq>/` 时间线不可变快照（manifest 指纹防篡改 `K_VERSION_DRIFT`）、TAG 注册（`index.yaml`）、K 治理状态机（DRAFT→IN_REVIEW→ISSUED 人工签发 + `activeVersion` 指针）、K 草案队列与物化（`TAG+targetKind+name` 幂等、结论拦截、TERM 术语要素、快照闭合校验）；CLI `k*` |
-| `knowledge-ref.ts` | B→K 绑定双解析（ontology-three-layer P2）：`package.yaml` `knowledgeRef` 解析与快照指纹校验（`findKnowledgeRoot` 兼容 workspace/知识与 host profile dataDir/knowledge；回执带 K 签发态 `status`，不进派生 manifest）、先包内后 K 合并 O1（P4 引用闭包：包只消费它引用的 K 元素，防多域 K 跨域泄漏）、双算比对（identical/conflicts → validate `KNOWLEDGE_DUAL_CONFLICT`；绑定 K 后 externalRefs 只读兼容告警 `EXTERNAL_REFS_DEPRECATED`；未签发 K → validate warn `KNOWLEDGE_REF_UNISSUED`）、跨层指纹（derive manifest.knowledgeRef + loadgate `DERIVED_DRIFT`）、保存过滤（savePackage 不把 K 派生元素烘进包源）、归档随行读取（`readKVersionTexts`/`readKIndexText`）；解析失败回退包内解析 |
+| `kstore.ts` | 知识本体层（K，ontology-three-layer P1）：`knowledge/versions/k-<seq>/` 时间线不可变快照（manifest 指纹防篡改 `K_VERSION_DRIFT`）、TAG 注册（`index.yaml`）、K 治理状态机（DRAFT→IN_REVIEW→ISSUED 人工签发 + `activeVersion` 指针）、K 草案队列与物化（`TAG+targetKind+name` 幂等、结论拦截、TERM 术语要素、快照闭合校验）；批 1 扩七源（sources/rules/behaviors）+ 三新要素草案与 sourceRef 命中校验（新要素必填、存量 hit-only）+ 声明式 verifyVersion（4 源 k-1 与 7 源 k-2 兼容，磁盘未声明源文件 = 漂移）；批 5 迁移工具 `renameKSnapshotIds`/`applyKSourceAnchors`/`createVersionFromSnapshot`（k-1→k-2：OBJ→KOBJ、REL→R、5 锚点回填 sourceRef，DRAFT 签发留人工）；CLI `k*` |
+| `knowledge-ref.ts` | B→K 绑定双解析（ontology-three-layer P2）：`package.yaml` `knowledgeRef` 解析与快照指纹校验（`findKnowledgeRoot` 兼容 workspace/知识与 host profile dataDir/knowledge；回执带 K 签发态 `status`，不进派生 manifest）、先包内后 K 合并 O1（P4 引用闭包：包只消费它引用的 K 元素，防多域 K 跨域泄漏）、双算比对（identical/conflicts → validate `KNOWLEDGE_DUAL_CONFLICT`；批 5 元素级 `knowledgeRef` 链接配对进 `linked[]` 不做全文比对、合并时链接目标不注入防双对象）、跨层指纹（derive manifest.knowledgeRef + loadgate `DERIVED_DRIFT`）、保存过滤（savePackage 不把 K 派生元素烘进包源）、归档随行读取（`readKVersionTexts`/`readKIndexText` 按 manifest.sources 声明读，4/7 源均覆盖）；解析失败回退包内解析 |
 | `graph.ts` | 图谱构建（画布数据源）、issue 节点定位（I3）、场景 refs 全链路边（v0.2.1） |
 | `subgraph.ts` | 子图扩展 `expandEntity`：种子 BFS 邻域闭包 / 诱导子图 / truncated（subgraph-expansion S3） |
 | `features.ts` | 特征投影 `projectFeatures` + 派生 `deriveFeatures`（since/count/sum/ratio，now 注入确定性，S4）+ 变更影响面 `changeImpact`（featureSources 反向索引→引用规则+已签发/未签发包分流，P2） |
