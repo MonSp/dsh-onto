@@ -113,14 +113,25 @@ export function ruleEngineConfigOf(pkg: OntologyPackage, scenario?: O3ScenarioCa
   const exclusions = exRefs ? pkg.exclusionRules.filter((r) => exRefs.includes(r.id)) : pkg.exclusionRules
   const scRefs = scenario?.scoreRefs
   const scorings = scRefs ? pkg.scoreRules.filter((r) => scRefs.includes(r.id)) : pkg.scoreRules
+  // DERATE（批 4）：降权规则并入排除段 downweight（引擎既有连乘语义）；包级生效、不入 exclusionRefs 圈
+  const derates = pkg.derateRules ?? []
   return {
-    exclusion: exclusions.map((r) => ({
-      id: r.id,
-      name: r.name,
-      action: r.action,
-      factor: r.factor ?? null,
-      condition: r.condition,
-    })),
+    exclusion: [
+      ...exclusions.map((r) => ({
+        id: r.id,
+        name: r.name,
+        action: r.action,
+        factor: r.factor ?? null,
+        condition: r.condition,
+      })),
+      ...derates.map((r) => ({
+        id: r.id,
+        name: r.name,
+        action: 'downweight' as const,
+        factor: r.derateFactor,
+        condition: r.condition,
+      })),
+    ],
     scoring: scorings.map((r) => ({
       id: r.id,
       name: r.name,
@@ -227,7 +238,11 @@ export function runScenario(
     const participating = [
       ...pkg.objects,
       ...config.scoring.map((r) => pkg.scoreRules.find((x) => x.id === r.id)),
-      ...config.exclusion.map((r) => pkg.exclusionRules.find((x) => x.id === r.id)),
+      ...config.exclusion.map(
+        (r) =>
+          pkg.exclusionRules.find((x) => x.id === r.id)
+          ?? (pkg.derateRules ?? []).find((x) => x.id === r.id),
+      ),
       ...pkg.skillTemplates.filter((s) => gateSkillRefs.includes(s.id)),
     ]
     const drafts = participating
@@ -725,7 +740,7 @@ export function runScenario(
    * 来源取打分/排除规则 featureSources 的特征→类型声明（未声明则空）；种子 = 候选对象 id
    * （可直接作 run_scenario.seedIds / browse 查询回指）。 */
   const featureSourceOf = new Map<string, string>()
-  for (const r of [...pkg.scoreRules, ...pkg.exclusionRules]) {
+  for (const r of [...pkg.scoreRules, ...pkg.exclusionRules, ...(pkg.derateRules ?? [])]) {
     for (const [key, src] of Object.entries(r.featureSources ?? {})) {
       if (!featureSourceOf.has(key)) featureSourceOf.set(key, src)
     }
@@ -771,15 +786,16 @@ function ingestDataset(pkg: OntologyPackage, dataset: RuntimeDataset): string[] 
   return problems
 }
 
-/** BEHAVIOR_CALL：行为实例生成与关系聚合（运行时行为记录）；behaviorRefs 显式圈定时只跑圈内（缺省 = 全部）。 */
+/** BEHAVIOR_CALL：行为实例生成与关系聚合（运行时行为记录）；behaviorRefs 显式圈定时只跑圈内（缺省 = 全部）。
+ * 圈内 = O2 旧 behavior-types ∪ O6 行为（类型判定指引批 3：两代 id 并存至迁移波次收口）。 */
 function materializeBehaviors(
   pkg: OntologyPackage,
   dataset: RuntimeDataset,
   scenario: O3ScenarioCard,
 ): RuntimeBehaviorInstance[] {
   const refs = scenario.behaviorRefs
-  const inScope = refs ? pkg.behaviors.filter((b) => refs.includes(b.id)) : pkg.behaviors
-  const behaviorTypeIds = new Set(inScope.map((b) => b.id))
+  const allIds = [...pkg.behaviors.map((b) => b.id), ...(pkg.o6Behaviors ?? []).map((b) => b.id)]
+  const behaviorTypeIds = new Set(refs ? allIds.filter((id) => refs.includes(id)) : allIds)
   const out: RuntimeBehaviorInstance[] = []
   for (const b of dataset.behaviors ?? []) {
     if (!behaviorTypeIds.has(b.type)) continue

@@ -69,6 +69,7 @@ export function minimalPkg(overrides = {}) {
     ],
     dictionaries: [{ id: 'dict-tst-k', name: '字典K', values: ['x', 'y'] }],
     behaviors: [{ id: 'BHV-TST-X', name: '行为X', anchor: 'OBJ-TST-A', relations: ['REL-TST-AB'] }],
+    o6Behaviors: [],
     scoreRules: [
       {
         id: 'RULE-TST-S1',
@@ -82,6 +83,8 @@ export function minimalPkg(overrides = {}) {
     exclusionRules: [
       { id: 'RULE-TST-E1', name: '排除一', action: 'downweight', factor: 0.5, condition: "tag == 't'" },
     ],
+    derateRules: [],
+    queries: [],
     skillTemplates: [
       {
         id: 'SKL-TST-N',
@@ -118,6 +121,7 @@ export function minimalPkg(overrides = {}) {
     ],
     fieldMaps: [{ id: 'FM-TST-1', source: 's.f', target: 'OBJ-TST-A.a1' }],
     apiSources: [{ id: 'SRC-TST-1', name: '源', sourceType: 'SCHEMA_API' }],
+    analysisPlans: [],
   }
   return { ...base, ...overrides }
 }

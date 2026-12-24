@@ -1,6 +1,5 @@
 kind: O1FieldMaps
 maps:
-  # 纳税人
   - id: FM-TAX-TIN
     source: taxpayers.tin
     target: OBJ-TAX-TAXPAYER.tin
@@ -25,7 +24,6 @@ maps:
   - id: FM-TAX-TP-REGDATE
     source: taxpayers.registrationDate
     target: OBJ-TAX-TAXPAYER.registrationDate
-  # 发票
   - id: FM-TAX-INV-CODE
     source: invoices.invoiceCode
     target: OBJ-TAX-INVOICE.invoiceCode
@@ -56,7 +54,6 @@ maps:
   - id: FM-TAX-INV-STATUS
     source: invoices.status
     target: OBJ-TAX-INVOICE.status
-  # 银行流水
   - id: FM-TAX-FLOW-BANK
     source: bankFlows.bankCode
     target: OBJ-TAX-BANK-FLOW.bankCode
@@ -90,7 +87,6 @@ maps:
   - id: FM-TAX-FLOW-PURPOSE
     source: bankFlows.purpose
     target: OBJ-TAX-BANK-FLOW.purpose
-  # 申报表
   - id: FM-TAX-RET-TYPE
     source: taxReturns.returnType
     target: OBJ-TAX-TAX-RETURN.returnType
@@ -121,7 +117,6 @@ maps:
   - id: FM-TAX-RET-FILED
     source: taxReturns.filingDate
     target: OBJ-TAX-TAX-RETURN.filingDate
-  # 行业税负基准
   - id: FM-TAX-BM-INDUSTRY
     source: benchmarks.industryCode
     target: OBJ-TAX-INDUSTRY-BENCHMARK.industryCode

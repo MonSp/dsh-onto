@@ -18,15 +18,18 @@ import type {
   KnowledgeDualReport,
   KnowledgeRef,
   KnowledgeResolution,
+  KnowledgeRule,
   KnowledgeSnapshot,
+  KnowledgeSource,
   KnowledgeTerm,
   KnowledgeVersionManifest,
+  KnowledgeBehavior,
   O1Dictionary,
   O1ObjectType,
   O1RelationType,
   PackageMeta,
 } from './types.js'
-import { K_VERSION_FILES } from './types.js'
+import { K_VERSION_FILES, K_SOURCE_FILES } from './types.js'
 import { loadYaml } from './yamlio.js'
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -57,13 +60,6 @@ export function elementContentDigest(el: unknown): string {
   }
   return sha256Hex(stableJson(el))
 }
-
-const K_SOURCE_FILES = [
-  K_VERSION_FILES.objects,
-  K_VERSION_FILES.relations,
-  K_VERSION_FILES.terms,
-  K_VERSION_FILES.dicts,
-] as const
 
 /**
  * 从包版本目录反推 K 索引目录（`<dataRoot>/knowledge`）：
@@ -143,6 +139,9 @@ function readKVersionSnapshot(vdir: string): KnowledgeSnapshot {
     relations: readArr<O1RelationType>(K_VERSION_FILES.relations, 'relations'),
     terms: readArr<KnowledgeTerm>(K_VERSION_FILES.terms, 'terms'),
     dicts: readArr<O1Dictionary>(K_VERSION_FILES.dicts, 'dicts'),
+    sources: readArr<KnowledgeSource>(K_VERSION_FILES.sources, 'sources'),
+    rules: readArr<KnowledgeRule>(K_VERSION_FILES.rules, 'rules'),
+    behaviors: readArr<KnowledgeBehavior>(K_VERSION_FILES.behaviors, 'behaviors'),
   }
 }
 
@@ -237,29 +236,43 @@ export function resolveKnowledgeBinding(
       reason: `K 版本 manifest 不可读或损坏: ${kver}`,
     }
   }
-  // 快照完整性（同 KStore.verifyVersion 口径）：四源文件存在、源指纹与 contentDigest 对齐
-  const actual: Array<{ path: string; sha256: string }> = []
-  for (const f of K_SOURCE_FILES) {
-    const p = join(vdir, f)
+  // 快照完整性（同 KStore.verifyVersion 口径，批 1 声明式）：
+  // manifest.sources 是版本内容权威声明（4 源旧版本 / 7 源新版本均按声明校验），
+  // K_SOURCE_FILES 是允许集；磁盘上允许集内但未声明的源文件 = 漂移。
+  const declaredPaths = new Set(manifest.sources.map((s) => s.path))
+  // 评审 P1：基础四源必备 + 禁重复 path（防 manifest 自证删源）
+  if (declaredPaths.size !== manifest.sources.length) {
+    return { ok: false, code: 'K_VERSION_DRIFT', reason: `K 快照 manifest 源清单存在重复 path: ${kver}` }
+  }
+  for (const f of [K_VERSION_FILES.objects, K_VERSION_FILES.relations, K_VERSION_FILES.terms, K_VERSION_FILES.dicts]) {
+    if (!declaredPaths.has(f)) {
+      return { ok: false, code: 'K_VERSION_DRIFT', reason: `K 快照缺基础源声明: ${kver}/${f}` }
+    }
+  }
+  for (const s of manifest.sources) {
+    if (!(K_SOURCE_FILES as readonly string[]).includes(s.path)) {
+      return { ok: false, code: 'K_VERSION_DRIFT', reason: `K 快照声明了允许集外源文件: ${kver}/${s.path}` }
+    }
+    const p = join(vdir, s.path)
     if (!existsSync(p)) {
-      return { ok: false, code: 'K_VERSION_DRIFT', reason: `K 快照缺少源文件: ${kver}/${f}` }
+      return { ok: false, code: 'K_VERSION_DRIFT', reason: `K 快照缺少源文件: ${kver}/${s.path}` }
     }
+    let sha: string
     try {
-      actual.push({ path: f, sha256: sha256Hex(readFileSync(p, 'utf8')) })
+      sha = sha256Hex(readFileSync(p, 'utf8'))
     } catch {
-      return { ok: false, code: 'K_VERSION_DRIFT', reason: `K 快照源文件不可读: ${kver}/${f}` }
+      return { ok: false, code: 'K_VERSION_DRIFT', reason: `K 快照源文件不可读: ${kver}/${s.path}` }
+    }
+    if (sha !== s.sha256) {
+      return { ok: false, code: 'K_VERSION_DRIFT', reason: `K 快照源指纹不符: ${kver}/${s.path}` }
     }
   }
-  if (manifest.sources.length !== actual.length) {
-    return { ok: false, code: 'K_VERSION_DRIFT', reason: `K 快照 manifest 源清单数量不符: ${kver}` }
-  }
-  const expected = new Map(manifest.sources.map((s) => [s.path, s.sha256]))
-  for (const a of actual) {
-    if (expected.get(a.path) !== a.sha256) {
-      return { ok: false, code: 'K_VERSION_DRIFT', reason: `K 快照源指纹不符: ${kver}/${a.path}` }
+  for (const f of K_SOURCE_FILES) {
+    if (!declaredPaths.has(f) && existsSync(join(vdir, f))) {
+      return { ok: false, code: 'K_VERSION_DRIFT', reason: `K 快照存在未声明源文件: ${kver}/${f}` }
     }
   }
-  const digest = sha256Hex(actual.map((s) => `${s.path}:${s.sha256}`).join('\n'))
+  const digest = sha256Hex(manifest.sources.map((s) => `${s.path}:${s.sha256}`).join('\n'))
   if (digest !== manifest.contentDigest) {
     return { ok: false, code: 'K_VERSION_DRIFT', reason: `K 快照内容摘要不符: ${kver}` }
   }
@@ -342,6 +355,7 @@ export function buildKnowledgeDualReport(
     fromKnowledge: { objects: [], relations: [], dictionaries: [] },
     identical: [],
     conflicts: [],
+    linked: [],
   }
   const includeFromK = (id: string): boolean => pulled === undefined || pulled.has(id)
   const compare = (
@@ -351,18 +365,28 @@ export function buildKnowledgeDualReport(
     fromKey: 'objects' | 'relations' | 'dictionaries',
   ): void => {
     const localById = new Map<string, unknown>()
+    const localByLink = new Map<string, unknown>()
     for (const el of localEls) {
       const id = (el as { id?: string }).id
       if (typeof id === 'string') localById.set(id, el)
+      // 批 5：元素级 knowledgeRef 链接配对（KOBJ/R 世界）；无链接维持同 id 配对（k-1 兼容）
+      const kref = (el as { knowledgeRef?: string }).knowledgeRef
+      if (typeof kref === 'string' && kref !== '') localByLink.set(kref, el)
     }
     const kIds = new Set<string>()
     for (const el of kEls) {
       const id = (el as { id?: string }).id
       if (typeof id !== 'string') continue
       kIds.add(id)
-      const localEl = localById.get(id)
+      const viaId = localById.get(id)
+      const localEl = viaId ?? localByLink.get(id)
       if (localEl === undefined) {
         if (includeFromK(id)) report.fromKnowledge[fromKey].push(id)
+        continue
+      }
+      if (viaId === undefined) {
+        // 纯链接配对（B knowledgeRef → K 新 id）：链接即消费，不做全文摘要比对
+        report.linked?.push(id)
         continue
       }
       const pd = elementContentDigest(localEl)
@@ -392,10 +416,16 @@ export function mergeKnowledgeO1(
   const lObj = new Set(local.objects.map((o) => o.id))
   const lRel = new Set(local.relations.map((r) => r.id))
   const lDict = new Set(local.dictionaries.map((d) => d.id))
+  // 批 5：被本地元素 knowledgeRef 链接的 K 元素不再作为「缺失补齐」注入（链接即消费，防双对象）
+  const linked = new Set<string>()
+  for (const el of [...local.objects, ...local.relations]) {
+    const kref = (el as { knowledgeRef?: string }).knowledgeRef
+    if (typeof kref === 'string' && kref !== '') linked.add(kref)
+  }
   const want = (id: string): boolean => pulled === undefined || pulled.has(id)
   return {
-    objects: [...local.objects, ...snapshot.objects.filter((o) => !lObj.has(o.id) && want(o.id))],
-    relations: [...local.relations, ...snapshot.relations.filter((r) => !lRel.has(r.id) && want(r.id))],
+    objects: [...local.objects, ...snapshot.objects.filter((o) => !lObj.has(o.id) && !linked.has(o.id) && want(o.id))],
+    relations: [...local.relations, ...snapshot.relations.filter((r) => !lRel.has(r.id) && !linked.has(r.id) && want(r.id))],
     dictionaries: [...local.dictionaries, ...snapshot.dicts.filter((d) => !lDict.has(d.id) && want(d.id))],
   }
 }
@@ -412,12 +442,17 @@ export function knowledgeFromIds(dual: KnowledgeDualReport | null): Set<string> 
 
 /* ── 归档随行（三层本体收口：绑定包的 JSON 归档携带 K 快照，导出/导入自包含） ── */
 
-/** 读某 K 版本全部文本文件（manifest + 四源）。kver 非法或缺文件返回 null。 */
+/** 读某 K 版本全部文本文件（manifest + manifest.sources 声明的全部源；4 源/7 源版本均覆盖）。
+ * kver 非法、声明越界或缺文件返回 null。 */
 export function readKVersionTexts(kroot: string, kver: string): Record<string, string> | null {
   if (!/^k-\d+$/.test(kver)) return null
   const vdir = join(kroot, 'versions', kver)
+  const m = readManifestDoc(join(vdir, K_VERSION_FILES.manifest))
+  if (m === null) return null
+  const allowed = new Set<string>([K_VERSION_FILES.manifest, ...K_SOURCE_FILES])
   const out: Record<string, string> = {}
-  for (const f of [K_VERSION_FILES.manifest, ...K_SOURCE_FILES]) {
+  for (const f of [K_VERSION_FILES.manifest, ...m.sources.map((s) => s.path)]) {
+    if (!allowed.has(f)) return null
     const p = join(vdir, f)
     if (!existsSync(p)) return null
     out[f] = readFileSync(p, 'utf8')

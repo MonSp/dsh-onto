@@ -1,11 +1,12 @@
 /** 三层本体 K 层（知识本体 store）验收：时间线版本 / TAG 注册 / 治理状态机 / 草案物化 / 防篡改 / CLI。 */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { KStore, KStoreError, validateKnowledgeSnapshot, emptyKnowledgeSnapshot, loadYaml } from '../dist/index.js'
+import { KStore, KStoreError, validateKnowledgeSnapshot, emptyKnowledgeSnapshot, loadYaml, dumpYaml } from '../dist/index.js'
 import { rmWorkspace, REPO_ROOT } from './helpers.mjs'
 
 const CLI = join(REPO_ROOT, 'core', 'dist', 'cli.js')
@@ -217,7 +218,7 @@ test('K 物化：approved → 新不可变 K 版本；时间线只追加；pendi
     assert.equal(first.version.status, 'DRAFT')
     assert.equal(first.version.parent, null)
     assert.equal(first.version.createdBy, '运营')
-    assert.equal(first.version.sources.length, 4, '四源文件入 manifest')
+    assert.equal(first.version.sources.length, 7, '七源文件入 manifest（批 1 扩三新要素）')
     assert.match(first.version.contentDigest, /^[0-9a-f]{64}$/)
     assert.deepEqual(first.version.appliedDrafts, [dict.id, obj.id, rel.id, term.id])
 
@@ -515,7 +516,7 @@ test('CLI k：tag register / draft / queue / review / preview / materialize / tr
 
 /* ── 落盘形状（YAML 可读、结构稳定） ────────────────────────────────────── */
 
-test('K 落盘形状：index.yaml / manifest.yaml / 四源文件 YAML 可读', () => {
+test('K 落盘形状：index.yaml / manifest.yaml / 七源文件 YAML 可读', () => {
   const root = mkRoot()
   try {
     const k = new KStore(root)
@@ -532,9 +533,12 @@ test('K 落盘形状：index.yaml / manifest.yaml / 四源文件 YAML 可读', (
     assert.equal(manifest.kind, 'KnowledgeVersionManifest')
     assert.equal(manifest.contentDigest.length, 64)
     assert.deepEqual(manifest.sources.map((s) => s.path).sort(), [
+      'behaviors.yaml',
       'dicts.yaml',
       'objects.yaml',
       'relations.yaml',
+      'rules.yaml',
+      'sources.yaml',
       'terms.yaml',
     ])
     const terms = loadYaml(readFileSync(join(dir, 'terms.yaml'), 'utf8'))
@@ -542,6 +546,173 @@ test('K 落盘形状：index.yaml / manifest.yaml / 四源文件 YAML 可读', (
     assert.equal(terms.terms[0].id, 'TERM-WST-1')
     const objects = loadYaml(readFileSync(join(dir, 'objects.yaml'), 'utf8'))
     assert.equal(objects.kind, 'KnowledgeObjects')
+  } finally {
+    rmWorkspace(root)
+  }
+})
+
+/* ── 指引 §一三新要素（批 1）：来源锚点 / 知识规则 / 知识行为 ────────────── */
+
+/** 构造 4 源时代旧版本（manifest 只声明 objects/relations/terms/dicts），验证声明式校验兼容。 */
+function writeLegacyKVersion(root, kver, seq) {
+  const dir = join(root, 'knowledge', 'versions', kver)
+  mkdirSync(dir, { recursive: true })
+  const files = {
+    'objects.yaml': 'kind: KnowledgeObjects\nobjects: []\n',
+    'relations.yaml': 'kind: KnowledgeRelations\nrelations: []\n',
+    'terms.yaml': 'kind: KnowledgeTerms\nterms: []\n',
+    'dicts.yaml': 'kind: KnowledgeDicts\ndicts: []\n',
+  }
+  const sources = Object.entries(files).map(([path, text]) => ({
+    path,
+    sha256: createHash('sha256').update(text, 'utf8').digest('hex'),
+  }))
+  const contentDigest = createHash('sha256')
+    .update(sources.map((s) => `${s.path}:${s.sha256}`).join('\n'), 'utf8')
+    .digest('hex')
+  for (const [f, text] of Object.entries(files)) writeFileSync(join(dir, f), text, 'utf8')
+  writeFileSync(
+    join(dir, 'manifest.yaml'),
+    `kind: KnowledgeVersionManifest\nkver: ${kver}\nseq: ${seq}\nnamespace: default\nstatus: ISSUED\ncreatedAt: 2026-01-01T00:00:00.000Z\nissuedBy: 验收主持人（人工代办）\ncontentDigest: ${contentDigest}\nsources:\n${sources
+      .map((s) => `  - path: ${s.path}\n    sha256: ${s.sha256}`)
+      .join('\n')}\ntransitions: []\n`,
+    'utf8',
+  )
+}
+
+test('K 三新要素：SRC/RULE/BEHAVIOR 草案→物化七源新版本；sourceRef 缺失/断链拒绝；4 源旧版本声明式校验兼容', () => {
+  const root = mkRoot()
+  try {
+    const k = new KStore(root)
+    k.registerTag('ARC', { description: '档案域' })
+
+    const obj = k.addDraft(objDraft('ARC', '档案', { id: 'OBJ-ARC-DOSSIER' }))
+    k.reviewCandidate(obj.id, 'approve')
+    const src = k.addDraft({
+      tag: 'ARC',
+      targetKind: 'KnowledgeSource',
+      name: '话单表',
+      payload: { id: 'SRC-ARC-CDR', name: '话单表', sourceKind: 'TABLE', location: 'db.call_detail' },
+      confidence: 1,
+    })
+    k.reviewCandidate(src.id, 'approve')
+    // 先物化对象与来源锚点（后续规则/行为引用的落点）
+    const base = k.materialize([obj.id, src.id])
+    assert.equal(base.skipped.length, 0, JSON.stringify(base.skipped))
+
+    // sourceRef 缺失 → 拒绝物化（K_BAD_PAYLOAD，不静默）
+    const noRef = k.addDraft({
+      tag: 'ARC',
+      targetKind: 'KnowledgeRule',
+      name: '缺来源规则',
+      payload: { name: '缺来源规则', ruleType: 'SCORING', inputParams: ['x'], entityRefs: ['OBJ-ARC-DOSSIER'] },
+      confidence: 1,
+    })
+    k.reviewCandidate(noRef.id, 'approve')
+    const miss = k.materialize([noRef.id])
+    assert.equal(miss.version, null, '缺 sourceRef 不得产出版本')
+    assert.match(miss.skipped[0].reason, /K_BAD_PAYLOAD.*sourceRef/)
+
+    // 合规规则 + 行为 → 物化出七源新版本
+    const rule = k.addDraft({
+      tag: 'ARC',
+      targetKind: 'KnowledgeRule',
+      name: '线索置信',
+      payload: {
+        name: '线索置信',
+        ruleType: 'SCORING',
+        inputParams: ['changeScore'],
+        entityRefs: ['OBJ-ARC-DOSSIER'],
+        sourceRef: 'SRC-ARC-CDR',
+      },
+      confidence: 1,
+    })
+    k.reviewCandidate(rule.id, 'approve')
+    const beh = k.addDraft({
+      tag: 'ARC',
+      targetKind: 'KnowledgeBehavior',
+      name: '合并建档',
+      payload: {
+        name: '合并建档',
+        ownerEntity: 'OBJ-ARC-DOSSIER',
+        objectEntity: 'OBJ-ARC-DOSSIER',
+        sourceRef: 'SRC-ARC-CDR',
+        preconditions: ['身份核验通过'],
+      },
+      confidence: 1,
+    })
+    k.reviewCandidate(beh.id, 'approve')
+    const ok = k.materialize([rule.id, beh.id])
+    assert.equal(ok.skipped.length, 0, JSON.stringify(ok.skipped))
+    const kver = ok.version.kver
+    assert.equal(ok.version.sources.length, 7, '新版本七源入 manifest')
+    const v = k.getVersion(kver)
+    assert.equal(v.snapshot.sources.length, 1)
+    assert.equal(v.snapshot.sources[0].id, 'SRC-ARC-CDR')
+    assert.equal(v.snapshot.rules.length, 1)
+    assert.equal(v.snapshot.rules[0].sourceRef, 'SRC-ARC-CDR')
+    assert.equal(v.snapshot.behaviors.length, 1)
+    assert.equal(v.snapshot.behaviors[0].ownerEntity, 'OBJ-ARC-DOSSIER')
+
+    // entityRefs 断引用 → 校验拒绝（K_REF_BROKEN）
+    const broken = k.addDraft({
+      tag: 'ARC',
+      targetKind: 'KnowledgeRule',
+      name: '断引用规则',
+      payload: { name: '断引用规则', ruleType: 'EXCLUSION', inputParams: [], entityRefs: ['OBJ-NOPE'], sourceRef: 'SRC-ARC-CDR' },
+      confidence: 1,
+    })
+    k.reviewCandidate(broken.id, 'approve')
+    const bad = k.materialize([broken.id])
+    assert.equal(bad.version, null)
+    assert.match(bad.skipped[0].reason, /K_REF_BROKEN/)
+
+    // sourceRef 指向未登记锚点 → 拒绝
+    const badRef = k.addDraft({
+      tag: 'ARC',
+      targetKind: 'KnowledgeRule',
+      name: '断来源规则',
+      payload: { name: '断来源规则', ruleType: 'EXCLUSION', inputParams: [], entityRefs: ['OBJ-ARC-DOSSIER'], sourceRef: 'SRC-ARC-NOPE' },
+      confidence: 1,
+    })
+    k.reviewCandidate(badRef.id, 'approve')
+    const bad2 = k.materialize([badRef.id])
+    assert.equal(bad2.version, null)
+    assert.match(bad2.skipped[0].reason, /K_REF_BROKEN.*sourceRef/)
+
+    // 4 源旧版本：manifest 声明式校验通过；磁盘多出允许集内未声明源文件 = 漂移
+    writeLegacyKVersion(root, 'k-9', 9)
+    const leg = k.verifyVersion('k-9')
+    assert.equal(leg.ok, true, leg.ok ? '' : leg.reason)
+    writeFileSync(join(root, 'knowledge', 'versions', 'k-9', 'sources.yaml'), 'kind: KnowledgeSources\nsources: []\n', 'utf8')
+    const drift = k.verifyVersion('k-9')
+    assert.equal(drift.ok, false)
+    assert.equal(drift.code, 'K_VERSION_DRIFT')
+    assert.match(drift.reason, /undeclared source file/)
+  } finally {
+    rmWorkspace(root)
+  }
+})
+
+test('K verify 反自证（评审 P1）：manifest 删基础源声明+重算 digest 仍判 K_VERSION_DRIFT', () => {
+  const root = mkRoot()
+  try {
+    const k = new KStore(root)
+    k.registerTag('T')
+    const c = k.addDraft({ tag: 'T', targetKind: 'Term', name: '词', payload: { name: '词' }, confidence: 0.9 })
+    k.reviewCandidate(c.id, 'approve')
+    k.materialize([c.id])
+    const dir = join(root, 'knowledge', 'versions', 'k-1')
+    const manifest = loadYaml(readFileSync(join(dir, 'manifest.yaml'), 'utf8'))
+    manifest.sources = manifest.sources.filter((s) => s.path !== 'objects.yaml')
+    manifest.contentDigest = createHash('sha256')
+      .update(manifest.sources.map((s) => `${s.path}:${s.sha256}`).join('\n'), 'utf8')
+      .digest('hex')
+    writeFileSync(join(dir, 'manifest.yaml'), dumpYaml(manifest), 'utf8')
+    const v = k.verifyVersion('k-1')
+    assert.equal(v.ok, false)
+    assert.equal(v.code, 'K_VERSION_DRIFT')
+    assert.match(v.reason, /missing base source declaration/)
   } finally {
     rmWorkspace(root)
   }

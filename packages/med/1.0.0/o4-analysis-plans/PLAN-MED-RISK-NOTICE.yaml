@@ -1,0 +1,23 @@
+kind: O4AnalysisPlan
+plan:
+  id: PLAN-MED-RISK-NOTICE
+  name: 临床用药风险提示分析计划
+  sceneRef: SCN-MED-RISK-NOTICE
+  steps:
+    - stepId: s1
+      stepType: DATA_INGEST
+    - stepId: s2
+      stepType: BEHAVIOR_CALL
+    - stepId: s3
+      stepType: RULE_EVALUATE
+      order: before-scoring
+    - stepId: s4
+      stepType: RULE_EVALUATE
+    - stepId: s5
+      stepType: SKILL_RUN
+      skillRefs:
+        - SKL-MED-NARRATIVE
+    - stepId: s6
+      stepType: AUDIT_CHECK
+    - stepId: s7
+      stepType: HUMAN_REVIEW

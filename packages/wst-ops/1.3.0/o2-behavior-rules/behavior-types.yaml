@@ -8,9 +8,6 @@ behaviors:
       - 待核实
       - 已记录
     trigger: 桶内混投记录（mixEvents 子记录）
-    # 混投处置单（生产包动作契约，OMF ①⑥）：复核通过/打回后对桶位开整改清运处置——
-    # 载荷字段按控件映射派生表单（ref→POPUP_SELECT、date→DATEPICKER、bool→CHECKBOX、
-    # float→NUMBER、备注类 widget:textarea→TEXTAREA）+ 审批双按钮（decisionKind: both）。
     actionContract:
       fields:
         - name: binRef

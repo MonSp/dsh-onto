@@ -1,0 +1,30 @@
+kind: O4AnalysisPlan
+plan:
+  id: PLAN-TAX-EXPORT-REFUND
+  name: 出口退税风险识别分析计划
+  sceneRef: SCN-TAX-EXPORT-REFUND
+  steps:
+    - label: 归一纳税人、出口单证、收汇、申报与购销关系
+      stepId: s1
+      stepType: DATA_INGEST
+    - label: 装载开票、申报、转账、购销、报关、收汇、退税申报、单证核验行为
+      stepId: s2
+      stepType: BEHAVIOR_CALL
+    - label: 排除段：白名单/退税已核销/代理出口证明齐全
+      order: before-scoring
+      stepId: s3
+      stepType: RULE_EVALUATE
+    - label: 打分段：公共 4 条 + 骗税带 3 条
+      stepId: s4
+      stepType: RULE_EVALUATE
+    - label: 单证收汇叙述
+      skillRefs:
+        - SKL-TAX-EXPORT-REFUND-NARRATIVE
+      stepId: s5
+      stepType: SKILL_RUN
+    - label: 三层闭合审计
+      stepId: s6
+      stepType: AUDIT_CHECK
+    - label: 人工复核
+      stepId: s7
+      stepType: HUMAN_REVIEW

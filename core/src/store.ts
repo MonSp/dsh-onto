@@ -38,14 +38,19 @@ import type {
   O1SourceMap,
   O2BehaviorType,
   O2ExclusionRule,
+  O2DerateRule,
   O2ScoreRule,
   O2SkillTemplate,
+  O4AnalysisPlan,
+  O5Query,
+  O6Behavior,
   OntologyPackage,
+  FeatureScaling,
   PackageDataSourceRef,
   PackageMeta,
   PackageStatus,
 } from './types.js'
-import { K_VERSION_FILES } from './types.js'
+import { K_VERSION_FILES, K_SOURCE_FILES } from './types.js'
 import { dumpYaml, loadYaml } from './yamlio.js'
 import {
   buildKnowledgeDualReport,
@@ -126,8 +131,14 @@ export const SOURCE_FILE_LAYOUT = {
   behaviorTypes: 'o2-behavior-rules/behavior-types.yaml',
   scoreRules: 'o2-behavior-rules/rules/score-rules.yaml',
   exclusionRules: 'o2-behavior-rules/rules/exclusion-rules.yaml',
+  derateRules: 'o2-behavior-rules/rules/derate-rules.yaml',
+  featureScaling: 'o2-behavior-rules/feature-scaling.yaml',
   skillTemplatesDir: 'o2-behavior-rules/skill-templates',
   scenariosDir: 'o3-scenarios',
+  // 类型判定指引新层（批 2/3/4 消费；目录缺失时 listSourceFiles 跳过，存量包零回归）
+  analysisPlansDir: 'o4-analysis-plans',
+  queriesDir: 'o5-queries',
+  behaviorsDir: 'o6-behaviors',
   fieldMaps: 'bindings/field-maps.yaml',
   apiSources: 'bindings/api-sources.yaml',
   sourceMaps: 'bindings/source-maps.yaml',
@@ -178,12 +189,25 @@ export function listSourceFiles(versionDir: string): string[] {
   push(SOURCE_FILE_LAYOUT.behaviorTypes)
   push(SOURCE_FILE_LAYOUT.scoreRules)
   push(SOURCE_FILE_LAYOUT.exclusionRules)
+  // 批 4 新 O2 源入指纹（评审 P1：漏登记 = 改/删不触发 DERIVED_DRIFT；缺失文件 push 自动跳过，存量零漂移）
+  push(SOURCE_FILE_LAYOUT.derateRules)
+  push(SOURCE_FILE_LAYOUT.featureScaling)
   for (const f of listYamlFiles(join(versionDir, SOURCE_FILE_LAYOUT.skillTemplatesDir))) {
     rel.push(`${SOURCE_FILE_LAYOUT.skillTemplatesDir}/${f.split(/[\\/]/).pop()}`)
   }
   for (const f of listYamlFiles(join(versionDir, SOURCE_FILE_LAYOUT.scenariosDir))) {
     const base = f.split(/[\\/]/).pop() as string
     rel.push(`${SOURCE_FILE_LAYOUT.scenariosDir}/${base}`)
+  }
+  // O4/O5/O6 新层进指纹（缺目录跳过；出现文件即登记，防 DERIVED_DRIFT 漏检）
+  for (const dir of [
+    SOURCE_FILE_LAYOUT.analysisPlansDir,
+    SOURCE_FILE_LAYOUT.queriesDir,
+    SOURCE_FILE_LAYOUT.behaviorsDir,
+  ]) {
+    for (const f of listYamlFiles(join(versionDir, dir))) {
+      rel.push(`${dir}/${f.split(/[\\/]/).pop()}`)
+    }
   }
   push(SOURCE_FILE_LAYOUT.fieldMaps)
   push(SOURCE_FILE_LAYOUT.apiSources)
@@ -329,6 +353,10 @@ function normalizeScenario(raw: Record<string, unknown>): OntologyPackage['scena
     ...(Array.isArray(raw['behaviorRefs']) ? { behaviorRefs: raw['behaviorRefs'] as string[] } : {}),
     ...(Array.isArray(raw['exclusionRefs']) ? { exclusionRefs: raw['exclusionRefs'] as string[] } : {}),
     ...(Array.isArray(raw['scoreRefs']) ? { scoreRefs: raw['scoreRefs'] as string[] } : {}),
+    // O4/O5/平台角色引用位（类型判定指引）
+    ...(Array.isArray(raw['flowRefs']) ? { flowRefs: raw['flowRefs'] as string[] } : {}),
+    ...(Array.isArray(raw['queryRefs']) ? { queryRefs: raw['queryRefs'] as string[] } : {}),
+    ...(Array.isArray(raw['roleRefs']) ? { roleRefs: raw['roleRefs'] as string[] } : {}),
     // scenario-prep S2.1：prep 归一保留错型，validate 报 PREP_INVALID
     ...(normalizeScenarioPrep(raw['prep']) !== undefined
       ? { prep: normalizeScenarioPrep(raw['prep'])! }
@@ -369,8 +397,12 @@ export function normalizeScenarioPrep(
   return out
 }
 
-/** 场景卡落盘形态（规范 §6.3：output_contract / review_gate 用 snake_case）。 */
-function scenarioToYaml(s: OntologyPackage['scenarios'][number]): Record<string, unknown> {
+/** 场景卡落盘形态（规范 §6.3：output_contract / review_gate 用 snake_case）。
+ * omitPipeline：flowRefs 命中 O4 计划的场景不回写 pipeline（步骤归计划，卡不内嵌）。 */
+function scenarioToYaml(
+  s: OntologyPackage['scenarios'][number],
+  opts?: { omitPipeline?: boolean },
+): Record<string, unknown> {
   return {
     id: s.id,
     name: s.name,
@@ -378,10 +410,13 @@ function scenarioToYaml(s: OntologyPackage['scenarios'][number]): Record<string,
     boundary: s.boundary,
     inputs: s.inputs,
     outputs: s.outputs,
-    pipeline: s.pipeline,
+    ...(opts?.omitPipeline ? {} : { pipeline: s.pipeline }),
     ...(s.behaviorRefs ? { behaviorRefs: s.behaviorRefs } : {}),
     ...(s.exclusionRefs ? { exclusionRefs: s.exclusionRefs } : {}),
     ...(s.scoreRefs ? { scoreRefs: s.scoreRefs } : {}),
+    ...(s.flowRefs ? { flowRefs: s.flowRefs } : {}),
+    ...(s.queryRefs ? { queryRefs: s.queryRefs } : {}),
+    ...(s.roleRefs ? { roleRefs: s.roleRefs } : {}),
     ...(s.prep ? { prep: s.prep } : {}),
     ...(s.reportSurface ? { reportSurface: s.reportSurface } : {}),
     output_contract: s.outputContract,
@@ -467,6 +502,22 @@ export function loadPackageDetailed(versionDir: string): DetailedPackageLoad {
     join(versionDir, SOURCE_FILE_LAYOUT.exclusionRules),
     {},
   ).rules ?? []
+  // DERATE 降权规则（批 4；文件缺省 = []）
+  const derateRules = readYamlFile<{ rules?: O2DerateRule[] }>(
+    join(versionDir, SOURCE_FILE_LAYOUT.derateRules),
+    {},
+  ).rules ?? []
+  // feature-scaling.yaml（批 4）：文件存在即透传（错型由 validate 报 FEATURE_SCALING_INVALID，不静默丢）
+  const fsRaw = readYamlFile<Record<string, unknown> | null>(
+    join(versionDir, SOURCE_FILE_LAYOUT.featureScaling),
+    null,
+  )
+  let featureScaling: FeatureScaling | undefined
+  if (fsRaw !== null) {
+    // 剥掉落盘用 kind 键（评审：往返不带多余键）
+    const { kind: _kind, ...rest } = fsRaw
+    featureScaling = rest as unknown as FeatureScaling
+  }
   const skillTemplates: O2SkillTemplate[] = []
   for (const f of listYamlFiles(join(versionDir, SOURCE_FILE_LAYOUT.skillTemplatesDir))) {
     const doc = readYamlFile<SkillTemplatesDoc>(f, {})
@@ -522,16 +573,64 @@ export function loadPackageDetailed(versionDir: string): DetailedPackageLoad {
     }
   }
 
+  // O4 分析计划（类型判定指引批 2）：加载 + load 期解析——flowRefs 命中计划的场景，
+  // 内存 pipeline 共享计划步骤数组（消费点/派生/wire/客户端统一读 pipeline；
+  // knowledge 接线 splice 同时写进计划）。缺目录 = 零回归。
+  const analysisPlans: O4AnalysisPlan[] = []
+  for (const f of listYamlFiles(join(versionDir, SOURCE_FILE_LAYOUT.analysisPlansDir))) {
+    const doc = readYamlFile<Record<string, unknown>>(f, {})
+    const raw = doc['plan']
+    if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+      analysisPlans.push(raw as O4AnalysisPlan)
+    }
+  }
+  const planById = new Map(analysisPlans.map((p) => [p.id, p]))
+  for (const sc of scenarios) {
+    if (sc.flowRefs === undefined || sc.flowRefs.length === 0) continue
+    // 评审 P1：sceneRef 一致性 + steps 数组守卫（坏计划不炸 load，由 validate 报 PLAN_INVALID）
+    const hit = sc.flowRefs
+      .map((fid) => planById.get(fid))
+      .find((p) => p !== undefined && (p.sceneRef === undefined || p.sceneRef === sc.id))
+    if (hit !== undefined && Array.isArray(hit.steps)) {
+      sc.pipeline = hit.steps as unknown as OntologyPackage['scenarios'][number]['pipeline']
+    }
+  }
+
+  // O6 行为模型（类型判定指引批 3）：o6-behaviors/ 每行为一文件；缺目录 = 零回归
+  const o6Behaviors: O6Behavior[] = []
+  for (const f of listYamlFiles(join(versionDir, SOURCE_FILE_LAYOUT.behaviorsDir))) {
+    const doc = readYamlFile<Record<string, unknown>>(f, {})
+    const raw = doc['behavior']
+    if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+      o6Behaviors.push(raw as O6Behavior)
+    }
+  }
+
+  // O5 查询（类型判定指引批 4）：o5-queries/ 每查询一文件；缺目录 = 零回归
+  const queries: O5Query[] = []
+  for (const f of listYamlFiles(join(versionDir, SOURCE_FILE_LAYOUT.queriesDir))) {
+    const doc = readYamlFile<Record<string, unknown>>(f, {})
+    const raw = doc['query']
+    if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+      queries.push(raw as O5Query)
+    }
+  }
+
   const pkg: OntologyPackage = {
     meta,
     objects: o1.objects,
     relations: o1.relations,
     dictionaries: o1.dictionaries,
     behaviors,
+    o6Behaviors,
     scoreRules,
     exclusionRules,
+    derateRules,
     skillTemplates,
     scenarios,
+    analysisPlans,
+    queries,
+    ...(featureScaling !== undefined ? { featureScaling } : {}),
     fieldMaps,
     apiSources,
     sourceMaps,
@@ -694,8 +793,56 @@ export function savePackage(versionDir: string, pkg: OntologyPackage): void {
   }
   const scnDir = join(versionDir, SOURCE_FILE_LAYOUT.scenariosDir)
   rmSync(scnDir, { recursive: true, force: true })
+  const planIds = new Set((pkg.analysisPlans ?? []).map((p) => p.id))
   for (const sc of pkg.scenarios) {
-    writeYamlFile(join(scnDir, `${sc.id}.yaml`), { kind: 'O3ScenarioCard', scenario: scenarioToYaml(sc) })
+    // flowRefs 命中计划 → 步骤归 o4-analysis-plans/，卡不回写 pipeline
+    const bound = (sc.flowRefs ?? []).some((fid) => planIds.has(fid))
+    writeYamlFile(join(scnDir, `${sc.id}.yaml`), {
+      kind: 'O3ScenarioCard',
+      scenario: scenarioToYaml(sc, { omitPipeline: bound }),
+    })
+  }
+  // 评审 P1：bound 场景的 pipeline 被替换（wire JSON 往返 / ScenarioCard update 赋新数组）时，
+  // 以场景 pipeline 回写计划 steps——单一事实源不静默丢编辑（同一引用则跳过）。
+  // 空 pipeline 不覆盖计划（「卡不内嵌步骤 → 内存 pipeline 为空」是合法的手工构造形态，计划为准）。
+  for (const sc of pkg.scenarios) {
+    if (sc.flowRefs === undefined || sc.flowRefs.length === 0) continue
+    const plan = (pkg.analysisPlans ?? []).find(
+      (p) => sc.flowRefs?.includes(p.id) && (p.sceneRef === undefined || p.sceneRef === sc.id),
+    )
+    if (plan === undefined || !Array.isArray(sc.pipeline) || sc.pipeline.length === 0) continue
+    if ((sc.pipeline as unknown) === (plan.steps as unknown)) continue
+    if (JSON.stringify(sc.pipeline) !== JSON.stringify(plan.steps)) {
+      plan.steps = structuredClone(sc.pipeline) as unknown as typeof plan.steps
+    }
+  }
+  const planDir = join(versionDir, SOURCE_FILE_LAYOUT.analysisPlansDir)
+  rmSync(planDir, { recursive: true, force: true })
+  for (const p of pkg.analysisPlans ?? []) {
+    writeYamlFile(join(planDir, `${p.id}.yaml`), { kind: 'O4AnalysisPlan', plan: p })
+  }
+  const o6Dir = join(versionDir, SOURCE_FILE_LAYOUT.behaviorsDir)
+  rmSync(o6Dir, { recursive: true, force: true })
+  for (const b of pkg.o6Behaviors ?? []) {
+    writeYamlFile(join(o6Dir, `${b.id}.yaml`), { kind: 'O6Behavior', behavior: b })
+  }
+  const queryDir = join(versionDir, SOURCE_FILE_LAYOUT.queriesDir)
+  rmSync(queryDir, { recursive: true, force: true })
+  for (const q of pkg.queries ?? []) {
+    writeYamlFile(join(queryDir, `${q.id}.yaml`), { kind: 'O5Query', query: q })
+  }
+  // DERATE 与 feature-scaling：非空/在场才写，空则清文件——存量包字节稳定（派生指纹零漂移）
+  const derateFile = join(versionDir, SOURCE_FILE_LAYOUT.derateRules)
+  if ((pkg.derateRules ?? []).length > 0) {
+    writeYamlFile(derateFile, { kind: 'O2DerateRules', rules: pkg.derateRules })
+  } else {
+    rmSync(derateFile, { force: true })
+  }
+  const fsFile = join(versionDir, SOURCE_FILE_LAYOUT.featureScaling)
+  if (pkg.featureScaling !== undefined) {
+    writeYamlFile(fsFile, { kind: 'FeatureScaling', ...pkg.featureScaling })
+  } else {
+    rmSync(fsFile, { force: true })
   }
   writeYamlFile(join(versionDir, SOURCE_FILE_LAYOUT.fieldMaps), {
     kind: 'O1FieldMaps',
@@ -815,6 +962,10 @@ export class PackageWorkspace {
       exclusionRules: [],
       skillTemplates: [],
       scenarios: [],
+      analysisPlans: [],
+      o6Behaviors: [],
+      queries: [],
+      derateRules: [],
       fieldMaps: [],
       apiSources: [],
       sourceMaps: [],
@@ -1013,13 +1164,8 @@ function archiveKnowledgeOf(versionDir: string, meta: PackageMeta): PackageArchi
   return { versions: { [kres.binding.kver]: texts }, ...(index !== null ? { index } : {}) }
 }
 
-const ARCHIVE_K_FILES = new Set<string>([
-  K_VERSION_FILES.manifest,
-  K_VERSION_FILES.objects,
-  K_VERSION_FILES.relations,
-  K_VERSION_FILES.terms,
-  K_VERSION_FILES.dicts,
-])
+// 允许集 = manifest + 七源（批 1）；4 源旧版本归档（子集）同样合法
+const ARCHIVE_K_FILES = new Set<string>([K_VERSION_FILES.manifest, ...K_SOURCE_FILES])
 
 /** 随行 K 形状校验（wire 归档 JSON 属外部输入；导入前整体拒绝，不留半写状态）。 */
 function assertArchivedKnowledge(knowledge: PackageArchiveKnowledge): void {

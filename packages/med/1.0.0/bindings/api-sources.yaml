@@ -3,7 +3,7 @@ sources:
   - id: SRC-MED-HIS
     name: HIS 医嘱与药品库
     sourceType: SCHEMA_API
-    endpoint: "legacy://his"
+    endpoint: legacy://his
     description: 患者、医嘱、药品主数据
   - id: SRC-MED-RULEBOOK
     name: 用药规则手册

@@ -2,7 +2,7 @@ kind: O1ObjectTypes
 objects:
   - id: OBJ-WST-BIN
     name: 垃圾桶
-    idRule: "<bin_id>"
+    idRule: <bin_id>
     attributes:
       - name: binId
         type: string
@@ -29,9 +29,10 @@ objects:
       - 停用
       - 报废
     description: 校园废弃物收集点（桶位）登记对象
+    knowledgeRef: KOBJ-WST-BIN
   - id: OBJ-WST-ROUTE
     name: 清运路线
-    idRule: "<route_id>"
+    idRule: <route_id>
     attributes:
       - name: routeId
         type: string
@@ -47,3 +48,4 @@ objects:
       - 在用
       - 停用
     description: 清运路线（按覆盖桶位组织清运作业）
+    knowledgeRef: KOBJ-WST-ROUTE

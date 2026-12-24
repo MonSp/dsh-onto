@@ -82,7 +82,9 @@ export function buildTaskSignature(input: {
     .join('>')
   const scoreRefs = scenario.scoreRefs ?? pkg.scoreRules.map((r) => r.id)
   const exclusionRefs = scenario.exclusionRefs ?? pkg.exclusionRules.map((r) => r.id)
-  const ruleRefs = [...new Set([...scoreRefs, ...exclusionRefs])].sort()
+  // DERATE 包级生效：折进签名防「同签名不同降权」假同构短路
+  const derateRefs = (pkg.derateRules ?? []).map((r) => r.id)
+  const ruleRefs = [...new Set([...scoreRefs, ...exclusionRefs, ...derateRefs])].sort()
   const ruleShape = ruleShapeOf(pkg, ruleRefs)
   const skillRefs = [...new Set(scenario.pipeline.flatMap((s) => s.skillRefs ?? []))].sort()
   const inputShape = scenario.inputs.map((i) => `${i.name}:${i.type}`).sort()
@@ -108,6 +110,8 @@ function ruleShapeOf(pkg: OntologyPackage, ruleRefs: readonly string[]): string[
       if (s) return `${id}:${s.weight}:${s.expression}:${s.threshold ?? ''}`
       const e = pkg.exclusionRules.find((r) => r.id === id)
       if (e) return `${id}:${e.action}:${e.factor ?? ''}:${e.condition}`
+      const d = (pkg.derateRules ?? []).find((r) => r.id === id)
+      if (d) return `${id}:derate:${d.derateFactor}:${d.condition}`
       return id
     })
     .sort()
