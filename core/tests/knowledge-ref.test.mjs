@@ -652,7 +652,7 @@ test('收口②：绑定包 JSON 归档随行 K 快照——导出自包含、�
     const archive = src.exportVersion('k-ship', '1.0.0')
     assert.ok(archive.knowledge, '绑定包归档须随行 K 快照')
     assert.deepEqual(Object.keys(archive.knowledge.versions), [seeded.kver])
-    assert.equal(Object.keys(archive.knowledge.versions[seeded.kver]).length, 5, 'manifest + 四源文件')
+    assert.equal(Object.keys(archive.knowledge.versions[seeded.kver]).length, 8, 'manifest + 七源文件（批 1）')
     assert.equal(typeof archive.knowledge.index, 'string', 'K 索引随行')
     const wire = JSON.parse(JSON.stringify(archive)) // wire JSON 往返同形
 
