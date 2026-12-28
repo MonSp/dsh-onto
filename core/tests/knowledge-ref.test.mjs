@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -430,6 +431,22 @@ test('P2：跨层指纹——K 新版本不触碰已绑定 B；K 快照篡改/�
     assert.ok(validatePackageDir(dir).errors.some((e) => e.code === 'K_VERSION_DRIFT'))
     writeFileSync(kObjPath, original, 'utf8')
     assert.equal(verifyDerived(dir).ok, true, '恢复后门禁复绿')
+
+    // K 快照 manifest 源清单重复 path（重算 digest）→ resolveKnowledgeBinding 拒收 K_VERSION_DRIFT（反自证）
+    const kManifestPath = join(root, 'knowledge', 'versions', 'k-1', 'manifest.yaml')
+    const origManifestText = readFileSync(kManifestPath, 'utf8')
+    const mDoc = loadYaml(origManifestText)
+    mDoc.sources = [...mDoc.sources, { ...mDoc.sources[0] }]
+    mDoc.contentDigest = createHash('sha256')
+      .update(mDoc.sources.map((s) => `${s.path}:${s.sha256}`).join('\n'), 'utf8')
+      .digest('hex')
+    writeFileSync(kManifestPath, dumpYaml(mDoc), 'utf8')
+    const dupRes = resolveKnowledgeBinding(dir, readPackageMeta(dir))
+    assert.equal(dupRes.ok, false)
+    assert.equal(dupRes.code, 'K_VERSION_DRIFT')
+    assert.match(dupRes.reason, /重复 path/)
+    writeFileSync(kManifestPath, origManifestText, 'utf8')
+    assert.equal(verifyDerived(dir).ok, true, '恢复后门禁复绿（manifest）')
 
     // 回退派生：无 K 时用包内 O1 派生（manifest 无 knowledgeRef）→ 门禁放行；
     // K 出现后须重派生（fail-closed：manifest knowledgeRef missing）

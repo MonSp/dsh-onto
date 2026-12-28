@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { loadPackage, savePackage, validatePackage, loadYaml } from '../dist/index.js'
+import { loadPackage, savePackage, validatePackage, loadYaml, derivePackage, runScenario } from '../dist/index.js'
 import { mkWorkspaceWithPkg, rmWorkspace } from './helpers.mjs'
 
 function planFixture(overrides = {}) {
@@ -224,6 +224,61 @@ test('评审 P1：未绑定 K 的包挂元素 knowledgeRef → REF_UNCLOSED（�
       objects: pkg.objects.map((o, i) => (i === 0 ? { ...o, knowledgeRef: 'KOBJ-TST-A' } : o)),
     })
     assert.ok(errs.some((e) => e.startsWith('REF_UNCLOSED') && e.includes('knowledgeRef')), JSON.stringify(errs))
+  } finally {
+    rmWorkspace(root)
+  }
+})
+
+test('评审 P1-2：O4 计划含 QUERY 步（带 queryRefs）→ runScenario 不抛 UNKNOWN_STEP_TYPE，输出显式 skippedSteps', () => {
+  const { dir, root, pkg } = mkWorkspaceWithPkg()
+  try {
+    const card = { ...pkg.scenarios[0], flowRefs: ['PLAN-TST-Q'], pipeline: [] }
+    const plan = {
+      id: 'PLAN-TST-Q',
+      name: '带查询步的分析计划',
+      sceneRef: 'SCN-TST-1',
+      steps: [
+        { stepId: 'q1', stepType: 'QUERY', queryRefs: ['QUERY-TST-LIST'] },
+        { stepId: 'p1', stepType: 'DATA_INGEST', dependsOn: ['q1'] },
+        { stepId: 'p2', stepType: 'BEHAVIOR_CALL', dependsOn: ['p1'] },
+        { stepId: 'p3', stepType: 'RULE_EVALUATE', order: 'before-scoring', dependsOn: ['p2'] },
+        { stepId: 'p4', stepType: 'RULE_EVALUATE', dependsOn: ['p3'] },
+        { stepId: 'p5', stepType: 'AUDIT_CHECK', dependsOn: ['p4'] },
+        { stepId: 'p6', stepType: 'HUMAN_REVIEW', dependsOn: ['p5'] },
+      ],
+    }
+    const query = {
+      id: 'QUERY-TST-LIST',
+      name: '候选列表',
+      sourceObjects: ['OBJ-TST-A'],
+      resultColumns: [{ objectRef: 'OBJ-TST-A', attr: 'a1', as: 'colA' }],
+      aggregation: 'none',
+    }
+    savePackage(dir, { ...pkg, scenarios: [card], analysisPlans: [plan], queries: [query] })
+
+    const loaded = loadPackage(dir)
+    assert.deepEqual(
+      loaded.scenarios[0].pipeline.map((s) => s.stepId),
+      ['q1', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6'],
+      'load 期以计划步骤覆盖 pipeline（卡不内嵌 pipeline）',
+    )
+    assert.deepEqual(
+      errLines(loaded).filter((e) => /QUERY|PLAN|queryRefs/.test(e)),
+      [],
+      '合法 QUERY 步计划校验无错（缺 queryRefs 仍由 validate 拒收，见上一条用例）',
+    )
+
+    derivePackage(dir)
+    const result = runScenario(dir, 'SCN-TST-1', {
+      objects: [{ id: 'A1', type: 'OBJ-TST-A', attrs: { a1: 'x' } }],
+      relations: [],
+      behaviors: [],
+      candidates: [{ candidateId: 'C1', objectRef: 'A1', features: { f1: 0.5 }, tags: [] }],
+    })
+    assert.deepEqual(result.skippedSteps, ['q1'], 'QUERY 步显式留痕未执行（stepId 数组）')
+    assert.equal(result.reviewBarrier, undefined, '末步 HUMAN_REVIEW 无后续步 → 无人审屏障')
+    assert.equal(result.candidates.length, 1)
+    assert.equal(result.audit.passed, true, JSON.stringify(result.audit.checks))
   } finally {
     rmWorkspace(root)
   }

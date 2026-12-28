@@ -717,3 +717,28 @@ test('K verify 反自证（评审 P1）：manifest 删基础源声明+重算 dig
     rmWorkspace(root)
   }
 })
+
+test('K verify 反自证（评审 P1）：manifest 源清单声明重复 path+重算 digest 仍判 K_VERSION_DRIFT', () => {
+  const root = mkRoot()
+  try {
+    const k = new KStore(root)
+    k.registerTag('T')
+    const c = k.addDraft({ tag: 'T', targetKind: 'Term', name: '词', payload: { name: '词' }, confidence: 0.9 })
+    k.reviewCandidate(c.id, 'approve')
+    k.materialize([c.id])
+    const dir = join(root, 'knowledge', 'versions', 'k-1')
+    const manifest = loadYaml(readFileSync(join(dir, 'manifest.yaml'), 'utf8'))
+    // 重复声明同一源（objects.yaml 两条）：声明条目数不变但去重后缺项——防重复项抵消缺失项自证
+    manifest.sources = [...manifest.sources, { ...manifest.sources.find((s) => s.path === 'objects.yaml') }]
+    manifest.contentDigest = createHash('sha256')
+      .update(manifest.sources.map((s) => `${s.path}:${s.sha256}`).join('\n'), 'utf8')
+      .digest('hex')
+    writeFileSync(join(dir, 'manifest.yaml'), dumpYaml(manifest), 'utf8')
+    const v = k.verifyVersion('k-1')
+    assert.equal(v.ok, false)
+    assert.equal(v.code, 'K_VERSION_DRIFT')
+    assert.match(v.reason, /duplicate source path in manifest/)
+  } finally {
+    rmWorkspace(root)
+  }
+})
