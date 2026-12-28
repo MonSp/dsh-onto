@@ -93,7 +93,7 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 |---|---|
 | `types.ts` | O1/O2/O3/O4/O5/O6 模型类型（O4AnalysisPlan/O5Query/O6Behavior/O2DerateRule/FeatureScaling）、K 三新要素（KnowledgeSource/KnowledgeRule/KnowledgeBehavior）、运行时、知识库草案 |
 | `ids.ts` | ID 语法 `<TYPE>-<TAG>-<NAME>` / `dict-<slug>` / `OBJ.attr`；新前缀 KOBJ/R/BEHAVIOR/PLAN/QUERY 与旧 OBJ/REL/BHV 双轨（ISSUED 旧版本须持续可加载） |
-| `store.ts` | 包存储 + 签发状态机（DRAFT→IN_REVIEW→ISSUED；绑定包签发前 K 须已签发，否则 `KNOWLEDGE_REF_UNISSUED`/`KNOWLEDGE_REF_UNRESOLVED` 拒签）+ 导入导出（绑定包归档随行 K 快照 `archive.knowledge`，导入缺则落盘、已存在不覆盖）+ O4/O5/O6 新层目录读写（`o4-analysis-plans/`、`o5-queries/`、`o6-behaviors/`、`derate-rules.yaml`、`feature-scaling.yaml` 非空才写保存量指纹零漂移）+ 场景卡 flowRefs 命中计划时 load 期以计划步骤覆盖内存 pipeline、保存不回写卡 |
+| `store.ts` | 包存储 + 签发状态机（DRAFT→IN_REVIEW→ISSUED；绑定包签发前 K 须已签发，否则 `KNOWLEDGE_REF_UNISSUED`/`KNOWLEDGE_REF_UNRESOLVED` 拒签）+ 导入导出（绑定包归档随行 K 快照 `archive.knowledge`，导入缺则落盘、已存在不覆盖）+ O4/O5/O6 新层目录读写（`o4-analysis-plans/`、`o5-queries/`、`o6-behaviors/`、`derate-rules.yaml`、`feature-scaling.yaml` 非空才写保存量指纹零漂移）+ 场景卡 flowRefs 命中计划时 load 期以计划步骤覆盖内存 pipeline、保存不回写卡；步骤编辑一律走场景 pipeline，计划侧 steps 单改会被保存回写覆盖（当前无活编辑面，勿新增计划侧步骤编辑入口） |
 | `validate.ts` | 校验全规则（引用闭合/权重/字典/事件/属性）+ 质量分 + 元素级认证（P0-3：certifyElement/CERT_STALE/ISSUE_GATE_CERT）+ 认证三态聚合（certificationRollup：certified/partial/pending，可见性感知徽章）+ O4（sceneRef 唯一/步骤 DAG 无环 ≤20/QUERY 步）/O5（来源与结果列闭合/关联白名单/一对多显式 aggregation）/O6（失败语义/补偿禁上联动链/跨对象联动）/DERATE（0<f≤1）/feature-scaling（0≤review<high≤1，缺失 warn）/元素级 knowledgeRef 语法与 K 命中 |
 | `derive.ts` / `loadgate.ts` | 派生链 + manifest 指纹 + DERIVED_DRIFT 门禁 |
 | `rules.ts` | 表达式求值（无 eval）+ 排除→打分 |
