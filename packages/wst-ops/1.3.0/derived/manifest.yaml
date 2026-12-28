@@ -7,8 +7,8 @@ knowledgeRef:
   kver: k-2
   namespace: default
   contentDigest: c1291ccad88672b3bfecf86c867051b00de20dd5bc1ed9a8420b63fdc1211812
-generatedAt: 2026-12-23T13:41:20.087Z
-sourceDigest: f4af8475683f83c869a71b3f4f5f8f3278e49dce8466a29a92389fdd0717ad35
+generatedAt: 2026-12-28T02:50:06.247Z
+sourceDigest: 5b30adfbed778f99ce97e140ec2079136887a2b7aee8e3e5c934de81ad654afa
 sources:
   - path: package.yaml
     sha256: db2aec1fd9be912eb1162be5f49327014babbfda6d0e1b4cadf28311f88decad
@@ -21,7 +21,7 @@ sources:
   - path: o1-objects/dictionaries/dict-wst-zone.yaml
     sha256: 62728c4e6f287b8b1081d1acee6e553254804ff1d44c421b181b3122c40ac250
   - path: o2-behavior-rules/behavior-types.yaml
-    sha256: 326301fe7231c93f00197154da9a3a62085e0751c6c1fcb2ac9a331599a74c9a
+    sha256: 9c0bfc00e32ada4653512d57622ff3f4ff496995573ff767a0c8c6d49e662c61
   - path: o2-behavior-rules/rules/score-rules.yaml
     sha256: 2aa3781d123073929b82ab5a4b8386b5ff42864e0d650db9b2c2688f70ef0146
   - path: o2-behavior-rules/rules/exclusion-rules.yaml

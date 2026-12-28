@@ -7,8 +7,8 @@ knowledgeRef:
   kver: k-2
   namespace: default
   contentDigest: c1291ccad88672b3bfecf86c867051b00de20dd5bc1ed9a8420b63fdc1211812
-generatedAt: 2026-12-23T13:41:19.860Z
-sourceDigest: e302fd98bd1ebb150a51b1270b963f5c2184b60f5776f01702bf2aa7f027ffe3
+generatedAt: 2026-12-28T02:50:05.972Z
+sourceDigest: 2848890ec29ab615585d26a3037113bf3a5d5e96d08a82c276913e886c22e141
 sources:
   - path: package.yaml
     sha256: 98c65f60a11b2e80a3350cdee51be3554ce29af1da6c8bc3ec39b9e9fc42f9ae
@@ -56,7 +56,7 @@ sources:
   - path: o4-analysis-plans/PLAN-TAX-FAKE-INVOICE.yaml
     sha256: 11753e0d03ea1d9a63933253597e43059df33685468b12474a6642ca2d069ff4
   - path: bindings/field-maps.yaml
-    sha256: f21d51a0773930ac658ac6c0c1362211fba2d4a962e8bcbbaff37e1157abc26c
+    sha256: 0540e358f61e9a1718d00da5db7b39fedc078238e195ff5bd84dbc0ae5b6bc2d
     layer: L2
   - path: bindings/api-sources.yaml
     sha256: 353214ba81e0863663b2cc87ef6102cfc16796a15a105d9e02f76273227c6db1
