@@ -236,6 +236,29 @@ test('静态闭合：relation targetCollection 悬空 → SM_REL_ENDPOINT（对�
   assert.deepEqual(checkSourceMapsStatic(pkg).filter((i) => i.code === 'SM_REL_ENDPOINT' && i.message.includes('targetCollection')), [])
 })
 
+test('静态闭合：behaviorType 指向 O6 行为 → 不报 SM_BHV_UNKNOWN；真悬空仍报（评审 P2-6 同型缺口）', () => {
+  const pkg = minimalPkg({
+    o6Behaviors: [
+      { id: 'BEHAVIOR-TST-MERGE', name: '合并建档', capability: 'WRITE', ownerEntity: 'OBJ-TST-A', objectEntity: 'OBJ-TST-B', inputObjectTypes: ['OBJ-TST-B'], failureSemantics: 'ABORT' },
+    ],
+  })
+  const mkMap = (behaviorType) => [
+    {
+      id: 'SM-TST-B',
+      kind: 'behavior-list',
+      collection: 'rows',
+      behaviorType,
+      objectRefTemplate: '<ref>',
+      eventsPath: 'events',
+    },
+  ]
+  pkg.sourceMaps = mkMap('BEHAVIOR-TST-MERGE')
+  assert.deepEqual(checkSourceMapsStatic(pkg).filter((i) => i.code === 'SM_BHV_UNKNOWN'), [])
+  // 真悬空（O6/O2 均不存在）→ 仍拒
+  pkg.sourceMaps = mkMap('BEHAVIOR-TST-NOPE')
+  assert.ok(checkSourceMapsStatic(pkg).some((i) => i.code === 'SM_BHV_UNKNOWN'))
+})
+
 test('预览：缺字段 / 类型不符 / 必填未覆盖 + 计数', () => {
   const pkg = minimalPkg()
   pkg.objects[0].attributes.push({ name: 'a3', type: 'float', required: true })

@@ -135,6 +135,22 @@ test('断链② featureRecipes.filter.type 悬空 → FEATURE_RECIPE_INVALID（c
   const ok = minimalPkg()
   ok.featureRecipes = [{ name: 'f2', kind: 'count', source: 'behaviors', filter: { type: 'BHV-TST-X' } }]
   assert.deepEqual(validatePackage(ok).errors.filter((e) => e.code === 'FEATURE_RECIPE_INVALID'), [])
+  // 评审 P2-6 同型缺口：O6 行为作 filter.type 也是合法行为类型（o6-behaviors/）→ 不误报
+  const okO6 = minimalPkg({
+    o6Behaviors: [
+      { id: 'BEHAVIOR-TST-MERGE', name: '合并建档', capability: 'WRITE', ownerEntity: 'OBJ-TST-A', objectEntity: 'OBJ-TST-B', inputObjectTypes: ['OBJ-TST-B'], failureSemantics: 'ABORT' },
+    ],
+  })
+  okO6.featureRecipes = [{ name: 'f2', kind: 'count', source: 'behaviors', filter: { type: 'BEHAVIOR-TST-MERGE' } }]
+  assert.deepEqual(validatePackage(okO6).errors.filter((e) => e.code === 'FEATURE_RECIPE_INVALID'), [])
+  // O6 闭包只放行包内存在的 O6 id；真悬空仍拒
+  const badO6 = minimalPkg({
+    o6Behaviors: [
+      { id: 'BEHAVIOR-TST-MERGE', name: '合并建档', capability: 'WRITE', ownerEntity: 'OBJ-TST-A', objectEntity: 'OBJ-TST-B', inputObjectTypes: ['OBJ-TST-B'], failureSemantics: 'ABORT' },
+    ],
+  })
+  badO6.featureRecipes = [{ name: 'f2', kind: 'count', source: 'behaviors', filter: { type: 'BEHAVIOR-TST-NOPE' } }]
+  assert.ok(validatePackage(badO6).errors.some((e) => e.code === 'FEATURE_RECIPE_INVALID' && e.message.includes('filter.type')))
 })
 
 test('断链④ prep.expand.relationTypes 悬空 → REF_UNCLOSED（悬空类型名不得静默过滤邻域）', () => {

@@ -136,6 +136,42 @@ test('O6 校验：capability/failureSemantics 枚举、COMPENSATE 补偿引用�
   }
 })
 
+test('评审 P2-1：补偿行为作 syncTriggers 链头（自身发起联动）同拒；被指向位维持拒绝；无联动的补偿行为放行', () => {
+  const { root, pkg } = mkWorkspaceWithPkg()
+  const base = { ...pkg, o6Behaviors: [o6Fixture(), o6Undo()] }
+  try {
+    // 1) 链头位：UNDO 是 MERGE 的补偿目标（compensateTargets），自身又声明 syncTriggers → 拒
+    //    （指引 §五「补偿行为禁止出现在任何 syncTriggers 链上」是字面全位禁令，链头不算例外）
+    let errs = errLines({
+      ...base,
+      o6Behaviors: [
+        o6Fixture({ syncTriggers: undefined }),
+        o6Undo({ objectEntity: 'OBJ-TST-A', syncTriggers: [{ behaviorRef: 'BEHAVIOR-TST-MERGE' }] }),
+      ],
+    })
+    assert.ok(
+      errs.some((e) => e.startsWith('BEHAVIOR_INVALID') && e.includes('补偿行为') && e.includes('链头')),
+      JSON.stringify(errs),
+    )
+
+    // 2) 被指向位维持拒绝（既有口径不回退）：MERGE 发起联动指向补偿目标 UNDO
+    errs = errLines({
+      ...base,
+      o6Behaviors: [
+        o6Fixture({ syncTriggers: [{ behaviorRef: 'BEHAVIOR-TST-UNDO' }] }),
+        o6Undo({ objectEntity: 'OBJ-TST-A' }),
+      ],
+    })
+    assert.ok(errs.some((e) => e.includes('补偿行为') && e.includes('syncTriggers')), JSON.stringify(errs))
+
+    // 3) 普通补偿行为（被指向为补偿目标、无自身联动）→ 不因本条被拒
+    errs = errLines(base)
+    assert.deepEqual(errs.filter((e) => /BEHAVIOR/.test(e)), [], JSON.stringify(errs))
+  } finally {
+    rmWorkspace(root)
+  }
+})
+
 test('O6 孤儿：无场景承载（显式 behaviorRefs 均不含它）→ ORPHAN_BEHAVIOR warn；缺省=全部语义不算孤儿', () => {
   const { root, pkg } = mkWorkspaceWithPkg()
   try {

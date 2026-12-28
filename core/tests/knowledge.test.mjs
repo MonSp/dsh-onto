@@ -639,6 +639,41 @@ test('payload.id 与包内已有 ID 冲突 → 拒绝，不产生重复 ID', asy
   }
 })
 
+test('评审 P2-6：payload.id 撞 O6 行为 ID → 草案期即拒 DUP_ID（idTaken 覆盖 o6Behaviors，不留到 validate）', () => {
+  const pkg = minimalPkg({
+    o6Behaviors: [
+      { id: 'BEHAVIOR-TST-MERGE', name: '合并建档', capability: 'WRITE', ownerEntity: 'OBJ-TST-A', objectEntity: 'OBJ-TST-B', inputObjectTypes: ['OBJ-TST-B'], failureSemantics: 'ABORT' },
+    ],
+  })
+  assert.throws(
+    () =>
+      applyDraftToPackage(pkg, {
+        layer: 'O1',
+        targetKind: 'ObjectType',
+        name: '撞 O6 的对象',
+        payload: { id: 'BEHAVIOR-TST-MERGE', name: '撞 O6 的对象', attributes: [] },
+        confidence: 0.9,
+        rationale: '',
+        conclusionLike: false,
+      }),
+    (e) => e?.code === 'DUP_ID',
+    '显式 payload.id 与 O6 行为 ID 重复须在草案期拒绝',
+  )
+  assert.equal(pkg.objects.length, 2, '拒绝后不产生重复 ID 元素')
+  // 不撞车的显式 id 照常放行（防误伤）
+  const ok = applyDraftToPackage(pkg, {
+    layer: 'O1',
+    targetKind: 'ObjectType',
+    name: '新对象',
+    payload: { id: 'OBJ-TST-NEW', name: '新对象', attributes: [] },
+    confidence: 0.9,
+    rationale: '',
+    conclusionLike: false,
+  })
+  assert.equal(ok, 'OBJ-TST-NEW')
+  assert.equal(pkg.objects.length, 3)
+})
+
 test('物化侧数值兜底：reviewGate.threshold/weight 的 NaN 不入库，回退默认', () => {
   const pkg = minimalPkg()
   applyDraftToPackage(pkg, {

@@ -272,6 +272,46 @@ test('P2：knowledgeRef 双解析合并 O1；validate 跨层闭合；graph/featu
 
 /* ── 双算比对冲突 + 包内优先 + 保存过滤 ─────────────────────────────────── */
 
+test('评审 P2-4：包内两个本地元素 knowledgeRef 指向同一 K 元素 → KNOWLEDGE_REF_DUP_TARGET（local↔K 一对一配对）', () => {
+  const ws = mkWorkspace()
+  const root = ws.root
+  try {
+    // K 侧先落一个知识对象（元素级 knowledgeRef 的 KOBJ-* 链接目标）
+    const seeded = seedKFromO1(
+      root,
+      {
+        dictionaries: [],
+        objects: [{ id: 'KOBJ-TST-X', name: '知识对象', attributes: [{ name: 'x', type: 'string' }] }],
+        relations: [],
+      },
+      'TST',
+    )
+    assert.equal(seeded.kver, 'k-1')
+    const dir = ws.createPackage({ name: 'dup-link', version: '1.0.0', domain: 'TST', knowledgeRef: { version: 'kver:k-1' } })
+    const meta = readPackageMeta(dir)
+    const pkg = minimalPkg({
+      meta,
+      objects: [
+        { id: 'OBJ-TST-A', name: '甲', idRule: '<c>:<a>', attributes: [{ name: 'a1', type: 'string' }], knowledgeRef: 'KOBJ-TST-X' },
+        { id: 'OBJ-TST-B', name: '乙', attributes: [{ name: 'b1', type: 'float' }], knowledgeRef: 'KOBJ-TST-X' },
+      ],
+    })
+    savePackage(dir, pkg)
+    const rep = validatePackageDir(dir)
+    const dup = rep.errors.filter((e) => e.code === 'KNOWLEDGE_REF_DUP_TARGET')
+    assert.equal(dup.length, 1, JSON.stringify(rep.errors))
+    assert.match(dup[0].message, /KOBJ-TST-X/)
+
+    // 收敛为一对一（去掉第二个链接）→ 该 error 消失，包仍可校验
+    const single = structuredClone(pkg)
+    delete single.objects[1].knowledgeRef
+    savePackage(dir, single)
+    assert.deepEqual(validatePackageDir(dir).errors.filter((e) => e.code === 'KNOWLEDGE_REF_DUP_TARGET'), [])
+  } finally {
+    rmWorkspace(root)
+  }
+})
+
 test('P2：双算比对——同 ID 一致/冲突（包内优先，冲突 error）；保存只写包内本地 O1；命名空间不符/缺版本', () => {
   const ws = mkWorkspace()
   const root = ws.root
