@@ -8,6 +8,7 @@
  *   SKILL_RUN     方法论/叙述（引用 O2 模板，禁认定）
  *   AUDIT_CHECK   三层闭合闸门
  *   HUMAN_REVIEW  人工复核标记
+ *   QUERY         O4 查询步（调用 O5）；运行期查询执行通道未接入 → 显式记入 skippedSteps（未执行）
  *
  * 运行时加载前必须过派生门禁（缺 manifest / 指纹不符 → DERIVED_DRIFT 拒绝加载）。
  * 输出永远不含「认定」；humanReviewRequired 恒为 true。
@@ -380,6 +381,9 @@ export function runScenario(
   // 人审屏障（T2.2）：HUMAN_REVIEW 是硬停点——自动执行越过人审点的步骤不跑，
   // 落 reviewBarrier 留痕待人工放行后再恢复（恢复通道另行交付；现包 HUMAN_REVIEW 均为末步，零回归）。
   let reviewBarrier: { stepId: string; skipped: string[] } | undefined
+  // QUERY 步（O4 计划调用 O5）：运行期查询执行通道未接入——与 SKILL_RUN/AUDIT_CHECK 同为
+  // 延迟/空操作语义，但显式留痕为未执行步骤（不静默跳过，也不抛 UNKNOWN_STEP_TYPE）。
+  const querySkippedStepIds: string[] = []
   for (const [stepIdx, step] of scenario.pipeline.entries()) {
     if (reviewBarrier !== undefined) {
       // AUDIT_CHECK 是输出装配时恒执行的核验（非动作），不计 skipped——
@@ -431,6 +435,13 @@ export function runScenario(
       }
       case 'AUDIT_CHECK': {
         // 审计在输出装配后统一执行（依赖完整输出）
+        break
+      }
+      case 'QUERY': {
+        // O4 查询步（调用 O5）：运行期查询执行通道尚未接入——延迟/空操作语义同
+        // SKILL_RUN/AUDIT_CHECK，但显式记入 skippedSteps（与 reviewBarrier.skipped 同形：
+        // stepId 字符串数组），输出面明确「未执行」不冒充已执行。
+        querySkippedStepIds.push(step.stepId)
         break
       }
       case 'HUMAN_REVIEW': {
@@ -592,7 +603,9 @@ export function runScenario(
                 : '内联数据未经可信取数核验——结论仅在该数据集内自洽',
         }
 
-  const result: ScenarioRunResult = {
+  // skippedSteps：QUERY 步未执行留痕（stepId 数组，与 reviewBarrier.skipped 同形）；
+  // 无 QUERY 步时不出现该键——存量输出零回归。
+  const result: ScenarioRunResult & { skippedSteps?: string[] } = {
     scenarioId,
     runId,
     startedAt,
@@ -609,6 +622,7 @@ export function runScenario(
     audit: { checks: [], forbiddenPhraseHits: [], passed: true },
     ...(prepSummary !== undefined ? { prep: prepSummary } : {}),
     ...(reviewBarrier !== undefined ? { reviewBarrier } : {}),
+    ...(querySkippedStepIds.length > 0 ? { skippedSteps: querySkippedStepIds } : {}),
     ...(dataTrust !== undefined ? { dataTrust } : {}),
     ...(draftElements !== undefined ? { draftElements } : {}),
   }

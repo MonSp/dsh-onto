@@ -121,6 +121,8 @@ export function buildModelGraph(input: {
   for (const f of pkg.fieldMaps) add(f.id, 'fieldMap', 'O1', f.id)
   for (const s of pkg.apiSources) add(s.id, 'apiSource', 'O1', s.name)
   for (const b of pkg.behaviors) add(b.id, 'behavior', 'O2', b.name)
+  // O6 行为（类型判定指引批 3）：动作族同成行为节点（GraphNode.layer 联合仅 O1–O3，沿用行为族 O2 层）。
+  for (const b of pkg.o6Behaviors ?? []) add(b.id, 'behavior', 'O2', b.name)
   for (const r of pkg.scoreRules) add(r.id, 'scoreRule', 'O2', r.name)
   for (const r of pkg.exclusionRules) add(r.id, 'exclusionRule', 'O2', r.name)
   for (const s of pkg.skillTemplates) add(s.id, 'skillTemplate', 'O2', s.name)
@@ -173,6 +175,23 @@ export function buildModelGraph(input: {
       pushEdge(edges, edgeSeen, nodeIds, { from: b.id, to: rel, kind: 'relation' })
     }
   }
+  // O6 行为引用边：owner/object/inputObjectTypes → O1 对象；补偿/联动行为、外置规则同步入图
+  for (const b of pkg.o6Behaviors ?? []) {
+    pushEdge(edges, edgeSeen, nodeIds, { from: b.id, to: b.ownerEntity, kind: 'anchor', label: b.name })
+    pushEdge(edges, edgeSeen, nodeIds, { from: b.id, to: b.objectEntity, kind: 'ref' })
+    for (const t of b.inputObjectTypes ?? []) {
+      pushEdge(edges, edgeSeen, nodeIds, { from: b.id, to: t, kind: 'ref' })
+    }
+    if (b.compensateBehaviorRef !== undefined) {
+      pushEdge(edges, edgeSeen, nodeIds, { from: b.id, to: b.compensateBehaviorRef, kind: 'ref', label: '补偿' })
+    }
+    for (const t of b.syncTriggers ?? []) {
+      pushEdge(edges, edgeSeen, nodeIds, { from: b.id, to: t.behaviorRef, kind: 'ref', label: '联动' })
+    }
+    if (b.ruleRef !== undefined) {
+      pushEdge(edges, edgeSeen, nodeIds, { from: b.id, to: b.ruleRef, kind: 'ref', label: '规则' })
+    }
+  }
   for (const s of pkg.skillTemplates) {
     for (const ruleId of Object.keys(s.weights)) {
       pushEdge(edges, edgeSeen, nodeIds, { from: s.id, to: ruleId, kind: 'skill-rule' })
@@ -186,7 +205,12 @@ export function buildModelGraph(input: {
     }
     // v0.2.1 全链路：场景语义引用位入图（与 scenario.ts 执行缺省对齐——省略 = 全部）。
     // 此前 behaviorRefs/scoreRefs/exclusionRefs 只进校验与运行，图上 O3→O2 断链、排除规则可孤立。
-    for (const id of sc.behaviorRefs ?? pkg.behaviors.map((b) => b.id)) {
+    // behaviorRefs 缺省 = 全部行为（O2 旧行为 ∪ O6 行为，双轨同列）
+    const defaultBehaviorIds = [
+      ...pkg.behaviors.map((b) => b.id),
+      ...(pkg.o6Behaviors ?? []).map((b) => b.id),
+    ]
+    for (const id of sc.behaviorRefs ?? defaultBehaviorIds) {
       pushEdge(edges, edgeSeen, nodeIds, { from: sc.id, to: id, kind: 'behavior-ref', label: '行为' })
     }
     for (const id of sc.scoreRefs ?? pkg.scoreRules.map((r) => r.id)) {

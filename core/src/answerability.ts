@@ -381,6 +381,8 @@ export function checkAnswerable(
     ...pkg.objects.map((o) => o.id),
     ...pkg.relations.map((r) => r.id),
     ...pkg.behaviors.map((b) => b.id),
+    // O6 行为（批 3）与旧 O2 行为同列可定义类型池（双轨并存至迁移波次收口）
+    ...(pkg.o6Behaviors ?? []).map((b) => b.id),
   ]
   for (const type of objTypes) {
     checked++
@@ -388,6 +390,7 @@ export function checkAnswerable(
       pkg.objects.some((o) => o.id === type)
       || pkg.relations.some((r) => r.id === type)
       || pkg.behaviors.some((b) => b.id === type)
+      || (pkg.o6Behaviors ?? []).some((b) => b.id === type)
     if (!defined) {
       const candidates = nearestCandidates(type, definedTypePool)
       gaps.push({
@@ -423,6 +426,7 @@ export function checkAnswerable(
     for (const o of pkg.objects) { addConcept(o.id); addConcept(o.name) }
     for (const r of pkg.relations) { addConcept(r.id); addConcept(r.name) }
     for (const b of pkg.behaviors) { addConcept(b.id); addConcept(b.name) }
+    for (const b of pkg.o6Behaviors ?? []) { addConcept(b.id); addConcept(b.name) }
     for (const f of featNames) addConcept(f)
     for (const f of recipes.keys()) addConcept(f)
     for (const i of scenario.inputs) addConcept(i.name)
@@ -431,6 +435,7 @@ export function checkAnswerable(
       ...pkg.objects.flatMap((o) => [o.id, o.name]),
       ...pkg.relations.flatMap((r) => [r.id, r.name]),
       ...pkg.behaviors.flatMap((b) => [b.id, b.name]),
+      ...(pkg.o6Behaviors ?? []).flatMap((b) => [b.id, b.name]),
       ...featNames,
       ...recipes.keys(),
     ]
