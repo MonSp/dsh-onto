@@ -196,7 +196,12 @@ export function runAudit(input: AuditInput): AuditOutcome {
 
   /* ── O2 闭合：行为实例与规则命中真实发生 ─────────────────────────── */
   {
-    const behaviorTypeIds = new Set(input.pkg.behaviors.map((b) => b.id))
+    // 行为类型 id 双轨（类型判定指引批 3）：O2 旧 behavior-types ∪ O6 行为（BEHAVIOR-*），
+    // 与 scenario.ts materializeBehaviors 同口径——O6 行为实例的 type 同样可回指 O2 闭合。
+    const behaviorTypeIds = new Set([
+      ...input.pkg.behaviors.map((b) => b.id),
+      ...(input.pkg.o6Behaviors ?? []).map((b) => b.id),
+    ])
     const ruleIds = new Set(input.pkg.scoreRules.map((r) => r.id))
     const problems: string[] = []
     for (const b of input.behaviorInstances) {

@@ -5,60 +5,72 @@ relations:
     from: OBJ-AML-CUSTOMER
     to: OBJ-AML-ACCOUNT
     attributes:
-      - { name: since, type: date }
-
+      - name: since
+        type: date
+    knowledgeRef: R-AML-HOLDS
   - id: REL-AML-OUTBOUND
     name: 转出
     from: OBJ-AML-ACCOUNT
     to: OBJ-AML-TXN
     attributes:
-      - { name: role, type: string }
-
+      - name: role
+        type: string
+    knowledgeRef: R-AML-OUTBOUND
   - id: REL-AML-INBOUND
     name: 转入
     from: OBJ-AML-TXN
     to: OBJ-AML-ACCOUNT
     attributes:
-      - { name: role, type: string }
-
+      - name: role
+        type: string
+    knowledgeRef: R-AML-INBOUND
   - id: REL-AML-CONTROLS
     name: 控制
     from: OBJ-AML-CUSTOMER
     to: OBJ-AML-ACCOUNT
     attributes:
-      - { name: controlType, type: string }
-
+      - name: controlType
+        type: string
+    knowledgeRef: R-AML-CONTROLS
   - id: REL-AML-BENEFITS
     name: 受益
     from: OBJ-AML-BENEFICIARY
     to: OBJ-AML-ACCOUNT
     attributes:
-      - { name: benefRatio, type: float }
-
+      - name: benefRatio
+        type: float
+    knowledgeRef: R-AML-BENEFITS
   - id: REL-AML-SAME-DEVICE
     name: 同设备
     from: OBJ-AML-CUSTOMER
     to: OBJ-AML-CUSTOMER
     attributes:
-      - { name: deviceId, type: string, required: true }
-
+      - name: deviceId
+        type: string
+        required: true
+    knowledgeRef: R-AML-SAME-DEVICE
   - id: REL-AML-SAME-ADDR
     name: 同地址
     from: OBJ-AML-CUSTOMER
     to: OBJ-AML-CUSTOMER
     attributes:
-      - { name: addr, type: string, required: true }
-
+      - name: addr
+        type: string
+        required: true
+    knowledgeRef: R-AML-SAME-ADDR
   - id: REL-AML-PAID-TO
     name: 交易流向商户
     from: OBJ-AML-TXN
     to: OBJ-AML-MERCHANT
     attributes:
-      - { name: settleAt, type: date }
-
+      - name: settleAt
+        type: date
+    knowledgeRef: R-AML-PAID-TO
   - id: REL-AML-HIT
     name: 名单命中
     from: OBJ-AML-LIST-HIT
     to: OBJ-AML-CUSTOMER
     attributes:
-      - { name: matchedBy, type: string }
+      - name: matchedBy
+        type: string
+    knowledgeRef: R-AML-HIT

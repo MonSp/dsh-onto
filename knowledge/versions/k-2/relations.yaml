@@ -1,0 +1,325 @@
+kind: KnowledgeRelations
+relations:
+  - id: R-AML-HOLDS
+    name: 持卡
+    from: KOBJ-AML-CUSTOMER
+    to: KOBJ-AML-ACCOUNT
+    attributes:
+      - name: since
+        type: date
+        sourceRef: SRC-AML-CORE
+    sourceRef: SRC-AML-CORE
+  - id: R-AML-OUTBOUND
+    name: 转出
+    from: KOBJ-AML-ACCOUNT
+    to: KOBJ-AML-TXN
+    attributes:
+      - name: role
+        type: string
+        sourceRef: SRC-AML-CORE
+    sourceRef: SRC-AML-CORE
+  - id: R-AML-INBOUND
+    name: 转入
+    from: KOBJ-AML-TXN
+    to: KOBJ-AML-ACCOUNT
+    attributes:
+      - name: role
+        type: string
+        sourceRef: SRC-AML-CORE
+    sourceRef: SRC-AML-CORE
+  - id: R-AML-CONTROLS
+    name: 控制
+    from: KOBJ-AML-CUSTOMER
+    to: KOBJ-AML-ACCOUNT
+    attributes:
+      - name: controlType
+        type: string
+        sourceRef: SRC-AML-CORE
+    sourceRef: SRC-AML-CORE
+  - id: R-AML-BENEFITS
+    name: 受益
+    from: KOBJ-AML-BENEFICIARY
+    to: KOBJ-AML-ACCOUNT
+    attributes:
+      - name: benefRatio
+        type: float
+        sourceRef: SRC-AML-CORE
+    sourceRef: SRC-AML-CORE
+  - id: R-AML-SAME-DEVICE
+    name: 同设备
+    from: KOBJ-AML-CUSTOMER
+    to: KOBJ-AML-CUSTOMER
+    attributes:
+      - name: deviceId
+        type: string
+        required: true
+        sourceRef: SRC-AML-CORE
+    sourceRef: SRC-AML-CORE
+  - id: R-AML-SAME-ADDR
+    name: 同地址
+    from: KOBJ-AML-CUSTOMER
+    to: KOBJ-AML-CUSTOMER
+    attributes:
+      - name: addr
+        type: string
+        required: true
+        sourceRef: SRC-AML-CORE
+    sourceRef: SRC-AML-CORE
+  - id: R-AML-PAID-TO
+    name: 交易流向商户
+    from: KOBJ-AML-TXN
+    to: KOBJ-AML-MERCHANT
+    attributes:
+      - name: settleAt
+        type: date
+        sourceRef: SRC-AML-CORE
+    sourceRef: SRC-AML-CORE
+  - id: R-AML-HIT
+    name: 名单命中
+    from: KOBJ-AML-LIST-HIT
+    to: KOBJ-AML-CUSTOMER
+    attributes:
+      - name: matchedBy
+        type: string
+        sourceRef: SRC-AML-RISKLIST
+    sourceRef: SRC-AML-RISKLIST
+  - id: R-MED-PRESCRIBES
+    name: 开立
+    from: KOBJ-MED-DEPT
+    to: KOBJ-MED-ORDER
+    attributes:
+      - name: at
+        type: date
+        sourceRef: SRC-MED-HIS
+    sourceRef: SRC-MED-HIS
+  - id: R-MED-CONTAINS
+    name: 医嘱包含药品
+    from: KOBJ-MED-ORDER
+    to: KOBJ-MED-DRUG
+    attributes:
+      - name: dose
+        type: float
+        sourceRef: SRC-MED-HIS
+    sourceRef: SRC-MED-HIS
+  - id: R-MED-TREATS
+    name: 作用于患者
+    from: KOBJ-MED-ORDER
+    to: KOBJ-MED-PATIENT
+    attributes:
+      - name: course
+        type: string
+        sourceRef: SRC-MED-HIS
+    sourceRef: SRC-MED-HIS
+  - id: R-TAX-OWNS-ACCOUNT
+    name: 纳税人持有账户
+    from: KOBJ-TAX-TAXPAYER
+    to: KOBJ-TAX-BANK-ACCOUNT
+    attributes:
+      - name: since
+        type: date
+        sourceRef: SRC-TAX-CORE
+      - name: role
+        type: string
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: R-TAX-FLOW-FROM
+    name: 流水付款账户
+    from: KOBJ-TAX-BANK-FLOW
+    to: KOBJ-TAX-BANK-ACCOUNT
+    attributes:
+      - name: role
+        type: string
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: R-TAX-FLOW-TO
+    name: 流水收款账户
+    from: KOBJ-TAX-BANK-FLOW
+    to: KOBJ-TAX-BANK-ACCOUNT
+    attributes:
+      - name: role
+        type: string
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: R-TAX-ISSUES-INVOICE
+    name: 销方开票
+    from: KOBJ-TAX-TAXPAYER
+    to: KOBJ-TAX-INVOICE
+    attributes:
+      - name: role
+        type: string
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: R-TAX-RECEIVES-INVOICE
+    name: 购方受票
+    from: KOBJ-TAX-TAXPAYER
+    to: KOBJ-TAX-INVOICE
+    attributes:
+      - name: role
+        type: string
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: R-TAX-INVOICE-HAS-LINE
+    name: 发票含明细
+    from: KOBJ-TAX-INVOICE
+    to: KOBJ-TAX-INVOICE-LINE
+    attributes: []
+    sourceRef: SRC-TAX-CORE
+  - id: R-TAX-LINE-GOODS
+    name: 明细对应货物
+    from: KOBJ-TAX-INVOICE-LINE
+    to: KOBJ-TAX-GOODS
+    attributes:
+      - name: matchType
+        type: enum
+        enumValuesRef: dict-tax-match-type
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: R-TAX-SUPPLY
+    name: 上下游购销关系
+    from: KOBJ-TAX-TAXPAYER
+    to: KOBJ-TAX-TAXPAYER
+    attributes:
+      - name: direction
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: amount
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: goodsCode
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: period
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: source
+        type: string
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: R-TAX-RELATED-PARTY
+    name: 关联关系
+    from: KOBJ-TAX-TAXPAYER
+    to: KOBJ-TAX-TAXPAYER
+    attributes:
+      - name: relationType
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: shareRatio
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: controlFlag
+        type: bool
+        sourceRef: SRC-TAX-CORE
+      - name: since
+        type: date
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: R-TAX-FILES-RETURN
+    name: 纳税人申报
+    from: KOBJ-TAX-TAXPAYER
+    to: KOBJ-TAX-TAX-RETURN
+    attributes:
+      - name: role
+        type: string
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: R-TAX-RETURN-INVOICE
+    name: 票表比对
+    from: KOBJ-TAX-TAX-RETURN
+    to: KOBJ-TAX-INVOICE
+    attributes:
+      - name: matchType
+        type: enum
+        enumValuesRef: dict-tax-match-type
+        sourceRef: SRC-TAX-CORE
+      - name: diffAmount
+        type: float
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: R-TAX-FLOW-INVOICE
+    name: 票款对应
+    from: KOBJ-TAX-BANK-FLOW
+    to: KOBJ-TAX-INVOICE
+    attributes:
+      - name: matchType
+        type: enum
+        enumValuesRef: dict-tax-match-type
+        sourceRef: SRC-TAX-CORE
+      - name: amount
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: lagDays
+        type: int
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: R-TAX-FLOW-TAXPAY
+    name: 缴税流水
+    from: KOBJ-TAX-BANK-FLOW
+    to: KOBJ-TAX-TAX-RETURN
+    attributes:
+      - name: taxType
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: amount
+        type: float
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: R-TAX-EXPORT-DOC-OWNER
+    name: 单证出口方
+    from: KOBJ-TAX-EXPORT-DOC
+    to: KOBJ-TAX-TAXPAYER
+    attributes:
+      - name: role
+        type: string
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: R-TAX-EXPORT-DOC-GOODS
+    name: 单证对应货物
+    from: KOBJ-TAX-EXPORT-DOC
+    to: KOBJ-TAX-GOODS
+    attributes:
+      - name: matchType
+        type: enum
+        enumValuesRef: dict-tax-match-type
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: R-TAX-FX-RECEIPT-DOC
+    name: 收汇对应报关单
+    from: KOBJ-TAX-FX-RECEIPT
+    to: KOBJ-TAX-EXPORT-DOC
+    attributes:
+      - name: matchType
+        type: enum
+        enumValuesRef: dict-tax-match-type
+        sourceRef: SRC-TAX-CORE
+      - name: diffAmount
+        type: float
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: R-TAX-FX-RECEIPT-ACCOUNT
+    name: 收汇入账
+    from: KOBJ-TAX-FX-RECEIPT
+    to: KOBJ-TAX-BANK-ACCOUNT
+    attributes:
+      - name: role
+        type: string
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: R-TAX-BENCHMARK-MATCH
+    name: 行业基准匹配
+    from: KOBJ-TAX-TAXPAYER
+    to: KOBJ-TAX-INDUSTRY-BENCHMARK
+    attributes:
+      - name: period
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: deviation
+        type: float
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: R-WST-COVERS
+    name: 路线覆盖桶位
+    from: KOBJ-WST-ROUTE
+    to: KOBJ-WST-BIN
+    attributes: []
+    description: 清运路线对垃圾桶的覆盖关系（来源 routes.covers 数组外键）
+    sourceRef: SRC-WST-CORE

@@ -1317,7 +1317,7 @@ test('A-9 无 prep 路径 RunRecord 与现状逐字节一致（无 inputDigest/p
     ])
     assert.ok(rec.instanceBind, '提供 versionDir 的运行须落 instanceBind')
     assert.equal(rec.instanceBind.datasetDigest, rec.datasetDigest)
-    assert.equal(rec.instanceBind.knowledgeVersion, 'k-1', 'aml@1.0.0 已绑定 knowledgeRef → k-1')
+    assert.equal(rec.instanceBind.knowledgeVersion, 'k-2', 'aml@1.0.0 已绑定 knowledgeRef → k-2（批 5 迁移）')
     assert.ok(rec.instanceBind.businessOntology.manifestDigest)
   } finally {
     rmSync(join(ws.root, 'runs'), { recursive: true, force: true })

@@ -3,39 +3,44 @@ package: med-safety
 version: 1.0.0
 domain: MED
 knowledgeRef:
-  version: kver:k-1
-  kver: k-1
+  version: kver:k-2
+  kver: k-2
   namespace: default
-  contentDigest: 3936fde1989d54fa2384abffbe84e5556610e9ca1df4ccea512a6e9c42fc6dd7
-generatedAt: 2026-12-22T07:11:03.331Z
-sourceDigest: 1376b0a99747918f91aeb07505807c11583841e8500de8b531f30ebc298e9a6e
+  contentDigest: c1291ccad88672b3bfecf86c867051b00de20dd5bc1ed9a8420b63fdc1211812
+generatedAt: 2026-12-23T13:41:19.607Z
+sourceDigest: a8931c87e11dbbff87d1799f78bcea08b4b3f4d427e64b8210c8bdf9baea26e6
 sources:
   - path: package.yaml
-    sha256: 985580d74c0d21efd761c61a11088651fc953bf1d3cc8bf27941854a343dcb3e
+    sha256: 7386f705d33e0e53c436879d02cf7cafcc79b2e87397f5d478663e3957ce3e31
   - path: o1-objects/object-types.yaml
-    sha256: 3aed3991e68f46919d18a970e71adb905a605f7e04c7c0194c865cbd6b292c20
+    sha256: 2b201c64549d1ec96ff5a162582fcf7248cf9cfaaa7151dd077e52cb747eb18e
   - path: o1-objects/relation-types.yaml
-    sha256: a6570a46b18929a7fef5339b6b0c330da6070e3f70ca509fa9205ebc13d64209
+    sha256: ce1b1ea5364dd581604e50ba9494dce3684c8a4ed5d30ef101882a5013a1d507
   - path: o1-objects/dictionaries/dict-drug-category.yaml
-    sha256: 3a480eb0e483ba1810e224148fca79c137c1cce5ee155a317a559a5d5584884d
+    sha256: 7597cf01939d7a5854ef876fe8e794059ea6e43327841d95b068048b004aa7b8
   - path: o1-objects/dictionaries/dict-order-status.yaml
-    sha256: 32865aa0c1c051663e9fa40ebf5766a33d6fd964c2ced82921989c88787dc2a2
+    sha256: 98f8017a5eebb09a0be3fdaf3d125f5895e1f8ba1d1a88953f509e5eb5909d84
   - path: o2-behavior-rules/behavior-types.yaml
-    sha256: beb32e4662be965a5f21f5b81f8274d8f5a0772346a98e9c2f90b59e20d7204f
+    sha256: cc6c146cc72448006a93f9b62f3eb4226a638f812df42f3625dbe7cc2c2d087a
   - path: o2-behavior-rules/rules/score-rules.yaml
-    sha256: 6142965505387c64bf779f5fefd4ef94f0b61b5e4d59787dfed5cdfc1a558a59
+    sha256: 3f83ecb89ca7198eae9377575ff7fc699cc5895b8ad6091701ab52d4079623a5
   - path: o2-behavior-rules/rules/exclusion-rules.yaml
-    sha256: 84f81c2e67a570634c8977badea630fe35dc433c4b408357845f260ad8fe3bde
+    sha256: 516a200cef5b23857e9e2e574391170ef1ef8bad3f41c68a6f02cf12b890a61f
   - path: o2-behavior-rules/skill-templates/SKL-MED-NARRATIVE.yaml
-    sha256: e0fa3d7a3b7c59b2f8269d6539f9de940e620c3aacdcc8f084e6bfc8217e9642
+    sha256: 1ff5cb7d5d53bb0702a2d69e78b8066d61046cd4169d3fb566aa2f876810b60d
     layer: L3
   - path: o3-scenarios/SCN-MED-RISK-NOTICE.yaml
-    sha256: 97120d32db2447a8e5d76ae70759b92bde7a6c2d24fc184b5a98b63041aac064
+    sha256: eff43b4d57187687efb8152b6f8e2dbc0c9bb64067acb374877356433dd9fda0
+  - path: o4-analysis-plans/PLAN-MED-RISK-NOTICE.yaml
+    sha256: 605ec02dd43dcf3fe9186e8c83a41283e2d35b7282499c145312af1de30d8f6b
   - path: bindings/field-maps.yaml
     sha256: 409b7e2c382598019340fe2c18119f95c90e4424dd0146ff7b0198a6c61aad7a
     layer: L2
   - path: bindings/api-sources.yaml
-    sha256: e20a95de5654f112b2fe06d638e125ba9e9b8eaaa287691ef0477de80caa9f9d
+    sha256: 560c32803280e1f1d480cd0ef03b26dfdaaeed5149a77c1034257584145fc979
+    layer: L2
+  - path: bindings/source-maps.yaml
+    sha256: 1620f1c83aa0b2dcd7b3443185533b34cf7d1ebc9e0f37e0177127828fe4ea68
     layer: L2
 derived:
   - path: derived/tool-contracts/tool-contracts.yaml

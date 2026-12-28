@@ -5,18 +5,22 @@ relations:
     from: OBJ-MED-DEPT
     to: OBJ-MED-ORDER
     attributes:
-      - { name: at, type: date }
-
+      - name: at
+        type: date
+    knowledgeRef: R-MED-PRESCRIBES
   - id: REL-MED-CONTAINS
     name: 医嘱包含药品
     from: OBJ-MED-ORDER
     to: OBJ-MED-DRUG
     attributes:
-      - { name: dose, type: float }
-
+      - name: dose
+        type: float
+    knowledgeRef: R-MED-CONTAINS
   - id: REL-MED-TREATS
     name: 作用于患者
     from: OBJ-MED-ORDER
     to: OBJ-MED-PATIENT
     attributes:
-      - { name: course, type: string }
+      - name: course
+        type: string
+    knowledgeRef: R-MED-TREATS

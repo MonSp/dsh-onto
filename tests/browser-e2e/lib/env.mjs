@@ -287,8 +287,6 @@ export function seedWorkbenchState(root) {
   //（dataDir = workspace 上一级；host 布局 dataDir/knowledge），否则门禁/校验按回退上墙
   const kSrc = join(REPO_ROOT, 'knowledge')
   const kDst = join(root, '..', 'knowledge')
-  const kSrcManifest = join(kSrc, 'versions', 'k-1', 'manifest.yaml')
-  const kDstManifest = join(kDst, 'versions', 'k-1', 'manifest.yaml')
   const textSame = (a, b) => {
     try {
       return readFileSync(a, 'utf8') === readFileSync(b, 'utf8')
@@ -296,15 +294,26 @@ export function seedWorkbenchState(root) {
       return false
     }
   }
-  // 守卫看 k-1 是否落位：backend 启动会建**空** index（KStore 构造副作用）——只查 index.yaml 会漏拷（R45 B02 根因）。
-  // 另：仓库 K 状态演进（如 k-1 人工签发 DRAFT→ISSUED）→ profile 快照/索引须随仓库刷新，
-  // 否则种子工作区永远停在旧签发态，E2E 测不到发布线真实状态（K 快照不可变，整目录换新即可）。
-  const kMissing = existsSync(kSrcManifest) && !existsSync(kDstManifest)
-  const kStale = existsSync(kSrcManifest) && existsSync(kDstManifest)
-    && (!textSame(kSrcManifest, kDstManifest) || !textSame(join(kSrc, 'index.yaml'), join(kDst, 'index.yaml')))
+  // 守卫看**全部** K 版本是否落位（批 5 起 k-1 之外还有 k-2——按版本清单逐一比对）：
+  // backend 启动会建**空** index（KStore 构造副作用）——只查 index.yaml 会漏拷（R45 B02 根因）。
+  // 另：仓库 K 状态演进（如 k-1 人工签发 DRAFT→ISSUED、批 5 新增 k-2）→ profile 快照/索引须随仓库刷新，
+  // 否则种子工作区永远停在旧状态，E2E 测不到发布线真实状态（K 快照不可变，整目录换新即可）。
+  const kPresent = existsSync(join(kSrc, 'index.yaml')) || existsSync(join(kSrc, 'versions'))
+  const srcVersions = kPresent && existsSync(join(kSrc, 'versions'))
+    ? readdirSync(join(kSrc, 'versions')).filter((n) => /^k-\d+$/.test(n))
+    : []
+  const kMissing = kPresent && srcVersions.some((n) => !existsSync(join(kDst, 'versions', n, 'manifest.yaml')))
+  const kStale = kPresent && !kMissing && (
+    !textSame(join(kSrc, 'index.yaml'), join(kDst, 'index.yaml'))
+    || srcVersions.some((n) => !textSame(join(kSrc, 'versions', n, 'manifest.yaml'), join(kDst, 'versions', n, 'manifest.yaml')))
+  )
   if (kMissing || kStale) {
+    // 只同步 index.yaml + versions（不覆盖 dst 的 queue/candidates.json 队列数据）
     mkdirSync(kDst, { recursive: true })
-    for (const n of readdirSync(kSrc)) cpSync(join(kSrc, n), join(kDst, n), { recursive: true, force: true })
+    if (existsSync(join(kSrc, 'index.yaml'))) cpSync(join(kSrc, 'index.yaml'), join(kDst, 'index.yaml'), { force: true })
+    if (existsSync(join(kSrc, 'versions'))) {
+      cpSync(join(kSrc, 'versions'), join(kDst, 'versions'), { recursive: true, force: true })
+    }
   }
   // 派生自愈 + 质量报告刷新（R45 B02 / R46 B01 根因）：cpSync 镜像不删除残留 extra 文件
   //（如历史 source map init 留下的空 bindings/source-maps.yaml）→ manifest 缺列即 DERIVED_DRIFT；

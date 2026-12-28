@@ -1,0 +1,26 @@
+kind: KnowledgeVersionManifest
+kver: k-2
+seq: 2
+namespace: default
+status: DRAFT
+createdAt: 2026-12-23T13:41:19.143Z
+createdBy: migrate-k2（批 5 迁移脚本）
+parent: k-1
+contentDigest: c1291ccad88672b3bfecf86c867051b00de20dd5bc1ed9a8420b63fdc1211812
+sources:
+  - path: objects.yaml
+    sha256: 1a2fadae8b84d5cb9b5424fc992177745ce2bfd36b0e2d6422231c63a4f44db9
+  - path: relations.yaml
+    sha256: 24a95c58f5023f0761158e8267e00f26d273545f56d1af82af5518e764afd924
+  - path: terms.yaml
+    sha256: ab8aa7ad73a0a14832d6dd80f3f23f744f61c57a00179d36f857af536127676a
+  - path: dicts.yaml
+    sha256: 0180833828abd2ac26499769ad4b19094282eac39bbb87eea9d3daaecded0640
+  - path: sources.yaml
+    sha256: cdf7f46dfd42fd522bc8921292ffdbfe6b04664c423fe375978aea23dc32f82e
+  - path: rules.yaml
+    sha256: 7e07799142b8c4dd94d8e516949fb87d2f9d3aa7137639eeb0c2a700b3a9ebc4
+  - path: behaviors.yaml
+    sha256: 46294c0a53ca148f22c4ec20251f10ca81848c94001ccf7ed1bfe20c71fabad5
+transitions: []
+note: 批 5 ID 全量统一：OBJ→KOBJ、REL→R；登记 5 个来源锚点并回填对象/属性/关系 sourceRef（属性继承对象/关系级锚点，待人审细化）。DRAFT——ISSUED 签发留人工。

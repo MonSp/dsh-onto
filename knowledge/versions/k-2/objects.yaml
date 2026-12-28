@@ -1,0 +1,667 @@
+kind: KnowledgeObjects
+objects:
+  - id: KOBJ-AML-CUSTOMER
+    name: 客户
+    idRule: <bank_code>:<cust_no>
+    attributes:
+      - name: custNo
+        type: string
+        required: true
+        sourceRef: SRC-AML-CORE
+      - name: custName
+        type: string
+        sourceRef: SRC-AML-CORE
+      - name: custType
+        type: enum
+        enumValuesRef: dict-cust-type
+        sourceRef: SRC-AML-CORE
+      - name: idType
+        type: string
+        sourceRef: SRC-AML-CORE
+      - name: idNo
+        type: string
+        sourceRef: SRC-AML-CORE
+      - name: openDate
+        type: date
+        sourceRef: SRC-AML-CORE
+    lifecycle:
+      - active
+      - frozen
+      - closed
+    description: 对公/个人客户的统一登记对象
+    sourceRef: SRC-AML-CORE
+  - id: KOBJ-AML-ACCOUNT
+    name: 账户
+    idRule: <bank_code>:<acct_no>
+    attributes:
+      - name: acctNo
+        type: string
+        required: true
+        sourceRef: SRC-AML-CORE
+      - name: acctType
+        type: enum
+        enumValuesRef: dict-acct-type
+        sourceRef: SRC-AML-CORE
+      - name: openDate
+        type: date
+        sourceRef: SRC-AML-CORE
+      - name: status
+        type: string
+        sourceRef: SRC-AML-CORE
+      - name: ownerRef
+        type: ref
+        refObject: KOBJ-AML-CUSTOMER
+        sourceRef: SRC-AML-CORE
+    lifecycle:
+      - active
+      - dormant
+      - closed
+    sourceRef: SRC-AML-CORE
+  - id: KOBJ-AML-TXN
+    name: 交易
+    idRule: <bank_code>:<txn_id>
+    attributes:
+      - name: txnId
+        type: string
+        required: true
+        sourceRef: SRC-AML-CORE
+      - name: amount
+        type: float
+        required: true
+        sourceRef: SRC-AML-CORE
+      - name: currency
+        type: string
+        sourceRef: SRC-AML-CORE
+      - name: occurredAt
+        type: date
+        sourceRef: SRC-AML-CORE
+      - name: txnType
+        type: enum
+        enumValuesRef: dict-txn-type
+        sourceRef: SRC-AML-CORE
+      - name: channel
+        type: enum
+        enumValuesRef: dict-channel
+        sourceRef: SRC-AML-CORE
+      - name: counterpartyAcct
+        type: string
+        sourceRef: SRC-AML-CORE
+    sourceRef: SRC-AML-CORE
+  - id: KOBJ-AML-MERCHANT
+    name: 商户
+    idRule: <bank_code>:<mch_no>
+    attributes:
+      - name: mchNo
+        type: string
+        required: true
+        sourceRef: SRC-AML-CORE
+      - name: mchName
+        type: string
+        sourceRef: SRC-AML-CORE
+      - name: industry
+        type: string
+        sourceRef: SRC-AML-CORE
+      - name: openDate
+        type: date
+        sourceRef: SRC-AML-CORE
+    sourceRef: SRC-AML-CORE
+  - id: KOBJ-AML-BENEFICIARY
+    name: 受益人
+    idRule: <bank_code>:<benef_no>
+    attributes:
+      - name: benefNo
+        type: string
+        required: true
+        sourceRef: SRC-AML-CORE
+      - name: benefName
+        type: string
+        sourceRef: SRC-AML-CORE
+      - name: idNo
+        type: string
+        sourceRef: SRC-AML-CORE
+    sourceRef: SRC-AML-CORE
+  - id: KOBJ-AML-LIST-HIT
+    name: 名单命中
+    idRule: <bank_code>:<hit_id>
+    attributes:
+      - name: hitId
+        type: string
+        required: true
+        sourceRef: SRC-AML-RISKLIST
+      - name: listName
+        type: string
+        sourceRef: SRC-AML-RISKLIST
+      - name: hitAt
+        type: date
+        sourceRef: SRC-AML-RISKLIST
+      - name: hitLevel
+        type: string
+        sourceRef: SRC-AML-RISKLIST
+    sourceRef: SRC-AML-RISKLIST
+  - id: KOBJ-MED-PATIENT
+    name: 患者
+    idRule: <his_code>:<patient_no>
+    attributes:
+      - name: patientNo
+        type: string
+        required: true
+        sourceRef: SRC-MED-HIS
+      - name: gender
+        type: string
+        sourceRef: SRC-MED-HIS
+      - name: birthDate
+        type: date
+        sourceRef: SRC-MED-HIS
+      - name: weightKg
+        type: float
+        sourceRef: SRC-MED-HIS
+    lifecycle:
+      - inpatient
+      - outpatient
+      - discharged
+    sourceRef: SRC-MED-HIS
+  - id: KOBJ-MED-DRUG
+    name: 药品
+    idRule: <his_code>:<drug_code>
+    attributes:
+      - name: drugCode
+        type: string
+        required: true
+        sourceRef: SRC-MED-HIS
+      - name: drugName
+        type: string
+        sourceRef: SRC-MED-HIS
+      - name: category
+        type: enum
+        enumValuesRef: dict-drug-category
+        sourceRef: SRC-MED-HIS
+      - name: maxDailyDose
+        type: float
+        sourceRef: SRC-MED-HIS
+    sourceRef: SRC-MED-HIS
+  - id: KOBJ-MED-ORDER
+    name: 医嘱
+    idRule: <his_code>:<order_no>
+    attributes:
+      - name: orderNo
+        type: string
+        required: true
+        sourceRef: SRC-MED-HIS
+      - name: dose
+        type: float
+        sourceRef: SRC-MED-HIS
+      - name: frequency
+        type: string
+        sourceRef: SRC-MED-HIS
+      - name: startAt
+        type: date
+        sourceRef: SRC-MED-HIS
+      - name: status
+        type: enum
+        enumValuesRef: dict-order-status
+        sourceRef: SRC-MED-HIS
+    sourceRef: SRC-MED-HIS
+  - id: KOBJ-MED-DEPT
+    name: 科室
+    idRule: <his_code>:<dept_code>
+    attributes:
+      - name: deptCode
+        type: string
+        required: true
+        sourceRef: SRC-MED-HIS
+      - name: deptName
+        type: string
+        sourceRef: SRC-MED-HIS
+    sourceRef: SRC-MED-HIS
+  - id: KOBJ-TAX-TAXPAYER
+    name: 纳税人
+    idRule: <tin>
+    attributes:
+      - name: tin
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: name
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: taxpayerType
+        type: enum
+        enumValuesRef: dict-tax-taxpayer-type
+        sourceRef: SRC-TAX-CORE
+      - name: industryCode
+        type: enum
+        enumValuesRef: dict-tax-industry
+        sourceRef: SRC-TAX-CORE
+      - name: regionCode
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: registrationDate
+        type: date
+        sourceRef: SRC-TAX-CORE
+      - name: status
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: creditLevel
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: legalPerson
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: registeredAddress
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: phone
+        type: string
+        sourceRef: SRC-TAX-CORE
+    lifecycle:
+      - 存续
+      - 非正常
+      - 注销
+      - 吊销
+    sourceRef: SRC-TAX-CORE
+  - id: KOBJ-TAX-INVOICE
+    name: 发票
+    idRule: <invoice_code>:<invoice_no>
+    attributes:
+      - name: invoiceCode
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: invoiceNo
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: invoiceType
+        type: enum
+        enumValuesRef: dict-tax-invoice-type
+        sourceRef: SRC-TAX-CORE
+      - name: issueDate
+        type: date
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: sellerTin
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: buyerTin
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: amountExTax
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: taxAmount
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: totalAmount
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: goodsSummary
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: status
+        type: string
+        sourceRef: SRC-TAX-CORE
+    lifecycle:
+      - 正常
+      - 作废
+      - 红冲
+    sourceRef: SRC-TAX-CORE
+  - id: KOBJ-TAX-INVOICE-LINE
+    name: 发票明细
+    idRule: <invoice_code>:<invoice_no>:<line_no>
+    attributes:
+      - name: invoiceCode
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: invoiceNo
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: lineNo
+        type: int
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: goodsCode
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: goodsName
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: spec
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: quantity
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: unitPrice
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: amount
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: taxRate
+        type: float
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: KOBJ-TAX-GOODS
+    name: 货物
+    idRule: <goods_code>
+    attributes:
+      - name: goodsCode
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: goodsName
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: category
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: unit
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: isSensitive
+        type: bool
+        sourceRef: SRC-TAX-CORE
+      - name: exportRebateRate
+        type: float
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: KOBJ-TAX-TAX-RETURN
+    name: 申报表
+    idRule: <taxpayer_tin>:<return_type>:<period>
+    attributes:
+      - name: returnType
+        type: enum
+        enumValuesRef: dict-tax-return-type
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: period
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: taxpayerTin
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: salesAmount
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: outputTax
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: inputTax
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: taxPayable
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: taxPaid
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: creditCarryforward
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: refundAmount
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: filingDate
+        type: date
+        sourceRef: SRC-TAX-CORE
+      - name: status
+        type: string
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: KOBJ-TAX-BANK-ACCOUNT
+    name: 银行账户
+    idRule: <bank_code>:<acct_no>
+    attributes:
+      - name: bankCode
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: acctNo
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: bankName
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: acctName
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: openDate
+        type: date
+        sourceRef: SRC-TAX-CORE
+      - name: status
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: ownerTin
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: KOBJ-TAX-BANK-FLOW
+    name: 银行流水
+    idRule: <bank_code>:<flow_no>
+    attributes:
+      - name: bankCode
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: flowNo
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: acctNo
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: counterpartyAcctNo
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: counterpartyName
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: direction
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: amount
+        type: float
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: currency
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: occurredAt
+        type: date
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: summary
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: purpose
+        type: string
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: KOBJ-TAX-EXPORT-DOC
+    name: 出口单证
+    idRule: <doc_type>:<doc_no>
+    attributes:
+      - name: docType
+        type: enum
+        enumValuesRef: dict-tax-doc-type
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: docNo
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: issueDate
+        type: date
+        sourceRef: SRC-TAX-CORE
+      - name: exporterTin
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: foreignBuyer
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: amount
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: currency
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: goodsCode
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: quantity
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: customsCode
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: tradeMode
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: destinationCountry
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: status
+        type: string
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: KOBJ-TAX-FX-RECEIPT
+    name: 收汇凭证
+    idRule: <receipt_no>
+    attributes:
+      - name: receiptNo
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: receiptDate
+        type: date
+        sourceRef: SRC-TAX-CORE
+      - name: amount
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: currency
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: payerName
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: payerCountry
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: payeeAcctNo
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: customsDocNo
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: verifiedStatus
+        type: string
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: KOBJ-TAX-INDUSTRY-BENCHMARK
+    name: 行业税负基准
+    idRule: <industry_code>:<tax_type>:<period>:<region_code>
+    attributes:
+      - name: industryCode
+        type: enum
+        enumValuesRef: dict-tax-industry
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: period
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: regionCode
+        type: string
+        sourceRef: SRC-TAX-CORE
+      - name: taxType
+        type: string
+        required: true
+        sourceRef: SRC-TAX-CORE
+      - name: avgBurdenRate
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: p25
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: p50
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: p75
+        type: float
+        sourceRef: SRC-TAX-CORE
+      - name: sampleSize
+        type: int
+        sourceRef: SRC-TAX-CORE
+    sourceRef: SRC-TAX-CORE
+  - id: KOBJ-WST-BIN
+    name: 垃圾桶
+    idRule: <bin_id>
+    attributes:
+      - name: binId
+        type: string
+        required: true
+        sourceRef: SRC-WST-CORE
+      - name: binNo
+        type: string
+        required: true
+        sourceRef: SRC-WST-CORE
+      - name: zone
+        type: enum
+        enumValuesRef: dict-wst-zone
+        sourceRef: SRC-WST-CORE
+      - name: wasteType
+        type: enum
+        enumValuesRef: dict-wst-waste-type
+        sourceRef: SRC-WST-CORE
+      - name: fillLevel
+        type: float
+        sourceRef: SRC-WST-CORE
+      - name: fillRatio
+        type: float
+        sourceRef: SRC-WST-CORE
+      - name: hazardFlag
+        type: int
+        sourceRef: SRC-WST-CORE
+      - name: lastEmptiedAt
+        type: date
+        sourceRef: SRC-WST-CORE
+    lifecycle:
+      - 在用
+      - 停用
+      - 报废
+    description: 校园废弃物收集点（桶位）登记对象
+    sourceRef: SRC-WST-CORE
+  - id: KOBJ-WST-ROUTE
+    name: 清运路线
+    idRule: <route_id>
+    attributes:
+      - name: routeId
+        type: string
+        required: true
+        sourceRef: SRC-WST-CORE
+      - name: routeNo
+        type: string
+        required: true
+        sourceRef: SRC-WST-CORE
+      - name: stopCount
+        type: int
+        sourceRef: SRC-WST-CORE
+      - name: plannedMinutes
+        type: int
+        sourceRef: SRC-WST-CORE
+    lifecycle:
+      - 在用
+      - 停用
+    description: 清运路线（按覆盖桶位组织清运作业）
+    sourceRef: SRC-WST-CORE

@@ -9,6 +9,7 @@ relations:
         type: date
       - name: role
         type: string
+    knowledgeRef: R-TAX-OWNS-ACCOUNT
   - id: REL-TAX-FLOW-FROM
     name: 流水付款账户
     from: OBJ-TAX-BANK-FLOW
@@ -16,6 +17,7 @@ relations:
     attributes:
       - name: role
         type: string
+    knowledgeRef: R-TAX-FLOW-FROM
   - id: REL-TAX-FLOW-TO
     name: 流水收款账户
     from: OBJ-TAX-BANK-FLOW
@@ -23,6 +25,7 @@ relations:
     attributes:
       - name: role
         type: string
+    knowledgeRef: R-TAX-FLOW-TO
   - id: REL-TAX-ISSUES-INVOICE
     name: 销方开票
     from: OBJ-TAX-TAXPAYER
@@ -30,6 +33,7 @@ relations:
     attributes:
       - name: role
         type: string
+    knowledgeRef: R-TAX-ISSUES-INVOICE
   - id: REL-TAX-RECEIVES-INVOICE
     name: 购方受票
     from: OBJ-TAX-TAXPAYER
@@ -37,11 +41,13 @@ relations:
     attributes:
       - name: role
         type: string
+    knowledgeRef: R-TAX-RECEIVES-INVOICE
   - id: REL-TAX-INVOICE-HAS-LINE
     name: 发票含明细
     from: OBJ-TAX-INVOICE
     to: OBJ-TAX-INVOICE-LINE
     attributes: []
+    knowledgeRef: R-TAX-INVOICE-HAS-LINE
   - id: REL-TAX-LINE-GOODS
     name: 明细对应货物
     from: OBJ-TAX-INVOICE-LINE
@@ -50,6 +56,7 @@ relations:
       - name: matchType
         type: enum
         enumValuesRef: dict-tax-match-type
+    knowledgeRef: R-TAX-LINE-GOODS
   - id: REL-TAX-SUPPLY
     name: 上下游购销关系
     from: OBJ-TAX-TAXPAYER
@@ -65,6 +72,7 @@ relations:
         type: string
       - name: source
         type: string
+    knowledgeRef: R-TAX-SUPPLY
   - id: REL-TAX-RELATED-PARTY
     name: 关联关系
     from: OBJ-TAX-TAXPAYER
@@ -78,6 +86,7 @@ relations:
         type: bool
       - name: since
         type: date
+    knowledgeRef: R-TAX-RELATED-PARTY
   - id: REL-TAX-FILES-RETURN
     name: 纳税人申报
     from: OBJ-TAX-TAXPAYER
@@ -85,6 +94,7 @@ relations:
     attributes:
       - name: role
         type: string
+    knowledgeRef: R-TAX-FILES-RETURN
   - id: REL-TAX-RETURN-INVOICE
     name: 票表比对
     from: OBJ-TAX-TAX-RETURN
@@ -95,6 +105,7 @@ relations:
         enumValuesRef: dict-tax-match-type
       - name: diffAmount
         type: float
+    knowledgeRef: R-TAX-RETURN-INVOICE
   - id: REL-TAX-FLOW-INVOICE
     name: 票款对应
     from: OBJ-TAX-BANK-FLOW
@@ -107,6 +118,7 @@ relations:
         type: float
       - name: lagDays
         type: int
+    knowledgeRef: R-TAX-FLOW-INVOICE
   - id: REL-TAX-FLOW-TAXPAY
     name: 缴税流水
     from: OBJ-TAX-BANK-FLOW
@@ -116,6 +128,7 @@ relations:
         type: string
       - name: amount
         type: float
+    knowledgeRef: R-TAX-FLOW-TAXPAY
   - id: REL-TAX-EXPORT-DOC-OWNER
     name: 单证出口方
     from: OBJ-TAX-EXPORT-DOC
@@ -123,6 +136,7 @@ relations:
     attributes:
       - name: role
         type: string
+    knowledgeRef: R-TAX-EXPORT-DOC-OWNER
   - id: REL-TAX-EXPORT-DOC-GOODS
     name: 单证对应货物
     from: OBJ-TAX-EXPORT-DOC
@@ -131,6 +145,7 @@ relations:
       - name: matchType
         type: enum
         enumValuesRef: dict-tax-match-type
+    knowledgeRef: R-TAX-EXPORT-DOC-GOODS
   - id: REL-TAX-FX-RECEIPT-DOC
     name: 收汇对应报关单
     from: OBJ-TAX-FX-RECEIPT
@@ -141,6 +156,7 @@ relations:
         enumValuesRef: dict-tax-match-type
       - name: diffAmount
         type: float
+    knowledgeRef: R-TAX-FX-RECEIPT-DOC
   - id: REL-TAX-FX-RECEIPT-ACCOUNT
     name: 收汇入账
     from: OBJ-TAX-FX-RECEIPT
@@ -148,6 +164,7 @@ relations:
     attributes:
       - name: role
         type: string
+    knowledgeRef: R-TAX-FX-RECEIPT-ACCOUNT
   - id: REL-TAX-BENCHMARK-MATCH
     name: 行业基准匹配
     from: OBJ-TAX-TAXPAYER
@@ -157,3 +174,4 @@ relations:
         type: string
       - name: deviation
         type: float
+    knowledgeRef: R-TAX-BENCHMARK-MATCH

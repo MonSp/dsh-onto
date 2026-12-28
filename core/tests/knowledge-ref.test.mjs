@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -271,6 +272,46 @@ test('P2：knowledgeRef 双解析合并 O1；validate 跨层闭合；graph/featu
 
 /* ── 双算比对冲突 + 包内优先 + 保存过滤 ─────────────────────────────────── */
 
+test('评审 P2-4：包内两个本地元素 knowledgeRef 指向同一 K 元素 → KNOWLEDGE_REF_DUP_TARGET（local↔K 一对一配对）', () => {
+  const ws = mkWorkspace()
+  const root = ws.root
+  try {
+    // K 侧先落一个知识对象（元素级 knowledgeRef 的 KOBJ-* 链接目标）
+    const seeded = seedKFromO1(
+      root,
+      {
+        dictionaries: [],
+        objects: [{ id: 'KOBJ-TST-X', name: '知识对象', attributes: [{ name: 'x', type: 'string' }] }],
+        relations: [],
+      },
+      'TST',
+    )
+    assert.equal(seeded.kver, 'k-1')
+    const dir = ws.createPackage({ name: 'dup-link', version: '1.0.0', domain: 'TST', knowledgeRef: { version: 'kver:k-1' } })
+    const meta = readPackageMeta(dir)
+    const pkg = minimalPkg({
+      meta,
+      objects: [
+        { id: 'OBJ-TST-A', name: '甲', idRule: '<c>:<a>', attributes: [{ name: 'a1', type: 'string' }], knowledgeRef: 'KOBJ-TST-X' },
+        { id: 'OBJ-TST-B', name: '乙', attributes: [{ name: 'b1', type: 'float' }], knowledgeRef: 'KOBJ-TST-X' },
+      ],
+    })
+    savePackage(dir, pkg)
+    const rep = validatePackageDir(dir)
+    const dup = rep.errors.filter((e) => e.code === 'KNOWLEDGE_REF_DUP_TARGET')
+    assert.equal(dup.length, 1, JSON.stringify(rep.errors))
+    assert.match(dup[0].message, /KOBJ-TST-X/)
+
+    // 收敛为一对一（去掉第二个链接）→ 该 error 消失，包仍可校验
+    const single = structuredClone(pkg)
+    delete single.objects[1].knowledgeRef
+    savePackage(dir, single)
+    assert.deepEqual(validatePackageDir(dir).errors.filter((e) => e.code === 'KNOWLEDGE_REF_DUP_TARGET'), [])
+  } finally {
+    rmWorkspace(root)
+  }
+})
+
 test('P2：双算比对——同 ID 一致/冲突（包内优先，冲突 error）；保存只写包内本地 O1；命名空间不符/缺版本', () => {
   const ws = mkWorkspace()
   const root = ws.root
@@ -430,6 +471,22 @@ test('P2：跨层指纹——K 新版本不触碰已绑定 B；K 快照篡改/�
     assert.ok(validatePackageDir(dir).errors.some((e) => e.code === 'K_VERSION_DRIFT'))
     writeFileSync(kObjPath, original, 'utf8')
     assert.equal(verifyDerived(dir).ok, true, '恢复后门禁复绿')
+
+    // K 快照 manifest 源清单重复 path（重算 digest）→ resolveKnowledgeBinding 拒收 K_VERSION_DRIFT（反自证）
+    const kManifestPath = join(root, 'knowledge', 'versions', 'k-1', 'manifest.yaml')
+    const origManifestText = readFileSync(kManifestPath, 'utf8')
+    const mDoc = loadYaml(origManifestText)
+    mDoc.sources = [...mDoc.sources, { ...mDoc.sources[0] }]
+    mDoc.contentDigest = createHash('sha256')
+      .update(mDoc.sources.map((s) => `${s.path}:${s.sha256}`).join('\n'), 'utf8')
+      .digest('hex')
+    writeFileSync(kManifestPath, dumpYaml(mDoc), 'utf8')
+    const dupRes = resolveKnowledgeBinding(dir, readPackageMeta(dir))
+    assert.equal(dupRes.ok, false)
+    assert.equal(dupRes.code, 'K_VERSION_DRIFT')
+    assert.match(dupRes.reason, /重复 path/)
+    writeFileSync(kManifestPath, origManifestText, 'utf8')
+    assert.equal(verifyDerived(dir).ok, true, '恢复后门禁复绿（manifest）')
 
     // 回退派生：无 K 时用包内 O1 派生（manifest 无 knowledgeRef）→ 门禁放行；
     // K 出现后须重派生（fail-closed：manifest knowledgeRef missing）
@@ -652,7 +709,7 @@ test('收口②：绑定包 JSON 归档随行 K 快照——导出自包含、�
     const archive = src.exportVersion('k-ship', '1.0.0')
     assert.ok(archive.knowledge, '绑定包归档须随行 K 快照')
     assert.deepEqual(Object.keys(archive.knowledge.versions), [seeded.kver])
-    assert.equal(Object.keys(archive.knowledge.versions[seeded.kver]).length, 5, 'manifest + 四源文件')
+    assert.equal(Object.keys(archive.knowledge.versions[seeded.kver]).length, 8, 'manifest + 七源文件（批 1）')
     assert.equal(typeof archive.knowledge.index, 'string', 'K 索引随行')
     const wire = JSON.parse(JSON.stringify(archive)) // wire JSON 往返同形
 

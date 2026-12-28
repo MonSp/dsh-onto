@@ -11,7 +11,7 @@
  *
  * 布局（<dataRoot>/knowledge/）：
  *   index.yaml             # namespace / tags / activeVersion / nextSeq
- *   versions/k-<seq>/      # manifest.yaml + objects.yaml relations.yaml terms.yaml dicts.yaml
+ *   versions/k-<seq>/      # manifest.yaml + objects/relations/terms/dicts/sources/rules/behaviors 七源
  *   queue/candidates.json  # K 草案人审队列
  */
 import { createHash } from 'node:crypto'
@@ -27,8 +27,11 @@ import type {
   KDraftCandidate,
   KDraftItem,
   KTargetKind,
+  KnowledgeBehavior,
   KnowledgeIndex,
+  KnowledgeRule,
   KnowledgeSnapshot,
+  KnowledgeSource,
   KnowledgeTagEntry,
   KnowledgeTerm,
   KnowledgeVersionManifest,
@@ -40,7 +43,7 @@ import type {
   O1RelationType,
   OntoAttribute,
 } from './types.js'
-import { K_TARGET_KINDS, K_VERSION_FILES } from './types.js'
+import { K_TARGET_KINDS, K_VERSION_FILES, K_SOURCE_FILES } from './types.js'
 import { dumpYaml, loadYaml } from './yamlio.js'
 
 export { K_VERSION_FILES } from './types.js'
@@ -53,14 +56,6 @@ export class KStoreError extends Error {
     this.code = code
   }
 }
-
-/** K 版本快照固定的四个源文件（+ manifest.yaml）。 */
-const K_SOURCE_FILES = [
-  K_VERSION_FILES.objects,
-  K_VERSION_FILES.relations,
-  K_VERSION_FILES.terms,
-  K_VERSION_FILES.dicts,
-] as const
 
 const K_STATUS_ORDER: readonly KnowledgeVersionStatus[] = ['DRAFT', 'IN_REVIEW', 'ISSUED']
 
@@ -119,7 +114,7 @@ export function kTagOfId(id: string): string | null {
 }
 
 function emptySnapshot(): KnowledgeSnapshot {
-  return { objects: [], relations: [], terms: [], dicts: [] }
+  return { objects: [], relations: [], terms: [], dicts: [], sources: [], rules: [], behaviors: [] }
 }
 
 function contentDigestOf(sources: readonly KnowledgeVersionSourceEntry[]): string {
@@ -152,8 +147,13 @@ export function validateKnowledgeSnapshot(
   const seen = new Map<string, string>()
   const objectIds = new Set<string>()
   const dictIds = new Set<string>()
+  const sourceIds = new Set<string>()
 
-  const checkId = (raw: unknown, where: string, expect: 'OBJ' | 'REL' | 'TERM' | 'dict'): string => {
+  const checkId = (
+    raw: unknown,
+    where: string,
+    expect: 'OBJ' | 'REL' | 'TERM' | 'SRC' | 'RULE' | 'BEHAVIOR' | 'dict',
+  ): string => {
     if (typeof raw !== 'string' || raw.trim() === '') {
       add('K_BAD_ID', where, 'id 缺失或非字符串')
       return ''
@@ -162,7 +162,17 @@ export function validateKnowledgeSnapshot(
       if (!isDictId(raw)) add('K_BAD_ID', where, `dictionary id 须为 dict-<slug>: ${raw}`)
       dictIds.add(raw)
     } else {
-      if (!isValidId(raw) || parseIdType(raw) !== expect) add('K_BAD_ID', where, `${expect} id 不合法: ${raw}`)
+      // 批 5 ID 全量统一：K 对象/关系新前缀 KOBJ/R 与旧 OBJ/REL 双轨（ISSUED k-1 须持续可校验）
+      const expectSet =
+        expect === 'OBJ'
+          ? (['OBJ', 'KOBJ'] as const)
+          : expect === 'REL'
+            ? (['REL', 'R'] as const)
+            : ([expect] as const)
+      const parsed = parseIdType(raw)
+      if (parsed === null || !(expectSet as readonly string[]).includes(parsed)) {
+        add('K_BAD_ID', where, `${expect} id 不合法（允许 ${expectSet.join('|')}）: ${raw}`)
+      }
       const tag = kTagOfId(raw)
       if (tag !== null && tagSet !== null && !tagSet.has(tag)) {
         add('K_TAG_UNREGISTERED', where, `TAG ${tag} 未在 K 索引登记`)
@@ -175,6 +185,33 @@ export function validateKnowledgeSnapshot(
     return raw
   }
 
+  /** sourceRef 命中校验：新要素必填（required），存量元素有则查、无则放（批 5 k-2 起全量必填）。 */
+  const checkSourceRef = (raw: unknown, where: string, required = false): void => {
+    if (raw === undefined || raw === null || raw === '') {
+      if (required) add('K_SOURCE_REF_REQUIRED', where, 'sourceRef 必填（命中已登记来源锚点）')
+      return
+    }
+    if (typeof raw !== 'string' || !sourceIds.has(raw)) {
+      add('K_REF_BROKEN', where, `sourceRef 未命中来源锚点: ${String(raw)}`)
+    }
+  }
+
+  for (const el of (snapshot.sources ?? []) as unknown[]) {
+    if (!isPlainObject(el)) {
+      add('K_MALFORMED', 'sources', 'source 元素须为对象')
+      continue
+    }
+    const id = checkId(el['id'], `source:${String(el['id'] ?? '')}`, 'SRC')
+    if (typeof el['name'] !== 'string' || el['name'].trim() === '') {
+      add('K_MALFORMED', `source:${id}`, 'name 须为非空字符串')
+    }
+    const sk = el['sourceKind']
+    if (sk !== 'TABLE' && sk !== 'API' && sk !== 'DOCUMENT' && sk !== 'PROMPT') {
+      add('K_MALFORMED', `source:${id}`, `sourceKind 须为 TABLE|API|DOCUMENT|PROMPT: ${String(sk)}`)
+    }
+    if (typeof el['id'] === 'string' && el['id'] !== '') sourceIds.add(el['id'])
+  }
+
   for (const el of snapshot.objects as unknown[]) {
     if (!isPlainObject(el)) {
       add('K_MALFORMED', 'objects', 'object 元素须为对象')
@@ -184,6 +221,7 @@ export function validateKnowledgeSnapshot(
     if (typeof el['name'] !== 'string' || el['name'].trim() === '') {
       add('K_MALFORMED', `object:${id}`, 'name 须为非空字符串')
     }
+    checkSourceRef(el['sourceRef'], `object:${id}`)
   }
   for (const el of snapshot.relations as unknown[]) {
     if (!isPlainObject(el)) {
@@ -194,6 +232,7 @@ export function validateKnowledgeSnapshot(
     if (typeof el['name'] !== 'string' || el['name'].trim() === '') {
       add('K_MALFORMED', `relation:${id}`, 'name 须为非空字符串')
     }
+    checkSourceRef(el['sourceRef'], `relation:${id}`)
   }
   for (const el of snapshot.terms as unknown[]) {
     if (!isPlainObject(el)) {
@@ -209,6 +248,11 @@ export function validateKnowledgeSnapshot(
       && (!Array.isArray(el['aliases']) || el['aliases'].some((a) => typeof a !== 'string' || a === ''))
     ) {
       add('K_MALFORMED', `term:${id}`, 'aliases 须为非空字符串数组')
+    }
+    // 指引 §五（自检 4）：term.entityRef 仅在指向已登记聚合根时填写——填了就必须命中
+    const eref = el['entityRef']
+    if (eref !== undefined && (typeof eref !== 'string' || !objectIds.has(eref))) {
+      add('K_REF_BROKEN', `term:${id}`, `entityRef 未命中已登记聚合根: ${String(eref)}`)
     }
   }
   for (const el of snapshot.dicts as unknown[]) {
@@ -253,6 +297,7 @@ export function validateKnowledgeSnapshot(
       }
       if (names.has(name)) add('K_ATTR_DUP', `${where}.${name}`, `属性名重复: ${name}`)
       names.add(name)
+      checkSourceRef(raw['sourceRef'], `${where}.${name}`)
       const enumRef = raw['enumValuesRef']
       if (enumRef !== undefined && (typeof enumRef !== 'string' || !dictIds.has(enumRef))) {
         add('K_REF_BROKEN', `${where}.${name}`, `enumValuesRef 未命中字典: ${String(enumRef)}`)
@@ -280,6 +325,51 @@ export function validateKnowledgeSnapshot(
     checkAttributes(el['attributes'], `relation:${id}`)
   }
 
+  for (const el of (snapshot.rules ?? []) as unknown[]) {
+    if (!isPlainObject(el)) {
+      add('K_MALFORMED', 'rules', 'rule 元素须为对象')
+      continue
+    }
+    const id = checkId(el['id'], `rule:${String(el['id'] ?? '')}`, 'RULE')
+    if (typeof el['name'] !== 'string' || el['name'].trim() === '') {
+      add('K_MALFORMED', `rule:${id}`, 'name 须为非空字符串')
+    }
+    const rt = el['ruleType']
+    if (rt !== 'SCORING' && rt !== 'EXCLUSION' && rt !== 'DERATE') {
+      add('K_MALFORMED', `rule:${id}`, `ruleType 须为 SCORING|EXCLUSION|DERATE: ${String(rt)}`)
+    }
+    if (!Array.isArray(el['inputParams']) || el['inputParams'].some((x) => typeof x !== 'string')) {
+      add('K_MALFORMED', `rule:${id}`, 'inputParams 须为字符串数组')
+    }
+    const ers = el['entityRefs']
+    if (!Array.isArray(ers)) {
+      add('K_MALFORMED', `rule:${id}`, 'entityRefs 须为数组')
+    } else {
+      for (const e of ers) {
+        if (typeof e !== 'string' || !objectIds.has(e)) add('K_REF_BROKEN', `rule:${id}`, `entityRefs 未命中对象: ${String(e)}`)
+      }
+    }
+    checkSourceRef(el['sourceRef'], `rule:${id}`, true)
+  }
+
+  for (const el of (snapshot.behaviors ?? []) as unknown[]) {
+    if (!isPlainObject(el)) {
+      add('K_MALFORMED', 'behaviors', 'behavior 元素须为对象')
+      continue
+    }
+    const id = checkId(el['id'], `behavior:${String(el['id'] ?? '')}`, 'BEHAVIOR')
+    if (typeof el['name'] !== 'string' || el['name'].trim() === '') {
+      add('K_MALFORMED', `behavior:${id}`, 'name 须为非空字符串')
+    }
+    for (const end of ['ownerEntity', 'objectEntity'] as const) {
+      const v = el[end]
+      if (typeof v !== 'string' || !objectIds.has(v)) {
+        add('K_REF_BROKEN', `behavior:${id}.${end}`, `${end} 未命中对象: ${String(v)}`)
+      }
+    }
+    checkSourceRef(el['sourceRef'], `behavior:${id}`, true)
+  }
+
   return issues
 }
 
@@ -293,6 +383,10 @@ const K_UPDATABLE: Record<KTargetKind, readonly string[]> = {
   Attribute: ['name', 'type', 'refObject', 'enumValuesRef'],
   Dictionary: ['name', 'values'],
   Term: ['name', 'aliases', 'description', 'domain'],
+  // 指引 §一三新要素（批 1 接快照存储；字段集与 types.ts 接口对齐）
+  KnowledgeSource: ['name', 'sourceKind', 'location', 'note'],
+  KnowledgeRule: ['name', 'ruleType', 'inputParams', 'entityRefs', 'sourceRef', 'description'],
+  KnowledgeBehavior: ['name', 'ownerEntity', 'objectEntity', 'sourceRef', 'preconditions', 'postconditions', 'description'],
 }
 
 function assertKTargetKind(kind: unknown): asserts kind is KTargetKind {
@@ -351,6 +445,9 @@ function kAllIds(snapshot: KnowledgeSnapshot): Set<string> {
   for (const r of snapshot.relations) out.add(r.id)
   for (const t of snapshot.terms) out.add(t.id)
   for (const d of snapshot.dicts) out.add(d.id)
+  for (const s of snapshot.sources ?? []) out.add(s.id)
+  for (const r of snapshot.rules ?? []) out.add(r.id)
+  for (const b of snapshot.behaviors ?? []) out.add(b.id)
   return out
 }
 
@@ -360,15 +457,18 @@ function kIdTaken(snapshot: KnowledgeSnapshot, id: string): boolean {
 
 function pickKId(
   p: Record<string, unknown>,
-  prefix: 'OBJ' | 'REL' | 'TERM',
+  prefix: 'OBJ' | 'REL' | 'TERM' | 'SRC' | 'RULE' | 'BEHAVIOR',
   tag: string,
   snapshot: KnowledgeSnapshot,
   registeredTags?: ReadonlySet<string>,
 ): string {
+  // 批 5 双轨：对象/关系显式 id 允许旧 OBJ/REL 与新 KOBJ/R（存量测试与 k-1 兼容；新内容推荐新前缀）
+  const allowed: readonly string[] =
+    prefix === 'OBJ' ? ['OBJ', 'KOBJ'] : prefix === 'REL' ? ['REL', 'R'] : [prefix]
   const raw = p['id']
   if (raw !== undefined) {
-    if (typeof raw !== 'string' || !isValidId(raw) || parseIdType(raw) !== prefix) {
-      throw new KStoreError('K_BAD_ID', `payload.id 须为合法 ${prefix}- 类型 ID: ${String(raw)}`)
+    if (typeof raw !== 'string' || !isValidId(raw) || !allowed.includes(parseIdType(raw) ?? '')) {
+      throw new KStoreError('K_BAD_ID', `payload.id 须为合法 ${allowed.join('|')}- 类型 ID: ${String(raw)}`)
     }
     const idTag = kTagOfId(raw)
     if (idTag === null) throw new KStoreError('K_BAD_ID', `invalid ${prefix} id: ${raw}`)
@@ -491,6 +591,10 @@ function applyKUpdate(snapshot: KnowledgeSnapshot, c: KDraftCandidate): string {
     RelationType: snapshot.relations,
     Dictionary: snapshot.dicts,
     Term: snapshot.terms,
+    // 批 1：三新要素接快照存储（与 types.ts K_TARGET_KINDS 对齐）
+    KnowledgeSource: snapshot.sources ?? [],
+    KnowledgeRule: snapshot.rules ?? [],
+    KnowledgeBehavior: snapshot.behaviors ?? [],
   }
   const table = tables[c.targetKind as Exclude<KTargetKind, 'Attribute'>]
   if (table === undefined) {
@@ -615,6 +719,71 @@ export function applyKDraftToSnapshot(
       snapshot.terms.push(term)
       return id
     }
+    case 'KnowledgeSource': {
+      const id = pickKId(p, 'SRC', c.tag, snapshot, registeredTags)
+      const sk = p['sourceKind']
+      if (sk !== 'TABLE' && sk !== 'API' && sk !== 'DOCUMENT' && sk !== 'PROMPT') {
+        throw new KStoreError('K_BAD_PAYLOAD', `KnowledgeSource.sourceKind 须为 TABLE|API|DOCUMENT|PROMPT: ${String(sk)}`)
+      }
+      snapshot.sources.push({
+        id,
+        name: String(p['name'] ?? c.name),
+        sourceKind: sk,
+        ...(typeof p['location'] === 'string' ? { location: p['location'] } : {}),
+        ...(typeof p['note'] === 'string' ? { note: p['note'] } : {}),
+      })
+      return id
+    }
+    case 'KnowledgeRule': {
+      const id = pickKId(p, 'RULE', c.tag, snapshot, registeredTags)
+      const sourceRef = typeof p['sourceRef'] === 'string' ? p['sourceRef'].trim() : ''
+      if (sourceRef === '') {
+        throw new KStoreError('K_BAD_PAYLOAD', 'KnowledgeRule.sourceRef 必填（命中已登记来源锚点）')
+      }
+      const rt = p['ruleType']
+      if (rt !== 'SCORING' && rt !== 'EXCLUSION' && rt !== 'DERATE') {
+        throw new KStoreError('K_BAD_PAYLOAD', `KnowledgeRule.ruleType 须为 SCORING|EXCLUSION|DERATE: ${String(rt)}`)
+      }
+      const inputParams = arrayOrUndefined(p['inputParams'], 'KnowledgeRule.inputParams')
+      const entityRefs = arrayOrUndefined(p['entityRefs'], 'KnowledgeRule.entityRefs')
+      if (inputParams === undefined) throw new KStoreError('K_BAD_PAYLOAD', 'KnowledgeRule.inputParams 必填')
+      if (entityRefs === undefined) throw new KStoreError('K_BAD_PAYLOAD', 'KnowledgeRule.entityRefs 必填')
+      snapshot.rules.push({
+        id,
+        name: String(p['name'] ?? c.name),
+        ruleType: rt,
+        inputParams: inputParams.map(String),
+        entityRefs: entityRefs.map(String),
+        sourceRef,
+        ...(typeof p['description'] === 'string' ? { description: p['description'] } : {}),
+      })
+      return id
+    }
+    case 'KnowledgeBehavior': {
+      const id = pickKId(p, 'BEHAVIOR', c.tag, snapshot, registeredTags)
+      const sourceRef = typeof p['sourceRef'] === 'string' ? p['sourceRef'].trim() : ''
+      if (sourceRef === '') {
+        throw new KStoreError('K_BAD_PAYLOAD', 'KnowledgeBehavior.sourceRef 必填（命中已登记来源锚点）')
+      }
+      const ownerEntity = typeof p['ownerEntity'] === 'string' ? p['ownerEntity'].trim() : ''
+      const objectEntity = typeof p['objectEntity'] === 'string' ? p['objectEntity'].trim() : ''
+      if (ownerEntity === '' || objectEntity === '') {
+        throw new KStoreError('K_BAD_PAYLOAD', 'KnowledgeBehavior.ownerEntity/objectEntity 必填')
+      }
+      const preconditions = arrayOrUndefined(p['preconditions'], 'KnowledgeBehavior.preconditions')
+      const postconditions = arrayOrUndefined(p['postconditions'], 'KnowledgeBehavior.postconditions')
+      snapshot.behaviors.push({
+        id,
+        name: String(p['name'] ?? c.name),
+        ownerEntity,
+        objectEntity,
+        sourceRef,
+        ...(preconditions !== undefined ? { preconditions: preconditions.map(String) } : {}),
+        ...(postconditions !== undefined ? { postconditions: postconditions.map(String) } : {}),
+        ...(typeof p['description'] === 'string' ? { description: p['description'] } : {}),
+      })
+      return id
+    }
     default:
       throw new KStoreError('K_BAD_DRAFT', `unsupported targetKind: ${String(c.targetKind)}`)
   }
@@ -629,6 +798,9 @@ function diffSnapshots(
     ['relations', 'RelationType'],
     ['dicts', 'Dictionary'],
     ['terms', 'Term'],
+    ['sources', 'KnowledgeSource'],
+    ['rules', 'KnowledgeRule'],
+    ['behaviors', 'KnowledgeBehavior'],
   ]
   const parts: string[] = []
   const elements: unknown[] = []
@@ -844,28 +1016,43 @@ export class KStore {
     const kver = this.resolveVersionRef(ref)
     const manifest = this.readManifest(kver)
     const dir = join(this.versionsDir, kver)
-    const actual: KnowledgeVersionSourceEntry[] = []
-    for (const f of K_SOURCE_FILES) {
-      const p = join(dir, f)
+    // 声明式校验（批 1 兼容 4 源旧版本与 7 源新版本）：
+    // manifest.sources 是版本内容的权威声明；K_SOURCE_FILES 是允许集。
+    const declaredPaths = new Set(manifest.sources.map((s) => s.path))
+    // 评审 P1：基础四源必备（防 manifest 自证删源——删 objects 并同步删声明+重算 digest 曾可过闸）
+    if (declaredPaths.size !== manifest.sources.length) {
+      return { ok: false, code: 'K_VERSION_DRIFT', reason: 'duplicate source path in manifest' }
+    }
+    for (const f of [K_VERSION_FILES.objects, K_VERSION_FILES.relations, K_VERSION_FILES.terms, K_VERSION_FILES.dicts]) {
+      if (!declaredPaths.has(f)) {
+        return { ok: false, code: 'K_VERSION_DRIFT', reason: `missing base source declaration: ${f}` }
+      }
+    }
+    for (const s of manifest.sources) {
+      if (!(K_SOURCE_FILES as readonly string[]).includes(s.path)) {
+        return { ok: false, code: 'K_VERSION_DRIFT', reason: `undeclared source path: ${s.path}` }
+      }
+      const p = join(dir, s.path)
       if (!existsSync(p)) {
-        return { ok: false, code: 'K_VERSION_DRIFT', reason: `missing source file: ${f}` }
+        return { ok: false, code: 'K_VERSION_DRIFT', reason: `missing source file: ${s.path}` }
       }
+      let sha: string
       try {
-        actual.push({ path: f, sha256: sha256Hex(readFileSync(p, 'utf8')) })
+        sha = sha256Hex(readFileSync(p, 'utf8'))
       } catch {
-        return { ok: false, code: 'K_VERSION_DRIFT', reason: `unreadable source file: ${f}` }
+        return { ok: false, code: 'K_VERSION_DRIFT', reason: `unreadable source file: ${s.path}` }
+      }
+      if (sha !== s.sha256) {
+        return { ok: false, code: 'K_VERSION_DRIFT', reason: `source digest mismatch: ${s.path}` }
       }
     }
-    if (manifest.sources.length !== actual.length) {
-      return { ok: false, code: 'K_VERSION_DRIFT', reason: 'manifest sources count mismatch' }
-    }
-    const expected = new Map(manifest.sources.map((s) => [s.path, s.sha256]))
-    for (const a of actual) {
-      if (expected.get(a.path) !== a.sha256) {
-        return { ok: false, code: 'K_VERSION_DRIFT', reason: `source digest mismatch: ${a.path}` }
+    for (const f of K_SOURCE_FILES) {
+      if (!declaredPaths.has(f) && existsSync(join(dir, f))) {
+        return { ok: false, code: 'K_VERSION_DRIFT', reason: `undeclared source file on disk: ${f}` }
       }
     }
-    if (contentDigestOf(actual) !== manifest.contentDigest) {
+    const digest = sha256Hex(manifest.sources.map((s) => `${s.path}:${s.sha256}`).join('\n'))
+    if (digest !== manifest.contentDigest) {
       return { ok: false, code: 'K_VERSION_DRIFT', reason: 'content digest mismatch' }
     }
     return { ok: true, manifest }
@@ -884,6 +1071,9 @@ export class KStore {
       relations: readArr<O1RelationType>(K_VERSION_FILES.relations, 'relations'),
       terms: readArr<KnowledgeTerm>(K_VERSION_FILES.terms, 'terms'),
       dicts: readArr<O1Dictionary>(K_VERSION_FILES.dicts, 'dicts'),
+      sources: readArr<KnowledgeSource>(K_VERSION_FILES.sources, 'sources'),
+      rules: readArr<KnowledgeRule>(K_VERSION_FILES.rules, 'rules'),
+      behaviors: readArr<KnowledgeBehavior>(K_VERSION_FILES.behaviors, 'behaviors'),
     }
   }
 
@@ -977,6 +1167,9 @@ export class KStore {
       }),
       [K_VERSION_FILES.terms]: dumpYaml({ kind: 'KnowledgeTerms', terms: args.snapshot.terms }),
       [K_VERSION_FILES.dicts]: dumpYaml({ kind: 'KnowledgeDicts', dicts: args.snapshot.dicts }),
+      [K_VERSION_FILES.sources]: dumpYaml({ kind: 'KnowledgeSources', sources: args.snapshot.sources ?? [] }),
+      [K_VERSION_FILES.rules]: dumpYaml({ kind: 'KnowledgeRules', rules: args.snapshot.rules ?? [] }),
+      [K_VERSION_FILES.behaviors]: dumpYaml({ kind: 'KnowledgeBehaviors', behaviors: args.snapshot.behaviors ?? [] }),
     }
     mkdirSync(dir, { recursive: true })
     const sources: KnowledgeVersionSourceEntry[] = K_SOURCE_FILES.map((f) => ({
@@ -1329,9 +1522,106 @@ export class KStore {
     this.saveIndex(idx)
     return { applied, skipped, version: manifest }
   }
+
+  /**
+   * 由（迁移/变换后的）快照直接创建新 DRAFT K 版本（批 5 migrate-k2 用）。
+   * 先过 validateKnowledgeSnapshot 全量闸；不自动签发——ISSUED 仍走 transition 人工署名。
+   */
+  createVersionFromSnapshot(
+    snapshot: KnowledgeSnapshot,
+    opts: { createdBy?: string; note?: string } = {},
+  ): KnowledgeVersionManifest {
+    const tags = new Set(this.loadIndex().tags.map((t) => t.tag))
+    const issues = validateKnowledgeSnapshot(snapshot, tags)
+    if (issues.length > 0) {
+      throw new KStoreError(
+        'K_SNAPSHOT_INVALID',
+        issues.map((i) => `${i.code}@${i.where}: ${i.message}`).join('; '),
+      )
+    }
+    const latest = this.latestManifest()
+    const seq = this.allocateSeq()
+    const manifest = this.writeNewVersion({
+      seq,
+      snapshot,
+      parent: latest?.kver ?? null,
+      ...(opts.createdBy !== undefined ? { createdBy: opts.createdBy } : {}),
+      appliedDrafts: [],
+    })
+    // 与 materialize 路径同口径：推进 nextSeq（评审 nit）
+    const idx = this.loadIndex()
+    if (seq + 1 > idx.nextSeq) {
+      idx.nextSeq = seq + 1
+      this.saveIndex(idx)
+    }
+    if (opts.note !== undefined && opts.note !== '') {
+      manifest.note = opts.note
+      writeFileSync(join(this.versionsDir, manifest.kver, K_VERSION_FILES.manifest), dumpYaml(manifest), 'utf8')
+    }
+    return manifest
+  }
 }
 
 /** 供单测/工具面构造空快照使用。 */
 export function emptyKnowledgeSnapshot(): KnowledgeSnapshot {
   return emptySnapshot()
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 批 5 ID 全量统一：K 快照迁移工具（纯函数）+ DRAFT 版本创建
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * 把 K 快照内 OBJ-/REL- 前缀整体重命名为 KOBJ-/R-（类型判定指引示例 KOBJ-ARC-PERSON / R-ARC-…）。
+ * 覆盖 id、关系 from/to、refObject 及任意字符串字段内的 ID token；
+ * 前置非字母判定防误伤（KOBJ- 不会被二次改写；CORREL- 等词中片段不命中）——幂等。
+ */
+export function renameKSnapshotIds(snapshot: KnowledgeSnapshot): KnowledgeSnapshot {
+  const rename = (s: string): string =>
+    s.replace(/(^|[^A-Za-z])OBJ-/g, '$1KOBJ-').replace(/(^|[^A-Za-z])REL-/g, '$1R-')
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return rename(v)
+    if (Array.isArray(v)) return v.map(walk)
+    if (v !== null && typeof v === 'object') {
+      return Object.fromEntries(
+        Object.entries(v as Record<string, unknown>).map(([k, val]) => [k, walk(val)]),
+      )
+    }
+    return v
+  }
+  return walk(structuredClone(snapshot)) as KnowledgeSnapshot
+}
+
+/**
+ * 为 K 快照登记来源锚点并回填 sourceRef（指引 §五：实体/属性/关系须命中已登记锚点）。
+ * `objectAnchors` 以旧 id（OBJ-*）为键（迁移在 rename 之前/之后均可——此处按 KOBJ 反推旧 id）；
+ * 属性缺省继承对象锚点（对象级粗粒度默认，人审可再细化），关系取 from 端对象锚点。
+ */
+export function applyKSourceAnchors(
+  snapshot: KnowledgeSnapshot,
+  anchors: readonly KnowledgeSource[],
+  objectAnchors: Readonly<Record<string, string>>,
+): KnowledgeSnapshot {
+  const next = structuredClone(snapshot)
+  const anchorIds = new Set(anchors.map((a) => a.id))
+  next.sources = [...(next.sources ?? []).filter((s) => !anchorIds.has(s.id)), ...structuredClone([...anchors])]
+  const anchorOf = (id: string): string | undefined => objectAnchors[id.replace(/^(KOBJ|R)-/, (m) => (m === 'KOBJ-' ? 'OBJ-' : 'REL-'))]
+  for (const o of next.objects) {
+    const anchor = anchorOf(o.id)
+    if (anchor === undefined) continue
+    o.sourceRef = anchor
+    for (const a of o.attributes ?? []) {
+      if (a.sourceRef === undefined) a.sourceRef = anchor
+    }
+  }
+  for (const r of next.relations) {
+    const anchor = anchorOf(r.from)
+    if (anchor === undefined) continue
+    r.sourceRef = anchor
+    // 关系属性同口径继承关系级锚点（评审 P2：43 条关系属性此前漏回填）
+    for (const a of r.attributes ?? []) {
+      if (a.sourceRef === undefined) a.sourceRef = anchor
+    }
+  }
+  return next
 }

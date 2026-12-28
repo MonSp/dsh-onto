@@ -6,7 +6,7 @@
 ## 1. 定位与原则
 
 同一业务对象在不同系统里名字/含义不同、判定口径散落代码、AI 先说结论后补合规——本平台把业务口径收敛为
-**业务本体包**（O1 对象 / O2 行为规则 / O3 场景），并围绕它提供：包管理与签发、建模、知识库解析人审、
+**业务本体包**（O1 对象 / O2 规则 / O3 场景 / O4 分析计划 / O5 查询 / O6 行为），并围绕它提供：包管理与签发、建模、知识库解析人审、
 校验、派生、规则引擎与场景执行。四条产品纪律：
 
 1. **业务判定内容只活在 O2/O3**（阈值、权重、排除项、输出契约、禁用表述）；规则引擎是唯一判分路径。
@@ -38,26 +38,37 @@
 
 ## 3. 核心概念
 
-### 3.1 三层本体（O1 / O2 / O3）
+### 3.1 业务本体分层（O1–O6；类型判定指引 ontology-modeling-type-guide）
 
 | 层 | 元素 | 回答 |
 |---|---|---|
 | **O1 对象层** | 对象类型、属性、关系类型、稳定 ID 规则、值域字典 | 业务世界里有什么、怎么关联 |
-| **O2 行为规则层** | 行为类型、打分规则、排除规则、方法论模板 | 对象能做什么、怎么判断 |
-| **O3 场景层** | 场景卡：目标、边界、输入/输出、编排步骤、输出契约、复核门禁、审计项 | 解决什么问题、能说什么 |
+| **O2 行为规则层** | 打分、排除、**降权 DERATE** 规则（`rules/derate-rules.yaml`）、`feature-scaling.yaml` 处置阈值（缺失 = warn `FEATURE_SCALING_MISSING`）、方法论模板；行为类型暂留本层，按重释裁决表迁出（见本节末） | 对象能做什么、怎么判断 |
+| **O3 场景层** | 场景卡：目标、边界、输入/输出、引用位（ruleRefs/behaviorRefs/flowRefs/queryRefs/roleRefs）、输出契约、复核门禁、审计项；**不再内嵌流程步骤**（flowRefs 命中计划时 load 期以计划步骤覆盖内存 pipeline，保存不回写卡） | 解决什么问题、能说什么 |
+| **O4 分析计划** | `o4-analysis-plans/`（`PLAN-*`）：步骤编排（DATA_INGEST/QUERY/BEHAVIOR_CALL/RULE_EVALUATE/SKILL_RUN/AUDIT_CHECK/HUMAN_REVIEW）、sceneRef 唯一绑定场景、dependsOn DAG 无环、≤20 步 | 端到端怎么编排 |
+| **O5 查询与报表** | `o5-queries/`（`QUERY-*`）：sourceObjects/joins（关联类型白名单）/parameters/conditions/resultColumns/aggregation（一对多必须显式 none/group-by/count） | 怎么取数与呈现 |
+| **O6 行为模型** | `o6-behaviors/`（`BEHAVIOR-*`）：业务系统受控动作——capability(READ/WRITE)、前后置条件、failureSemantics(ABORT/COMPENSATE/MANUAL)+补偿引用、syncTriggers 跨对象且补偿禁上链 | 系统能执行什么动作 |
 
-**事件不是本体 Schema 要素**。事件是 O2 行为类型的运行时发生记录（行为实例）与规则命中消息，落在
+**事件不是本体 Schema 要素**。事件是行为类型的运行时发生记录（行为实例）与规则命中消息，落在
 行为实例表、事件流与审计日志中；包内出现 `events` 建模元素是校验错误。
+**行为与事实的边界**（指引）：已发生的事实（通联/转账/混投等）归 O1 关系或外部事实数据，只有系统发起、
+带前后置与失败语义的动作才进 O6；69 条存量 BHV 的逐条裁决见 `docs/design/bhv-reclassification-review.md`
+（本地 only，评审后按「同一包只 fork 一次」波次落地）。
 
 ### 3.2 ID 语法
 
 ```
-<TYPE>-<PKG_TAG>-<NAME>     例：OBJ-AML-ACCOUNT、RULE-AML-SCORE-FANOUT
+<TYPE>-<PKG_TAG>-<NAME>     例：OBJ-AML-ACCOUNT、RULE-AML-SCORE-FANOUT、PLAN-AML-FIND-CLUES
 dict-<slug>                 例：dict-txn-type
 属性引用：<OBJ|REL ID>.<attrName>     例：OBJ-AML-ACCOUNT.acctNo
 
-TYPE ∈ {PKG, OBJ, REL, BHV, RULE, SKL, SCN, TOOL, FM, SRC, AGT, AUD}
+TYPE ∈ {PKG, OBJ, REL, BHV, RULE, SKL, SCN, TOOL, FM, SRC, AGT, AUD, TERM,
+        KOBJ, R, BEHAVIOR, PLAN, QUERY}
 ```
+
+新前缀（类型判定指引 ID 全量统一，批 5）：K 层对象/关系用 `KOBJ`/`R`（k-2 起）、系统动作用
+`BEHAVIOR`、分析计划 `PLAN`、查询 `QUERY`；旧 `OBJ`/`REL`/`BHV` 双轨保留解析——ISSUED 旧版本
+不可变且须持续可加载，新内容用新前缀。
 
 全包 ID 唯一；引用必须闭合（场景 → 模板 → 规则 → 对象，每层都能解析）。跨包引用必须在
 `package.yaml` 的 `externalRefs` 声明，未声明的外部 ID 视为未闭合。
@@ -73,22 +84,29 @@ DRAFT → IN_REVIEW → ISSUED
 
 ### 3.4 三层本体（K / B / I，ontology-three-layer）
 
-在包内 O1/O2/O3 之上，按**归属判据**把本体收敛为三层（术语冻结）：
+在包内 O1–O6 之上，按**归属判据**把本体收敛为三层（术语冻结）：
 
 | 中文 | 英文 | 层 | 回答 |
 |---|---|---|---|
-| 知识本体 | Knowledge Ontology | K | 业务世界里有什么、怎么关联、叫什么（对象/关系/术语/值域字典） |
-| 业务本体 | Business Ontology | B | 对象能做什么、怎么判断、解决什么问题（行为/规则/模板/场景/绑定；现行包） |
+| 知识本体 | Knowledge Ontology | K | 业务世界里有什么、怎么关联、叫什么（对象/关系/术语/值域字典/来源锚点/知识规则/知识行为） |
+| 业务本体 | Business Ontology | B | 对象能做什么、怎么判断、解决什么问题（对象/规则/场景/分析计划/查询/行为/绑定；现行包） |
 | 实例本体 / 运行本体 | Instance / Run Ontology | I | 哪次运行、谁决定、执行了什么、证据是什么（运行记录/审计/经验；现行 runstore/audit/experience） |
 
 **K 层（P1 已落地 `core/src/kstore.ts`）**：
 
 - **每租户一份、统一命名空间**：租户单元 = dsh profile 工作区；不分包，ID 语法沿用
   `<TYPE>-<TAG>-<NAME>` / `dict-<slug>`，TAG 为知识域标签（租户内唯一，`TERM` 为术语新增类型前缀）。
-- **要素**：ObjectType / RelationType / Attribute / Dictionary / **Term（TERM：概念、别名/同义词、领域口语映射）**。
+- **要素**：ObjectType / RelationType / Attribute / Dictionary / **Term（TERM：概念、别名/同义词、领域口语映射）**
+  / **KnowledgeSource（来源锚点：TABLE/API/DOCUMENT/PROMPT 凭证，实体/属性/关系/规则/行为经 `sourceRef` 指向）**
+  / **KnowledgeRule（知识规则：SCORING/EXCLUSION/DERATE，entityRefs+sourceRef 必填）**
+  / **KnowledgeBehavior（知识行为：领域语义，ownerEntity/objectEntity+sourceRef 必填，不登记已发生事实）**。
 - **时间线版本（只追加不改写）**：每次人审批准物化产出新的不可变快照
-  `knowledge/versions/k-<seq>/`（`manifest.yaml` + `objects.yaml` / `relations.yaml` / `terms.yaml` / `dicts.yaml`），
-  历史版本永久可引用；引用语法 `kver:<seq|digest>`；manifest 记源文件 sha256 与 `contentDigest`，篡改即 `K_VERSION_DRIFT`。
+  `knowledge/versions/k-<seq>/`（`manifest.yaml` + `objects/relations/terms/dicts/sources/rules/behaviors` 七源，
+  k-1 时代 4 源版本按 `manifest.sources` 声明校验、持续可用），历史版本永久可引用；引用语法 `kver:<seq|digest>`；
+  manifest 记源文件 sha256 与 `contentDigest`，篡改即 `K_VERSION_DRIFT`（磁盘出现未声明源文件同样判漂移）。
+- **ID 全量统一（批 5，k-2）**：`migrate-k2` 把 k-1 的 `OBJ-*`→`KOBJ-*`、`REL-*`→`R-*` 并登记来源锚点、
+  回填对象/属性/关系 `sourceRef`（属性继承对象级锚点，待人审细化）；k-2 为 DRAFT，ISSUED 签发留人工
+  （同 k-1 先例）。绑定包元素经 `knowledgeRef: KOBJ-*/R-*` 链接 K（双算比对 `linked[]`，合并不注入防双对象）。
 - **K 治理（复用签发状态机）**：`DRAFT → IN_REVIEW → ISSUED`；`issuedBy` 必须人工（agent/llm 拒）；
   ISSUED 成为 `index.yaml.activeVersion` 且不可变，改 = 新物化版本（父指针 `parent`）。
 - **签发态被消费端强制（PR#55 收口①）**：绑定 `knowledgeRef` 的包签发前，其 K 版本必须可解析且已 ISSUED——
@@ -117,7 +135,7 @@ DRAFT → IN_REVIEW → ISSUED
 
 - **绑定**：`package.yaml` 新增 `knowledgeRef: { version: "kver:<seq|digest>", namespace?: <租户> }`；
   解析器反推 `<dataRoot>/knowledge`（`workspace/knowledge` 或 host profile `dataDir/knowledge`），
-  校验快照四源文件指纹 + `contentDigest` + 命名空间；解析失败回退包内 O1（回滚策略，不中断旧路径）。
+  校验快照源文件指纹（`manifest.sources` 声明驱动，4 源 k-1 与 7 源 k-2 均覆盖）+ `contentDigest` + 命名空间；解析失败回退包内 O1（回滚策略，不中断旧路径）。
 - **双解析兼容（先包内后 K）**：`loadPackage` 统一合并 O1（对象/关系/字典；包内同 ID 优先，K 补齐缺失 ID）；
   派生、校验、画布图谱、特征投影、源映射、插件脚手架、uimap、场景执行与运行时的 `loadPackage` 全同源消费合并模型。
 - **双算比对**：同 ID 两边都有时比对内容摘要——一致计 `identical`，不一致计 `conflicts`；`validate` 报
@@ -159,7 +177,11 @@ I 层显式绑定（`RunRecord.instanceBind`）按设计 P3 实施；K 层与 B 
 - **红线（ISSUED 改须 fork）**：DRAFT 包（aml/med）原地绑定 `knowledgeRef`；ISSUED 包先 fork 再迁移
   （tax-risk 1.0.0 → **1.1.0**、wst-ops 1.2.0 → **1.3.0**，均为 DRAFT 迁移候选，签发仍是独立人工步骤）。
 - **仓库根产物**：`knowledge/index.yaml` + `knowledge/versions/k-1/`（67 条提案物化：22 对象 / 31 关系 / 14 字典）
-  + `queue/candidates.json`（迁移溯源，入库）。四个绑定包双算零冲突、校验 0 error、加载门禁绿。
+  + `knowledge/versions/k-2/`（批 5 迁移：KOBJ/R 重命名 + 5 来源锚点 + sourceRef 回填，7 源，**DRAFT 待人工签发**）
+  + `queue/candidates.json`（迁移溯源，入库）。四个绑定包已重指 k-2 并补元素级 knowledgeRef（链接配对），双算零冲突、校验 0 error、加载门禁绿。
+- **与指引 §一目录落点的对应**：指引的 `ont-*-knowledge/knowledge/{entities,relations,terms,sources,rules,behaviors}`
+  在本实现中落为单租户 KStore 快照 `knowledge/versions/k-<seq>/{objects,relations,terms,dicts,sources,rules,behaviors}.yaml`
+  （entities→objects；按域 TAG 而非独立包；字典独立保留为 dicts.yaml）——快照不可变+指纹的版本化布局优先于逐元素目录。
 - **引用闭包（多域 K 收口）**：合并视图 = 包内 O1 ∪（包内容引用 ∩ K 的传递闭包）——租户 K 是共享命名空间，
   包视图不倾倒未被引用的跨域知识（画布/工具契约/计量覆盖不串域）。
 - **拷贝纪律**：带 `knowledgeRef` 的包拷到临时/profile 工作区必须同时拷 `knowledge/`
@@ -178,11 +200,16 @@ packages/<name>/<version>/
     relation-types.yaml         # { kind: O1RelationTypes, relations: [...] }
     dictionaries/*.yaml         # { kind: O1Dictionary, id: dict-*, values: [...] }
   o2-behavior-rules/
-    behavior-types.yaml         # { kind: O2BehaviorTypes, behaviors: [...] }
+    behavior-types.yaml         # { kind: O2BehaviorTypes, behaviors: [...] }（旧 BHV 暂留；按裁决表迁出中）
     rules/score-rules.yaml      # { kind: O2ScoreRules, rules: [...] }
     rules/exclusion-rules.yaml  # { kind: O2ExclusionRules, rules: [...] }
+    rules/derate-rules.yaml     # { kind: O2DerateRules, rules: [...] }（DERATE 降权；非空才存在）
+    feature-scaling.yaml        # { kind: FeatureScaling, disposition: { reviewThreshold, highRiskThreshold } }（非空才存在）
     skill-templates/*.yaml      # { kind: O2SkillTemplate, template: {...} }
-  o3-scenarios/*.yaml           # { kind: O3ScenarioCard, scenario: {...} }
+  o3-scenarios/*.yaml           # { kind: O3ScenarioCard, scenario: {...} }（flowRefs 绑定计划时不含 pipeline）
+  o4-analysis-plans/*.yaml      # { kind: O4AnalysisPlan, plan: { id: PLAN-*, sceneRef, steps, dependsOn } }
+  o5-queries/*.yaml             # { kind: O5Query, query: { id: QUERY-*, sourceObjects, joins, resultColumns, aggregation } }
+  o6-behaviors/*.yaml           # { kind: O6Behavior, behavior: { id: BEHAVIOR-*, capability, failureSemantics, ... } }
   bindings/
     field-maps.yaml             # 源字段 → O1 属性引用
     api-sources.yaml            # 数据源清单
@@ -339,7 +366,7 @@ scenario:
 
 | 不变（骨架） | 可变（内容） |
 |---|---|
-| O1/O2/O3 语法、校验、评分 | 对象/规则/场景的具体定义 |
+| O1–O6 语法、校验、评分 | 对象/规则/场景/计划/查询/行为的具体定义 |
 | 签发状态机、派生指纹 | 禁用表述（红线） |
 | LLM 边界、人审门禁 | 绑定的数据源、字段 |
 | 三层审计闭合 | 领域词典 |

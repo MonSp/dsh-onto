@@ -3,43 +3,48 @@ package: aml-analysis
 version: 1.0.0
 domain: AML
 knowledgeRef:
-  version: kver:k-1
-  kver: k-1
+  version: kver:k-2
+  kver: k-2
   namespace: default
-  contentDigest: 3936fde1989d54fa2384abffbe84e5556610e9ca1df4ccea512a6e9c42fc6dd7
-generatedAt: 2026-12-22T07:11:03.042Z
-sourceDigest: 86ea5ed0875357a20b8eab2b307a2b82e360f900a7ae8f947c2bdd232fa85beb
+  contentDigest: c1291ccad88672b3bfecf86c867051b00de20dd5bc1ed9a8420b63fdc1211812
+generatedAt: 2026-12-23T13:41:19.373Z
+sourceDigest: 8f2802b3cb3065adba5719e6d14d6f1093ba96f6cb1f79b4fe8fe65e5b803287
 sources:
   - path: package.yaml
-    sha256: 1e4aebe898c835cdfbb508d61dac85168113c8dc5c0e115eccffe29aec5744c4
+    sha256: f1803a886eafa3af40e31f11925ad18be3fbb7d3ee6c71c9169c426e92f7a547
   - path: o1-objects/object-types.yaml
-    sha256: 37533450e9f51fac41fcb84628cc946555637e84263e093ddd0f61be5edc5e42
+    sha256: 06bdabd2553a240eaaf9cfc698ed07e9f69a43463cc9200ceb286043fe7292ce
   - path: o1-objects/relation-types.yaml
-    sha256: 45f115d55f34e7d79440870eb6e5d1872a0a4bad16b3243f422fff67717d2e63
+    sha256: 90b0f51d232a6f67f221a2f486bb768dfc4a2c1450ea1fba498af8f5e8e6bdec
   - path: o1-objects/dictionaries/dict-acct-type.yaml
-    sha256: 3e465d2e382ff28810351f20adaa0906c07ec3fa8459f342f56dc50dec06ed56
+    sha256: 663350a2c588f42e18886f051570986dbf08bc09927c591d9b249c960f3fa786
   - path: o1-objects/dictionaries/dict-channel.yaml
-    sha256: bce245584e252e692ae516b58de49e1aa6a1c753383920d0a86a46bedc3992e4
+    sha256: 87815588dc6409ed80dfd262ee816ba489e91cd0b6898f6ae5f72aa37df13447
   - path: o1-objects/dictionaries/dict-cust-type.yaml
-    sha256: e4d5040af6e18587ceb207bfbd4cde730ab393d3080caeac6db7ef4c98130945
+    sha256: 74748daee6cb485269eeb5300f3f8d8007b64cb862e2ad5bc153903d75ec802f
   - path: o1-objects/dictionaries/dict-txn-type.yaml
-    sha256: 31def26be02b800fb755e30ce9e525114297f9d0726caf730950ff7ccb7c2f65
+    sha256: a4d478184845022b792ad64b7b32995a0c6902648755d884de8b5d7f4a3f1119
   - path: o2-behavior-rules/behavior-types.yaml
-    sha256: 1cdde6798046de6cc809c60f644446f1d90cfe3d133d882beee9a00fa6c7355a
+    sha256: e626b92ede4fbb278713ca5022c215d9652fa1f9dbf6264fa420ac1d783026ee
   - path: o2-behavior-rules/rules/score-rules.yaml
-    sha256: 71223bcabd00b8e419d0c5ac51ae00b058e28322e265ec151567a18322f4e327
+    sha256: c1fa70a2a16ae7d49e1dea8755ebf5cf9f51da63182540190930819f4e3a8b44
   - path: o2-behavior-rules/rules/exclusion-rules.yaml
-    sha256: a23cb9502c6c913afa6408d3fb71e7851adfa92b97a367c54c96c27740915d2d
+    sha256: 508878b557f71c08945d5483e09c46b409727b0a2ecae8af7015832735ad7bd6
   - path: o2-behavior-rules/skill-templates/SKL-AML-NARRATIVE.yaml
-    sha256: 8bb0359d1434f20afd2ac4f1b84cf6fda6d84f589022080ca493f941cdc88546
+    sha256: 6a008e7ce79c3591519f62369d16118408ae374c3e9d1273d4ffdc9e4d4b1fa1
     layer: L3
   - path: o3-scenarios/SCN-AML-FIND-CLUES.yaml
-    sha256: ccebf3a9e25b2934d158007a03a7c59a15890943952eb4bad4259d79826640e7
+    sha256: 1983485c32c50335538105cbc1676043a8dc2d0a49006a55ca4847c87ca26778
+  - path: o4-analysis-plans/PLAN-AML-FIND-CLUES.yaml
+    sha256: e1ecb6304a9d5e5effdd84f7cdfead73a170bb4b8514293f54f71dd047dfa489
   - path: bindings/field-maps.yaml
     sha256: cab4d7a172b0948879934f36a98761373d7009037d009bef30fe10f4fd28c265
     layer: L2
   - path: bindings/api-sources.yaml
-    sha256: 9a2d7e86c060cb50d43a3e207d0f44c23321ea2f08a2ec258ca7d487c42f9a65
+    sha256: eb78a6636915f84d224cea704c6f2d93363d3efd1f192169e0753c5f87b40bc7
+    layer: L2
+  - path: bindings/source-maps.yaml
+    sha256: 1620f1c83aa0b2dcd7b3443185533b34cf7d1ebc9e0f37e0177127828fe4ea68
     layer: L2
 derived:
   - path: derived/tool-contracts/tool-contracts.yaml

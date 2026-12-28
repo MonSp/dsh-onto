@@ -931,7 +931,7 @@ const UPDATABLE: Record<string, string[]> = {
   ScoreRule: ['name', 'description', 'weight', 'expression', 'threshold', 'evidenceTemplate', 'featureSources'],
   ExclusionRule: ['name', 'action', 'factor', 'condition', 'featureSources'],
   SkillTemplate: ['name', 'weights', 'steps', 'outputTemplate'],
-  ScenarioCard: ['name', 'goal', 'boundary', 'inputs', 'outputs', 'pipeline', 'behaviorRefs', 'exclusionRefs', 'scoreRefs', 'prep', 'outputContract', 'reviewGate', 'auditChecks'],
+  ScenarioCard: ['name', 'goal', 'boundary', 'inputs', 'outputs', 'pipeline', 'behaviorRefs', 'exclusionRefs', 'scoreRefs', 'flowRefs', 'queryRefs', 'roleRefs', 'prep', 'outputContract', 'reviewGate', 'auditChecks'],
   Term: ['name', 'aliases', 'description', 'domain'],
   FieldMap: ['name', 'source', 'target'],
   ApiSource: ['name', 'sourceType', 'endpoint'],
@@ -1376,6 +1376,8 @@ function idTaken(pkg: OntologyPackage, id: string): boolean {
     pkg.relations.some((x) => x.id === id) ||
     pkg.dictionaries.some((x) => x.id === id) ||
     pkg.behaviors.some((x) => x.id === id) ||
+    // 评审 P2-6：O6 行为 ID 同属包内 ID 全集（显式 payload.id 撞 O6 → 草案期即拒，不留到 validate DUP_ID）
+    (pkg.o6Behaviors ?? []).some((x) => x.id === id) ||
     pkg.scoreRules.some((x) => x.id === id) ||
     pkg.exclusionRules.some((x) => x.id === id) ||
     pkg.skillTemplates.some((x) => x.id === id) ||

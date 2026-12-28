@@ -127,28 +127,37 @@ test('P4 migrate-k：包内 O1 → K 提案入队；dry-run 零写入；幂等�
 
 /* ── 存量包迁移锁定 ─────────────────────────────────────────────────────── */
 
-test('P4 存量迁移锁定：aml/med/tax-fork/wst-ops-fork 绑定 k-1 双算零冲突、0 error、门禁绿；ISSUED 原版未动', () => {
+test('P4 存量迁移锁定：aml/med/tax-fork/wst-ops-fork 绑定 k-2（批 5 KOBJ/R 链接配对）双算零冲突、0 error、门禁绿；ISSUED 原版未动', () => {
   const bound = [
     ['aml', '1.0.0'],
     ['med', '1.0.0'],
     ['tax', '1.1.0'],
     ['wst-ops', '1.3.0'],
   ]
-  // K 层产物在仓库根（migrate-k → 批准 → 物化 k-1）
+  // K 层产物在仓库根（k-1 = 4 源已签发；批 5 迁移产出 k-2 = 7 源 + KOBJ/R + 锚点，DRAFT）
   assert.ok(
     existsSync(join(REPO_ROOT, 'knowledge', 'versions', 'k-1', 'manifest.yaml')),
     '仓库根须有 knowledge/versions/k-1（P4 迁移产物，入库）',
   )
+  assert.ok(
+    existsSync(join(REPO_ROOT, 'knowledge', 'versions', 'k-2', 'manifest.yaml')),
+    '仓库根须有 knowledge/versions/k-2（批 5 ID 全量统一迁移产物）',
+  )
   for (const [dirName, version] of bound) {
     const dir = join(REPO_ROOT, 'packages', dirName, version)
     const d = loadPackageDetailed(dir)
-    assert.equal(d.resolution?.ok, true, `${dirName}@${version} 须解析 k-1`)
-    assert.equal(d.resolution.binding.kver, 'k-1')
+    assert.equal(d.resolution?.ok, true, `${dirName}@${version} 须解析 k-2`)
+    assert.equal(d.resolution.binding.kver, 'k-2')
     assert.ok(d.local.objects.length > 0, '包内本地 O1 保留（迁移期双轨）')
+    assert.ok((d.dual.linked ?? []).length > 0, `${dirName}@${version} 须有元素级 knowledgeRef 链接`)
     assert.deepEqual(d.dual.conflicts, [], `${dirName}@${version} 双算零冲突`)
     const rep = validatePackageDir(dir)
     assert.deepEqual(rep.errors, [], `${dirName}@${version} 校验 0 error: ${JSON.stringify(rep.errors)}`)
     assert.ok(rep.info.some((i) => i.code === 'KNOWLEDGE_REF'), 'info 须含 KNOWLEDGE_REF')
+    assert.ok(
+      rep.warnings.some((w) => w.code === 'KNOWLEDGE_REF_UNISSUED'),
+      'k-2 未签发须上墙 KNOWLEDGE_REF_UNISSUED（签发留人工）',
+    )
     assert.equal(verifyDerived(dir).ok, true, `${dirName}@${version} 加载门禁绿`)
   }
 
@@ -158,6 +167,10 @@ test('P4 存量迁移锁定：aml/med/tax-fork/wst-ops-fork 绑定 k-1 双算零
   // fork 版本为 DRAFT（迁移候选，签发是独立人工步骤）
   assert.equal(readPackageMeta(join(REPO_ROOT, 'packages', 'tax', '1.1.0')).status, 'DRAFT')
   assert.equal(readPackageMeta(join(REPO_ROOT, 'packages', 'wst-ops', '1.3.0')).status, 'DRAFT')
+  // k-1（已签发）保持 4 源原状可校验——旧版本不可变且持续可用
+  const k1 = JSON.parse(runCli(['k', 'show', '--version', 'k-1', '--root', REPO_ROOT]).stdout)
+  assert.equal(k1.manifest.status, 'ISSUED')
+  assert.equal(k1.manifest.sources.length, 4)
 })
 
 /* ── externalRefs 兼容开关 ──────────────────────────────────────────────── */

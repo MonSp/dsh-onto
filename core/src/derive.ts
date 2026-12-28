@@ -149,6 +149,17 @@ export function buildDerived(pkg: OntologyPackage): Record<string, unknown> {
       condition: r.condition,
       order: 'before-scoring',
     })),
+    // DERATE（批 4）：仅在场时落键——存量包派生字节零漂移
+    ...(pkg.derateRules && pkg.derateRules.length > 0
+      ? {
+          derate: pkg.derateRules.map((r) => ({
+            id: r.id,
+            name: r.name,
+            derateFactor: r.derateFactor,
+            condition: r.condition,
+          })),
+        }
+      : {}),
     scoring: pkg.scoreRules.map((r) => ({
       id: r.id,
       name: r.name,

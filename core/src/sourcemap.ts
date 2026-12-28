@@ -481,7 +481,11 @@ export function checkSourceMapsStatic(pkg: OntologyPackage): ValidationIssue[] {
   const sourceMaps = pkg.sourceMaps ?? []
   const objectIds = new Set(pkg.objects.map((o) => o.id))
   const relationIds = new Set(pkg.relations.map((r) => r.id))
-  const behaviorIds = new Set(pkg.behaviors.map((b) => b.id))
+  // 评审 P2-6 同型缺口：O6 行为（o6-behaviors/）也是合法 behaviorType 目标，同入闭包池
+  const behaviorIds = new Set([
+    ...pkg.behaviors.map((b) => b.id),
+    ...(pkg.o6Behaviors ?? []).map((b) => b.id),
+  ])
   const external = new Set(pkg.meta.externalRefs ?? [])
   const attrs = attrTable(pkg)
   const objectMaps = sourceMaps.filter(isObjectMap)
