@@ -515,6 +515,26 @@ export function validatePackage(
           err('REF_UNCLOSED', `REL ${r.id}`, `knowledgeRef 未命中 K 快照: ${r.knowledgeRef}`)
         }
       }
+      // 元素级 knowledgeRef 目标唯一（评审 P2-4）：local↔K 一对一配对——指引 §一「知识实体与知识关系
+      // 对应 O1 领域聚合根与聚合间关联」是一一对应关系，且批 5 口径「链接即消费、防双对象」。
+      // 包内两个本地元素指向同一 K 元素时配对只落一个（localByLink 后者覆盖前者），另一个静默落空。
+      const linkFirst = new Map<string, string>()
+      const checkDupLink = (where: string, el: { id: string; knowledgeRef?: string }): void => {
+        const kref = el.knowledgeRef
+        if (kref === undefined) return
+        const first = linkFirst.get(kref)
+        if (first === undefined) {
+          linkFirst.set(kref, el.id)
+          return
+        }
+        err(
+          'KNOWLEDGE_REF_DUP_TARGET',
+          where,
+          `元素 knowledgeRef 目标重复（local↔K 一对一配对）: ${kref} 已由 ${first} 链接`,
+        )
+      }
+      for (const o of pkg.objects) checkDupLink(`OBJ ${o.id}`, o)
+      for (const r of pkg.relations) checkDupLink(`REL ${r.id}`, r)
     }
   }
 
@@ -802,7 +822,11 @@ export function validatePackage(
           const filterType = (recipe as { filter?: { type?: unknown } }).filter?.type
           if (
             filterType !== undefined
-            && (typeof filterType !== 'string' || (!pkg.behaviors.some((bhv) => bhv.id === filterType) && !external.has(filterType)))
+            && (typeof filterType !== 'string'
+              || (!pkg.behaviors.some((bhv) => bhv.id === filterType)
+                // 评审 P2-6 同型缺口：O6 行为也是合法行为类型（o6-behaviors/），同入闭包集合
+                && !(pkg.o6Behaviors ?? []).some((bhv) => bhv.id === filterType)
+                && !external.has(filterType)))
           ) {
             err('FEATURE_RECIPE_INVALID', where, `${recipe.name}: filter.type 引用未闭合（行为类型不存在）: ${String(filterType)}`)
           }
@@ -1116,6 +1140,17 @@ export function validatePackage(
   for (const id of syncTargets) {
     if (compensateTargets.has(id)) {
       err('BEHAVIOR_INVALID', `BEHAVIOR ${id}`, `补偿行为 ${id} 禁止出现在任何 syncTriggers 联动链上`)
+    }
+  }
+  // 链头位置同样禁止（评审 P2-1）：指引 §五「补偿行为禁止出现在任何 syncTriggers 链上」是字面全位禁令——
+  // 补偿行为自身声明 syncTriggers 即成为某条链的链头（虽不被别人指向，仍在链上），与被指向位同码拒。
+  for (const b of o6List) {
+    if (compensateTargets.has(String(b.id)) && (b.syncTriggers ?? []).length > 0) {
+      err(
+        'BEHAVIOR_INVALID',
+        `BEHAVIOR ${b.id}`,
+        `补偿行为 ${b.id} 禁止作为 syncTriggers 链头发起联动（禁止出现在任何 syncTriggers 联动链上）`,
+      )
     }
   }
 
@@ -1597,7 +1632,9 @@ export function validatePackage(
       `对象 ${pkg.objects.length} / 关系 ${pkg.relations.length} / 字典 ${pkg.dictionaries.length} / ` +
       `行为 ${pkg.behaviors.length} / 打分规则 ${pkg.scoreRules.length} / 排除规则 ${pkg.exclusionRules.length} / ` +
       `方法论模板 ${pkg.skillTemplates.length} / 场景 ${pkg.scenarios.length} / ` +
-      `字段映射 ${pkg.fieldMaps.length} / 数据源 ${pkg.apiSources.length} / 源映射 ${(pkg.sourceMaps ?? []).length}`,
+      `字段映射 ${pkg.fieldMaps.length} / 数据源 ${pkg.apiSources.length} / 源映射 ${(pkg.sourceMaps ?? []).length}` +
+      // 评审 P2-6：覆盖统计含 O6 行为（info 段追加，不动既有段序；消费面只读 code 不解析正文）
+      ` / O6 行为 ${(pkg.o6Behaviors ?? []).length}`,
   })
 
   return { errors, warnings, info }

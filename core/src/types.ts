@@ -1019,6 +1019,11 @@ export interface ScenarioRunResult {
    * 元素 ID——调用方显式声明（allowDraftElements）后才运行，清单随结果上墙。
    */
   draftElements?: string[]
+  /**
+   * 未执行步骤留痕（评审 P1-2）：O4 计划 QUERY 步运行期查询通道未接入 → 显式记 stepId 数组
+   * （与 reviewBarrier.skipped 同形）；全执行时缺省（零回归）。
+   */
+  skippedSteps?: string[]
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

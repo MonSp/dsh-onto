@@ -805,6 +805,7 @@ export function savePackage(versionDir: string, pkg: OntologyPackage): void {
   // 评审 P1：bound 场景的 pipeline 被替换（wire JSON 往返 / ScenarioCard update 赋新数组）时，
   // 以场景 pipeline 回写计划 steps——单一事实源不静默丢编辑（同一引用则跳过）。
   // 空 pipeline 不覆盖计划（「卡不内嵌步骤 → 内存 pipeline 为空」是合法的手工构造形态，计划为准）。
+  // 步骤编辑一律走场景 pipeline；计划侧 steps 单改会被保存回写覆盖（当前无活编辑面，勿新增计划侧步骤编辑入口）。
   for (const sc of pkg.scenarios) {
     if (sc.flowRefs === undefined || sc.flowRefs.length === 0) continue
     const plan = (pkg.analysisPlans ?? []).find(
