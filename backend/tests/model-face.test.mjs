@@ -126,12 +126,12 @@ test('I5：全部建模/专家工具登记进 ONTOOL_NAMES（guard 白名单）'
   assert.ok(ONTOOL_NAMES.size >= 20)
 })
 
-/* ── 描述符手工表同步（AGENTS.md：新增 @Remote 必须登记） ─────────────── */
+/* ── 生成产物登记（AGENTS.md：新增 @Remote 必须重跑 pnpm run typert:gen） ── */
 
-test('手工描述符表登记 getGraph / saveSkeleton / issue #30 页面系统化七 wire', () => {
-  const src = readFileSync(join(REPO, 'backend', 'src', 'client.ts'), 'utf8')
-  assert.ok(src.includes(`desc('ontoModel', 'getGraph'`), 'ontoModel.getGraph 未登记')
-  assert.ok(src.includes(`desc('ontoKnowledge', 'saveSkeleton'`), 'ontoKnowledge.saveSkeleton 未登记')
+test('生成产物登记 getGraph / saveSkeleton / issue #30 页面系统化七 wire', () => {
+  const src = readFileSync(join(REPO, 'backend', 'lib', 'typert.remote-client.js'), 'utf8')
+  assert.ok(src.includes(`'ontoModel/getGraph':`), 'ontoModel.getGraph 未登记')
+  assert.ok(src.includes(`'ontoKnowledge/saveSkeleton':`), 'ontoKnowledge.saveSkeleton 未登记')
   for (const method of [
     'listSourceConfigs',
     'createActionProposal',
@@ -141,7 +141,7 @@ test('手工描述符表登记 getGraph / saveSkeleton / issue #30 页面系统�
     'browseObjects',
     'expandEntity',
   ]) {
-    assert.ok(src.includes(`desc('ontoRuntime', '${method}'`), `ontoRuntime.${method} 未登记`)
+    assert.ok(src.includes(`'ontoRuntime/${method}':`), `ontoRuntime.${method} 未登记`)
   }
 })
 
