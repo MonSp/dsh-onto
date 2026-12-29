@@ -66,7 +66,7 @@ function fixture() {
   ctx.reflect.provide('profileContext', { dir })
   const service = new OntoRuntime(ctx)
   // 身份须在 OntoRuntime 绑定的 runtime 上下文内设置（wire 方法经 runtime.bind 执行）
-  const runtime = runtimeContextForHost(ctx.root)
+  const runtime = runtimeContextForHost(ctx[Context.root])
   runtime.run(() => {
     businessPolicy.setIdentityProvider(() => ({
       userId: 'u-wire',

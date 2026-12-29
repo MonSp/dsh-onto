@@ -161,7 +161,7 @@ test('host 工具 execute/render、guard 和技能工厂保留各自运行上下
   for (const [host, name] of [[a, 'A'], [b, 'B']]) {
     const context = runtimeContextForHost(host.root)
     configure(context, name)
-    const scoped = bindRuntimeHost(host)
+    const scoped = bindRuntimeHost(host, context)
     scoped.tools.register({
       execute: async function () { await Promise.resolve(); return businessPolicy.resolveIdentity().tenant },
       output: { render() { return businessPolicy.resolveIdentity().tenant } },

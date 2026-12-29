@@ -3,7 +3,7 @@
  * No auto-assembly — hosts register this plugin explicitly inside a RuntimeContext.
  * @module @dsh-onto/runtime/onto-runtime-service
  */
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { RemoteErrorDetailsMap } from '@deepseek-ai/dsh-typert-protocol'
 import { existsSync } from 'node:fs'
@@ -152,7 +152,7 @@ interface ProfileContextLike {
 export function resolveDataDir(ctx: Context): string {
   let profile: ProfileContextLike | undefined
   try {
-    profile = ctx.root.get('profileContext') as ProfileContextLike | undefined
+    profile = ctx[Context.root].get('profileContext') as ProfileContextLike | undefined
   } catch {
     profile = undefined
   }
@@ -208,7 +208,7 @@ function requireSafeRunId(runId: unknown): string {
 export class RuntimeRemoteService extends TypertRemoteService {
   constructor(ctx: Context, serviceKey: string) {
     super(ctx, serviceKey)
-    const runtime = runtimeContextForHost(ctx.root)
+    const runtime = runtimeContextForHost(ctx[Context.root])
     const prototype = Object.getPrototypeOf(this)
     for (const name of Object.getOwnPropertyNames(prototype)) {
       if (!name.startsWith('remoteExport')) continue
@@ -235,7 +235,7 @@ export class OntoRuntime extends RuntimeRemoteService {
     super(ctx, 'ontoRuntime')
     const dataDir = resolveDataDir(ctx)
     this.dataDir = dataDir
-    this.strict = runtimeContextForHost(ctx.root).run(isStrictReleaseMode)
+    this.strict = runtimeContextForHost(ctx[Context.root]).run(isStrictReleaseMode)
     this.ws = new PackageWorkspace(join(dataDir, 'workspace'))
     this.releases = new ReleaseStore({
       root: join(dataDir, 'releases'),

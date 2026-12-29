@@ -1772,7 +1772,7 @@ function wireFixture(opts = {}) {
   const dir100 = issuePkg('test-pkg', '1.0.0')
   const ctx = new Context()
   ctx.reflect.provide('profileContext', { dir })
-  const runtime = runtimeContextForHost(ctx.root)
+  const runtime = runtimeContextForHost(ctx[Context.root])
   // strict 形态可选：服务构造时读 strict 旗（须先 enable 再 new）
   if (opts.strict === true) runtime.run(() => enableStrictReleaseMode())
   const service = new OntoRuntime(ctx)
@@ -2122,6 +2122,7 @@ function setupFaces(faces) {
       },
     },
   }
+  ctx[Symbol.for('cordis.root')] = ctx.root
   provideRuntimeContext(ctx.root, currentRuntimeContext())
   if (faces === 'run') applyRun(ctx)
   else applyTools(ctx)

@@ -35,7 +35,7 @@ test('A4：backend 先装配，AML 再装配 → RUNTIME_PROVIDER_CONFLICT（fai
   let backendFiber
   try {
     backendFiber = await host.ctx.plugin(applyBackend)
-    const first = runtimeContextForHost(host.ctx.root)
+    const first = runtimeContextForHost(host.ctx[Context.root])
     assert.equal(first.accepting, true)
 
     await assert.rejects(
@@ -45,7 +45,7 @@ test('A4：backend 先装配，AML 再装配 → RUNTIME_PROVIDER_CONFLICT（fai
     )
 
     // 后端上下文仍在；未因 AML 失败而 dispose
-    assert.equal(runtimeContextForHost(host.ctx.root), first)
+    assert.equal(runtimeContextForHost(host.ctx[Context.root]), first)
     assert.equal(first.disposed, false)
   } finally {
     await backendFiber?.dispose?.()
@@ -58,7 +58,7 @@ test('A4：AML 先装配，backend 再装配 → RUNTIME_PROVIDER_CONFLICT', asy
   let amlFiber
   try {
     amlFiber = await host.ctx.plugin(applyAml)
-    const first = runtimeContextForHost(host.ctx.root)
+    const first = runtimeContextForHost(host.ctx[Context.root])
     assert.equal(first.accepting, true)
 
     await assert.rejects(
@@ -67,7 +67,7 @@ test('A4：AML 先装配，backend 再装配 → RUNTIME_PROVIDER_CONFLICT', asy
       'backend second must fail-loud with provider conflict',
     )
 
-    assert.equal(runtimeContextForHost(host.ctx.root), first)
+    assert.equal(runtimeContextForHost(host.ctx[Context.root]), first)
     assert.equal(first.disposed, false)
   } finally {
     await amlFiber?.dispose?.()
@@ -80,7 +80,7 @@ test('A4：卸载首个提供者后，另一方可在同宿主装配（不继承
   let firstFiber
   try {
     firstFiber = await host.ctx.plugin(applyBackend)
-    const backendCtx = runtimeContextForHost(host.ctx.root)
+    const backendCtx = runtimeContextForHost(host.ctx[Context.root])
     await assert.rejects(
       async () => { await host.ctx.plugin(applyAml) },
       (err) => isProviderConflict(err),
@@ -94,7 +94,7 @@ test('A4：卸载首个提供者后，另一方可在同宿主装配（不继承
     // AML 现在可以 claim 同一 host root（runtimeContextForHost 会新建 context）
     const amlFiber = await host.ctx.plugin(applyAml)
     try {
-      const amlCtx = runtimeContextForHost(host.ctx.root)
+      const amlCtx = runtimeContextForHost(host.ctx[Context.root])
       assert.notEqual(amlCtx, backendCtx)
       assert.equal(amlCtx.accepting, true)
       assert.equal(amlCtx.disposed, false)

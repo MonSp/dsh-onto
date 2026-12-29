@@ -6,7 +6,7 @@
  * @module @dsh-onto/runtime/agent-skills
  */
 import { join } from 'node:path'
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 import { runtimeContextForHost } from './context.js'
 import { bindRuntimeHost } from './host-binding.js'
 import type {
@@ -478,7 +478,7 @@ export function createModelingGuideProvider(): SkillProvider {
 }
 
 export function apply(ctx: Context): void {
-  const runtime = runtimeContextForHost(ctx.root)
+  const runtime = runtimeContextForHost(ctx[Context.root])
   runtime.run(() => registerSkills(bindRuntimeHost(ctx, runtime)))
 }
 

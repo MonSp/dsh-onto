@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { isAbsolute, join, relative, resolve, dirname as pathDirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 import { runtimeContextForHost } from './context.js'
 import { bindRuntimeHost } from './host-binding.js'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -2757,19 +2757,19 @@ export const name = 'dsh-onto-agent-tools'
 export const inject = ['tools']
 
 export function apply(ctx: Context): void {
-  const runtime = runtimeContextForHost(ctx.root)
+  const runtime = runtimeContextForHost(ctx[Context.root])
   runtime.run(() => registerTools(bindRuntimeHost(ctx, runtime)))
 }
 
 /** M2: RUN-only registration for AML host (no DEV tools). */
 export function applyRun(ctx: Context): void {
-  const runtime = runtimeContextForHost(ctx.root)
+  const runtime = runtimeContextForHost(ctx[Context.root])
   runtime.run(() => registerTools(bindRuntimeHost(ctx, runtime), ['run']))
 }
 
 /** M2: DEV-only registration (optional; backend apply registers both). */
 export function applyDev(ctx: Context): void {
-  const runtime = runtimeContextForHost(ctx.root)
+  const runtime = runtimeContextForHost(ctx[Context.root])
   runtime.run(() => registerTools(bindRuntimeHost(ctx, runtime), ['dev']))
 }
 
@@ -2865,11 +2865,11 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
 
   // 人审闸（可信人审 T2.1）：宿主 ApprovalService 实况批准卡——仅 'allowed-once' 放行，
   // 审批问答成对落会话审计事件；审批面缺席 fail-closed（humanApproved 布尔不再是凭证）。
-  // 服务经 ctx.root.get 可选读取（不进 inject：缺审批面时读到 undefined 由闸 fail-closed，
+  // 服务经 ctx[Context.root].get 可选读取（不进 inject：缺审批面时读到 undefined 由闸 fail-closed，
   // 而不是把整个工具面卡在等待注入——同 services.ts profileContext 先例）。
   const approve = (exec: ToolExecCtx | undefined, ask: ApprovalAsk): Promise<ApprovalGrant> =>
     requestHostApproval(
-      { approval: ctx.root.get('approval') as ApprovalLike | undefined },
+      { approval: ctx[Context.root].get('approval') as ApprovalLike | undefined },
       exec,
       ask,
     )
@@ -2888,7 +2888,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
   // 服务对象整只交给解析器：宿主 presetForSession 是依赖 this 的原型方法，
   // 裸取方法后调用丢 receiver 会把受控专家误判为无 preset（M0-A 反例1）。
   const presetIdOf = createPresetResolver(() => {
-    return ctx.root.get('agentPresets') as
+    return ctx[Context.root].get('agentPresets') as
       | { presetForSession?: (session: unknown) => string | null }
       | undefined
   })

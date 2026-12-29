@@ -78,6 +78,7 @@ function setupChain(opts = {}) {
     },
   }
   // Existing single-host fixtures explicitly use the standalone compatibility scope.
+  ctx[Symbol.for('cordis.root')] = ctx.root
   provideRuntimeContext(ctx.root, currentRuntimeContext())
   apply(ctx)
   return {

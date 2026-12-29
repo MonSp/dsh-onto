@@ -55,7 +55,7 @@ function fixture(opts = {}) {
   if (opts.stripMaps === true) stripObjectMaps(pkgDir)
   const ctx = new Context()
   ctx.reflect.provide('profileContext', { dir })
-  const runtime = runtimeContextForHost(ctx.root)
+  const runtime = runtimeContextForHost(ctx[Context.root])
   const service = new OntoSource(ctx)
   return {
     dir,

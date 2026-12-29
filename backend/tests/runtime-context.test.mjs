@@ -32,6 +32,7 @@ function fixture() {
     root, on() {},
     tools: { register: tool => tools.set(tool.name, tool), guard() {} },
   }
+  ctx[Symbol.for('cordis.root')] = root
   const runtime = runtimeContextForHost(root)
   return { ctx, root, dir, tools, runtime, dispose() {
     runtime.dispose()
@@ -87,7 +88,7 @@ test('真实 wire 实例：保留 Remote 标记，调用绑定到所属宿主', 
       source.dispose()
       const ctx = new Context()
       ctx.reflect.provide('profileContext', { dir })
-      const runtime = runtimeContextForHost(ctx.root)
+      const runtime = runtimeContextForHost(ctx[Context.root])
       contexts.push(runtime)
       runtime.run(() => dataSources.register('wire-source', {
         version: String(index), nature: 'simulated',
@@ -129,11 +130,12 @@ test('backend apply 重复装配拒绝，卸载重装恢复默认身份/连接�
     root: { get: key => key === 'profileContext' ? { dir: profileDir } : undefined }, plugin() {},
     effect(factory) { disposers.push(factory()) },
   }
+  ctx[Symbol.for('cordis.root')] = ctx.root
   try {
     for (const name of envNames) delete process.env[name]
     process.env.DSH_FORMAL_ACTION_ENABLED = '1'
     applyBackend(ctx)
-    const first = runtimeContextForHost(ctx.root)
+    const first = runtimeContextForHost(ctx[Context.root])
     first.run(() => {
       assert.equal(isFormalActionEnabled(), true)
       businessPolicy.setIdentityProvider(() => identity('first'))
@@ -144,7 +146,7 @@ test('backend apply 重复装配拒绝，卸载重装恢复默认身份/连接�
     disposers.pop()()
     delete process.env.DSH_FORMAL_ACTION_ENABLED
     applyBackend(ctx)
-    const second = runtimeContextForHost(ctx.root)
+    const second = runtimeContextForHost(ctx[Context.root])
     assert.notEqual(first, second)
     second.run(() => {
       assert.equal(isFormalActionEnabled(), false)
@@ -173,7 +175,7 @@ test('真实 Cordis restart：旧操作未完成时也能重装，旧状态只�
   try {
     for (const name of envNames) delete process.env[name]
     fiber = await ctx.plugin(applyBackend)
-    const old = runtimeContextForHost(ctx.root)
+    const old = runtimeContextForHost(ctx[Context.root])
     old.run(() => businessPolicy.setIdentityProvider(() => identity('old')))
     const gate = new Promise(resolve => { resume = resolve })
     pending = old.run(async () => {
@@ -181,7 +183,7 @@ test('真实 Cordis restart：旧操作未完成时也能重装，旧状态只�
       return businessPolicy.resolveIdentity().userId
     })
     await fiber.restart()
-    const replacement = runtimeContextForHost(ctx.root)
+    const replacement = runtimeContextForHost(ctx[Context.root])
     assert.notEqual(old, replacement)
     assert.equal(old.accepting, false)
     replacement.run(() => {
@@ -207,7 +209,7 @@ test('接线② certificationSummary wire 可见性：visibleIds 只聚合可见
   const source = fixture()
   const ctx = new Context()
   ctx.reflect.provide('profileContext', { dir: source.dir })
-  const runtime = runtimeContextForHost(ctx.root)
+  const runtime = runtimeContextForHost(ctx[Context.root])
   try {
     const versionDir = join(source.dir, 'dsh-onto', 'workspace', 'packages', 'aml-analysis', '1.0.0')
     const pkg = loadPackage(versionDir)
@@ -266,7 +268,7 @@ test('断链⑨ certificationSummary 身份切片：dataScope.objectTypes 裁剪
   const source = fixture()
   const ctx = new Context()
   ctx.reflect.provide('profileContext', { dir: source.dir })
-  const runtime = runtimeContextForHost(ctx.root)
+  const runtime = runtimeContextForHost(ctx[Context.root])
   const service = new OntoModel(ctx)
   try {
     const versionDir = join(source.dir, 'dsh-onto', 'workspace', 'packages', 'aml-analysis', '1.0.0')
@@ -324,7 +326,7 @@ test('④ certify wire：元素级盖章——rollup 出数 + 写盘重派生；
   const source = fixture()
   const ctx = new Context()
   ctx.reflect.provide('profileContext', { dir: source.dir })
-  const runtime = runtimeContextForHost(ctx.root)
+  const runtime = runtimeContextForHost(ctx[Context.root])
   try {
     const versionDir = join(source.dir, 'dsh-onto', 'workspace', 'packages', 'aml-analysis', '1.0.0')
     const pkg = loadPackage(versionDir)
@@ -366,7 +368,7 @@ test('④ certify wire：ISSUED 包拒盖章（PACKAGE_READONLY——签发只�
   cpSync(join(repo, 'packages', 'wst', '1.0.0'), versionDir, { recursive: true })
   const ctx = new Context()
   ctx.reflect.provide('profileContext', { dir })
-  const runtime = runtimeContextForHost(ctx.root)
+  const runtime = runtimeContextForHost(ctx[Context.root])
   try {
     const pkg = loadPackage(versionDir)
     const service = new OntoModel(ctx)
