@@ -33,7 +33,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { loadRunRecord, type ActionContract, type JsonValue} from '@dsh-onto/core'
+import { loadRunRecord, type ActionContract, type JsonValue } from '@dsh-onto/core'
 import { actionDigest, type ApprovalGrant } from './agent-approval.js'
 import { AgentToolError, isRecord } from './agent-policy.js'
 import { actionStoreFor, type ActionProposal, type ReviewDecision } from './action-store.js'

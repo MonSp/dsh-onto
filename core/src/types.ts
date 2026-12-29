@@ -1,10 +1,10 @@
-import type { A2uiSurfaceMessage } from './surface.js'
 /**
  * O1/O2/O3 业务本体模型类型 —— 对应规范 §3/§6 的建模要素。
  *
  * ID 语法（§3.3）：`<TYPE>-<PKG_TAG>-<NAME>`，TYPE ∈ {PKG,OBJ,REL,BHV,RULE,SKL,SCN,TOOL,FM,SRC,AGT,AUD}；
  * 字典 `dict-<slug>`；属性引用 `<OBJ|REL ID>.<attrName>`。
  */
+import type { A2uiSurfaceMessage } from './surface.js'
 
 /** 包签发状态机（§3.4）：DRAFT → IN_REVIEW → ISSUED。 */
 export type PackageStatus = 'DRAFT' | 'IN_REVIEW' | 'ISSUED'

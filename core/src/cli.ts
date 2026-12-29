@@ -101,7 +101,7 @@ import { runReplay } from './replay.js'
 import { generatePlugin } from './scaffold.js'
 import { changeImpact } from './features.js'
 import { loadPackage, loadPackageDetailed, PackageWorkspace, readPackageMeta, savePackage } from './store.js'
-import type { ApiShape, DraftStatus, KTargetKind, OntologyPackage, RuntimeDataset, SourceType, JsonValue} from './types.js'
+import type { ApiShape, DraftStatus, KTargetKind, OntologyPackage, RuntimeDataset, SourceType, JsonValue } from './types.js'
 import { SOURCE_TYPES } from './types.js'
 import { buildQualityReport, writeQualityReport, assertIssueReady, certifyElement } from './validate.js'
 

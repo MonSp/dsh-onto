@@ -75,6 +75,7 @@ import {
   type DataBasisInput,
   type ModelGraph,
   type OntologyPackage,
+  type PackageArchiveKnowledge,
   type PackageMeta,
   type QualityReport,
   type ReplayReport,
@@ -299,7 +300,7 @@ export class OntoWorkspace extends RuntimeRemoteService {
   }
 
   @Remote('exportVersion')
-  async remoteExportExportVersion(request: { name: string; version: string }): Promise<{ archive: { format: 'dsh-onto-package/1'; meta: PackageMeta; files: Record<string, string>; knowledge?: { index?: string; versions: Record<string, Record<string, string>> } } }> {
+  async remoteExportExportVersion(request: { name: string; version: string }): Promise<{ archive: { format: 'dsh-onto-package/1'; meta: PackageMeta; files: Record<string, string>; knowledge?: PackageArchiveKnowledge } }> {
     return guard(() => ({ archive: this.ws.exportVersion(request.name, request.version) }))
   }
 
@@ -309,7 +310,7 @@ export class OntoWorkspace extends RuntimeRemoteService {
       meta: PackageMeta
       files: Record<string, string>
       /** 归档随行 K 快照（绑定包自包含；三层本体收口）。 */
-      knowledge?: { index?: string; versions: Record<string, Record<string, string>> }
+      knowledge?: PackageArchiveKnowledge
     }
   }): Promise<{ dir: string }> {
     return guard(() => {

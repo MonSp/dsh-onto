@@ -21,7 +21,7 @@
  * @module @dsh-onto/core/explore
  */
 import { previewSourceMaps, type SourceRows, type SourceMapPreviewResult } from './sourcemap.js'
-import type { DraftItem, O1ObjectSourceMap, O1SourceMap, OntologyPackage, JsonValue} from './types.js'
+import type { DraftItem, O1ObjectSourceMap, O1SourceMap, OntologyPackage, JsonValue } from './types.js'
 
 export const EXPLORATION_SHAPE_VERSION = 1 as const
 
