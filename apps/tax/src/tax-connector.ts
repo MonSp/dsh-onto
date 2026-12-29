@@ -19,6 +19,7 @@ import type {
   RuntimeCandidate,
   RuntimeObjectInstance,
   RuntimeRelationInstance,
+  JsonValue,
 } from '@dsh-onto/core'
 
 export interface TaxApiConnectorOptions {
@@ -30,7 +31,7 @@ export interface TaxApiConnectorOptions {
   fetchImpl?: typeof fetch
 }
 
-type Json = Record<string, unknown>
+type Json = Record<string, JsonValue>
 type CollectionName =
   | 'taxpayers'
   | 'invoices'

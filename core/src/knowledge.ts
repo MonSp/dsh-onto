@@ -11,6 +11,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
+import type { JsonValue } from './types.js'
 import { derivePackage } from './derive.js'
 import { draftCandidateId, knowledgeSourceId, isValidId } from './ids.js'
 import { isConclusionLike, parseWithFallback } from './llm.js'
@@ -47,7 +48,7 @@ export interface MaterializePreviewItem {
   targetKind: string
   name: string
   /** 将写入包的元素（RedLine 为 { scenarioId, phrases } 增量描述）。 */
-  element?: unknown
+  element?: JsonValue
   /** 变更摘要（人类可读一行）。 */
   summary: string
 }
@@ -506,7 +507,7 @@ export class KnowledgeStore {
       throw new KnowledgeError('CANDIDATE_FINALIZED', `candidate ${id} already ${c.status}`)
     }
     const next: DraftCandidate = { ...c }
-    if (patch.payload !== undefined) next.payload = patch.payload
+    if (patch.payload !== undefined) next.payload = patch.payload as Record<string, JsonValue>
     if (patch.name !== undefined) {
       // 改名同步 payload.name（物化侧 payload.name 优先）；仅当 payload.name 与旧名一致
       // （解析时的自动副本）才同步。patch.payload 显式带 name 键视为故意保留，不覆盖。
@@ -772,7 +773,7 @@ export class KnowledgeStore {
         const delta = diffSnapshot(before, snapshotPkg(pkg))
         // Attribute 的 diff 定位到宿主对象，摘要补上属性名便于人审定位
         const summary = c.targetKind === 'Attribute' ? `属性「${c.name}」→ ${delta.summary}` : delta.summary
-        out.push({ id, ok: true, targetKind: c.targetKind, name: c.name, element: delta.element, summary })
+        out.push({ id, ok: true, targetKind: c.targetKind, name: c.name, element: delta.element as JsonValue, summary })
       } catch (e) {
         out.push({
           id,
@@ -1165,7 +1166,7 @@ export function applyDraftToPackage(
         id,
         name: String(p['name'] ?? c.name),
         idRule: typeof p['idRule'] === 'string' ? p['idRule'] : undefined,
-        attributes: Array.isArray(p['attributes']) ? (p['attributes'] as OntologyPackage['objects'][number]['attributes']) : [],
+        attributes: Array.isArray(p['attributes']) ? (p['attributes'] as unknown as OntologyPackage['objects'][number]['attributes']) : [],
         lifecycle: Array.isArray(p['lifecycle']) ? (p['lifecycle'] as string[]) : undefined,
       })
       return id
@@ -1177,7 +1178,7 @@ export function applyDraftToPackage(
         name: String(p['name'] ?? c.name),
         from: String(p['from'] ?? ''),
         to: String(p['to'] ?? ''),
-        attributes: Array.isArray(p['attributes']) ? (p['attributes'] as OntologyPackage['relations'][number]['attributes']) : [],
+        attributes: Array.isArray(p['attributes']) ? (p['attributes'] as unknown as OntologyPackage['relations'][number]['attributes']) : [],
       })
       return id
     }
@@ -1275,10 +1276,10 @@ export function applyDraftToPackage(
         name: String(p['name'] ?? c.name),
         goal: String(p['goal'] ?? ''),
         boundary: String(p['boundary'] ?? ''),
-        inputs: Array.isArray(p['inputs']) ? (p['inputs'] as OntologyPackage['scenarios'][number]['inputs']) : [],
+        inputs: Array.isArray(p['inputs']) ? (p['inputs'] as unknown as OntologyPackage['scenarios'][number]['inputs']) : [],
         outputs: { fields: Array.isArray((p['outputs'] as { fields?: string[] })?.fields) ? (p['outputs'] as { fields: string[] }).fields : [] },
         pipeline: Array.isArray(p['pipeline'])
-          ? (p['pipeline'] as OntologyPackage['scenarios'][number]['pipeline'])
+          ? (p['pipeline'] as unknown as OntologyPackage['scenarios'][number]['pipeline'])
           : [
               { stepId: 's1', stepType: 'DATA_INGEST' },
               { stepId: 's2', stepType: 'BEHAVIOR_CALL' },

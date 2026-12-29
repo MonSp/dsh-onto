@@ -96,7 +96,7 @@ export function heuristicParse(request: LlmParseRequest): DraftItem[] {
         name: pickName(line, `规则${items.length + 1}`),
         weight: weight ?? 0,
         expression: '1',
-        threshold,
+        ...(threshold !== undefined ? { threshold } : {}),
         description: line,
       },
       confidence,
@@ -114,7 +114,7 @@ export function heuristicParse(request: LlmParseRequest): DraftItem[] {
       payload: {
         name: pickName(line, `排除${items.length + 1}`),
         action: down ? 'downweight' : 'drop',
-        factor: down ? (n !== null && n > 0 && n <= 1 ? n : 0.5) : undefined,
+        ...(down ? { factor: n !== null && n > 0 && n <= 1 ? n : 0.5 } : {}),
         condition: extractCondition(line),
       },
       confidence,

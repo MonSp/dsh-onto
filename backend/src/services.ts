@@ -64,6 +64,8 @@ import {
   verifyDerived,
   writeQualityReport,
   type KnowledgeSourceRecord,
+  type DraftCandidate,
+  type DerivedManifest,
   type KDraftCandidate,
   type KTargetKind,
   type KnowledgeIndex,
@@ -85,6 +87,7 @@ import {
   type SourceExplorationReport,
   type SourceMapPreviewResult,
   type SourceType,
+  type JsonValue,
 } from '@dsh-onto/core'
 import { invalidateSkillCatalog } from './agent-hooks.js'
 import { buildGraphForTool } from './model-face.js'
@@ -296,7 +299,7 @@ export class OntoWorkspace extends RuntimeRemoteService {
   }
 
   @Remote('exportVersion')
-  async remoteExportExportVersion(request: { name: string; version: string }): Promise<{ archive: unknown }> {
+  async remoteExportExportVersion(request: { name: string; version: string }): Promise<{ archive: { format: 'dsh-onto-package/1'; meta: PackageMeta; files: Record<string, string>; knowledge?: { index?: string; versions: Record<string, Record<string, string>> } } }> {
     return guard(() => ({ archive: this.ws.exportVersion(request.name, request.version) }))
   }
 
@@ -618,11 +621,11 @@ export class OntoDerive extends RuntimeRemoteService {
 
   @Remote('gate')
   async remoteExportGate(request: { name: string; version: string }): Promise<
-    { ok: true; manifest: unknown } | { ok: false; code: string; reason: string }
+    { ok: true; manifest: DerivedManifest } | { ok: false; code: string; reason: string }
   > {
     return guard(() => {
       const dir = this.ws.versionDir(request.name, request.version)
-      return verifyDerived(dir) as { ok: true; manifest: unknown } | { ok: false; code: string; reason: string }
+      return verifyDerived(dir) as { ok: true; manifest: DerivedManifest } | { ok: false; code: string; reason: string }
     })
   }
 }
@@ -694,7 +697,7 @@ export class OntoKnowledge extends RuntimeRemoteService {
 
   @Remote('parseSource')
   async remoteExportParseSource(request: { sourceId: string; useApi?: boolean }): Promise<{
-    added: unknown[]
+    added: DraftCandidate[]
     engine: 'deepseek' | 'heuristic'
     report: {
       received: number
@@ -718,7 +721,7 @@ export class OntoKnowledge extends RuntimeRemoteService {
   }
 
   @Remote('listCandidates')
-  async remoteExportListCandidates(request?: { packageId?: string; status?: string }): Promise<{ items: unknown[] }> {
+  async remoteExportListCandidates(request?: { packageId?: string; status?: string }): Promise<{ items: DraftCandidate[] }> {
     return guard(() => ({
       items: this.store.listCandidates({
         packageId: request?.packageId,
@@ -730,8 +733,8 @@ export class OntoKnowledge extends RuntimeRemoteService {
   @Remote('updateCandidate')
   async remoteExportUpdateCandidate(request: {
     id: string
-    patch: { name?: string; payload?: Record<string, unknown>; rationale?: string; confidence?: number }
-  }): Promise<{ candidate: unknown }> {
+    patch: { name?: string; payload?: Record<string, JsonValue>; rationale?: string; confidence?: number }
+  }): Promise<{ candidate: DraftCandidate }> {
     return guard(() => {
       if (!request?.id || !request?.patch) throw ontoError('onto/bad-request', 'id and patch required')
       return { candidate: this.store.updateCandidate(request.id, request.patch) }
@@ -743,7 +746,7 @@ export class OntoKnowledge extends RuntimeRemoteService {
     id: string
     action: 'approve' | 'reject' | 'merge'
     mergeIntoName?: string
-  }): Promise<{ candidate: unknown }> {
+  }): Promise<{ candidate: DraftCandidate }> {
     return guard(() => {
       // P3b（实测）：红线候选的唯一载体是场景 forbiddenPhrases——「标记并入」目标必须
       // 命中该包任一版本的场景（ID 或名），否则记账成 merged 只会骗人（无载体、物化必失败）。
@@ -821,7 +824,7 @@ export class OntoKnowledge extends RuntimeRemoteService {
       error?: string
       targetKind: string
       name: string
-      element?: unknown
+      element?: JsonValue
       summary: string
     }>
   }> {
@@ -927,7 +930,7 @@ export class OntoKnowledge extends RuntimeRemoteService {
     tag: string
     targetKind: string
     name: string
-    payload: Record<string, unknown>
+    payload: Record<string, JsonValue>
     confidence: number
     op?: 'create' | 'update'
     targetId?: string

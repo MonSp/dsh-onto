@@ -10,6 +10,7 @@
  * - 一次调用一个自包含快照（createSurface），不跨调用改写历史卡片。
  * @module @dsh-onto/core/surface
  */
+import type { JsonValue } from './types.js'
 import {
   CANDIDATE_ROW_FIELDS,
   isCandidateRowField,
@@ -48,7 +49,7 @@ export const SURFACE_LIMITS = { maxNodes: 200, maxDepth: 8, maxColumns: 12, maxI
 export interface SurfaceNode {
   id: string
   type: SurfaceComponentType
-  props?: Record<string, unknown>
+  props?: Record<string, JsonValue>
   children?: SurfaceNode[]
 }
 

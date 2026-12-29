@@ -8,6 +8,7 @@
  * @module @dsh-onto/runtime/data-source-ext
  */
 import type { DataConnector, DataQuery, ConnectorFetchOutput } from './data-sources.js'
+import type { JsonValue } from '@dsh-onto/core'
 import type { RuntimeDataset, RuntimeObjectInstance, RuntimeRelationInstance } from '@dsh-onto/core'
 import { createTokenProvider, staticTokenProvider, type TokenProvider } from './ext-token.js'
 
@@ -158,7 +159,7 @@ export function createExtDataConnector(opts: ExtDataConnectorOptions): DataConne
           objects.push({
             id: String(c.custNo),
             type: typeMap.customers,
-            attrs: { ...c },
+            attrs: { ...c } as Record<string, JsonValue>,
           })
         }
       }
@@ -171,7 +172,7 @@ export function createExtDataConnector(opts: ExtDataConnectorOptions): DataConne
           objects.push({
             id: String(a.acctNo),
             type: typeMap.accounts,
-            attrs: { ...a },
+            attrs: { ...a } as Record<string, JsonValue>,
           })
         }
       }
@@ -182,7 +183,7 @@ export function createExtDataConnector(opts: ExtDataConnectorOptions): DataConne
           objects.push({
             id: String(t.txnId),
             type: typeMap.txns,
-            attrs: { ...t },
+            attrs: { ...t } as Record<string, JsonValue>,
           })
           if (typeof t.acctNo === 'string') {
             relations.push({

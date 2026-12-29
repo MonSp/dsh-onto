@@ -9,6 +9,7 @@
  * @module @dsh-onto/backend/agent-tools
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import type { JsonValue } from '@dsh-onto/core'
 import { createHash } from 'node:crypto'
 import { isAbsolute, join, relative, resolve, dirname as pathDirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -2439,7 +2440,7 @@ export function skillBodyUpdateEntry(
       targetKind: 'SkillTemplate',
       targetId: el.id,
       name,
-      payload: fresh,
+      payload: fresh as Record<string, JsonValue>,
       confidence: a.draft.confidence,
       rationale: a.draft.rationale,
     },
@@ -5432,7 +5433,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           const intent = {
             behaviorId: args.behaviorId,
             objectRef: args.objectRef,
-            payload: args.payload,
+            payload: args.payload as Record<string, JsonValue>,
           }
           // 本体闭合（R4）：行为必须包内声明、锚点类型一致、载荷显式 schema + 引用收权
           //——全部通过后才弹批准卡（loadToolPackage 过活动版绑定 + 派生门禁，与场景执行同闸）
@@ -5717,7 +5718,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           if (!isRecord(args.payload)) {
             throw new AgentToolError('INVALID_ARGS', 'payload 必须是 JSON 对象')
           }
-          const intent = { behaviorId: args.behaviorId, objectRef: args.objectRef, payload: args.payload }
+          const intent = { behaviorId: args.behaviorId, objectRef: args.objectRef, payload: args.payload as Record<string, JsonValue> }
           const pkg = loadToolPackage(ws, args.name, args.version, releases)
           validateActionIntent(pkg.behaviors, intent, {
             isGranted: (ref) =>
@@ -5744,7 +5745,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             candidateId: args.candidateId,
             behaviorId: args.behaviorId,
             objectRef: args.objectRef,
-            payload: args.payload,
+            payload: args.payload as Record<string, JsonValue>,
             intentDigest: actionDigest({ action: 'execute_behavior_action', behaviorId: args.behaviorId, objectRef: args.objectRef, payload: args.payload }),
             connectorId: connIdentity.id,
             connectorEnv: connIdentity.env,

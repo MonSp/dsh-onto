@@ -42,6 +42,7 @@ import type {
   O1ObjectType,
   O1RelationType,
   OntoAttribute,
+  JsonValue,
 } from './types.js'
 import { K_TARGET_KINDS, K_VERSION_FILES, K_SOURCE_FILES } from './types.js'
 import { dumpYaml, loadYaml } from './yamlio.js'
@@ -413,7 +414,7 @@ function toDraftItem(input: {
     ...(input.op !== undefined ? { op: input.op as 'create' | 'update' } : {}),
     ...(input.targetId !== undefined ? { targetId: input.targetId } : {}),
     name: input.name,
-    payload: input.payload,
+    payload: input.payload as Record<string, JsonValue>,
     confidence: input.confidence,
     ...(input.rationale !== undefined ? { rationale: input.rationale } : {}),
   }
@@ -1321,7 +1322,7 @@ export class KStore {
     const next: KDraftCandidate = { ...c }
     if (patch.payload !== undefined) {
       if (!isPlainObject(patch.payload)) throw new KStoreError('K_BAD_DRAFT', 'payload must be an object')
-      next.payload = patch.payload
+      next.payload = patch.payload as Record<string, JsonValue>
     }
     if (patch.name !== undefined) {
       const explicitName =

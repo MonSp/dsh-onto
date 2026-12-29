@@ -62,6 +62,7 @@ import {
   type RuntimeDataset,
   type ScenarioRunResult,
   type TrustRoot,
+  type JsonValue,
 } from '@dsh-onto/core'
 import { runtimeContextForHost } from './context.js'
 import { AgentToolError, answerabilityGate, isRecord, validateEntities, validateTrialDraftIds } from './agent-policy.js'
@@ -281,7 +282,7 @@ export class OntoRuntime extends RuntimeRemoteService {
       goal: string
       boundary: string
       /** 随包默认报表页契约（O3 预置；缺省无 = 运行面用 buildDefaultReportSurface）。 */
-      reportSurface?: unknown
+      reportSurface?: A2uiSurfaceMessage
       /** 场景是否声明 prep.expand（可收 seedIds）；缺 seedIds 补数预填据此门控。 */
       hasExpand: boolean
     }>
@@ -995,7 +996,7 @@ export class OntoRuntime extends RuntimeRemoteService {
     version: string
     behaviorId: string
     objectRef: string
-    payload: unknown
+    payload: JsonValue
   }): { pkg: OntologyPackage; intent: ActionIntent; behavior: { id: string; anchor?: string; name?: string; relations?: string[]; states?: string[] } } {
     // 身份先行（fail-closed，无身份不得靠 INVALID_ARGS/NOT_FOUND 探测包内容）
     requireBusinessIdentity('act')
@@ -1006,7 +1007,7 @@ export class OntoRuntime extends RuntimeRemoteService {
     const intent: ActionIntent = {
       behaviorId: request.behaviorId,
       objectRef: request.objectRef,
-      payload: request.payload as Record<string, unknown>,
+      payload: request.payload as Record<string, JsonValue>,
     }
     validateActionIntent(pkg.behaviors, intent, {
       isGranted: (ref) =>
@@ -1048,7 +1049,7 @@ export class OntoRuntime extends RuntimeRemoteService {
     version: string
     behaviorId: string
     objectRef: string
-    payload: unknown
+    payload: JsonValue
   }): Promise<{
     proposalId: string
     decisionId: string
@@ -1078,7 +1079,7 @@ export class OntoRuntime extends RuntimeRemoteService {
         candidateId: request.candidateId,
         behaviorId: request.behaviorId,
         objectRef: request.objectRef,
-        payload: intent.payload,
+        payload: intent.payload as Record<string, JsonValue>,
         intentDigest: digestAction(intent),
         connectorId: connIdentity.id,
         connectorEnv: connIdentity.env,
@@ -1107,7 +1108,7 @@ export class OntoRuntime extends RuntimeRemoteService {
     version: string
     behaviorId: string
     objectRef: string
-    payload: unknown
+    payload: JsonValue
     proposalId?: string
   }): Promise<{
     challengeId: string
@@ -1116,7 +1117,7 @@ export class OntoRuntime extends RuntimeRemoteService {
     approvalCard: {
       behaviorId: string
       objectRef: string
-      payload: Record<string, unknown>
+      payload: Record<string, JsonValue>
       package: { name: string; version: string }
       connector: { id: string; env: string; kind?: string }
       operationId?: string
@@ -1164,7 +1165,7 @@ export class OntoRuntime extends RuntimeRemoteService {
         approvalCard: {
           behaviorId: intent.behaviorId,
           objectRef: intent.objectRef,
-          payload: intent.payload,
+          payload: intent.payload as Record<string, JsonValue>,
           package: { name: pkg.meta.name, version: pkg.meta.version },
           connector: {
             id: identity.id,
@@ -1190,7 +1191,7 @@ export class OntoRuntime extends RuntimeRemoteService {
     version: string
     behaviorId: string
     objectRef: string
-    payload: unknown
+    payload: JsonValue
     /** P0-1 提案强绑定：必填——缺失由执行器在原子占位之前拒 PROPOSAL_REQUIRED（wire 同码回执）。 */
     proposalId: string
     approval: { challengeId: string; contextDigest: string }
@@ -1363,7 +1364,7 @@ export class OntoRuntime extends RuntimeRemoteService {
     offset?: number
     limit?: number
   }): Promise<{
-    objects: Array<{ id: string; type: string; attrs?: Record<string, unknown> }>
+    objects: Array<{ id: string; type: string; attrs?: Record<string, JsonValue> }>
     types: Array<{ type: string; count: number }>
     total: number
   }> {
@@ -1380,7 +1381,7 @@ export class OntoRuntime extends RuntimeRemoteService {
         objects: page.objects.map((o) => ({
           id: o.id,
           type: o.type,
-          ...(o.attrs !== undefined ? { attrs: o.attrs } : {}),
+          ...(o.attrs !== undefined ? { attrs: o.attrs as Record<string, JsonValue> } : {}),
         })),
         types: page.types,
         total: page.total,
@@ -1441,7 +1442,7 @@ export class OntoRuntime extends RuntimeRemoteService {
     dataset?: RuntimeDataset
     sourceId?: string
     query?: { objectTypes?: string[]; timeWindow?: { from: string; to: string }; instanceIds?: string[] }
-    recipes?: unknown
+    recipes?: JsonValue
   }): Promise<ProjectFeaturesResult> {
     return guard(async () => {
       this.assertActive(request.name, request.version)

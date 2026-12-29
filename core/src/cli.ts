@@ -101,7 +101,7 @@ import { runReplay } from './replay.js'
 import { generatePlugin } from './scaffold.js'
 import { changeImpact } from './features.js'
 import { loadPackage, loadPackageDetailed, PackageWorkspace, readPackageMeta, savePackage } from './store.js'
-import type { ApiShape, DraftStatus, KTargetKind, OntologyPackage, RuntimeDataset, SourceType } from './types.js'
+import type { ApiShape, DraftStatus, KTargetKind, OntologyPackage, RuntimeDataset, SourceType, JsonValue} from './types.js'
 import { SOURCE_TYPES } from './types.js'
 import { buildQualityReport, writeQualityReport, assertIssueReady, certifyElement } from './validate.js'
 
@@ -1654,7 +1654,7 @@ function cmdK(sub: string | undefined, args: Args): void {
             ...(obj['op'] === 'create' || obj['op'] === 'update' ? { op: obj['op'] } : {}),
             ...(typeof obj['targetId'] === 'string' ? { targetId: obj['targetId'] } : {}),
             name: typeof obj['name'] === 'string' ? obj['name'] : '',
-            payload: payload as Record<string, unknown>,
+            payload: payload as Record<string, JsonValue>,
             confidence: typeof obj['confidence'] === 'number' ? obj['confidence'] : Number.NaN,
             ...(typeof obj['rationale'] === 'string' ? { rationale: obj['rationale'] } : {}),
           })
@@ -1800,7 +1800,7 @@ function cmdMigrateK(args: Args): void {
       if (kEl === undefined) {
         creates++
         if (!dryRun) {
-          store.addDraft({ tag, targetKind, name, payload: { ...el }, confidence: 1, rationale })
+          store.addDraft({ tag, targetKind, name, payload: { ...el } as Record<string, JsonValue>, confidence: 1, rationale })
         }
         queued.push({ op: 'create', targetKind, id, name })
       } else {
@@ -1812,7 +1812,7 @@ function cmdMigrateK(args: Args): void {
             op: 'update',
             targetId: id,
             name,
-            payload: kUpdatePayloadOf(targetKind, el),
+            payload: kUpdatePayloadOf(targetKind, el) as Record<string, JsonValue>,
             confidence: 1,
             rationale: `${rationale}；与 K 内容不一致，出对齐提案`,
           })

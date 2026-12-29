@@ -21,7 +21,7 @@
  * @module @dsh-onto/core/explore
  */
 import { previewSourceMaps, type SourceRows, type SourceMapPreviewResult } from './sourcemap.js'
-import type { DraftItem, O1ObjectSourceMap, O1SourceMap, OntologyPackage } from './types.js'
+import type { DraftItem, O1ObjectSourceMap, O1SourceMap, OntologyPackage, JsonValue} from './types.js'
 
 export const EXPLORATION_SHAPE_VERSION = 1 as const
 
@@ -52,7 +52,7 @@ function pickIdField(collection: string, fields: string[]): string {
 export interface ProbeFieldReport {
   types: string[]
   nonNull: number
-  samples: unknown[]
+  samples: JsonValue[]
 }
 
 export interface ProbeCollectionReport {
@@ -75,7 +75,7 @@ export function probeRows(rows: SourceRows): SourceProbeReport {
           f.nonNull += 1
           const t = Array.isArray(v) ? 'array' : typeof v
           if (!f.types.includes(t)) f.types.push(t)
-          if (f.samples.length < 3 && !f.samples.includes(v)) f.samples.push(v)
+          if (f.samples.length < 3 && !f.samples.includes(v as JsonValue)) f.samples.push(v as JsonValue)
         }
       }
     }

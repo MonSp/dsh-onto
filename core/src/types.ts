@@ -1,3 +1,4 @@
+import type { A2uiSurfaceMessage } from './surface.js'
 /**
  * O1/O2/O3 业务本体模型类型 —— 对应规范 §3/§6 的建模要素。
  *
@@ -349,7 +350,7 @@ export interface O3ScenarioCard {
    * 与 listScenarios 透出；core reportpage / runtime 对话报表工具暂不消费此字段。
    * 不合法时校验上墙（REPORT_SURFACE_INVALID）。工作区沉淀的 ReportPage 仍可覆盖。
    */
-  reportSurface?: import('./surface.js').A2uiSurfaceMessage
+  reportSurface?: A2uiSurfaceMessage
 }
 
 /** 场景 prep 声明（S2.1）。`expand` 与 `features` 均可选；两者都缺省 = 无准备。 */
@@ -842,7 +843,7 @@ export type LoadGateResult =
 export interface RuntimeObjectInstance {
   id: string
   type: string
-  attrs: Record<string, unknown>
+  attrs: Record<string, JsonValue>
 }
 
 export interface RuntimeRelationInstance {
@@ -850,7 +851,7 @@ export interface RuntimeRelationInstance {
   type: string
   from: string
   to: string
-  attrs?: Record<string, unknown>
+  attrs?: Record<string, JsonValue>
 }
 
 export interface RuntimeBehaviorInstance {
@@ -861,7 +862,7 @@ export interface RuntimeBehaviorInstance {
   occurredAt: string
   source?: string
   /** 事件属性（source-maps attrMap 落地；可选）。 */
-  attrs?: Record<string, unknown>
+  attrs?: Record<string, JsonValue>
 }
 
 export interface RuntimeCandidate {
@@ -1499,7 +1500,7 @@ export interface KDraftItem {
   op?: 'create' | 'update'
   targetId?: string
   name: string
-  payload: Record<string, unknown>
+  payload: Record<string, JsonValue>
   confidence: number
   rationale?: string
 }
@@ -1515,7 +1516,7 @@ export interface KDraftCandidate {
   name: string
   /** 原始 name（幂等键用，人审改名不破坏同源去重）。 */
   sourceName?: string
-  payload: Record<string, unknown>
+  payload: Record<string, JsonValue>
   confidence: number
   rationale?: string
   status: DraftStatus
@@ -1541,7 +1542,7 @@ export interface DraftItem {
   /** op='update' 时的既有元素 ID（Attribute 为 'OBJ.attr' 形态）。 */
   targetId?: string
   name: string
-  payload: Record<string, unknown>
+  payload: Record<string, JsonValue>
   confidence: number
   /** 可缺省；出现即须为字符串（与 validateDraftItem 同口径）。 */
   rationale?: string
@@ -1689,3 +1690,6 @@ export interface ModelGraph {
   /** 骨架状态（存在时下发，供画布显示门禁）。 */
   skeleton?: { confirmed: boolean; ids: string[]; problem?: SkeletonRecord['problem'] }
 }
+
+/** Wire 边界 JSON 值（Remote 签名用有约束 JSON，替代裸 unknown——typert 可投影）。 */
+export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue }
