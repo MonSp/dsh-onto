@@ -23,7 +23,7 @@ import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typer
 import type { RemoteErrorDetailsMap } from '@deepseek-ai/dsh-typert-protocol'
 import {
   OntoRuntime,
-  RuntimeRemoteService,
+  bindRemoteExports,
   businessPolicy,
   resolveDataDir,
 } from '@dsh-onto/runtime'
@@ -123,7 +123,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
 }
 
 // resolveDataDir / OntoRuntime live in @dsh-onto/runtime (M2); re-export for backend hosts.
-export { resolveDataDir, OntoRuntime, RuntimeRemoteService }
+export { resolveDataDir, OntoRuntime }
 
 function ontoError(code: keyof RemoteErrorDetailsMap, message: string, origCode?: string): RemoteError {
   return new RemoteError(code, message, origCode !== undefined ? { origCode } : {})
@@ -211,12 +211,13 @@ function certVisibleFace(
   return (el) => explicit.includes(el.id ?? '') && (face === null || face.has(el.id ?? ''))
 }
 
-export class OntoWorkspace extends RuntimeRemoteService {
+export class OntoWorkspace extends TypertRemoteService {
   readonly ws: PackageWorkspace
   private readonly dataDir: string
 
   constructor(ctx: Context) {
     super(ctx, 'ontoWorkspace')
+    bindRemoteExports(this, ctx)
     this.dataDir = resolveDataDir(ctx)
     this.ws = new PackageWorkspace(join(this.dataDir, 'workspace'))
   }
@@ -326,12 +327,13 @@ export class OntoWorkspace extends RuntimeRemoteService {
  * ontoModel —— O1/O2/O3 模型读写（建模面底层）
  * ═══════════════════════════════════════════════════════════════════════════ */
 
-export class OntoModel extends RuntimeRemoteService {
+export class OntoModel extends TypertRemoteService {
   private readonly ws: PackageWorkspace
   private readonly knowledge: KnowledgeStore
 
   constructor(ctx: Context) {
     super(ctx, 'ontoModel')
+    bindRemoteExports(this, ctx)
     const dataDir = resolveDataDir(ctx)
     this.ws = new PackageWorkspace(join(dataDir, 'workspace'))
     this.knowledge = new KnowledgeStore(dataDir)
@@ -573,11 +575,12 @@ export class OntoModel extends RuntimeRemoteService {
  * ontoValidate / ontoDerive
  * ═══════════════════════════════════════════════════════════════════════════ */
 
-export class OntoValidate extends RuntimeRemoteService {
+export class OntoValidate extends TypertRemoteService {
   private readonly ws: PackageWorkspace
 
   constructor(ctx: Context) {
     super(ctx, 'ontoValidate')
+    bindRemoteExports(this, ctx)
     this.ws = new PackageWorkspace(join(resolveDataDir(ctx), 'workspace'))
   }
 
@@ -598,11 +601,12 @@ export class OntoValidate extends RuntimeRemoteService {
   }
 }
 
-export class OntoDerive extends RuntimeRemoteService {
+export class OntoDerive extends TypertRemoteService {
   private readonly ws: PackageWorkspace
 
   constructor(ctx: Context) {
     super(ctx, 'ontoDerive')
+    bindRemoteExports(this, ctx)
     this.ws = new PackageWorkspace(join(resolveDataDir(ctx), 'workspace'))
   }
 
@@ -635,13 +639,14 @@ export class OntoDerive extends RuntimeRemoteService {
  * ontoKnowledge —— 知识库：原料 / 解析 / 人审 / 物化
  * ═══════════════════════════════════════════════════════════════════════════ */
 
-export class OntoKnowledge extends RuntimeRemoteService {
+export class OntoKnowledge extends TypertRemoteService {
   private readonly store: KnowledgeStore
   private readonly k: KStore
   private readonly ws: PackageWorkspace
 
   constructor(ctx: Context) {
     super(ctx, 'ontoKnowledge')
+    bindRemoteExports(this, ctx)
     const dataDir = resolveDataDir(ctx)
     this.store = new KnowledgeStore(dataDir)
     this.k = new KStore(dataDir)
@@ -1010,12 +1015,13 @@ export class OntoKnowledge extends RuntimeRemoteService {
  * ontoSource —— 接入面（api-to-plugin S2.6）：采样 / 映射预览 / 生成 / 回放
  * ═══════════════════════════════════════════════════════════════════════════ */
 
-export class OntoSource extends RuntimeRemoteService {
+export class OntoSource extends TypertRemoteService {
   /** 路径围栏根 = profile 数据目录（含 workspace/ 与生成输出区）：防任意路径读写盘。 */
   private readonly fence: string
 
   constructor(ctx: Context) {
     super(ctx, 'ontoSource')
+    bindRemoteExports(this, ctx)
     this.fence = resolveDataDir(ctx)
   }
 

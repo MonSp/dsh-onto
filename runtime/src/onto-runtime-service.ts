@@ -205,18 +205,22 @@ function requireSafeRunId(runId: unknown): string {
   return runId
 }
 
-/** Keep Remote prototype markers intact while binding invocation ownership. */
-export class RuntimeRemoteService extends TypertRemoteService {
-  constructor(ctx: Context, serviceKey: string) {
-    super(ctx, serviceKey)
-    const runtime = runtimeContextForHost(ctx[Context.root])
-    const prototype = Object.getPrototypeOf(this)
-    for (const name of Object.getOwnPropertyNames(prototype)) {
-      if (!name.startsWith('remoteExport')) continue
-      const method = Reflect.get(prototype, name)
-      if (typeof method === 'function') {
-        Object.defineProperty(this, name, { value: runtime.bind(method), configurable: true, writable: true })
-      }
+/**
+ * Keep Remote prototype markers intact while binding invocation ownership.
+ *
+ * A1 typert：generator 的 gatewayServiceBinding 只认**直接**继承 TypertRemoteService
+ * （`super(ctx, 'key')` 字面量直写），故 7 个 wire 服务类改为直接 extends 后，在各自
+ * 构造 `super(ctx, key)` 之后调用本函数补 `remoteExport*` 的 runtime.bind——行为与原
+ * RuntimeRemoteService 基类逐字一致（同原型遍历、同绑定时机：构造体其余语句之前）。
+ */
+export function bindRemoteExports(instance: object, ctx: Context): void {
+  const runtime = runtimeContextForHost(ctx[Context.root])
+  const prototype = Object.getPrototypeOf(instance)
+  for (const name of Object.getOwnPropertyNames(prototype)) {
+    if (!name.startsWith('remoteExport')) continue
+    const method = Reflect.get(prototype, name)
+    if (typeof method === 'function') {
+      Object.defineProperty(instance, name, { value: runtime.bind(method), configurable: true, writable: true })
     }
   }
 }
@@ -225,7 +229,7 @@ export class RuntimeRemoteService extends TypertRemoteService {
  * ontoRuntime —— 场景执行
  * ═══════════════════════════════════════════════════════════════════════════ */
 
-export class OntoRuntime extends RuntimeRemoteService {
+export class OntoRuntime extends TypertRemoteService {
   private readonly ws: PackageWorkspace
   private readonly releases: ReleaseStore
   private readonly strict: boolean
@@ -234,6 +238,7 @@ export class OntoRuntime extends RuntimeRemoteService {
 
   constructor(ctx: Context) {
     super(ctx, 'ontoRuntime')
+    bindRemoteExports(this, ctx)
     const dataDir = resolveDataDir(ctx)
     this.dataDir = dataDir
     this.strict = runtimeContextForHost(ctx[Context.root]).run(isStrictReleaseMode)
