@@ -6,11 +6,24 @@
   "description": "dsh-onto 业务本体建模平台统一后端：dsh-onto* wire 服务的唯一宿主落点",
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "typert:gen": "node ../../deepseek-harness/node_modules/tsx/dist/cli.mjs ../scripts/typert-gen.mts",
     "test": "node --test tests/*.test.mjs"
   },
   "exports": {
     ".": "./dist/index.js",
     "./client": "./dist/client.js",
+    "./typert": {
+      "types": "./lib/typert.host.d.ts",
+      "default": "./lib/typert.host.js"
+    },
+    "./remote": {
+      "types": "./lib/typert.remote-client.d.ts",
+      "default": "./lib/typert.remote-client.js"
+    },
+    "./types": {
+      "types": "./src/types.ts",
+      "default": "./dist/types.js"
+    },
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
@@ -18,7 +31,12 @@
     "dist",
     "cordis.patch.yml",
     "locale/*.json",
-    "icon.svg"
+    "icon.svg",
+    "lib/typert.host.js",
+    "lib/typert.host.d.ts",
+    "lib/typert.remote-client.js",
+    "lib/typert.remote-client.d.ts",
+    "lib/typert.remote-client.d.ts.map"
   ],
   "engines": {
     "dsh": ">=0.2.1-rc.2 <0.5.0"

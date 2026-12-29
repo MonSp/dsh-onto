@@ -57,3 +57,5 @@ scripts/_push_*
 scripts/start-dsh-*.ps1
 negative-transfer-out-*/
 .typert-spike/
+# A1 typert 生成工作区（scripts/typert-gen.mts 组装；产物在 backend/lib/ 入库）
+/build/
