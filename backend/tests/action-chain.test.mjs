@@ -318,7 +318,7 @@ test('反例1（M0-A）：真实宿主原型方法保留 receiver——onto 专�
   }
   const registry = new FakePresetRegistry(new Map([[SESSION, 'onto-aml']]))
   const chain = setupChain()
-  chain.services.set('agentPresets', registry) // Cordis 读取路径：ctx.root.get('agentPresets') 返回服务实例
+  chain.services.set('agentPresets', registry) // Cordis 读取路径：ctx[Context.root].get('agentPresets') 返回服务实例
   try {
     const denial = chainGuard(chain, { name: 'pwsh', args: {}, session: SESSION })
     assert.ok(

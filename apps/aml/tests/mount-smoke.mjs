@@ -21,6 +21,7 @@ const ctx = {
   },
   skills: { registerProvider() {} },
 }
+ctx[Symbol.for('cordis.root')] = ctx.root
 
 applyRun(ctx)
 
