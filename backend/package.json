@@ -5,7 +5,7 @@
   "type": "module",
   "description": "dsh-onto 业务本体建模平台统一后端：dsh-onto* wire 服务的唯一宿主落点",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node ../workbench/node_modules/esbuild/bin/esbuild src/client.ts --bundle --format=iife --platform=browser --target=es2022 --charset=utf8 --outfile=dist/client.js",
     "typert:gen": "node ../../deepseek-harness/node_modules/tsx/dist/cli.mjs ../scripts/typert-gen.mts",
     "test": "node --test tests/*.test.mjs"
   },
