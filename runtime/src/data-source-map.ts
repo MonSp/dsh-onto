@@ -12,22 +12,15 @@
  * @module @dsh-onto/runtime/data-source-map
  */
 import type { ApiShape, MappingEvidenceInput, O1SourceMap, SourceRow, SourceRows } from '@dsh-onto/core'
-import { readField, transformSourceRows } from '@dsh-onto/core'
+import { canonicalJson, readField, transformSourceRows } from '@dsh-onto/core'
 import type { ConnectorFetchOutput, DataConnector, DataQuery } from './data-sources.js'
 import { AgentToolError } from './agent-policy.js'
 import { staticTokenProvider, type TokenProvider } from './ext-token.js'
 import { createHash } from 'node:crypto'
 
-/** 映射契约指纹：sha256(canonicalJson(maps))——键序稳定，同契约同指纹。 */
+/** 映射契约指纹：sha256(canonicalJson(maps))——键序稳定，同契约同指纹（core 单一口径）。 */
 function mapsDigestOf(maps: readonly O1SourceMap[]): string {
-  const canonical = (v: unknown): string => {
-    if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'null'
-    if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`
-    const rec = v as Record<string, unknown>
-    const keys = Object.keys(rec).sort()
-    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonical(rec[k])}`).join(',')}}`
-  }
-  return createHash('sha256').update(canonical(maps)).digest('hex')
+  return createHash('sha256').update(canonicalJson(maps)).digest('hex')
 }
 
 export interface MappedDataConnectorOptions {

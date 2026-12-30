@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { findConclusionPhrases } from './llm.js'
-import { isSafeRunId, type RunRecord } from './runstore.js'
+import { canonicalJson, isSafeRunId, type RunRecord } from './runstore.js'
 import { isInsideDir, PackageStoreError } from './store.js'
 import type { DraftItem, InstanceBind, OntologyPackage } from './types.js'
 
@@ -46,18 +46,6 @@ export interface TaskSignature {
   dataBand: 'S' | 'M' | 'L'
   /** sha256(canonicalJson(以上字段))——精确同构判定。 */
   digest: string
-}
-
-/** 键序稳定的规范 JSON（同 runstore 口径：对象键递归排序；数组保序）。 */
-function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') {
-    const s = JSON.stringify(value)
-    return s === undefined ? 'null' : s
-  }
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
-  const rec = value as Record<string, unknown>
-  const keys = Object.keys(rec).sort()
-  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(rec[k])}`).join(',')}}`
 }
 
 /** 候选数分档（初始值，验收时校准）。 */
