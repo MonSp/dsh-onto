@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import type { JsonValue } from './types.js'
 import { derivePackage } from './derive.js'
+import { OntoError } from './errors.js'
 import { draftCandidateId, knowledgeSourceId, isValidId } from './ids.js'
 import { isConclusionLike, parseWithFallback } from './llm.js'
 import { assertWritable, loadPackage, normalizeScenarioPrep, readPackageMeta, savePackage } from './store.js'
@@ -166,12 +167,10 @@ export function validateDraftItem(item: unknown): string | null {
   return null
 }
 
-export class KnowledgeError extends Error {
-  readonly code: string
+export class KnowledgeError extends OntoError {
   constructor(code: string, message: string) {
-    super(message)
+    super(code, message)
     this.name = 'KnowledgeError'
-    this.code = code
   }
 }
 

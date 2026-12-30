@@ -63,13 +63,12 @@ import {
   readKVersionTexts,
   resolveKnowledgeBinding,
 } from './knowledge-ref.js'
+import { OntoError } from './errors.js'
 
-export class PackageStoreError extends Error {
-  readonly code: string
+export class PackageStoreError extends OntoError {
   constructor(code: string, message: string) {
-    super(message)
+    super(code, message)
     this.name = 'PackageStoreError'
-    this.code = code
   }
 }
 
