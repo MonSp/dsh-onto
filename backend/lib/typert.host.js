@@ -5764,7 +5764,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoDerive_derive_result$schema,
         jsonSchema: {"type":"object","properties":{"ok":{"type":"boolean","const":true},"sources":{"type":"number"},"derived":{"type":"number"},"sourceDigest":{"type":"string"}},"required":["ok","sources","derived","sourceDigest"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":614,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":615,"column":9},
     },
     'ontoDerive/gate': {
       service: 'ontoDerive',
@@ -5794,7 +5794,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoDerive_gate_result$schema,
         jsonSchema: {"oneOf":[{"type":"object","properties":{"ok":{"type":"boolean","const":true},"manifest":{"type":"object","properties":{"kind":{"type":"string","const":"DerivedManifest"},"package":{"type":"string"},"version":{"type":"string"},"domain":{"type":"string"},"tenant":{"type":"string","description":"租户/来源标识镜像（RaaS §2.4，信息性字段；防漂移由 package.yaml 源指纹覆盖）。"},"dataSources":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"provenance":{"type":"string","enum":["connector","inline","file","unspecified"]},"note":{"type":"string"}},"required":["id","provenance"],"additionalProperties":true}},"knowledgeRef":{"type":"object","properties":{"version":{"type":"string","description":"package.yaml 原始引用文本。"},"kver":{"type":"string","description":"解析后的 K 版本号（k-<seq>）。"},"namespace":{"type":"string"},"contentDigest":{"type":"string"},"status":{"type":"string","enum":["DRAFT","IN_REVIEW","ISSUED"],"description":"K 版本签发态（解析面回执；不进派生 manifest——K 签发/送审不触碰已派生 B，避免误报 DERIVED_DRIFT）。"}},"required":["version","kver","namespace","contentDigest"],"additionalProperties":true,"description":"跨层指纹（ontology-three-layer P2）：B 绑定 K 快照的版本与内容摘要（K 改动不触碰已绑定 B）。"},"generatedAt":{"type":"string"},"sourceDigest":{"type":"string","description":"所有源文件指纹的聚合摘要。"},"sources":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"sha256":{"type":"string"},"layer":{"type":"string","enum":["L1","L2","L3","L4"],"description":"O→L 层标注（conversational-modeling P4）：L2 工具池 / L3 技能 / L4 专家；引擎配置等可缺省。"}},"required":["path","sha256"],"additionalProperties":true}},"derived":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"sha256":{"type":"string"},"layer":{"type":"string","enum":["L1","L2","L3","L4"],"description":"O→L 层标注（conversational-modeling P4）：L2 工具池 / L3 技能 / L4 专家；引擎配置等可缺省。"}},"required":["path","sha256"],"additionalProperties":true}}},"required":["kind","package","version","domain","generatedAt","sourceDigest","sources","derived"],"additionalProperties":true}},"required":["ok","manifest"],"additionalProperties":true},{"type":"object","properties":{"ok":{"type":"boolean","const":false},"code":{"type":"string"},"reason":{"type":"string"}},"required":["ok","code","reason"],"additionalProperties":true}]},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":628,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":629,"column":9},
     },
     'ontoKnowledge/kAddDraft': {
       service: 'ontoKnowledge',
@@ -5824,7 +5824,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoKnowledge_kAddDraft_result$schema,
         jsonSchemaError: 'typert tool schema: recursive selected type requires a supported JSON value declaration',
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":935,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":937,"column":9},
     },
     'ontoKnowledge/kGetVersion': {
       service: 'ontoKnowledge',
@@ -5854,7 +5854,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoKnowledge_kGetVersion_result$schema,
         jsonSchemaError: 'typert tool schema: selected dictionaries require string keys and unconstrained JSON values',
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":889,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":891,"column":9},
     },
     'ontoKnowledge/kIndex': {
       service: 'ontoKnowledge',
@@ -5868,7 +5868,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoKnowledge_kIndex_result$schema,
         jsonSchema: {"type":"object","properties":{"index":{"type":"object","properties":{"kind":{"type":"string","const":"KnowledgeIndex"},"namespace":{"type":"string"},"activeVersion":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"nextSeq":{"type":"number"},"tags":{"type":"array","items":{"type":"object","properties":{"tag":{"type":"string"},"registeredAt":{"type":"string"},"registeredBy":{"type":"string"},"description":{"type":"string"}},"required":["tag","registeredAt"],"additionalProperties":true}},"updatedAt":{"type":"string"}},"required":["kind","namespace","activeVersion","nextSeq","tags","updatedAt"],"additionalProperties":true},"versions":{"type":"array","items":{"type":"object","properties":{"kind":{"type":"string","const":"KnowledgeVersionManifest"},"kver":{"type":"string"},"seq":{"type":"number"},"namespace":{"type":"string"},"status":{"type":"string","enum":["DRAFT","IN_REVIEW","ISSUED"]},"createdAt":{"type":"string"},"createdBy":{"type":"string"},"parent":{"oneOf":[{"type":"null","const":null},{"type":"string"}],"description":"上一版本 kver（时间线父指针；首版 null）。"},"contentDigest":{"type":"string","description":"源文件快照的内容摘要（sha256；同内容跨版本一致，可作内容寻址引用）。"},"sources":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"sha256":{"type":"string"}},"required":["path","sha256"],"additionalProperties":true}},"transitions":{"type":"array","items":{"type":"object","properties":{"from":{"type":"string","enum":["DRAFT","IN_REVIEW","ISSUED"]},"to":{"type":"string","enum":["DRAFT","IN_REVIEW","ISSUED"]},"at":{"type":"string"},"by":{"type":"string"},"note":{"type":"string"}},"required":["from","to","at"],"additionalProperties":true}},"appliedDrafts":{"type":"array","items":{"type":"string"},"description":"产出本版本的人审草案 ID（审计回指）。"},"issuedAt":{"type":"string"},"issuedBy":{"type":"string"},"note":{"type":"string"}},"required":["kind","kver","seq","namespace","status","createdAt","parent","contentDigest","sources","transitions"],"additionalProperties":true}}},"required":["index","versions"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":860,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":862,"column":9},
     },
     'ontoKnowledge/kListCandidates': {
       service: 'ontoKnowledge',
@@ -5899,7 +5899,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoKnowledge_kListCandidates_result$schema,
         jsonSchemaError: 'typert tool schema: recursive selected type requires a supported JSON value declaration',
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":921,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":923,"column":9},
     },
     'ontoKnowledge/kListVersions': {
       service: 'ontoKnowledge',
@@ -5913,7 +5913,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoKnowledge_kListVersions_result$schema,
         jsonSchema: {"type":"object","properties":{"versions":{"type":"array","items":{"type":"object","properties":{"kind":{"type":"string","const":"KnowledgeVersionManifest"},"kver":{"type":"string"},"seq":{"type":"number"},"namespace":{"type":"string"},"status":{"type":"string","enum":["DRAFT","IN_REVIEW","ISSUED"]},"createdAt":{"type":"string"},"createdBy":{"type":"string"},"parent":{"oneOf":[{"type":"null","const":null},{"type":"string"}],"description":"上一版本 kver（时间线父指针；首版 null）。"},"contentDigest":{"type":"string","description":"源文件快照的内容摘要（sha256；同内容跨版本一致，可作内容寻址引用）。"},"sources":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"sha256":{"type":"string"}},"required":["path","sha256"],"additionalProperties":true}},"transitions":{"type":"array","items":{"type":"object","properties":{"from":{"type":"string","enum":["DRAFT","IN_REVIEW","ISSUED"]},"to":{"type":"string","enum":["DRAFT","IN_REVIEW","ISSUED"]},"at":{"type":"string"},"by":{"type":"string"},"note":{"type":"string"}},"required":["from","to","at"],"additionalProperties":true}},"appliedDrafts":{"type":"array","items":{"type":"string"},"description":"产出本版本的人审草案 ID（审计回指）。"},"issuedAt":{"type":"string"},"issuedBy":{"type":"string"},"note":{"type":"string"}},"required":["kind","kver","seq","namespace","status","createdAt","parent","contentDigest","sources","transitions"],"additionalProperties":true}}},"required":["versions"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":884,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":886,"column":9},
     },
     'ontoKnowledge/kMaterialize': {
       service: 'ontoKnowledge',
@@ -5943,7 +5943,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoKnowledge_kMaterialize_result$schema,
         jsonSchema: {"type":"object","properties":{"applied":{"type":"array","items":{"type":"string"}},"skipped":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"reason":{"type":"string"}},"required":["id","reason"],"additionalProperties":true}},"version":{"oneOf":[{"type":"null","const":null},{"type":"object","properties":{"kind":{"type":"string","const":"KnowledgeVersionManifest"},"kver":{"type":"string"},"seq":{"type":"number"},"namespace":{"type":"string"},"status":{"type":"string","enum":["DRAFT","IN_REVIEW","ISSUED"]},"createdAt":{"type":"string"},"createdBy":{"type":"string"},"parent":{"oneOf":[{"type":"null","const":null},{"type":"string"}],"description":"上一版本 kver（时间线父指针；首版 null）。"},"contentDigest":{"type":"string","description":"源文件快照的内容摘要（sha256；同内容跨版本一致，可作内容寻址引用）。"},"sources":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"sha256":{"type":"string"}},"required":["path","sha256"],"additionalProperties":true}},"transitions":{"type":"array","items":{"type":"object","properties":{"from":{"type":"string","enum":["DRAFT","IN_REVIEW","ISSUED"]},"to":{"type":"string","enum":["DRAFT","IN_REVIEW","ISSUED"]},"at":{"type":"string"},"by":{"type":"string"},"note":{"type":"string"}},"required":["from","to","at"],"additionalProperties":true}},"appliedDrafts":{"type":"array","items":{"type":"string"},"description":"产出本版本的人审草案 ID（审计回指）。"},"issuedAt":{"type":"string"},"issuedBy":{"type":"string"},"note":{"type":"string"}},"required":["kind","kver","seq","namespace","status","createdAt","parent","contentDigest","sources","transitions"],"additionalProperties":true}]}},"required":["applied","skipped","version"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":998,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":1000,"column":9},
     },
     'ontoKnowledge/kRegisterTag': {
       service: 'ontoKnowledge',
@@ -5973,7 +5973,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoKnowledge_kRegisterTag_result$schema,
         jsonSchema: {"type":"object","properties":{"tag":{"type":"object","properties":{"tag":{"type":"string"},"registeredAt":{"type":"string"},"registeredBy":{"type":"string"},"description":{"type":"string"}},"required":["tag","registeredAt"],"additionalProperties":true}},"required":["tag"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":865,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":867,"column":9},
     },
     'ontoKnowledge/kReviewCandidate': {
       service: 'ontoKnowledge',
@@ -6003,7 +6003,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoKnowledge_kReviewCandidate_result$schema,
         jsonSchemaError: 'typert tool schema: recursive selected type requires a supported JSON value declaration',
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":972,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":974,"column":9},
     },
     'ontoKnowledge/kTransition': {
       service: 'ontoKnowledge',
@@ -6033,7 +6033,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoKnowledge_kTransition_result$schema,
         jsonSchema: {"type":"object","properties":{"manifest":{"type":"object","properties":{"kind":{"type":"string","const":"KnowledgeVersionManifest"},"kver":{"type":"string"},"seq":{"type":"number"},"namespace":{"type":"string"},"status":{"type":"string","enum":["DRAFT","IN_REVIEW","ISSUED"]},"createdAt":{"type":"string"},"createdBy":{"type":"string"},"parent":{"oneOf":[{"type":"null","const":null},{"type":"string"}],"description":"上一版本 kver（时间线父指针；首版 null）。"},"contentDigest":{"type":"string","description":"源文件快照的内容摘要（sha256；同内容跨版本一致，可作内容寻址引用）。"},"sources":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"sha256":{"type":"string"}},"required":["path","sha256"],"additionalProperties":true}},"transitions":{"type":"array","items":{"type":"object","properties":{"from":{"type":"string","enum":["DRAFT","IN_REVIEW","ISSUED"]},"to":{"type":"string","enum":["DRAFT","IN_REVIEW","ISSUED"]},"at":{"type":"string"},"by":{"type":"string"},"note":{"type":"string"}},"required":["from","to","at"],"additionalProperties":true}},"appliedDrafts":{"type":"array","items":{"type":"string"},"description":"产出本版本的人审草案 ID（审计回指）。"},"issuedAt":{"type":"string"},"issuedBy":{"type":"string"},"note":{"type":"string"}},"required":["kind","kver","seq","namespace","status","createdAt","parent","contentDigest","sources","transitions"],"additionalProperties":true}},"required":["manifest"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":899,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":901,"column":9},
     },
     'ontoKnowledge/listCandidates': {
       service: 'ontoKnowledge',
@@ -6064,7 +6064,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoKnowledge_listCandidates_result$schema,
         jsonSchemaError: 'typert tool schema: recursive selected type requires a supported JSON value declaration',
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":730,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":732,"column":9},
     },
     'ontoKnowledge/listSources': {
       service: 'ontoKnowledge',
@@ -6094,7 +6094,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoKnowledge_listSources_result$schema,
         jsonSchema: {"type":"object","properties":{"sources":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"packageId":{"type":"string"},"sourceType":{"type":"string","enum":["LEGACY_SYS","CASE_SAMPLE","POLICY","SCHEMA_API","WORK_ORDER","CONVERSATION","DOCUMENT"]},"name":{"type":"string"},"content":{"type":"string"},"sha256":{"type":"string"},"parseStatus":{"type":"string","enum":["uploaded","parsed","failed"]},"uploadedAt":{"type":"string"}},"required":["id","packageId","sourceType","name","content","sha256","parseStatus","uploadedAt"],"additionalProperties":true}}},"required":["sources"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":725,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":727,"column":9},
     },
     'ontoKnowledge/materialize': {
       service: 'ontoKnowledge',
@@ -6124,7 +6124,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoKnowledge_materialize_result$schema,
         jsonSchema: {"type":"object","properties":{"applied":{"type":"array","items":{"type":"string"}},"skipped":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"reason":{"type":"string"}},"required":["id","reason"],"additionalProperties":true}}},"required":["applied","skipped"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":846,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":848,"column":9},
     },
     'ontoKnowledge/parseSource': {
       service: 'ontoKnowledge',
@@ -6154,7 +6154,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoKnowledge_parseSource_result$schema,
         jsonSchemaError: 'typert tool schema: recursive selected type requires a supported JSON value declaration',
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":705,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":706,"column":9},
     },
     'ontoKnowledge/previewMaterialize': {
       service: 'ontoKnowledge',
@@ -6184,7 +6184,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoKnowledge_previewMaterialize_result$schema,
         jsonSchemaError: 'typert tool schema: recursive selected type requires a supported JSON value declaration',
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":826,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":828,"column":9},
     },
     'ontoKnowledge/reviewCandidate': {
       service: 'ontoKnowledge',
@@ -6214,7 +6214,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoKnowledge_reviewCandidate_result$schema,
         jsonSchemaError: 'typert tool schema: recursive selected type requires a supported JSON value declaration',
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":751,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":753,"column":9},
     },
     'ontoKnowledge/saveSkeleton': {
       service: 'ontoKnowledge',
@@ -6245,7 +6245,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoKnowledge_saveSkeleton_result$schema,
         jsonSchema: {"type":"object","properties":{"skeleton":{"type":"object","properties":{"packageId":{"type":"string"},"domainCode":{"type":"string","description":"全模型唯一域码（如 RD）。"},"confirmed":{"type":"boolean","description":"确认后方可物化（skeleton 门）。"},"ids":{"type":"array","items":{"type":"string"},"description":"骨架内允许的全量 ID 清单（含 dict-*）。"},"capabilities":{"type":"array","items":{"type":"string"},"description":"能力域清单（可选，覆盖率对照用）。"},"problem":{"type":"object","properties":{"goal":{"type":"string"},"boundary":{"type":"string"},"expected":{"type":"array","items":{"type":"string"}},"counterexamples":{"type":"array","items":{"type":"string"}}},"required":[],"additionalProperties":true,"description":"业务问题定义（建模前置轻结构，issue #30 差量①）：先于原料的问题工件—— 目标/边界/期望结果/反例。「反例」是业务级「不算命中」的样例说明（建模前置语义）， 与经验层 ExperienceNote.counterexample（运行反例）不同层，互不覆盖。"},"updatedAt":{"type":"string"}},"required":["packageId","domainCode","confirmed","ids","updatedAt"],"additionalProperties":true}},"required":["skeleton"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":795,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":797,"column":9},
     },
     'ontoKnowledge/updateCandidate': {
       service: 'ontoKnowledge',
@@ -6275,7 +6275,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoKnowledge_updateCandidate_result$schema,
         jsonSchemaError: 'typert tool schema: recursive selected type requires a supported JSON value declaration',
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":740,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":742,"column":9},
     },
     'ontoKnowledge/uploadSource': {
       service: 'ontoKnowledge',
@@ -6305,7 +6305,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoKnowledge_uploadSource_result$schema,
         jsonSchema: {"type":"object","properties":{"source":{"type":"object","properties":{"id":{"type":"string"},"packageId":{"type":"string"},"sourceType":{"type":"string","enum":["LEGACY_SYS","CASE_SAMPLE","POLICY","SCHEMA_API","WORK_ORDER","CONVERSATION","DOCUMENT"]},"name":{"type":"string"},"content":{"type":"string"},"sha256":{"type":"string"},"parseStatus":{"type":"string","enum":["uploaded","parsed","failed"]},"uploadedAt":{"type":"string"}},"required":["id","packageId","sourceType","name","content","sha256","parseStatus","uploadedAt"],"additionalProperties":true}},"required":["source"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":657,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":658,"column":9},
     },
     'ontoKnowledge/uploadSources': {
       service: 'ontoKnowledge',
@@ -6335,7 +6335,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoKnowledge_uploadSources_result$schema,
         jsonSchema: {"type":"object","properties":{"sources":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"packageId":{"type":"string"},"sourceType":{"type":"string","enum":["LEGACY_SYS","CASE_SAMPLE","POLICY","SCHEMA_API","WORK_ORDER","CONVERSATION","DOCUMENT"]},"name":{"type":"string"},"content":{"type":"string"},"sha256":{"type":"string"},"parseStatus":{"type":"string","enum":["uploaded","parsed","failed"]},"uploadedAt":{"type":"string"}},"required":["id","packageId","sourceType","name","content","sha256","parseStatus","uploadedAt"],"additionalProperties":true}},"skipped":{"type":"number"},"invalid":{"type":"number"}},"required":["sources","skipped","invalid"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":667,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":668,"column":9},
     },
     'ontoModel/certificationSummary': {
       service: 'ontoModel',
@@ -6366,7 +6366,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoModel_certificationSummary_result$schema,
         jsonSchema: {"type":"object","properties":{"status":{"type":"string","enum":["certified","partial","pending"]},"certified":{"type":"number"},"total":{"type":"number"},"elements":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"status":{"type":"string","enum":["certified","none","stale"]},"by":{"type":"string"},"at":{"type":"string"},"note":{"type":"string"}},"required":["id","status"],"additionalProperties":true},"description":"元素认证徽章面（断链⑧）：四面逐元素三态（stale 带原认证人）；随可见面同口径过滤。"}},"required":["status","certified","total","elements"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":360,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":361,"column":9},
     },
     'ontoModel/certify': {
       service: 'ontoModel',
@@ -6397,7 +6397,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoModel_certify_result$schema,
         jsonSchema: {"type":"object","properties":{"ok":{"type":"boolean","const":true},"elementId":{"type":"string"},"by":{"type":"string"},"at":{"type":"string"},"status":{"type":"string","enum":["certified","partial","pending"]},"certified":{"type":"number"},"total":{"type":"number"}},"required":["ok","elementId","by","at","status","certified","total"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":396,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":397,"column":9},
     },
     'ontoModel/diffVersions': {
       service: 'ontoModel',
@@ -6428,7 +6428,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoModel_diffVersions_result$schema,
         jsonSchema: {"type":"object","properties":{"pairs":{"type":"array","items":{"type":"object","properties":{"kind":{"type":"string"},"via":{"type":"string","enum":["id","lineage","name","unpaired"]},"lineageUnfulfilled":{"type":"array","items":{"type":"string"},"description":"lineage 声明未兑现（断链显式化）：声明目标 id 列表——悬空/歧义/被其他轮配走（双侧都列）。"},"a":{"oneOf":[{"type":"null","const":null},{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"lineageOf":{"type":"string"}},"required":["id"],"additionalProperties":true}]},"b":{"oneOf":[{"type":"null","const":null},{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"lineageOf":{"type":"string"}},"required":["id"],"additionalProperties":true}]}},"required":["kind","via","a","b"],"additionalProperties":true}}},"required":["pairs"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":460,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":461,"column":9},
     },
     'ontoModel/getGraph': {
       service: 'ontoModel',
@@ -6459,7 +6459,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoModel_getGraph_result$schema,
         jsonSchema: {"type":"object","properties":{"graph":{"type":"object","properties":{"package":{"type":"string"},"version":{"type":"string"},"status":{"type":"string","enum":["DRAFT","IN_REVIEW","ISSUED"]},"nodes":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","description":"元素 ID（物化）或草案 ID（draft=true）。"},"kind":{"type":"string","enum":["object","relation","behavior","dictionary","scoreRule","exclusionRule","skillTemplate","scenario","fieldMap","apiSource","draft"]},"layer":{"type":"string","enum":["O1","O2","O3"]},"name":{"type":"string"},"draft":{"type":"boolean","description":"草案态（画布虚线）。"},"provenance":{"type":"object","properties":{"turnId":{"type":"string"},"sourceId":{"type":"string"},"runId":{"type":"string","description":"经验闭环（experience-loop S4.4）：草案来自哪次运行——人审面回放锚点。"}},"required":[],"additionalProperties":true},"issueLevel":{"type":"string","enum":["error","warn","info"],"description":"该节点最重的校验级别（画布标红）。"},"forcedReview":{"type":"boolean","enum":[false,true],"description":"低置信度强制人审标记。"},"runHit":{"type":"boolean","enum":[false,true],"description":"S4：被最近运行命中的规则。"}},"required":["id","kind","layer","name","draft"],"additionalProperties":true}},"edges":{"type":"array","items":{"type":"object","properties":{"from":{"type":"string"},"to":{"type":"string"},"kind":{"type":"string","description":"边语义：anchor | relation | ref | dict | skill-rule | scenario-step | applies。"},"label":{"type":"string"}},"required":["from","to","kind"],"additionalProperties":true}},"issues":{"type":"array","items":{"type":"object","properties":{"level":{"type":"string","enum":["error","warn","info"]},"code":{"type":"string"},"message":{"type":"string"},"where":{"type":"string"}},"required":["level","code","message","where"],"additionalProperties":true},"description":"校验 issues；where 为元素 ID 时可定位到节点，'package' 为包级（I3）。"},"revision":{"type":"number","description":"最近一次人审/物化后的单调递增版本号（画布刷新信号）。"},"skeleton":{"type":"object","properties":{"confirmed":{"type":"boolean"},"ids":{"type":"array","items":{"type":"string"}},"problem":{"type":"object","properties":{"goal":{"type":"string"},"boundary":{"type":"string"},"expected":{"type":"array","items":{"type":"string"}},"counterexamples":{"type":"array","items":{"type":"string"}}},"required":[],"additionalProperties":true}},"required":["confirmed","ids"],"additionalProperties":true,"description":"骨架状态（存在时下发，供画布显示门禁）。"}},"required":["package","version","status","nodes","edges","issues","revision"],"additionalProperties":true}},"required":["graph"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":508,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":509,"column":9},
     },
     'ontoModel/load': {
       service: 'ontoModel',
@@ -6489,7 +6489,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoModel_load_result$schema,
         jsonSchemaError: 'typert tool schema: selected dictionaries require string keys and unconstrained JSON values',
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":347,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":348,"column":9},
     },
     'ontoModel/readSources': {
       service: 'ontoModel',
@@ -6519,7 +6519,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoModel_readSources_result$schema,
         jsonSchemaError: 'typert tool schema: selected dictionaries require string keys and unconstrained JSON values',
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":536,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":537,"column":9},
     },
     'ontoModel/save': {
       service: 'ontoModel',
@@ -6549,7 +6549,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoModel_save_result$schema,
         jsonSchema: {"type":"object","properties":{"ok":{"type":"boolean","const":true}},"required":["ok"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":520,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":521,"column":9},
     },
     'ontoModel/writeSource': {
       service: 'ontoModel',
@@ -6579,7 +6579,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoModel_writeSource_result$schema,
         jsonSchema: {"type":"object","properties":{"ok":{"type":"boolean","const":true}},"required":["ok"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":541,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":542,"column":9},
     },
     'ontoRuntime/abstractExperiences': {
       service: 'ontoRuntime',
@@ -7549,7 +7549,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoSource_explore_result$schema,
         jsonSchemaError: 'typert tool schema: recursive selected type requires a supported JSON value declaration',
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":1053,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":1055,"column":9},
     },
     'ontoSource/generate': {
       service: 'ontoSource',
@@ -7579,7 +7579,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoSource_generate_result$schema,
         jsonSchema: {"type":"object","properties":{"outDir":{"type":"string"},"files":{"type":"array","items":{"type":"string"}},"warnings":{"type":"array","items":{"type":"string"}}},"required":["outDir","files","warnings"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":1073,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":1075,"column":9},
     },
     'ontoSource/preview': {
       service: 'ontoSource',
@@ -7609,7 +7609,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoSource_preview_result$schema,
         jsonSchemaError: 'typert tool schema: selected dictionaries require string keys and unconstrained JSON values',
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":1042,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":1044,"column":9},
     },
     'ontoSource/probe': {
       service: 'ontoSource',
@@ -7639,7 +7639,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoSource_probe_result$schema,
         jsonSchemaError: 'typert tool schema: recursive selected type requires a supported JSON value declaration',
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":1029,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":1031,"column":9},
     },
     'ontoSource/replay': {
       service: 'ontoSource',
@@ -7669,7 +7669,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoSource_replay_result$schema,
         jsonSchema: {"type":"object","properties":{"report":{"type":"object","properties":{"scenarioId":{"type":"string"},"fixture":{"type":"string"},"package":{"type":"object","properties":{"name":{"type":"string"},"version":{"type":"string"}},"required":["name","version"],"additionalProperties":true},"counts":{"type":"object","properties":{"objects":{"type":"number"},"relations":{"type":"number"},"candidates":{"type":"number"},"behaviors":{"type":"number"}},"required":["objects","relations","candidates","behaviors"],"additionalProperties":true},"businessWindow":{"type":"object","properties":{"from":{"type":"string"},"to":{"type":"string"}},"required":["from","to"],"additionalProperties":true},"diagnostics":{"type":"array","items":{"type":"object","properties":{"level":{"type":"string","enum":["error","warn","info"]},"code":{"type":"string"},"message":{"type":"string"},"where":{"type":"string"}},"required":["level","code","message","where"],"additionalProperties":true},"description":"映射层诊断（缺字段/断引用/类型等——「缺数」在报告可见）。"},"result":{"type":"object","properties":{"scenarioId":{"type":"string"},"candidates":{"type":"array","items":{"type":"object","properties":{"candidateId":{"type":"string"},"objectRef":{"type":"string"},"riskScore":{"type":"number"},"hitRuleIds":{"type":"array","items":{"type":"string"}},"evidenceChains":{"type":"array","items":{"type":"object","properties":{"ruleId":{"type":"string"},"score":{"type":"number"}},"required":["ruleId","score"],"additionalProperties":true}},"pendingChecks":{"type":"array","items":{"type":"object","properties":{"ruleId":{"type":"string"},"missing":{"type":"array","items":{"type":"string"}}},"required":[],"additionalProperties":true}},"pendingVerification":{"type":"boolean"}},"required":["candidateId","objectRef","riskScore","hitRuleIds","evidenceChains","pendingChecks","pendingVerification"],"additionalProperties":true}},"excluded":{"type":"array","items":{"type":"object","properties":{"candidateId":{"type":"string"},"ruleId":{"type":"string"}},"required":["candidateId","ruleId"],"additionalProperties":true}},"humanReviewRequired":{"type":"boolean","const":true},"auditPassed":{"type":"boolean"},"dataStatus":{"type":"string","description":"数据状态（M1-B）：来源/时效/完整性/特征依据。"}},"required":["scenarioId","candidates","excluded","humanReviewRequired","auditPassed"],"additionalProperties":true,"description":"稳定投影：候选/排除/人审/审计。"},"scopedOut":{"type":"object","properties":{"objectTypes":{"type":"array","items":{"type":"string"}},"objectsDropped":{"type":"number"},"candidatesDropped":{"type":"number"}},"required":["objectTypes","objectsDropped","candidatesDropped"],"additionalProperties":true,"description":"越权收权时被 scope 剔除的对象类型与计数。"},"comparison":{"type":"object","properties":{"ok":{"type":"boolean"},"diffs":{"type":"array","items":{"type":"object","properties":{"where":{"type":"string"},"expected":{"type":"string"},"actual":{"type":"string"}},"required":["where","expected","actual"],"additionalProperties":true}}},"required":["ok","diffs"],"additionalProperties":true},"against":{"type":"object","properties":{"package":{"type":"object","properties":{"name":{"type":"string"},"version":{"type":"string"}},"required":["name","version"],"additionalProperties":true},"candidatesAdded":{"type":"array","items":{"type":"string"}},"candidatesRemoved":{"type":"array","items":{"type":"string"}},"scoreDeltas":{"type":"array","items":{"type":"object","properties":{"candidateId":{"type":"string"},"from":{"type":"number"},"to":{"type":"number"}},"required":["candidateId","from","to"],"additionalProperties":true}},"hitRuleChanges":{"type":"array","items":{"type":"object","properties":{"candidateId":{"type":"string"},"added":{"type":"array","items":{"type":"string"}},"removed":{"type":"array","items":{"type":"string"}}},"required":["candidateId","added","removed"],"additionalProperties":true}},"auditPassed":{"type":"object","properties":{"from":{"type":"boolean"},"to":{"type":"boolean"}},"required":["from","to"],"additionalProperties":true}},"required":["package","candidatesAdded","candidatesRemoved","scoreDeltas","hitRuleChanges","auditPassed"],"additionalProperties":true}},"required":["scenarioId","fixture","package","counts","businessWindow","diagnostics","result"],"additionalProperties":true}},"required":["report"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":1085,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":1087,"column":9},
     },
     'ontoValidate/summary': {
       service: 'ontoValidate',
@@ -7699,7 +7699,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoValidate_summary_result$schema,
         jsonSchema: {"type":"object","properties":{"report":{"type":"object","properties":{"package":{"type":"string"},"version":{"type":"string"},"generatedAt":{"type":"string"},"errors":{"type":"array","items":{"type":"object","properties":{"level":{"type":"string","enum":["error","warn","info"]},"code":{"type":"string"},"message":{"type":"string"},"where":{"type":"string"}},"required":["level","code","message","where"],"additionalProperties":true}},"warnings":{"type":"array","items":{"type":"object","properties":{"level":{"type":"string","enum":["error","warn","info"]},"code":{"type":"string"},"message":{"type":"string"},"where":{"type":"string"}},"required":["level","code","message","where"],"additionalProperties":true}},"info":{"type":"array","items":{"type":"object","properties":{"level":{"type":"string","enum":["error","warn","info"]},"code":{"type":"string"},"message":{"type":"string"},"where":{"type":"string"}},"required":["level","code","message","where"],"additionalProperties":true}},"score":{"type":"number","description":"clamp(0, 100, 100 - 10×errors - 2×warnings)。"},"passed":{"type":"boolean"}},"required":["package","version","generatedAt","errors","warnings","info","score","passed"],"additionalProperties":true}},"required":["report"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":596,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":597,"column":9},
     },
     'ontoValidate/validate': {
       service: 'ontoValidate',
@@ -7729,7 +7729,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoValidate_validate_result$schema,
         jsonSchema: {"type":"object","properties":{"report":{"type":"object","properties":{"package":{"type":"string"},"version":{"type":"string"},"generatedAt":{"type":"string"},"errors":{"type":"array","items":{"type":"object","properties":{"level":{"type":"string","enum":["error","warn","info"]},"code":{"type":"string"},"message":{"type":"string"},"where":{"type":"string"}},"required":["level","code","message","where"],"additionalProperties":true}},"warnings":{"type":"array","items":{"type":"object","properties":{"level":{"type":"string","enum":["error","warn","info"]},"code":{"type":"string"},"message":{"type":"string"},"where":{"type":"string"}},"required":["level","code","message","where"],"additionalProperties":true}},"info":{"type":"array","items":{"type":"object","properties":{"level":{"type":"string","enum":["error","warn","info"]},"code":{"type":"string"},"message":{"type":"string"},"where":{"type":"string"}},"required":["level","code","message","where"],"additionalProperties":true}},"score":{"type":"number","description":"clamp(0, 100, 100 - 10×errors - 2×warnings)。"},"passed":{"type":"boolean"}},"required":["package","version","generatedAt","errors","warnings","info","score","passed"],"additionalProperties":true}},"required":["report"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":588,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":589,"column":9},
     },
     'ontoWorkspace/createPackage': {
       service: 'ontoWorkspace',
@@ -7759,7 +7759,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoWorkspace_createPackage_result$schema,
         jsonSchema: {"type":"object","properties":{"dir":{"type":"string"}},"required":["dir"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":249,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":250,"column":9},
     },
     'ontoWorkspace/exportVersion': {
       service: 'ontoWorkspace',
@@ -7789,7 +7789,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoWorkspace_exportVersion_result$schema,
         jsonSchemaError: 'typert tool schema: selected dictionaries require string keys and unconstrained JSON values',
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":304,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":305,"column":9},
     },
     'ontoWorkspace/forkVersion': {
       service: 'ontoWorkspace',
@@ -7819,7 +7819,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoWorkspace_forkVersion_result$schema,
         jsonSchema: {"type":"object","properties":{"dir":{"type":"string"}},"required":["dir"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":261,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":262,"column":9},
     },
     'ontoWorkspace/importVersion': {
       service: 'ontoWorkspace',
@@ -7849,7 +7849,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoWorkspace_importVersion_result$schema,
         jsonSchema: {"type":"object","properties":{"dir":{"type":"string"}},"required":["dir"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":309,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":310,"column":9},
     },
     'ontoWorkspace/listVersions': {
       service: 'ontoWorkspace',
@@ -7863,7 +7863,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoWorkspace_listVersions_result$schema,
         jsonSchema: {"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"version":{"type":"string"},"status":{"type":"string"},"domain":{"type":"string"},"dir":{"type":"string"}},"required":["name","version","status","domain","dir"],"additionalProperties":true}},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":226,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":227,"column":9},
     },
     'ontoWorkspace/reviewMetrics': {
       service: 'ontoWorkspace',
@@ -7894,7 +7894,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoWorkspace_reviewMetrics_result$schema,
         jsonSchema: {"type":"object","properties":{"shapeVersion":{"type":"number","const":2},"generatedAt":{"oneOf":[{"type":"null","const":null},{"type":"string"}],"description":"生成时刻（入参 now 注入；未注入 → null，保纯函数确定性）。"},"versions":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"version":{"type":"string"},"status":{"type":"string","enum":["DRAFT","IN_REVIEW","ISSUED"]},"loadError":{"oneOf":[{"type":"null","const":null},{"type":"string"}],"description":"包装载失败原因；成功 → null。"},"issue":{"oneOf":[{"type":"null","const":null},{"type":"object","properties":{"entries":{"type":"number","description":"issueRecord 条目总数（fork 保留历史沿革，含其它版本的签发条目）。"},"versions":{"type":"array","items":{"type":"string"},"description":"记录中出现过的版本号（去重排序）。"},"currentVersionEntries":{"type":"number","description":"本版本（currentVersion）自己的签发条目数：正常 0 或 1。"},"firstIssuedAt":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"lastIssuedAt":{"oneOf":[{"type":"null","const":null},{"type":"string"}]},"withManifestDigest":{"type":"number","description":"带派生 manifest 指纹锚点的条目数（§8.1.5 双改防护）。"},"issuers":{"type":"array","items":{"type":"string"},"description":"签发人（去重排序；签发端点仅人工，此列即人审签发人名单）。"}},"required":["entries","versions","currentVersionEntries","firstIssuedAt","lastIssuedAt","withManifestDigest","issuers"],"additionalProperties":true}],"description":"签发计量；装载失败 → null（拿不到 issueRecord，不拿 0 冒充）。"},"certification":{"oneOf":[{"type":"null","const":null},{"type":"object","properties":{"regimeActive":{"type":"boolean","description":"包级认证制度是否启用（任一四面元素带认证位；旧包未启用 = 现状口径）。"},"status":{"type":"string","enum":["certified","partial","pending"],"description":"认证三态（validate.packageCertificationRollup 单点口径：stale 计未认证）。"},"certified":{"type":"number"},"stale":{"type":"number","description":"编辑即失效（CERT_STALE，digest 不符）——本指标的核心观测对象。"},"none":{"type":"number"},"total":{"type":"number","description":"计入聚合的元素总数（对象/打分/排除/模板四面，与 rollup 同口径）。"}},"required":["regimeActive","status","certified","stale","none","total"],"additionalProperties":true}]},"quality":{"type":"object","properties":{"status":{"type":"string","enum":["ok","missing","unreadable"]},"score":{"oneOf":[{"type":"null","const":null},{"type":"number"}],"description":"已记录质量分（clamp(0,100,100-10e-2w)）；非 ok → null（不现场重算冒充）。"},"passed":{"oneOf":[{"type":"null","const":null},{"type":"boolean","enum":[false,true]}]},"errors":{"type":"number"},"warnings":{"type":"number"},"info":{"type":"number"},"generatedAt":{"oneOf":[{"type":"null","const":null},{"type":"string"}],"description":"报告生成时刻；报告缺该字段 → null（键恒在）。全结果唯一时变字段，快照对比须排除。"}},"required":["status","score","passed","errors","warnings","info","generatedAt"],"additionalProperties":true},"knowledgeRef":{"type":"object","properties":{"namespace":{"type":"string","description":"知识命名空间（可选；给出时须与 K 索引 namespace 一致）。"},"version":{"type":"string","description":"K 版本引用：kver:<seq|digest> / k-<seq> / <seq> / 64 位内容摘要。"}},"required":["version"],"additionalProperties":true,"description":"K 层绑定（P3 读绑定）：package.yaml knowledgeRef（未绑定包无此键）。"}},"required":["name","version","status","loadError","issue","certification","quality"],"additionalProperties":true}},"drafts":{"type":"array","items":{"type":"object","properties":{"packageId":{"type":"string","description":"草案队列的包标识（裸包名，KnowledgeStore 归一口径；不区分版本）。"},"total":{"type":"number"},"pending":{"type":"number"},"approved":{"type":"number"},"merged":{"type":"number","description":"merge（合并进既有元素）是独立一等终态，不并入 approved。"},"rejected":{"type":"number"},"decided":{"type":"number","description":"decided = approved + merged + rejected（已出人审决定的草案数）。"},"approvalRate":{"oneOf":[{"type":"null","const":null},{"type":"number"}],"description":"approved / decided；无决定 → null（缺数非 0）。"},"rejectionRate":{"oneOf":[{"type":"null","const":null},{"type":"number"}],"description":"rejected / decided；无决定 → null。"},"reviewedWithTrace":{"type":"number","description":"留了人审痕迹（reviewedBy + reviewedAt 同在）的草案数。"},"withApprovalDigest":{"type":"number","description":"带批准凭证摘要（approvalDigest，可信人审 T2.1）的草案数。"}},"required":["packageId","total","pending","approved","merged","rejected","decided","approvalRate","rejectionRate","reviewedWithTrace","withApprovalDigest"],"additionalProperties":true},"description":"草案人审（包级口径）。"},"totals":{"type":"object","properties":{"packages":{"type":"number","description":"不同包名数。"},"versions":{"type":"number"},"issuedVersions":{"type":"number"},"inReviewVersions":{"type":"number"},"draftVersions":{"type":"number"},"issueEntries":{"type":"number","description":"可装载包的 issueRecord 条目合计。"},"certification":{"type":"object","properties":{"certified":{"type":"number"},"stale":{"type":"number"},"none":{"type":"number"},"total":{"type":"number"}},"required":["certified","stale","none","total"],"additionalProperties":true,"description":"可装载包的认证计数合计（不算 status——跨包聚合无单点口径，不自造公式）。"},"drafts":{"type":"object","properties":{"total":{"type":"number"},"pending":{"type":"number"},"approved":{"type":"number"},"merged":{"type":"number"},"rejected":{"type":"number"},"decided":{"type":"number"},"approvalRate":{"oneOf":[{"type":"null","const":null},{"type":"number"}]},"rejectionRate":{"oneOf":[{"type":"null","const":null},{"type":"number"}]}},"required":["total","pending","approved","merged","rejected","decided","approvalRate","rejectionRate"],"additionalProperties":true},"quality":{"type":"object","properties":{"reports":{"type":"number","description":"status=ok 的报告数。"},"missing":{"type":"number"},"unreadable":{"type":"number"},"scores":{"type":"array","items":{"type":"number"},"description":"各版本已记录质量分（版本顺序），供分布消费。"},"min":{"oneOf":[{"type":"null","const":null},{"type":"number"}]},"max":{"oneOf":[{"type":"null","const":null},{"type":"number"}]},"avg":{"oneOf":[{"type":"null","const":null},{"type":"number"}]},"passed":{"type":"number"},"failed":{"type":"number"}},"required":["reports","missing","unreadable","scores","min","max","avg","passed","failed"],"additionalProperties":true}},"required":["packages","versions","issuedVersions","inReviewVersions","draftVersions","issueEntries","certification","drafts","quality"],"additionalProperties":true},"summary":{"type":"array","items":{"type":"string"},"description":"人类可读摘要行（CLI 原样回显；消费方可直接上墙）。"},"gaps":{"type":"array","items":{"type":"string"},"description":"口径缺口（恒定如实上墙，见 REVIEW_METRICS_GAPS）。"}},"required":["shapeVersion","generatedAt","versions","drafts","totals","summary","gaps"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":231,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":232,"column":9},
     },
     'ontoWorkspace/transition': {
       service: 'ontoWorkspace',
@@ -7924,7 +7924,7 @@ const $remote = createTypertRemoteInfo({
         create: _dsh_onto_backend_ontoWorkspace_transition_result$schema,
         jsonSchema: {"type":"object","properties":{"status":{"type":"string"}},"required":["status"],"additionalProperties":true},
       },
-      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":273,"column":9},
+      sourceLocation: {"file":"packages/backend/src/backend/services.ts","line":274,"column":9},
     },
   },
 }, z)

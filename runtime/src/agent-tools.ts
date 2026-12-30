@@ -9,16 +9,16 @@
  * @module @dsh-onto/backend/agent-tools
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import type { JsonValue } from '@dsh-onto/core'
+import type { JsonValue, LlmPort } from '@dsh-onto/core'
 import { createHash } from 'node:crypto'
 import { isAbsolute, join, relative, resolve, dirname as pathDirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import { runtimeContextForHost } from './context.js'
 import { bindRuntimeHost } from './host-binding.js'
+import { HarnessLlm, UnavailableLlm } from './llm-harness.js'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import {
-  DeepSeekLlm,
   HeuristicLlm,
   KStore,
   KnowledgeStore,
@@ -927,10 +927,17 @@ export function exploreSourceForTool(input: ExploreSourceToolInput): Record<stri
   return enforceOutputPolicy(summary, phrasesOfPkg(pkg))
 }
 
-/** `parse_knowledge_source` 执行体（可单测）：解析一条原料为草案候选（只产 pending，永不直写包）。 */
+/**
+ * `parse_knowledge_source` 执行体（可单测）：解析一条原料为草案候选（只产 pending，永不直写包）。
+ *
+ * `useApi=true` 走 `deps.apiLlm`（宿主 harness LLM 适配，registerTools 注入 `ctx`）；
+ * 未注入（纯函数测试 / 非宿主进程）时用抛错端口，由 `parseWithFallback` 统一回落词面启发
+ * ——与旧「DeepSeekLlm 无 API key」同款降级，不清空结果。
+ */
 export async function parseKnowledgeForTool(
   knowledge: KnowledgeStore,
   input: { sourceId?: unknown; useApi?: unknown },
+  deps: { apiLlm?: () => LlmPort } = {},
 ): Promise<{
   engine: 'deepseek' | 'heuristic'
   report: { received: number; accepted: number; idempotentSkipped: number; invalidDropped: number; engine: 'deepseek' | 'heuristic' }
@@ -943,7 +950,9 @@ export async function parseKnowledgeForTool(
     throw new AgentToolError('INVALID_ARGS', 'useApi 须为布尔值')
   }
   const sourceId = input.sourceId.trim()
-  const llm = input.useApi === true ? new DeepSeekLlm() : new HeuristicLlm()
+  const llm = input.useApi === true
+    ? (deps.apiLlm !== undefined ? deps.apiLlm() : new UnavailableLlm())
+    : new HeuristicLlm()
   let out: Awaited<ReturnType<KnowledgeStore['parseSource']>>
   try {
     out = await knowledge.parseSource(sourceId, llm)
@@ -6541,11 +6550,11 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
   reg('dev', () => defineTool({
     name: 'parse_knowledge_source',
     description:
-      '解析一条已上传知识库原料为草案候选（只产 pending，永不直写包；缺省 HeuristicLlm，useApi=true 用 DeepSeekLlm）。'
+      '解析一条已上传知识库原料为草案候选（只产 pending，永不直写包；缺省 HeuristicLlm，useApi=true 走宿主 dsh-llm）。'
       + '返回 engine/report/added（id/layer/kind/name/confidence/forcedReview）。',
     parameters: {
       sourceId: { type: 'string', required: true, description: '知识原料 id（upload_knowledge_source 或 source explore --queue 返回）' },
-      useApi: { type: 'boolean', description: '可选：true=DeepSeekLlm；缺省 false=HeuristicLlm' },
+      useApi: { type: 'boolean', description: '可选：true=宿主 dsh-llm（失败回落词面启发）；缺省 false=HeuristicLlm' },
     },
     output: {
       schema: {
@@ -6562,7 +6571,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
     },
     execute: toolExecute(
       async (args: { sourceId?: unknown; useApi?: unknown }) => {
-        const out = await parseKnowledgeForTool(knowledge, args)
+        const out = await parseKnowledgeForTool(knowledge, args, { apiLlm: () => new HarnessLlm(ctx) })
         return toolOut(enforceOutputPolicy(out, workspaceRedlines(ws)))
       },
       [],

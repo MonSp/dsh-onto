@@ -1595,6 +1595,12 @@ export interface LlmParseResponse {
 /** LLM 端口：解析原料产出草案；实现可以是 DeepSeek API 或词面启发回落。 */
 export interface LlmPort {
   parseSource(request: LlmParseRequest): Promise<LlmParseResponse>
+  /**
+   * 引擎归属（`parseWithFallback` 的 engine 口径）：真实 LLM 实现标 `deepseek`，
+   * 词面启发（及宿主 LLM 缺席时的回落）为 `heuristic`。缺省即 `heuristic`——
+   * core 不感知任何具体实现（harness dsh-llm 适配在 runtime，core 零 harness 依赖）。
+   */
+  readonly engine?: 'deepseek' | 'heuristic'
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

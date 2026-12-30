@@ -57,9 +57,12 @@ if (!existsSync(GENERATOR_ENTRY)) {
 
 const STUBS: Record<string, string> = {
   'dsh-llm.d.ts': `// typert-gen stub：类型 + cordis Events augment（agent-tools 监听 llm/stream）
+// 价值面两枚（llm-harness 适配 useApi 路径）：BlockAssembler 组块、extractTextContent 取正文。
 export type GenerateOptions = any
 export type RequestMessage = any
 export type StreamChunk = any
+export declare const BlockAssembler: any
+export declare function extractTextContent(content: unknown, options?: unknown): string
 declare module '@deepseek-ai/cordis' {
   interface Context {
     llm: any

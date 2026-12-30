@@ -22,6 +22,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { RemoteErrorDetailsMap } from '@deepseek-ai/dsh-typert-protocol'
 import {
+  HarnessLlm,
   OntoRuntime,
   bindRemoteExports,
   businessPolicy,
@@ -714,8 +715,9 @@ export class OntoKnowledge extends TypertRemoteService {
     }
   }> {
     return guardAsync(async () => {
-      const { HeuristicLlm, DeepSeekLlm } = await import('@dsh-onto/core')
-      const llm = request.useApi ? new DeepSeekLlm() : new HeuristicLlm()
+      const { HeuristicLlm } = await import('@dsh-onto/core')
+      // useApi=true → 宿主 harness dsh-llm（A2 收敛；core 自研 DeepSeek fetch 只留 CLI 离线路径）
+      const llm = request.useApi ? new HarnessLlm(this.ctx) : new HeuristicLlm()
       const { added, engine, report } = await this.store.parseSource(request.sourceId, llm)
       return { added, engine, report }
     })

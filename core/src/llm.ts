@@ -407,6 +407,7 @@ function mapFieldType(raw: string): 'string' | 'int' | 'float' | 'bool' | 'date'
 
 /** 词面启发 LLM 实现（确定性；亦是 API 失败时的回落）。 */
 export class HeuristicLlm implements LlmPort {
+  readonly engine = 'heuristic' as const
   async parseSource(request: LlmParseRequest): Promise<LlmParseResponse> {
     return { items: heuristicParse(request) }
   }
@@ -462,6 +463,7 @@ function readDotEnv(): Record<string, string> {
 }
 
 export class DeepSeekLlm implements LlmPort {
+  readonly engine = 'deepseek' as const
   private readonly baseUrl: string
   private readonly apiKey: string
   private readonly model: string
@@ -493,17 +495,21 @@ export class DeepSeekLlm implements LlmPort {
     if (!res.ok) throw new Error(`DeepSeek API ${res.status}`)
     const body = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> }
     const text = body.choices?.[0]?.message?.content ?? ''
-    const jsonText = extractJson(text)
-    const parsed = JSON.parse(jsonText) as { items?: DraftItem[] }
-    return { items: Array.isArray(parsed.items) ? parsed.items : [] }
+    return { items: parseDraftItems(text) }
   }
 }
 
-function extractJson(text: string): string {
+/**
+ * 模型回复文本 → 草案条目：截取首个 JSON 对象解析 `items`。
+ * 自研 `DeepSeekLlm` 与宿主 harness LLM 适配（runtime llm-harness）共用同一截取口径；
+ * 无 JSON 对象 / 非法 JSON 抛错，由 `parseWithFallback` 统一回落词面启发。
+ */
+export function parseDraftItems(text: string): DraftItem[] {
   const start = text.indexOf('{')
   const end = text.lastIndexOf('}')
   if (start < 0 || end <= start) throw new Error('LLM response has no JSON object')
-  return text.slice(start, end + 1)
+  const parsed = JSON.parse(text.slice(start, end + 1)) as { items?: DraftItem[] }
+  return Array.isArray(parsed.items) ? parsed.items : []
 }
 
 /** 解析引擎来源：deepseek=真实 LLM；heuristic=词面启发（含失败回落）。 */
@@ -519,7 +525,8 @@ export async function parseWithFallback(
   try {
     const res = await llm.parseSource(request)
     if (res.items.length === 0) return { items: heuristicParse(request), engine: 'heuristic' }
-    return { ...res, engine: llm instanceof DeepSeekLlm ? 'deepseek' : 'heuristic' }
+    // engine 由端口自报（DeepSeekLlm / 宿主 LLM 适配标 deepseek），不再按实现类 instanceof 判定
+    return { ...res, engine: llm.engine ?? 'heuristic' }
   } catch {
     return { items: heuristicParse(request), engine: 'heuristic' }
   }

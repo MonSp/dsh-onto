@@ -52,6 +52,16 @@ test('矩阵格1：LLM 失败/空结果 → 词面启发回落（结果不清空
   const r2 = await parseWithFallback(emptying, request)
   assert.equal(r2.engine, 'heuristic')
   assert.ok(r2.items.length > 0, '空结果不得当成功——回落词面启发')
+  // A2：engine 由端口自报（宿主 harness LLM 适配标 deepseek），不再按实现类 instanceof 判定
+  const hosted = {
+    engine: 'deepseek',
+    parseSource: async () => ({
+      items: [{ layer: 'O1', targetKind: 'ObjectType', name: 'HostedObj', payload: {}, confidence: 0.9, rationale: '宿主 LLM' }],
+    }),
+  }
+  const r3 = await parseWithFallback(hosted, request)
+  assert.equal(r3.engine, 'deepseek')
+  assert.equal(r3.items[0].name, 'HostedObj')
 })
 
 test('矩阵格2：特征数据缺失 → derive SKIP 不落 0（fail-closed），缺口挂 pendingChecks', () => {
