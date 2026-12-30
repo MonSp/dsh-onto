@@ -48,6 +48,9 @@ scripts/restart-dsh.ps1
 pr-body*
 pr28*
 scripts/*.js
+# B5 归档区（2026-12-30）：历史一次性演示/验收 .js 移入 scripts/attic/ 后仍不入库
+# （沿用 2026-12-22「一次性/评测演示脚本不入库」拍板；锚定规则 scripts/*.js 不覆盖子目录故补此行）
+scripts/attic/*.js
 scripts/demo/
 scripts/patch-*
 scripts/spawn-*
