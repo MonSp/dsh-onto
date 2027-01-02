@@ -10,7 +10,7 @@
  * 依赖方向：core <- runtime <- 本插件；不 import backend/workbench。
  * @module @dsh-wst/app
  */
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 import { enableStrictReleaseMode, OntoRuntime, runtimeContextForHost, dataSources, businessPolicy, createLazyUserResolver, createMappedDataConnector } from '@dsh-onto/runtime'
 import { applyRun } from '@dsh-onto/runtime/agent-tools'
 import { apply as applySkills } from '@dsh-onto/runtime/agent-skills'
@@ -31,7 +31,7 @@ const skillsPlugin = {
 export const SOURCE_ID = BINDINGS.sourceId
 
 export function apply(ctx: Context): void {
-  const runtime = runtimeContextForHost(ctx.root)
+  const runtime = runtimeContextForHost(ctx[Context.root])
   // 同宿主仅允许一个本体运行服务提供者（不与 backend/AML 冲突时 fail-loud）。
   runtime.claim()
   ctx.effect(() => () => runtime.dispose())

@@ -49,7 +49,7 @@ function fixture() {
   const ctx = new Context()
   ctx.reflect.provide('profileContext', { dir })
   const service = new OntoRuntime(ctx)
-  const runtime = runtimeContextForHost(ctx.root)
+  const runtime = runtimeContextForHost(ctx[Context.root])
   runtime.run(() => {
     businessPolicy.setIdentityProvider(() => ({
       userId: 'u-rel',

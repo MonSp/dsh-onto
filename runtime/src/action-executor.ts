@@ -33,7 +33,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { loadRunRecord, type ActionContract } from '@dsh-onto/core'
+import { loadRunRecord, type ActionContract, type JsonValue } from '@dsh-onto/core'
 import { actionDigest, type ApprovalGrant } from './agent-approval.js'
 import { AgentToolError, isRecord } from './agent-policy.js'
 import { actionStoreFor, type ActionProposal, type ReviewDecision } from './action-store.js'
@@ -48,7 +48,7 @@ import {
 export interface ActionIntent {
   behaviorId: string
   objectRef: string
-  payload: Record<string, unknown>
+  payload: Record<string, JsonValue>
 }
 
 /** 动作台账状态。`executing` 为在途；`unknown` 为效应待核实（对账，禁止自动重跑）。 */
@@ -123,7 +123,7 @@ export interface ActionRecord {
   operationId?: string
   behaviorId: string
   objectRef: string
-  payload: Record<string, unknown>
+  payload: Record<string, JsonValue>
   status: ActionStatus
   /** executing 相位：claimed=已占位未派发；dispatched=已派发连接器（回执不明时对账）。 */
   phase?: 'claimed' | 'dispatched'

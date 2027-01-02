@@ -134,7 +134,7 @@ window.__ModuleLoader__.load({
         if (typeof nested.plugin === 'function' && ctx.slots && ctx.locale) {
           nested.plugin({
             name: 'dsh-wst-app-run-ui',
-            inject: ['remote.ontoRuntime', 'slots', 'locale', 'remote', 'layout'],
+            inject: ['remote:ontoRuntime', 'slots', 'locale', 'remote', 'layout'],
             apply: (c: unknown) => ui.apply(c as never),
           })
         } else if (ctx.slots && ctx.locale) {

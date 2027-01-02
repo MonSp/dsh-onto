@@ -3401,7 +3401,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
   setReact(React)
 
   return {
-    inject: ['slots', 'locale', 'remote', 'remote.ontoRuntime', 'layout'],
+    inject: ['slots', 'locale', 'remote', 'remote:ontoRuntime', 'layout'],
     apply(ctx: Ctx) {
       const t = ctx.locale.bind(NS)
       installT(t)

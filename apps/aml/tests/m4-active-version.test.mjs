@@ -50,7 +50,7 @@ test('AML wire checks release, business scope and run ownership', async () => {
     const releases = new ReleaseStore({ root: join(root, 'dsh-onto', 'releases'), workspace: ws })
     fiber = await ctx.plugin(applyAml)
     const wire = ctx.ontoRuntime
-    const runtime = runtimeContextForHost(ctx.root)
+    const runtime = runtimeContextForHost(ctx[Context.root])
     const args = { name: 'aml-analysis', version: '1.0.0', scenarioId: 'SCN-AML-FIND-CLUES' }
     await assert.rejects(wire.remoteExportListScenarios(args), /no active release/)
     const manifest = buildReleaseManifest(dir, {
@@ -169,6 +169,7 @@ function setupAmlTools() {
     },
     skills: { registerProvider: () => undefined },
   }
+  ctx[Symbol.for('cordis.root')] = ctx.root
   provideRuntimeContext(ctx.root, currentRuntimeContext())
   applyRun(ctx)
   businessPolicy.setIdentityProvider(() => IDENTITY)

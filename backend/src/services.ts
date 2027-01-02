@@ -22,8 +22,9 @@ import type { Context } from '@deepseek-ai/cordis'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { RemoteErrorDetailsMap } from '@deepseek-ai/dsh-typert-protocol'
 import {
+  HarnessLlm,
   OntoRuntime,
-  RuntimeRemoteService,
+  bindRemoteExports,
   businessPolicy,
   resolveDataDir,
 } from '@dsh-onto/runtime'
@@ -64,6 +65,8 @@ import {
   verifyDerived,
   writeQualityReport,
   type KnowledgeSourceRecord,
+  type DraftCandidate,
+  type DerivedManifest,
   type KDraftCandidate,
   type KTargetKind,
   type KnowledgeIndex,
@@ -73,6 +76,7 @@ import {
   type DataBasisInput,
   type ModelGraph,
   type OntologyPackage,
+  type PackageArchiveKnowledge,
   type PackageMeta,
   type QualityReport,
   type ReplayReport,
@@ -85,6 +89,7 @@ import {
   type SourceExplorationReport,
   type SourceMapPreviewResult,
   type SourceType,
+  type JsonValue,
 } from '@dsh-onto/core'
 import { invalidateSkillCatalog } from './agent-hooks.js'
 import { buildGraphForTool } from './model-face.js'
@@ -119,7 +124,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
 }
 
 // resolveDataDir / OntoRuntime live in @dsh-onto/runtime (M2); re-export for backend hosts.
-export { resolveDataDir, OntoRuntime, RuntimeRemoteService }
+export { resolveDataDir, OntoRuntime }
 
 function ontoError(code: keyof RemoteErrorDetailsMap, message: string, origCode?: string): RemoteError {
   return new RemoteError(code, message, origCode !== undefined ? { origCode } : {})
@@ -207,12 +212,13 @@ function certVisibleFace(
   return (el) => explicit.includes(el.id ?? '') && (face === null || face.has(el.id ?? ''))
 }
 
-export class OntoWorkspace extends RuntimeRemoteService {
+export class OntoWorkspace extends TypertRemoteService {
   readonly ws: PackageWorkspace
   private readonly dataDir: string
 
   constructor(ctx: Context) {
     super(ctx, 'ontoWorkspace')
+    bindRemoteExports(this, ctx)
     this.dataDir = resolveDataDir(ctx)
     this.ws = new PackageWorkspace(join(this.dataDir, 'workspace'))
   }
@@ -296,7 +302,7 @@ export class OntoWorkspace extends RuntimeRemoteService {
   }
 
   @Remote('exportVersion')
-  async remoteExportExportVersion(request: { name: string; version: string }): Promise<{ archive: unknown }> {
+  async remoteExportExportVersion(request: { name: string; version: string }): Promise<{ archive: { format: 'dsh-onto-package/1'; meta: PackageMeta; files: Record<string, string>; knowledge?: PackageArchiveKnowledge } }> {
     return guard(() => ({ archive: this.ws.exportVersion(request.name, request.version) }))
   }
 
@@ -306,7 +312,7 @@ export class OntoWorkspace extends RuntimeRemoteService {
       meta: PackageMeta
       files: Record<string, string>
       /** 归档随行 K 快照（绑定包自包含；三层本体收口）。 */
-      knowledge?: { index?: string; versions: Record<string, Record<string, string>> }
+      knowledge?: PackageArchiveKnowledge
     }
   }): Promise<{ dir: string }> {
     return guard(() => {
@@ -322,12 +328,13 @@ export class OntoWorkspace extends RuntimeRemoteService {
  * ontoModel —— O1/O2/O3 模型读写（建模面底层）
  * ═══════════════════════════════════════════════════════════════════════════ */
 
-export class OntoModel extends RuntimeRemoteService {
+export class OntoModel extends TypertRemoteService {
   private readonly ws: PackageWorkspace
   private readonly knowledge: KnowledgeStore
 
   constructor(ctx: Context) {
     super(ctx, 'ontoModel')
+    bindRemoteExports(this, ctx)
     const dataDir = resolveDataDir(ctx)
     this.ws = new PackageWorkspace(join(dataDir, 'workspace'))
     this.knowledge = new KnowledgeStore(dataDir)
@@ -569,11 +576,12 @@ export class OntoModel extends RuntimeRemoteService {
  * ontoValidate / ontoDerive
  * ═══════════════════════════════════════════════════════════════════════════ */
 
-export class OntoValidate extends RuntimeRemoteService {
+export class OntoValidate extends TypertRemoteService {
   private readonly ws: PackageWorkspace
 
   constructor(ctx: Context) {
     super(ctx, 'ontoValidate')
+    bindRemoteExports(this, ctx)
     this.ws = new PackageWorkspace(join(resolveDataDir(ctx), 'workspace'))
   }
 
@@ -594,11 +602,12 @@ export class OntoValidate extends RuntimeRemoteService {
   }
 }
 
-export class OntoDerive extends RuntimeRemoteService {
+export class OntoDerive extends TypertRemoteService {
   private readonly ws: PackageWorkspace
 
   constructor(ctx: Context) {
     super(ctx, 'ontoDerive')
+    bindRemoteExports(this, ctx)
     this.ws = new PackageWorkspace(join(resolveDataDir(ctx), 'workspace'))
   }
 
@@ -618,11 +627,11 @@ export class OntoDerive extends RuntimeRemoteService {
 
   @Remote('gate')
   async remoteExportGate(request: { name: string; version: string }): Promise<
-    { ok: true; manifest: unknown } | { ok: false; code: string; reason: string }
+    { ok: true; manifest: DerivedManifest } | { ok: false; code: string; reason: string }
   > {
     return guard(() => {
       const dir = this.ws.versionDir(request.name, request.version)
-      return verifyDerived(dir) as { ok: true; manifest: unknown } | { ok: false; code: string; reason: string }
+      return verifyDerived(dir) as { ok: true; manifest: DerivedManifest } | { ok: false; code: string; reason: string }
     })
   }
 }
@@ -631,13 +640,14 @@ export class OntoDerive extends RuntimeRemoteService {
  * ontoKnowledge —— 知识库：原料 / 解析 / 人审 / 物化
  * ═══════════════════════════════════════════════════════════════════════════ */
 
-export class OntoKnowledge extends RuntimeRemoteService {
+export class OntoKnowledge extends TypertRemoteService {
   private readonly store: KnowledgeStore
   private readonly k: KStore
   private readonly ws: PackageWorkspace
 
   constructor(ctx: Context) {
     super(ctx, 'ontoKnowledge')
+    bindRemoteExports(this, ctx)
     const dataDir = resolveDataDir(ctx)
     this.store = new KnowledgeStore(dataDir)
     this.k = new KStore(dataDir)
@@ -694,7 +704,7 @@ export class OntoKnowledge extends RuntimeRemoteService {
 
   @Remote('parseSource')
   async remoteExportParseSource(request: { sourceId: string; useApi?: boolean }): Promise<{
-    added: unknown[]
+    added: DraftCandidate[]
     engine: 'deepseek' | 'heuristic'
     report: {
       received: number
@@ -705,8 +715,9 @@ export class OntoKnowledge extends RuntimeRemoteService {
     }
   }> {
     return guardAsync(async () => {
-      const { HeuristicLlm, DeepSeekLlm } = await import('@dsh-onto/core')
-      const llm = request.useApi ? new DeepSeekLlm() : new HeuristicLlm()
+      const { HeuristicLlm } = await import('@dsh-onto/core')
+      // useApi=true → 宿主 harness dsh-llm（A2 收敛；core 自研 DeepSeek fetch 只留 CLI 离线路径）
+      const llm = request.useApi ? new HarnessLlm(this.ctx) : new HeuristicLlm()
       const { added, engine, report } = await this.store.parseSource(request.sourceId, llm)
       return { added, engine, report }
     })
@@ -718,7 +729,7 @@ export class OntoKnowledge extends RuntimeRemoteService {
   }
 
   @Remote('listCandidates')
-  async remoteExportListCandidates(request?: { packageId?: string; status?: string }): Promise<{ items: unknown[] }> {
+  async remoteExportListCandidates(request?: { packageId?: string; status?: string }): Promise<{ items: DraftCandidate[] }> {
     return guard(() => ({
       items: this.store.listCandidates({
         packageId: request?.packageId,
@@ -730,8 +741,8 @@ export class OntoKnowledge extends RuntimeRemoteService {
   @Remote('updateCandidate')
   async remoteExportUpdateCandidate(request: {
     id: string
-    patch: { name?: string; payload?: Record<string, unknown>; rationale?: string; confidence?: number }
-  }): Promise<{ candidate: unknown }> {
+    patch: { name?: string; payload?: Record<string, JsonValue>; rationale?: string; confidence?: number }
+  }): Promise<{ candidate: DraftCandidate }> {
     return guard(() => {
       if (!request?.id || !request?.patch) throw ontoError('onto/bad-request', 'id and patch required')
       return { candidate: this.store.updateCandidate(request.id, request.patch) }
@@ -743,7 +754,7 @@ export class OntoKnowledge extends RuntimeRemoteService {
     id: string
     action: 'approve' | 'reject' | 'merge'
     mergeIntoName?: string
-  }): Promise<{ candidate: unknown }> {
+  }): Promise<{ candidate: DraftCandidate }> {
     return guard(() => {
       // P3b（实测）：红线候选的唯一载体是场景 forbiddenPhrases——「标记并入」目标必须
       // 命中该包任一版本的场景（ID 或名），否则记账成 merged 只会骗人（无载体、物化必失败）。
@@ -821,7 +832,7 @@ export class OntoKnowledge extends RuntimeRemoteService {
       error?: string
       targetKind: string
       name: string
-      element?: unknown
+      element?: JsonValue
       summary: string
     }>
   }> {
@@ -927,7 +938,7 @@ export class OntoKnowledge extends RuntimeRemoteService {
     tag: string
     targetKind: string
     name: string
-    payload: Record<string, unknown>
+    payload: Record<string, JsonValue>
     confidence: number
     op?: 'create' | 'update'
     targetId?: string
@@ -1006,12 +1017,13 @@ export class OntoKnowledge extends RuntimeRemoteService {
  * ontoSource —— 接入面（api-to-plugin S2.6）：采样 / 映射预览 / 生成 / 回放
  * ═══════════════════════════════════════════════════════════════════════════ */
 
-export class OntoSource extends RuntimeRemoteService {
+export class OntoSource extends TypertRemoteService {
   /** 路径围栏根 = profile 数据目录（含 workspace/ 与生成输出区）：防任意路径读写盘。 */
   private readonly fence: string
 
   constructor(ctx: Context) {
     super(ctx, 'ontoSource')
+    bindRemoteExports(this, ctx)
     this.fence = resolveDataDir(ctx)
   }
 

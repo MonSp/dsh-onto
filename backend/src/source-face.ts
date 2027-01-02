@@ -25,6 +25,7 @@ import {
   type SourceMapPreviewResult,
   type SourceProbeReport,
   type SourceRows,
+  type JsonValue,
 } from '@dsh-onto/core'
 import { AgentToolError } from './agent-policy.js'
 
@@ -58,7 +59,7 @@ export interface SourceProbeRequest {
   /** 样本 URL（仅构建期探测，不写入包）；与 data 二选一。 */
   url?: string
   /** 样本 JSON 对象（信封或快照体）；与 url 二选一。 */
-  data?: unknown
+  data?: JsonValue
   /** 集合键列表（缺省按 source-maps → shape.collectionPaths 回退）。 */
   collections?: string[]
   /** 每集合采样上限（缺省 50；0 = 跟分页走完）。 */
@@ -103,7 +104,7 @@ export function resolveCollectionsOf(pkg: OntologyPackage, shape: ApiShape, expl
 
 function normalizeProbeRequest(request: SourceProbeRequest): {
   url?: string
-  data?: unknown
+  data?: JsonValue
   samples: number
 } {
   const hasUrl = typeof request?.url === 'string' && request.url !== ''

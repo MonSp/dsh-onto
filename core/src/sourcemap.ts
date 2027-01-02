@@ -25,6 +25,7 @@ import type {
   RuntimeObjectInstance,
   RuntimeRelationInstance,
   ValidationIssue,
+  JsonValue,
 } from './types.js'
 import { inferFeatureSources } from './features.js'
 
@@ -134,12 +135,12 @@ function isBehaviorMap(m: O1SourceMap): m is O1BehaviorSourceMap {
 }
 
 /** 对象映射行属性：显式 fields 只出映射对；缺省同名全映（与 tax-connector 裸行同口径）。 */
-function mapRowAttrs(row: SourceRow, fields: O1SourceFieldMap[] | undefined): Record<string, unknown> {
-  if (fields === undefined) return { ...row }
-  const attrs: Record<string, unknown> = {}
+function mapRowAttrs(row: SourceRow, fields: O1SourceFieldMap[] | undefined): Record<string, JsonValue> {
+  if (fields === undefined) return { ...row } as Record<string, JsonValue>
+  const attrs: Record<string, JsonValue> = {}
   for (const f of fields) {
     const v = readField(row, f.source)
-    if (v !== undefined) attrs[f.target] = v
+    if (v !== undefined) attrs[f.target] = v as JsonValue
   }
   return attrs
 }
@@ -340,10 +341,10 @@ export function transformSourceRows(input: SourceMapTransformInput): SourceMapTr
         const bid = `BVI-${bm.id}-${i}-${j}`
         if (behSeen.has(bid)) continue
         behSeen.add(bid)
-        const attrs: Record<string, unknown> = {}
+        const attrs: Record<string, JsonValue> = {}
         for (const [name, src] of Object.entries(bm.attrMap ?? {})) {
           const v = readField(ev, src)
-          if (v !== undefined) attrs[name] = v
+          if (v !== undefined) attrs[name] = v as JsonValue
         }
         behaviors.push({
           id: bid,

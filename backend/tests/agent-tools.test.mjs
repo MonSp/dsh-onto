@@ -576,8 +576,8 @@ test('P0-1 源断言：check_answerable 注册 + wire checkAnswerable 登记 + �
   assert.ok(atSrc.slice(batchIdx).includes('answerabilityEntities'), 'run_scenarios 须带 answerabilityEntities 实体轴')
   assert.ok(svcSrc.includes('answerabilityEntities'), 'wire runScenario 须带 answerabilityEntities（实体轴到得了准入闸）')
   assert.ok(svcSrc.includes('validateEntities'), 'wire checkAnswerable 须经 validateEntities 收口透传 entities')
-  const clientSrc = readFileSync(join(REPO, 'backend', 'src', 'client.ts'), 'utf8')
-  assert.ok(clientSrc.includes("desc('ontoRuntime', 'checkAnswerable'"), 'allDescriptors 须登记 checkAnswerable（否则 api.X is not a function）')
+  const clientSrc = readFileSync(join(REPO, 'backend', 'lib', 'typert.remote-client.js'), 'utf8')
+  assert.ok(clientSrc.includes("'ontoRuntime/checkAnswerable':"), '生成产物须登记 checkAnswerable（否则 api.X is not a function；改 @Remote 后重跑 typert:gen）')
 })
 
 test('E1-2：projectRecallHits 纯函数——reviewFocus 缺省 []，score 两位小数', () => {

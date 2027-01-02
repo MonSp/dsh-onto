@@ -388,3 +388,58 @@ test('parseKnowledgeForTool：heuristic 解析产出 added 摘要；幂等；缺
     f.dispose()
   }
 })
+
+// A2 收敛：useApi=true 不再 new core DeepSeekLlm（自研 fetch），改走注入的宿主 harness LLM。
+test('parseKnowledgeForTool：useApi=true 走注入的宿主 LLM（engine=deepseek）；未注入回落词面启发', async () => {
+  const f = mkFixture()
+  try {
+    const src = f.knowledge.uploadSource({
+      packageId: 'wst-ops',
+      sourceType: 'SCHEMA_API',
+      name: 'hosted',
+      content: 'customer_id: string\nlimit: float',
+    })
+    // 注入宿主 LLM（成功路径）：engine 自报 deepseek、草案照常入 pending 队列
+    const out = await parseKnowledgeForTool(
+      f.knowledge,
+      { sourceId: src.id, useApi: true },
+      {
+        apiLlm: () => ({
+          engine: 'deepseek',
+          async parseSource() {
+            return {
+              items: [{
+                layer: 'O1',
+                targetKind: 'ObjectType',
+                name: 'HostedObj',
+                payload: { attrs: {} },
+                confidence: 0.9,
+                rationale: '宿主 LLM 起草',
+              }],
+            }
+          },
+        }),
+      },
+    )
+    assert.equal(out.engine, 'deepseek')
+    assert.equal(out.report.engine, 'deepseek')
+    assert.equal(out.added.length, 1)
+    assert.equal(out.added[0].name, 'HostedObj')
+    assert.equal(typeof out.added[0].forcedReview, 'boolean')
+    assert.ok(f.knowledge.listCandidates({ packageId: 'wst-ops' }).some((c) => c.name === 'HostedObj'))
+
+    // 未注入（纯函数 / 非宿主进程）→ 抛错端口交 parseWithFallback 回落，engine=heuristic 且不清空
+    const src2 = f.knowledge.uploadSource({
+      packageId: 'wst-ops',
+      sourceType: 'SCHEMA_API',
+      name: 'uninjected',
+      content: 'order_no: string\nstatus: string',
+    })
+    const fb = await parseKnowledgeForTool(f.knowledge, { sourceId: src2.id, useApi: true })
+    assert.equal(fb.engine, 'heuristic')
+    assert.equal(fb.report.engine, 'heuristic')
+    assert.ok(fb.added.length > 0, '降级不清空结果')
+  } finally {
+    f.dispose()
+  }
+})

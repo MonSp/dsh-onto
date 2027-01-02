@@ -12,6 +12,7 @@
  * @module @dsh-onto/runtime/action-store
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import type { JsonValue } from '@dsh-onto/core'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
@@ -60,7 +61,7 @@ export interface ActionProposal {
   candidateId: string
   behaviorId: string
   objectRef: string
-  payload: Record<string, unknown>
+  payload: Record<string, JsonValue>
   intentDigest: string
   connectorId: string
   connectorEnv: string
@@ -173,7 +174,7 @@ function rowToAction(row: Record<string, unknown>): StoredActionRecord {
     },
     behaviorId: row.behavior_id as string,
     objectRef: row.object_ref as string,
-    payload: parseRowJson(row.payload_json, row.business_key as string, 'payload_json') as Record<string, unknown>,
+    payload: parseRowJson(row.payload_json, row.business_key as string, 'payload_json') as Record<string, JsonValue>,
     status: row.status as ActionRecord['status'],
     ...(row.phase !== null ? { phase: row.phase as ActionRecord['phase'] } : {}),
     ...(row.external_ref !== null ? { externalRef: row.external_ref as string } : {}),
@@ -226,7 +227,7 @@ function rowToProposal(row: Record<string, unknown>): ActionProposal {
     candidateId: row.candidate_id as string,
     behaviorId: row.behavior_id as string,
     objectRef: row.object_ref as string,
-    payload: parseRowJson(row.payload_json, row.proposal_id as string, 'payload_json') as Record<string, unknown>,
+    payload: parseRowJson(row.payload_json, row.proposal_id as string, 'payload_json') as Record<string, JsonValue>,
     intentDigest: row.intent_digest as string,
     connectorId: row.connector_id as string,
     connectorEnv: row.connector_env as string,
@@ -487,6 +488,7 @@ export class ActionStore {
     }
     const proposal: ActionProposal = {
       ...input,
+      payload: input.payload as Record<string, JsonValue>,
       proposalId: shortId('PROP'),
       operationId: shortId('OP'),
       status: 'pending',

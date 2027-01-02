@@ -18,6 +18,20 @@
  * harness 转写经 @deepseek-ai/dsh-session-persistence-jsonl 只读挂载读取（link: 共享 cordis
  * 实例；不改 deepseek-harness 一行代码）；事件形（type/seq/time/data）走结构判别，零类型耦合。
  *
+ * 读取层不迁 harness（精简计划 A3：评估后**降级保留自读 JSONL**，归因逻辑与 EvalMetrics
+ * 台账形状是业务核心不得变）——harness 等价物与不可迁原因：
+ * - `session-projection`（`ctx.sessionProjections`）是 cordis Service：只有 `register(definition)`
+ *   → `stateOf(session)` 的 **Session 级**读面，**没有对裸事件数组的纯读 API**；
+ *   `session-stats` 是其上的整会话 projection unit（turns/steps/llmMs/decodeTokens），粒度是
+ *   整会话，且 `steps`=closed steps，与本模块「产 run 轮次内 assistant/message 计数」不同义；
+ * - `token-meter`（`ctx.tokenMeter`）`static inject = ['sessionProjections']`，必须挂宿主 +
+ *   Session 对象；本模块是独立 CLI 进程（`node dist/eval-collect.js`），只为读几个字段拉起
+ *   session-data/session-store/projection registry 宿主面，成本大于收益；
+ * - 其唯一纯函数出口 `deriveTurnTokenUsage(events)`（`@deepseek-ai/dsh-token-meter`）要求
+ *   `turn/start`→`turn/end` 完整生命周期且逐 attempt usage 全量，任一缺失整体返回 `undefined`
+ *   ——会把当前「部分上报也如实落键（不补 0）」的 token 变成整轮缺键；且不产 steps、不认 runId。
+ * 待 harness 提供「裸事件 → 轮次用量」的稳定纯读 API 再评估接入。
+ *
  * 用法（CLI）：
  *   node dist/eval-collect.js (--session <id> | --latest) [--report --root <ws>]
  *     [--sessions-root <dir>] [--tool <name>]... [--model <name>]

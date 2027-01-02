@@ -18,7 +18,7 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
 - **派生防漂移**：manifest 指纹 + sourceDigest；手改派生物 → `DERIVED_DRIFT` 拒绝加载。
 - **bundle 纪律（同 Investigator）**：全部 TypeScript + tsc 构建（`dist/` 不入库）；
   backend 只 named `apply`（禁止 default export 混用）；client 零 runtime import/export
-  （classic script，React 经 factory `require`）；client `inject` 列全 `remote.dsh-onto*` 命名空间；
+  （classic script，React 经 factory `require`）；client `inject` 列全 `remote:dsh-onto*` 命名空间（associate 服务键冒号风格）；
   跨 bundle 只走 cordis 服务注入；文案双语内联 `ctx.locale.register`（zh/en 字典在 client.ts）。
 - **新版本目录解析**：workspace `packages/<name>/<version>/`；目录键与 meta.name 不一致时
   `PackageWorkspace.versionDir` 按 meta.name 扫描回退。
@@ -127,6 +127,6 @@ dsh-onto 是**业务本体建模平台**（架构与规则见 [docs/architecture
   ——新工具必须同步补进此表（与 allDescriptors 同族教训）。
 - **wire 新方法 `api.X is not a function`**：`backend/src/client.ts` 的 `allDescriptors`
   是手工描述符表，新增 `@Remote` 方法必须同步登记（并重启 dsh host），否则客户端命名空间不可见。
-- **`cannot get property without inject`**：client `inject` 缺 `remote.ontoXxx`。
+- **`cannot get property without inject`**：client `inject` 缺 `remote:ontoXxx`。
 - **后端找不到数据目录**：`profileContext.dir` 不可用（不在 dsh profile 里跑）。
 - **pnpm overrides 位置**：`pnpm-workspace.yaml`（不读 package.json `pnpm.overrides`）。

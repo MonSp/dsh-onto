@@ -124,7 +124,7 @@ window.__ModuleLoader__.load({
         if (typeof nested.plugin === 'function' && ctx.slots && ctx.locale) {
           nested.plugin({
             name: 'dsh-aml-governance-ui',
-            inject: ['remote.ontoRuntime', 'slots', 'locale', 'remote'],
+            inject: ['remote:ontoRuntime', 'slots', 'locale', 'remote'],
             apply: (c: unknown) => ui.apply(c as never),
           })
         } else if (ctx.slots && ctx.locale) {

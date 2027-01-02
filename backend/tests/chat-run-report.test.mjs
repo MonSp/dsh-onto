@@ -156,6 +156,7 @@ function fixture() {
     on() {},
     tools: { register: tool => tools.set(tool.name, tool), guard() {} },
   }
+  ctx[Symbol.for('cordis.root')] = root
   const runtime = runtimeContextForHost(root)
   return {
     ctx,
@@ -273,7 +274,7 @@ test('wire getRunReport：与 buildRunReport 逐字段一致（人审面）', as
     const { out } = await runOnce(host)
     const ctx = new Context()
     ctx.reflect.provide('profileContext', { dir: host.dir })
-    const runtime = runtimeContextForHost(ctx.root)
+    const runtime = runtimeContextForHost(ctx[Context.root])
     try {
       const service = new OntoRuntime(ctx)
       const { report } = await service.remoteExportGetRunReport({ runId: out.runId })
@@ -306,7 +307,7 @@ test('wire getRunReport：strict 越权身份拒绝，同身份放行', async ()
     )
     const ctx = new Context()
     ctx.reflect.provide('profileContext', { dir })
-    const runtime = runtimeContextForHost(ctx.root)
+    const runtime = runtimeContextForHost(ctx[Context.root])
     try {
       runtime.run(() => {
         enableStrictReleaseMode()
@@ -411,7 +412,7 @@ test('缺口5 回退链：沉淀页被 show_run_report 与 getRunReport 同源�
     // wire 面同源：同一 run 解析出同一 surface
     const ctx = new Context()
     ctx.reflect.provide('profileContext', { dir: host.dir })
-    const runtime = runtimeContextForHost(ctx.root)
+    const runtime = runtimeContextForHost(ctx[Context.root])
     try {
       const service = new OntoRuntime(ctx)
       const wired = await service.remoteExportGetRunReport({ runId: out.runId })
@@ -449,7 +450,7 @@ test('wire 报表页：列表/读取与 store 一致；strict 越权拒、同身
     // 非 strict wire：列表/读取与 store 一致
     const openCtx = new Context()
     openCtx.reflect.provide('profileContext', { dir })
-    const openRuntime = runtimeContextForHost(openCtx.root)
+    const openRuntime = runtimeContextForHost(openCtx[Context.root])
     try {
       const open = new OntoRuntime(openCtx)
       const { pages } = await open.remoteExportListReportPages()
@@ -463,7 +464,7 @@ test('wire 报表页：列表/读取与 store 一致；strict 越权拒、同身
     // strict wire：越权拒、同身份放行
     const ctx = new Context()
     ctx.reflect.provide('profileContext', { dir })
-    const runtime = runtimeContextForHost(ctx.root)
+    const runtime = runtimeContextForHost(ctx[Context.root])
     try {
       runtime.run(() => {
         enableStrictReleaseMode()

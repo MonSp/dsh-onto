@@ -101,33 +101,137 @@ import { runReplay } from './replay.js'
 import { generatePlugin } from './scaffold.js'
 import { changeImpact } from './features.js'
 import { loadPackage, loadPackageDetailed, PackageWorkspace, readPackageMeta, savePackage } from './store.js'
-import type { ApiShape, DraftStatus, KTargetKind, OntologyPackage, RuntimeDataset, SourceType } from './types.js'
+import type { ApiShape, DraftStatus, KTargetKind, OntologyPackage, RuntimeDataset, SourceType, JsonValue } from './types.js'
 import { SOURCE_TYPES } from './types.js'
 import { buildQualityReport, writeQualityReport, assertIssueReady, certifyElement } from './validate.js'
+import { parseArgs as nodeParseArgs } from 'node:util'
 
 interface Args {
   _: string[]
   flags: Record<string, string | boolean>
 }
 
+/**
+ * 已知旗标语义表（node:util parseArgs）：
+ * - boolean：裸写开关（仅 `=== true` 消费）；
+ * - string：取值旗标（含可选值旗标 counterexample——裸写回退 true，与旧解析器一致）。
+ */
+const OPTIONS: Record<string, { type: 'string' | 'boolean' }> = {
+  ablation: { type: 'string' },
+  action: { type: 'string' },
+  against: { type: 'string' },
+  apply: { type: 'boolean' },
+  by: { type: 'string' },
+  candidate: { type: 'string' },
+  check: { type: 'boolean' },
+  collections: { type: 'string' },
+  confidence: { type: 'string' },
+  'core-dir': { type: 'string' },
+  counterexample: { type: 'string' },
+  data: { type: 'string' },
+  'data-dir': { type: 'string' },
+  description: { type: 'string' },
+  dir: { type: 'string' },
+  domain: { type: 'string' },
+  'dry-run': { type: 'boolean' },
+  element: { type: 'string' },
+  'eval-cached-tokens': { type: 'string' },
+  'eval-completion-tokens': { type: 'string' },
+  'eval-dataset-sha': { type: 'string' },
+  'eval-environment': { type: 'string' },
+  'eval-model': { type: 'string' },
+  'eval-prompt-tokens': { type: 'string' },
+  'eval-steps': { type: 'string' },
+  'evaluator-version': { type: 'string' },
+  expected: { type: 'string' },
+  file: { type: 'string' },
+  fixture: { type: 'string' },
+  force: { type: 'boolean' },
+  from: { type: 'string' },
+  golden: { type: 'string' },
+  help: { type: 'boolean' },
+  'harness-dir': { type: 'string' },
+  id: { type: 'string' },
+  ids: { type: 'string' },
+  in: { type: 'string' },
+  'include-prior-versions': { type: 'boolean' },
+  json: { type: 'boolean' },
+  'key-id': { type: 'string' },
+  'knowledge-namespace': { type: 'string' },
+  'knowledge-ref': { type: 'string' },
+  llm: { type: 'string' },
+  'merge-into': { type: 'string' },
+  metrics: { type: 'string' },
+  'min-cluster': { type: 'string' },
+  missing: { type: 'string' },
+  mode: { type: 'string' },
+  name: { type: 'string' },
+  'no-features': { type: 'boolean' },
+  'no-rules': { type: 'boolean' },
+  'no-skills': { type: 'boolean' },
+  note: { type: 'string' },
+  observed: { type: 'string' },
+  out: { type: 'string' },
+  outcome: { type: 'string' },
+  package: { type: 'string' },
+  'payload-file': { type: 'string' },
+  profile: { type: 'string' },
+  protocol: { type: 'string' },
+  'published-by': { type: 'string' },
+  purpose: { type: 'string' },
+  q: { type: 'string' },
+  questions: { type: 'string' },
+  queue: { type: 'boolean' },
+  rationale: { type: 'string' },
+  reason: { type: 'string' },
+  records: { type: 'string' },
+  repair: { type: 'string' },
+  'retain-days': { type: 'string' },
+  'reused-from': { type: 'string' },
+  'review-focus': { type: 'string' },
+  root: { type: 'string' },
+  run: { type: 'string' },
+  'runtime-dir': { type: 'string' },
+  samples: { type: 'string' },
+  scenario: { type: 'string' },
+  'scope-types': { type: 'string' },
+  'sign-key': { type: 'string' },
+  'sign-key-id': { type: 'string' },
+  source: { type: 'string' },
+  status: { type: 'string' },
+  strict: { type: 'boolean' },
+  tag: { type: 'string' },
+  target: { type: 'string' },
+  threshold: { type: 'string' },
+  timeout: { type: 'string' },
+  to: { type: 'string' },
+  'top-k': { type: 'string' },
+  trust: { type: 'string' },
+  type: { type: 'string' },
+  url: { type: 'string' },
+  version: { type: 'string' },
+  'write-expected': { type: 'boolean' },
+}
+
+/**
+ * 解析 argv → 位置子命令 + 旗标（node:util parseArgs；strict:false 保持旧解析器
+ * 「未知旗标不报错」语义，allowPositionals 保持位置子命令透传）。
+ *
+ * 与旧自研解析器的已知差异（仓内全部调用方均不触发，详见 commit message）：
+ * `--k=v` 语法、`-h`/单短选项、`--` 透传、未知旗标带值时值落位置参数。
+ */
 function parseArgs(argv: string[]): Args {
-  const out: Args = { _: [], flags: {} }
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]
-    if (a.startsWith('--')) {
-      const key = a.slice(2)
-      const next = argv[i + 1]
-      if (next !== undefined && !next.startsWith('--')) {
-        out.flags[key] = next
-        i++
-      } else {
-        out.flags[key] = true
-      }
-    } else {
-      out._.push(a)
-    }
+  const { values, positionals } = nodeParseArgs({
+    args: argv,
+    options: OPTIONS,
+    strict: false,
+    allowPositionals: true,
+  })
+  const flags: Record<string, string | boolean> = {}
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined) flags[key] = value as string | boolean
   }
-  return out
+  return { _: positionals, flags }
 }
 
 function flagStr(args: Args, name: string, fallback?: string): string {
@@ -1654,7 +1758,7 @@ function cmdK(sub: string | undefined, args: Args): void {
             ...(obj['op'] === 'create' || obj['op'] === 'update' ? { op: obj['op'] } : {}),
             ...(typeof obj['targetId'] === 'string' ? { targetId: obj['targetId'] } : {}),
             name: typeof obj['name'] === 'string' ? obj['name'] : '',
-            payload: payload as Record<string, unknown>,
+            payload: payload as Record<string, JsonValue>,
             confidence: typeof obj['confidence'] === 'number' ? obj['confidence'] : Number.NaN,
             ...(typeof obj['rationale'] === 'string' ? { rationale: obj['rationale'] } : {}),
           })
@@ -1800,7 +1904,7 @@ function cmdMigrateK(args: Args): void {
       if (kEl === undefined) {
         creates++
         if (!dryRun) {
-          store.addDraft({ tag, targetKind, name, payload: { ...el }, confidence: 1, rationale })
+          store.addDraft({ tag, targetKind, name, payload: { ...el } as Record<string, JsonValue>, confidence: 1, rationale })
         }
         queued.push({ op: 'create', targetKind, id, name })
       } else {
@@ -1812,7 +1916,7 @@ function cmdMigrateK(args: Args): void {
             op: 'update',
             targetId: id,
             name,
-            payload: kUpdatePayloadOf(targetKind, el),
+            payload: kUpdatePayloadOf(targetKind, el) as Record<string, JsonValue>,
             confidence: 1,
             rationale: `${rationale}；与 K 内容不一致，出对齐提案`,
           })

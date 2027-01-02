@@ -1,12 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { OntoError } from '@dsh-onto/core'
 
 const storage = new AsyncLocalStorage<RuntimeContext>()
 const hosts = new WeakMap<object, RuntimeContext>()
 let standalone: RuntimeContext | undefined
 
-export class RuntimeContextError extends Error {
-  constructor(readonly code: string, message: string) {
-    super(message)
+export class RuntimeContextError extends OntoError {
+  constructor(code: string, message: string) {
+    super(code, message)
     this.name = 'RuntimeContextError'
   }
 }

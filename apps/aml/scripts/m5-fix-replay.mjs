@@ -107,7 +107,7 @@ async function main() {
   try {
     fiber = await ctx.plugin(applyAml)
     const wire = ctx.ontoRuntime
-    const runtime = runtimeContextForHost(ctx.root)
+    const runtime = runtimeContextForHost(ctx[Context.root])
 
     // 身份与取数登记须在宿主 runtime 作用域内（与 wire 同一 scoped 实例）
     runtime.run(() => {
@@ -316,7 +316,7 @@ async function main() {
       `FORMAL=${process.env.DSH_FORMAL_ACTION_ENABLED ?? 'unset'} EXT_KIND=${process.env.DSH_EXT_API_KIND ?? 'unset'}`)
   } finally {
     try {
-      runtimeContextForHost(ctx.root).run(() => {
+      runtimeContextForHost(ctx[Context.root]).run(() => {
         businessPolicy.setIdentityProvider(null)
         dataSources.unregister('replay-src')
       })

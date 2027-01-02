@@ -1,7 +1,8 @@
 /**
  * 声明漂移 CI（吸收清单 P0-2 二轮深比增补，check_skill_claims 模式）：
- * 工具名 ↔ ONTOOL_NAMES ↔ defineTool 注册 ↔ 描述非空、@Remote ↔ allDescriptors
- * 一致性断言——把「新工具被 guard 静默跳过」「wire 方法 404」两条历史教训机制化。
+ * 工具名 ↔ ONTOOL_NAMES ↔ defineTool 注册 ↔ 描述非空、@Remote ↔ 生成产物
+ * （lib/typert.remote-client.js）一致性断言——把「新工具被 guard 静默跳过」
+ * 「wire 方法 404」两条历史教训机制化。
  * 静态对账源码声明面（不注册工具不起 host）；防线改动随 attack-surface 全表重放。
  * 提取用平衡括号块扫描（排版无关）：name/description 不必在首行/相邻、名字可含数字——
  * 守门测试自身的正则不得留盲区（换排版就静默逃逸恰是要防的漂移类）。
@@ -99,7 +100,7 @@ function definedTools() {
 
 /**
  * @Remote('x') 静态提取（服务实现面：backend services + runtime ontoRuntime service）。
- * 值 = 声明类 decapitalize 后的期望命名空间（class OntoModel → ontoModel，与 allDescriptors 同规）。
+ * 值 = 声明类 decapitalize 后的期望命名空间（class OntoModel → ontoModel，与生成产物键同规）。
  */
 function remoteMethods() {
   const methods = new Map()
@@ -114,10 +115,14 @@ function remoteMethods() {
   return methods
 }
 
-/** client.ts allDescriptors 的 desc('service', 'method', ...) 静态提取：method → service 集合。 */
+/**
+ * 生成产物 `backend/lib/typert.remote-client.js` 的 methods 键提取（A1：产物由
+ * scripts/typert-gen.mts 从 @Remote 生成，取代手写 desc() 表）：`'namespace/method': {`
+ * 行锚定 + 单引号形——id/sourceLocation/描述串均无此形，不误配。method → service 集合。
+ */
 function descriptorMethods() {
   const methods = new Map()
-  for (const m of read('backend/src/client.ts').matchAll(/desc\('([a-zA-Z]+)',\s*'([A-Za-z]+)'/g)) {
+  for (const m of read('backend/lib/typert.remote-client.js').matchAll(/^\s*'([A-Za-z][A-Za-z0-9]*)\/([A-Za-z][A-Za-z0-9]*)': \{$/gm)) {
     const set = methods.get(m[2]) ?? new Set()
     set.add(m[1])
     methods.set(m[2], set)
@@ -148,18 +153,19 @@ test('声明漂移：每个工具描述非空（工具描述即 prompt——空�
   assert.deepEqual(missing, [], `以下工具描述为空：${missing.join(', ')}`)
 })
 
-test('声明漂移：@Remote 方法 ↔ allDescriptors 全量对账（描述符缺失/挂错命名空间 = 客户端 404）', () => {
+test('声明漂移：@Remote 方法 ↔ 生成产物全量对账（描述符缺失/挂错命名空间 = 客户端 404）', () => {
   const remotes = remoteMethods()
   assert.ok(remotes.size >= 50, `@Remote 方法应成规模（实际 ${remotes.size}）`)
   const descriptors = descriptorMethods()
+  assert.ok(descriptors.size >= 50, `生成产物 methods 应成规模（实际 ${descriptors.size}——产物缺失/解析盲区？重跑 pnpm run typert:gen）`)
   const noDesc = [...remotes.keys()].filter((m) => !descriptors.has(m)).sort()
-  assert.deepEqual(noDesc, [], `以下 @Remote 方法缺 allDescriptors 登记（wire 调用 api.X is not a function）：${noDesc.join(', ')}`)
+  assert.deepEqual(noDesc, [], `以下 @Remote 方法缺生成产物登记（wire 调用 api.X is not a function）：${noDesc.join(', ')}`)
   const noImpl = [...descriptors.keys()].filter((m) => !remotes.has(m)).sort()
-  assert.deepEqual(noImpl, [], `allDescriptors 中已无实现的死描述符：${noImpl.join(', ')}`)
-  // 挂错命名空间同样 404：desc 的 service 须与 @Remote 声明类 decapitalize 一致
+  assert.deepEqual(noImpl, [], `生成产物中已无实现的死描述符（typert:gen 未重跑？）：${noImpl.join(', ')}`)
+  // 挂错命名空间同样 404：产物键的 namespace 须与 @Remote 声明类 decapitalize 一致
   const wrongNs = [...remotes.entries()]
     .filter(([m, ns]) => ns !== '' && !(descriptors.get(m) ?? new Set()).has(ns))
     .map(([m, ns]) => `${m}（声明于 ${ns}）`)
     .sort()
-  assert.deepEqual(wrongNs, [], `以下 @Remote 方法的 allDescriptors 命名空间与声明类不一致（api.X is not a function）：${wrongNs.join(', ')}`)
+  assert.deepEqual(wrongNs, [], `以下 @Remote 方法的生成产物命名空间与声明类不一致（api.X is not a function）：${wrongNs.join(', ')}`)
 })

@@ -43,6 +43,7 @@ function setupEvalTools() {
     tools: { guard: () => () => undefined, register: (d) => tools.set(d.name, d) },
   }
   // 单宿主夹具显式走 standalone 兼容作用域（action-chain 同口径）
+  ctx[Symbol.for('cordis.root')] = ctx.root
   provideRuntimeContext(ctx.root, currentRuntimeContext())
   apply(ctx)
   return {

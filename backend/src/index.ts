@@ -2,7 +2,7 @@
  * Host entry of @dsh-onto/backend —— named `apply` only（禁止 default export 混用）。
  * @module @dsh-onto/backend
  */
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 import * as agentSkills from './agent-skills.js'
 import * as agentTools from './agent-tools.js'
 import {
@@ -31,7 +31,7 @@ export * from './agent-hooks.js'
  * @param ctx - Cordis context supplied by the dsh loader.
  */
 export function apply(ctx: Context): void {
-  const runtime = runtimeContextForHost(ctx.root)
+  const runtime = runtimeContextForHost(ctx[Context.root])
   runtime.claim()
   ctx.effect(() => () => runtime.dispose())
   try {

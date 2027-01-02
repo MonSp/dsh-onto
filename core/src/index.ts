@@ -3,6 +3,7 @@
  * 判定在规则引擎，认定在人工。
  */
 export * from './types.js'
+export * from './errors.js'
 export * from './ids.js'
 export * from './yamlio.js'
 export * from './store.js'

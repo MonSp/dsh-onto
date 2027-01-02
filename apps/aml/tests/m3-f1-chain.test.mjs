@@ -66,6 +66,7 @@ function setupAmlTools() {
     },
     skills: { registerProvider: () => undefined },
   }
+  ctx[Symbol.for('cordis.root')] = ctx.root
   provideRuntimeContext(ctx.root, currentRuntimeContext())
   applyRun(ctx)
   businessPolicy.setIdentityProvider(() => IDENTITY)

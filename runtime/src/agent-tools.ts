@@ -9,15 +9,16 @@
  * @module @dsh-onto/backend/agent-tools
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import type { JsonValue, LlmPort } from '@dsh-onto/core'
 import { createHash } from 'node:crypto'
 import { isAbsolute, join, relative, resolve, dirname as pathDirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 import { runtimeContextForHost } from './context.js'
 import { bindRuntimeHost } from './host-binding.js'
+import { HarnessLlm, UnavailableLlm } from './llm-harness.js'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import {
-  DeepSeekLlm,
   HeuristicLlm,
   KStore,
   KnowledgeStore,
@@ -926,10 +927,17 @@ export function exploreSourceForTool(input: ExploreSourceToolInput): Record<stri
   return enforceOutputPolicy(summary, phrasesOfPkg(pkg))
 }
 
-/** `parse_knowledge_source` 执行体（可单测）：解析一条原料为草案候选（只产 pending，永不直写包）。 */
+/**
+ * `parse_knowledge_source` 执行体（可单测）：解析一条原料为草案候选（只产 pending，永不直写包）。
+ *
+ * `useApi=true` 走 `deps.apiLlm`（宿主 harness LLM 适配，registerTools 注入 `ctx`）；
+ * 未注入（纯函数测试 / 非宿主进程）时用抛错端口，由 `parseWithFallback` 统一回落词面启发
+ * ——与旧「DeepSeekLlm 无 API key」同款降级，不清空结果。
+ */
 export async function parseKnowledgeForTool(
   knowledge: KnowledgeStore,
   input: { sourceId?: unknown; useApi?: unknown },
+  deps: { apiLlm?: () => LlmPort } = {},
 ): Promise<{
   engine: 'deepseek' | 'heuristic'
   report: { received: number; accepted: number; idempotentSkipped: number; invalidDropped: number; engine: 'deepseek' | 'heuristic' }
@@ -942,7 +950,9 @@ export async function parseKnowledgeForTool(
     throw new AgentToolError('INVALID_ARGS', 'useApi 须为布尔值')
   }
   const sourceId = input.sourceId.trim()
-  const llm = input.useApi === true ? new DeepSeekLlm() : new HeuristicLlm()
+  const llm = input.useApi === true
+    ? (deps.apiLlm !== undefined ? deps.apiLlm() : new UnavailableLlm())
+    : new HeuristicLlm()
   let out: Awaited<ReturnType<KnowledgeStore['parseSource']>>
   try {
     out = await knowledge.parseSource(sourceId, llm)
@@ -2439,7 +2449,7 @@ export function skillBodyUpdateEntry(
       targetKind: 'SkillTemplate',
       targetId: el.id,
       name,
-      payload: fresh,
+      payload: fresh as Record<string, JsonValue>,
       confidence: a.draft.confidence,
       rationale: a.draft.rationale,
     },
@@ -2757,19 +2767,19 @@ export const name = 'dsh-onto-agent-tools'
 export const inject = ['tools']
 
 export function apply(ctx: Context): void {
-  const runtime = runtimeContextForHost(ctx.root)
+  const runtime = runtimeContextForHost(ctx[Context.root])
   runtime.run(() => registerTools(bindRuntimeHost(ctx, runtime)))
 }
 
 /** M2: RUN-only registration for AML host (no DEV tools). */
 export function applyRun(ctx: Context): void {
-  const runtime = runtimeContextForHost(ctx.root)
+  const runtime = runtimeContextForHost(ctx[Context.root])
   runtime.run(() => registerTools(bindRuntimeHost(ctx, runtime), ['run']))
 }
 
 /** M2: DEV-only registration (optional; backend apply registers both). */
 export function applyDev(ctx: Context): void {
-  const runtime = runtimeContextForHost(ctx.root)
+  const runtime = runtimeContextForHost(ctx[Context.root])
   runtime.run(() => registerTools(bindRuntimeHost(ctx, runtime), ['dev']))
 }
 
@@ -2865,11 +2875,11 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
 
   // 人审闸（可信人审 T2.1）：宿主 ApprovalService 实况批准卡——仅 'allowed-once' 放行，
   // 审批问答成对落会话审计事件；审批面缺席 fail-closed（humanApproved 布尔不再是凭证）。
-  // 服务经 ctx.root.get 可选读取（不进 inject：缺审批面时读到 undefined 由闸 fail-closed，
+  // 服务经 ctx[Context.root].get 可选读取（不进 inject：缺审批面时读到 undefined 由闸 fail-closed，
   // 而不是把整个工具面卡在等待注入——同 services.ts profileContext 先例）。
   const approve = (exec: ToolExecCtx | undefined, ask: ApprovalAsk): Promise<ApprovalGrant> =>
     requestHostApproval(
-      { approval: ctx.root.get('approval') as ApprovalLike | undefined },
+      { approval: ctx[Context.root].get('approval') as ApprovalLike | undefined },
       exec,
       ask,
     )
@@ -2888,7 +2898,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
   // 服务对象整只交给解析器：宿主 presetForSession 是依赖 this 的原型方法，
   // 裸取方法后调用丢 receiver 会把受控专家误判为无 preset（M0-A 反例1）。
   const presetIdOf = createPresetResolver(() => {
-    return ctx.root.get('agentPresets') as
+    return ctx[Context.root].get('agentPresets') as
       | { presetForSession?: (session: unknown) => string | null }
       | undefined
   })
@@ -5432,7 +5442,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           const intent = {
             behaviorId: args.behaviorId,
             objectRef: args.objectRef,
-            payload: args.payload,
+            payload: args.payload as Record<string, JsonValue>,
           }
           // 本体闭合（R4）：行为必须包内声明、锚点类型一致、载荷显式 schema + 引用收权
           //——全部通过后才弹批准卡（loadToolPackage 过活动版绑定 + 派生门禁，与场景执行同闸）
@@ -5717,7 +5727,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
           if (!isRecord(args.payload)) {
             throw new AgentToolError('INVALID_ARGS', 'payload 必须是 JSON 对象')
           }
-          const intent = { behaviorId: args.behaviorId, objectRef: args.objectRef, payload: args.payload }
+          const intent = { behaviorId: args.behaviorId, objectRef: args.objectRef, payload: args.payload as Record<string, JsonValue> }
           const pkg = loadToolPackage(ws, args.name, args.version, releases)
           validateActionIntent(pkg.behaviors, intent, {
             isGranted: (ref) =>
@@ -5744,7 +5754,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
             candidateId: args.candidateId,
             behaviorId: args.behaviorId,
             objectRef: args.objectRef,
-            payload: args.payload,
+            payload: args.payload as Record<string, JsonValue>,
             intentDigest: actionDigest({ action: 'execute_behavior_action', behaviorId: args.behaviorId, objectRef: args.objectRef, payload: args.payload }),
             connectorId: connIdentity.id,
             connectorEnv: connIdentity.env,
@@ -6540,11 +6550,11 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
   reg('dev', () => defineTool({
     name: 'parse_knowledge_source',
     description:
-      '解析一条已上传知识库原料为草案候选（只产 pending，永不直写包；缺省 HeuristicLlm，useApi=true 用 DeepSeekLlm）。'
+      '解析一条已上传知识库原料为草案候选（只产 pending，永不直写包；缺省 HeuristicLlm，useApi=true 走宿主 dsh-llm）。'
       + '返回 engine/report/added（id/layer/kind/name/confidence/forcedReview）。',
     parameters: {
       sourceId: { type: 'string', required: true, description: '知识原料 id（upload_knowledge_source 或 source explore --queue 返回）' },
-      useApi: { type: 'boolean', description: '可选：true=DeepSeekLlm；缺省 false=HeuristicLlm' },
+      useApi: { type: 'boolean', description: '可选：true=宿主 dsh-llm（失败回落词面启发）；缺省 false=HeuristicLlm' },
     },
     output: {
       schema: {
@@ -6561,7 +6571,7 @@ function registerTools(ctx: Context, faces: readonly ToolFace[] = ['run', 'dev']
     },
     execute: toolExecute(
       async (args: { sourceId?: unknown; useApi?: unknown }) => {
-        const out = await parseKnowledgeForTool(knowledge, args)
+        const out = await parseKnowledgeForTool(knowledge, args, { apiLlm: () => new HarnessLlm(ctx) })
         return toolOut(enforceOutputPolicy(out, workspaceRedlines(ws)))
       },
       [],

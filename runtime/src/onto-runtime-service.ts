@@ -3,7 +3,7 @@
  * No auto-assembly — hosts register this plugin explicitly inside a RuntimeContext.
  * @module @dsh-onto/runtime/onto-runtime-service
  */
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { RemoteErrorDetailsMap } from '@deepseek-ai/dsh-typert-protocol'
 import { existsSync } from 'node:fs'
@@ -62,6 +62,7 @@ import {
   type RuntimeDataset,
   type ScenarioRunResult,
   type TrustRoot,
+  type JsonValue,
 } from '@dsh-onto/core'
 import { runtimeContextForHost } from './context.js'
 import { AgentToolError, answerabilityGate, isRecord, validateEntities, validateTrialDraftIds } from './agent-policy.js'
@@ -152,7 +153,7 @@ interface ProfileContextLike {
 export function resolveDataDir(ctx: Context): string {
   let profile: ProfileContextLike | undefined
   try {
-    profile = ctx.root.get('profileContext') as ProfileContextLike | undefined
+    profile = ctx[Context.root].get('profileContext') as ProfileContextLike | undefined
   } catch {
     profile = undefined
   }
@@ -204,18 +205,22 @@ function requireSafeRunId(runId: unknown): string {
   return runId
 }
 
-/** Keep Remote prototype markers intact while binding invocation ownership. */
-export class RuntimeRemoteService extends TypertRemoteService {
-  constructor(ctx: Context, serviceKey: string) {
-    super(ctx, serviceKey)
-    const runtime = runtimeContextForHost(ctx.root)
-    const prototype = Object.getPrototypeOf(this)
-    for (const name of Object.getOwnPropertyNames(prototype)) {
-      if (!name.startsWith('remoteExport')) continue
-      const method = Reflect.get(prototype, name)
-      if (typeof method === 'function') {
-        Object.defineProperty(this, name, { value: runtime.bind(method), configurable: true, writable: true })
-      }
+/**
+ * Keep Remote prototype markers intact while binding invocation ownership.
+ *
+ * A1 typert：generator 的 gatewayServiceBinding 只认**直接**继承 TypertRemoteService
+ * （`super(ctx, 'key')` 字面量直写），故 7 个 wire 服务类改为直接 extends 后，在各自
+ * 构造 `super(ctx, key)` 之后调用本函数补 `remoteExport*` 的 runtime.bind——行为与原
+ * RuntimeRemoteService 基类逐字一致（同原型遍历、同绑定时机：构造体其余语句之前）。
+ */
+export function bindRemoteExports(instance: object, ctx: Context): void {
+  const runtime = runtimeContextForHost(ctx[Context.root])
+  const prototype = Object.getPrototypeOf(instance)
+  for (const name of Object.getOwnPropertyNames(prototype)) {
+    if (!name.startsWith('remoteExport')) continue
+    const method = Reflect.get(prototype, name)
+    if (typeof method === 'function') {
+      Object.defineProperty(instance, name, { value: runtime.bind(method), configurable: true, writable: true })
     }
   }
 }
@@ -224,7 +229,7 @@ export class RuntimeRemoteService extends TypertRemoteService {
  * ontoRuntime —— 场景执行
  * ═══════════════════════════════════════════════════════════════════════════ */
 
-export class OntoRuntime extends RuntimeRemoteService {
+export class OntoRuntime extends TypertRemoteService {
   private readonly ws: PackageWorkspace
   private readonly releases: ReleaseStore
   private readonly strict: boolean
@@ -233,9 +238,10 @@ export class OntoRuntime extends RuntimeRemoteService {
 
   constructor(ctx: Context) {
     super(ctx, 'ontoRuntime')
+    bindRemoteExports(this, ctx)
     const dataDir = resolveDataDir(ctx)
     this.dataDir = dataDir
-    this.strict = runtimeContextForHost(ctx.root).run(isStrictReleaseMode)
+    this.strict = runtimeContextForHost(ctx[Context.root]).run(isStrictReleaseMode)
     this.ws = new PackageWorkspace(join(dataDir, 'workspace'))
     this.releases = new ReleaseStore({
       root: join(dataDir, 'releases'),
@@ -281,7 +287,7 @@ export class OntoRuntime extends RuntimeRemoteService {
       goal: string
       boundary: string
       /** 随包默认报表页契约（O3 预置；缺省无 = 运行面用 buildDefaultReportSurface）。 */
-      reportSurface?: unknown
+      reportSurface?: A2uiSurfaceMessage
       /** 场景是否声明 prep.expand（可收 seedIds）；缺 seedIds 补数预填据此门控。 */
       hasExpand: boolean
     }>
@@ -995,7 +1001,7 @@ export class OntoRuntime extends RuntimeRemoteService {
     version: string
     behaviorId: string
     objectRef: string
-    payload: unknown
+    payload: JsonValue
   }): { pkg: OntologyPackage; intent: ActionIntent; behavior: { id: string; anchor?: string; name?: string; relations?: string[]; states?: string[] } } {
     // 身份先行（fail-closed，无身份不得靠 INVALID_ARGS/NOT_FOUND 探测包内容）
     requireBusinessIdentity('act')
@@ -1006,7 +1012,7 @@ export class OntoRuntime extends RuntimeRemoteService {
     const intent: ActionIntent = {
       behaviorId: request.behaviorId,
       objectRef: request.objectRef,
-      payload: request.payload as Record<string, unknown>,
+      payload: request.payload as Record<string, JsonValue>,
     }
     validateActionIntent(pkg.behaviors, intent, {
       isGranted: (ref) =>
@@ -1048,7 +1054,7 @@ export class OntoRuntime extends RuntimeRemoteService {
     version: string
     behaviorId: string
     objectRef: string
-    payload: unknown
+    payload: JsonValue
   }): Promise<{
     proposalId: string
     decisionId: string
@@ -1078,7 +1084,7 @@ export class OntoRuntime extends RuntimeRemoteService {
         candidateId: request.candidateId,
         behaviorId: request.behaviorId,
         objectRef: request.objectRef,
-        payload: intent.payload,
+        payload: intent.payload as Record<string, JsonValue>,
         intentDigest: digestAction(intent),
         connectorId: connIdentity.id,
         connectorEnv: connIdentity.env,
@@ -1107,7 +1113,7 @@ export class OntoRuntime extends RuntimeRemoteService {
     version: string
     behaviorId: string
     objectRef: string
-    payload: unknown
+    payload: JsonValue
     proposalId?: string
   }): Promise<{
     challengeId: string
@@ -1116,7 +1122,7 @@ export class OntoRuntime extends RuntimeRemoteService {
     approvalCard: {
       behaviorId: string
       objectRef: string
-      payload: Record<string, unknown>
+      payload: Record<string, JsonValue>
       package: { name: string; version: string }
       connector: { id: string; env: string; kind?: string }
       operationId?: string
@@ -1164,7 +1170,7 @@ export class OntoRuntime extends RuntimeRemoteService {
         approvalCard: {
           behaviorId: intent.behaviorId,
           objectRef: intent.objectRef,
-          payload: intent.payload,
+          payload: intent.payload as Record<string, JsonValue>,
           package: { name: pkg.meta.name, version: pkg.meta.version },
           connector: {
             id: identity.id,
@@ -1190,7 +1196,7 @@ export class OntoRuntime extends RuntimeRemoteService {
     version: string
     behaviorId: string
     objectRef: string
-    payload: unknown
+    payload: JsonValue
     /** P0-1 提案强绑定：必填——缺失由执行器在原子占位之前拒 PROPOSAL_REQUIRED（wire 同码回执）。 */
     proposalId: string
     approval: { challengeId: string; contextDigest: string }
@@ -1363,7 +1369,7 @@ export class OntoRuntime extends RuntimeRemoteService {
     offset?: number
     limit?: number
   }): Promise<{
-    objects: Array<{ id: string; type: string; attrs?: Record<string, unknown> }>
+    objects: Array<{ id: string; type: string; attrs?: Record<string, JsonValue> }>
     types: Array<{ type: string; count: number }>
     total: number
   }> {
@@ -1380,7 +1386,7 @@ export class OntoRuntime extends RuntimeRemoteService {
         objects: page.objects.map((o) => ({
           id: o.id,
           type: o.type,
-          ...(o.attrs !== undefined ? { attrs: o.attrs } : {}),
+          ...(o.attrs !== undefined ? { attrs: o.attrs as Record<string, JsonValue> } : {}),
         })),
         types: page.types,
         total: page.total,
@@ -1441,7 +1447,7 @@ export class OntoRuntime extends RuntimeRemoteService {
     dataset?: RuntimeDataset
     sourceId?: string
     query?: { objectTypes?: string[]; timeWindow?: { from: string; to: string }; instanceIds?: string[] }
-    recipes?: unknown
+    recipes?: JsonValue
   }): Promise<ProjectFeaturesResult> {
     return guard(async () => {
       this.assertActive(request.name, request.version)

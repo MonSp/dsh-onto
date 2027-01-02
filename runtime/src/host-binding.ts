@@ -1,4 +1,4 @@
-import { RuntimeContext, runtimeContextForHost } from './context.js'
+import { RuntimeContext } from './context.js'
 
 function bindMethods<T extends object>(value: T, context: RuntimeContext): T {
   const copy = { ...value }
@@ -10,10 +10,7 @@ function bindMethods<T extends object>(value: T, context: RuntimeContext): T {
 }
 
 /** Bind deferred host callbacks without changing their schemas or receiver. */
-export function bindRuntimeHost<T extends { root: object }>(
-  host: T,
-  context = runtimeContextForHost(host.root),
-): T {
+export function bindRuntimeHost<T extends object>(host: T, context: RuntimeContext): T {
   const services = new Map<PropertyKey, object>()
   return new Proxy(host, {
     get(target, property, receiver) {

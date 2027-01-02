@@ -61,7 +61,7 @@ test('wire judgeGolden：机械判定落台账 + 幂等跳过 + force/改版重�
   ctx.reflect.provide('profileContext', { dir })
   const service = new OntoRuntime(ctx)
   // 身份须在 OntoRuntime 绑定的 runtime 上下文内设置（wire 方法经 runtime.bind 执行）
-  const runtime = runtimeContextForHost(ctx.root)
+  const runtime = runtimeContextForHost(ctx[Context.root])
   const setIdentity = (provider) => runtime.run(() => businessPolicy.setIdentityProvider(provider))
   try {
     const rec = seedRun(wsRoot)

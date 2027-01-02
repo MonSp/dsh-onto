@@ -11,6 +11,7 @@
  *    未提供时验签显式「未执行」（signatureOk=null），不冒充通过。
  */
 import { createHash } from 'node:crypto'
+import type { JsonValue } from './types.js'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { buildRunReport, type RunReport } from './report.js'
@@ -65,10 +66,9 @@ export interface AuditReviewChain {
     ruleFingerprint?: string
     snapshotDigest?: string
     createdAt?: string
-    [k: string]: unknown
   }>
-  proposals: unknown[]
-  actions: unknown[]
+  proposals: JsonValue[]
+  actions: JsonValue[]
 }
 
 /** 复核视图（纯读包投影：对账表 + 可复核检查行 + 验签检查行 + 包内原文件解析）。 */
@@ -411,10 +411,10 @@ export function buildAuditReviewView(
                 (d !== null && typeof d === 'object' ? d : {}) as AuditReviewChain['decisions'][number])
             : [],
           proposals: Array.isArray((chainRaw as { proposals?: unknown }).proposals)
-            ? (chainRaw as { proposals: unknown[] }).proposals
+            ? (chainRaw as { proposals: unknown[] }).proposals as JsonValue[]
             : [],
           actions: Array.isArray((chainRaw as { actions?: unknown }).actions)
-            ? (chainRaw as { actions: unknown[] }).actions
+            ? (chainRaw as { actions: unknown[] }).actions as JsonValue[]
             : [],
         }
       : null

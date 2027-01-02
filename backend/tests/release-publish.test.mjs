@@ -52,6 +52,7 @@ function setupPublish(approvalOutcome = 'allowed-once') {
       },
     },
   }
+  ctx[Symbol.for('cordis.root')] = ctx.root
   provideRuntimeContext(ctx.root, currentRuntimeContext())
   apply(ctx)
   // 注册表是模块级共享：先清位，防上个用例残留登记污染断言
@@ -265,7 +266,7 @@ test('受管闸 wire 面（业务页 runScenario 入口）：未激活拒（onto
   const chain = setupPublish()
   const wireCtx = new Context()
   wireCtx.reflect.provide('profileContext', { dir: chain.root })
-  const wireRuntime = runtimeContextForHost(wireCtx.root)
+  const wireRuntime = runtimeContextForHost(wireCtx[Context.root])
   try {
     businessPolicy.setIdentityProvider(() => IDENTITY)
     await chain.tools.get('publish_business').execute(
@@ -348,6 +349,7 @@ test('发布业务 v1：受控数据源配置随宿主启动恢复（重启后 s
       plugin() {},
       effect(factory) { disposers.push(factory()) },
     }
+    bootCtx[Symbol.for('cordis.root')] = bootCtx.root
     const bootRuntime = runtimeContextForHost(bootCtx.root)
     try {
       applyBackend(bootCtx)
@@ -578,7 +580,7 @@ test('零概念上手环 wire：trialDraftIds 试算（草案临时带入，不�
   const chain = setupPublish()
   const wireCtx = new Context()
   wireCtx.reflect.provide('profileContext', { dir: chain.root })
-  const wireRuntime = runtimeContextForHost(wireCtx.root)
+  const wireRuntime = runtimeContextForHost(wireCtx[Context.root])
   try {
     businessPolicy.setIdentityProvider(() => IDENTITY)
     await chain.tools.get('publish_business').execute(

@@ -909,7 +909,7 @@ export function createPlugin(React: typeof import('react')): PluginModule {
 
   return {
     // UI 半：由 client.ts 在 $mount 后嵌套注册；inject 解锁 remote.ontoRuntime 访问。
-    inject: ['slots', 'locale', 'remote', 'remote.ontoRuntime'],
+    inject: ['slots', 'locale', 'remote', 'remote:ontoRuntime'],
     apply(ctx: Ctx) {
       const t = ctx.locale.bind(NS)
       installT(t)
