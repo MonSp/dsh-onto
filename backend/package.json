@@ -3,9 +3,9 @@
   "version": "0.2.3",
   "private": true,
   "type": "module",
-  "description": "dsh-onto 业务本体建模平台统一后端：dsh-onto* wire 服务的唯一宿主落点",
+  "description": "dsh-onto \u4e1a\u52a1\u672c\u4f53\u5efa\u6a21\u5e73\u53f0\u7edf\u4e00\u540e\u7aef\uff1adsh-onto* wire \u670d\u52a1\u7684\u552f\u4e00\u5bbf\u4e3b\u843d\u70b9",
   "scripts": {
-    "build": "tsc -p tsconfig.json && node ../workbench/node_modules/esbuild/bin/esbuild src/client.ts --bundle --format=iife --platform=browser --target=es2022 --charset=utf8 --outfile=dist/client.js",
+    "build": "pnpm run typert:gen && tsc -p tsconfig.json && node ../workbench/node_modules/esbuild/bin/esbuild src/client.ts --bundle --format=iife --platform=browser --target=es2022 --charset=utf8 --minify --outfile=dist/client.js",
     "typert:gen": "node ../../deepseek-harness/node_modules/tsx/dist/cli.mjs ../scripts/typert-gen.mts",
     "test": "node --test tests/*.test.mjs"
   },
